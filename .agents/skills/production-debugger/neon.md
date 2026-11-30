@@ -2,7 +2,7 @@
 
 Verified skill search result: `neondatabase/agent-skills@neon-postgres` (`https://skills.sh/neondatabase/agent-skills/neon-postgres`). Related: `neondatabase/ai-rules@neon-drizzle` for Drizzle-specific guidance.
 
-Use this connector for database connectivity, branch/project state, slow queries, migration failures, health-check DB failures, balance/usage data checks, and serverless Postgres incidents.
+Production no longer runs on Neon; see `database.md`. Use this connector for the preview and development databases: connectivity, branch/project state, slow queries, migration failures, health-check DB failures, balance/usage data checks, and serverless Postgres incidents.
 
 ## Source of truth
 

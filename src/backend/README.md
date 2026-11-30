@@ -1,6 +1,10 @@
 # Nevermind backend
 
-Astro (SSR) + Vercel + Neon Postgres (Drizzle) + WorkOS AuthKit.
+Astro (SSR) + Vercel + Postgres (Drizzle, Neon serverless driver) + WorkOS AuthKit.
+
+Production Postgres is self-hosted in the homelab behind `https://nvmdb.notflix.us/v1`;
+preview and development use Neon. Locations, backups and incident checks:
+`.agents/skills/production-debugger/database.md`.
 
 Serves the dashboard at `www.nvm.fyi` and the API the desktop app talks to.
 
@@ -20,7 +24,7 @@ fail closed.
    - `WORKOS_COOKIE_PASSWORD` — `openssl rand -base64 32`
    - Stripe `STRIPE_SECRET_KEY`, `STRIPE_WEBHOOK_SECRET`, subscription/top-up price IDs and credit grants
 2. `pnpm install`
-3. `pnpm db:migrate` to apply migrations on Neon (idempotent; auto-bootstraps an existing DB)
+3. `pnpm db:migrate` to apply migrations (idempotent; auto-bootstraps an existing DB)
 4. `pnpm dev` → http://localhost:4321
 
 ## Axiom logs

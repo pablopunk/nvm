@@ -26,7 +26,7 @@ that are genuinely dashboard or human only.
 - API configuration is origin-only: use `https://api.nvm.fyi` and append one `/api/...`; never configure `https://api.nvm.fyi/api`. Dashboard/auth uses the non-redirecting `https://www.nvm.fyi` origin.
 - Runtime logs: Vercel drains to Axiom; Axiom is the primary log backend.
 - Error tracking and product analytics: PostHog for backend and desktop.
-- Database: Neon serverless Postgres with Drizzle migrations.
+- Database: production is self-hosted Postgres 17 in the homelab (`nvmdb.notflix.us`), reached through Neon's wsproxy with the Neon serverless driver; preview and development use Neon. Drizzle migrations.
 - Auth: WorkOS AuthKit plus desktop device auth.
 - Billing: Stripe Checkout, Billing Portal, subscriptions, top-ups, and webhooks.
 - Rate limits/cache: Upstash Redis REST / Vercel KV-compatible env.
@@ -39,7 +39,8 @@ that are genuinely dashboard or human only.
 - `./posthog.md` — PostHog error issues, events, releases, request context, and pivot keys.
 - `./axiom.md` — query Axiom datasets for Vercel runtime logs by time, route, request id, deployment, error text.
 - `./vercel.md` — deployment/build/domain/env/redeploy checks and Vercel API fallback.
-- `./neon.md` — Neon project/branch/connection/operation and safe database incident checks.
+- `./database.md` — production database: where it runs, the public proxy path, backups, and safe incident checks.
+- `./neon.md` — Neon projects for preview and development.
 - `./workos.md` — WorkOS AuthKit, redirect URI, auth events, users/sessions, device auth evidence.
 - `./upstash.md` — Upstash Redis/rate-limit health and key/prefix checks.
 - `./stripe.md` — Stripe billing setup/incidents, price IDs, webhooks, live/test mode, and local forwarding.
@@ -52,7 +53,7 @@ that are genuinely dashboard or human only.
 - Error alert? Read `posthog.md`, then usually `axiom.md`.
 - 5xx or route failure without a PostHog error? Read `axiom.md`, then `vercel.md` if deployment/env/domain may be involved.
 - Auth/OAuth/device login failure? Read `workos.md`, then `axiom.md`.
-- DB/health/migration/balance issue? Read `neon.md`, then `axiom.md`.
+- DB/health/migration/balance issue? Read `database.md` (production) or `neon.md` (preview/dev), then `axiom.md`.
 - Rate-limit/cache issue? Read `upstash.md`, then `axiom.md`.
 - Billing/checkout/subscription/top-up/webhook issue? Read `stripe.md`, then `axiom.md` and `vercel.md` as needed.
 - AI proxy/upstream issue? Read `axiom.md`, then `opencode.md` or `openrouter.md` based on active provider.

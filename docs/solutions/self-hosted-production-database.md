@@ -10,7 +10,7 @@ Production data lives on Postgres in the owner's homelab, so a hosting quota can
 
 ## Shape
 
-- Postgres 17 runs with Neon's open-source `wsproxy` in front of it and a nightly `pg_dump` beside it. The homelab skill documents where the stack runs.
+- Postgres 17 runs with Neon's open-source `wsproxy` in front of it and a nightly `pg_dump` beside it. `.agents/skills/production-debugger/database.md` records where it runs.
 - `https://nvmdb.notflix.us/v1` is published through the homelab Cloudflare tunnel. Only the proxy is public, and it dials only that database.
 - `DATABASE_URL` names `nvmdb.notflix.us`. The backend keeps the Neon serverless driver: any non-`*.neon.tech` host is reached through that host's `/v1` proxy (`src/backend/src/db/neon-socket.ts`), so the app, migrations and scripts share one URL.
 - Vercel functions run in `cdg1`, close to the database.
