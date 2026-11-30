@@ -2,14 +2,14 @@ import 'dotenv/config';
 import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
-import { Pool, neonConfig } from '@neondatabase/serverless';
+import { Pool } from '@neondatabase/serverless';
+import { configureNeonSockets } from '../src/db/neon-socket';
 import { drizzle } from 'drizzle-orm/neon-serverless';
 import { migrate } from 'drizzle-orm/neon-serverless/migrator';
 import { sql } from 'drizzle-orm';
-import ws from 'ws';
 import { validateMigrationEnvironment } from '../src/db/environment';
 
-neonConfig.webSocketConstructor = ws;
+configureNeonSockets(process.env.DATABASE_URL);
 
 const MIGRATIONS_DIR = path.resolve(import.meta.dirname, '../drizzle');
 const BASELINE_TAG = '0000_remarkable_meltdown';

@@ -1,4 +1,7 @@
 {
+  "regions": [
+    "cdg1"
+  ],
   "git": {
     "deploymentEnabled": false
   },
