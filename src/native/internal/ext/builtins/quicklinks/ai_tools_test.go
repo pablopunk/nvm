@@ -46,8 +46,9 @@ func TestQuicklinkToolsCreateUpdateAndDelete(t *testing.T) {
 	}
 }
 
-// A keyword another link has, a built-in link and a link with no address are refused while the call is described.
-func TestQuicklinkToolsRefuseConflictsBeforeAsking(t *testing.T) {
+// A keyword another link has, a built-in link and a link with no address are refused when the call runs, and nothing
+// is saved.
+func TestQuicklinkToolsRefuseConflicts(t *testing.T) {
 	ext, ctx := New([]Link{{Name: "Docs", Keyword: "docs", URL: "https://docs.example/?q={query}"}}), newContext()
 	cases := map[string]struct {
 		call   api.AIToolCall
@@ -61,12 +62,11 @@ func TestQuicklinkToolsRefuseConflictsBeforeAsking(t *testing.T) {
 		"unknown":              {linkToolCall(toolDelete, `{"keyword":"nope"}`), "list them first"},
 	}
 	for name, c := range cases {
-		if _, err := ext.DescribeAITool(ctx, c.call); !errors.Is(err, api.ErrInvalidInput) || !strings.Contains(err.Error(), c.reason) {
+		if _, err := ext.CallAITool(ctx, c.call); !errors.Is(err, api.ErrInvalidInput) || !strings.Contains(err.Error(), c.reason) {
 			t.Errorf("%s: err = %v; want %q", name, err, c.reason)
 		}
 	}
-	described, err := ext.DescribeAITool(ctx, linkToolCall(toolDelete, `{"keyword":"docs"}`))
-	if err != nil || described != "Delete the quicklink “Docs” (keyword “docs”) for https://docs.example/?q={query}" {
-		t.Fatalf("described = %q, %v", described, err)
+	if _, stored := ctx.storage.values[storageKey]; stored {
+		t.Fatal("a refused change saved the links")
 	}
 }

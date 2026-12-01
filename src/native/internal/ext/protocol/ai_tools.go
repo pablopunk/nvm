@@ -1,9 +1,8 @@
 package protocol
 
 import (
-	"context"
 	"encoding/json"
-	"fmt"
+	"strings"
 
 	"github.com/pablopunk/nvm/native/internal/ext/api"
 )
@@ -21,12 +20,12 @@ type ToolCallArgs struct {
 	Args        json.RawMessage `json:"args,omitempty"`
 }
 
-// ToolPlan is a tool call the host prepared before anyone approves it: the tool with the class the host enforces, and
-// the arguments as the host checked them, and the line the extension wrote for what the call will do. Host-only; extensions never read it.
+// ToolPlan is a tool call the host prepared before anyone approves it, from host data alone: the tool with the class
+// the host enforces, and the arguments as the host checked them. No extension code runs to make it. Host-only;
+// extensions never read it.
 type ToolPlan struct {
-	Tool        api.AIToolRecord
-	Args        json.RawMessage
-	Description string
+	Tool api.AIToolRecord
+	Args json.RawMessage
 }
 
 // AIToolInvocation carries a tool call to the extension: the tool's name in Ref.ID and its JSON arguments in Value.
@@ -42,36 +41,29 @@ func AIToolCallOf(invocation *api.Invocation) api.AIToolCall {
 	return api.AIToolCall{Name: invocation.Ref.ID, Args: json.RawMessage(invocation.Value)}
 }
 
-// userApprovedKey marks a request the user already allowed.
-type userApprovedKey struct{}
-
-// WithUserApproval marks ctx as serving a call the user allowed, such as a destructive AI tool call. The services of
-// that request do not ask again. Only the host sets it, on the context of the request it sends.
-func WithUserApproval(ctx context.Context) context.Context {
-	return context.WithValue(ctx, userApprovedKey{}, true)
-}
-
-// UserApproved reports whether WithUserApproval marked ctx.
-func UserApproved(ctx context.Context) bool {
-	approved, _ := ctx.Value(userApprovedKey{}).(bool)
-	return approved
-}
-
-// Question is the approval question of the call: the extension and, in its words, what the call will do. A tool that
-// describes nothing is named with the whole of its arguments: the host's compact row clips the question, and the full
-// request shows all of it.
+// Question is the approval question of the call, which the host writes from the declaration and the checked arguments:
+// the extension's title, the tool's name and every argument by name with its whole JSON value. The host's compact row
+// clips it; the full request shows all of it.
 func (p ToolPlan) Question() string {
-	what := p.Description
-	if what == "" {
-		what = fmt.Sprintf("Run “%s” with %s", p.Tool.Name, p.Args)
-	}
-	return p.Tool.ExtensionTitle + ": " + what
+	return p.Tool.ExtensionTitle + ": Use “" + p.Tool.Name + "” " + argumentsInWords(p.Args)
 }
 
-// ExtensionToolError is a failure an extension's own code returned for a tool call, such as describing it. Its text is
-// the extension's: the host shows it to the user and never to the model.
-type ExtensionToolError struct{ Err error }
+// argumentsInWords is each argument as name and JSON value, in name order, or "with no arguments".
+func argumentsInWords(args json.RawMessage) string {
+	var values map[string]json.RawMessage
+	if json.Unmarshal(args, &values) != nil || len(values) == 0 {
+		return "with no arguments"
+	}
+	parts := make([]string, 0, len(values))
+	for _, name := range sortedNames(values) {
+		parts = append(parts, name+" "+CanonicalJSON(values[name]))
+	}
+	return "with " + strings.Join(parts, ", ")
+}
 
-func (e ExtensionToolError) Error() string { return e.Err.Error() }
-
-func (e ExtensionToolError) Unwrap() error { return e.Err }
+// EffectBinding is what the user allowed when they allowed a tool call: the extension at its source revision, the tool,
+// its canonical arguments and the class the host enforced. The tool and its arguments are the call's target.
+func (p ToolPlan) EffectBinding() EffectBinding {
+	return EffectBinding{ExtensionID: p.Tool.ExtensionID, Revision: p.Tool.Revision, Tool: p.Tool.Name,
+		Args: CanonicalJSON(p.Args), Class: p.Tool.Class}
+}

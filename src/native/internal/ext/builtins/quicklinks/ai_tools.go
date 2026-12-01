@@ -75,25 +75,6 @@ func (e Extension) CallAITool(ctx api.Context, call api.AIToolCall) (any, error)
 	return change.after, nil
 }
 
-// DescribeAITool says what a quicklinks tool call will do. A change that would fail, such as a keyword another link has,
-// is refused here, before the user is asked.
-func (e Extension) DescribeAITool(ctx api.Context, call api.AIToolCall) (string, error) {
-	if call.Name == toolList {
-		return "List the quicklinks", nil
-	}
-	change, err := e.planLinkChange(ctx, call)
-	if err != nil {
-		return "", err
-	}
-	switch call.Name {
-	case toolCreate:
-		return fmt.Sprintf("Create the quicklink “%s” (keyword “%s”) for %s", change.after.Name, change.after.Keyword, change.after.URL), nil
-	case toolUpdate:
-		return fmt.Sprintf("Change the quicklink “%s” (keyword “%s”): %s", change.before.Name, change.before.Keyword, linkChanges(change.before, change.after)), nil
-	}
-	return fmt.Sprintf("Delete the quicklink “%s” (keyword “%s”) for %s", change.before.Name, change.before.Keyword, change.before.URL), nil
-}
-
 // planLinkChange checks a create, update or delete against the stored links and returns the links it leaves.
 func (e Extension) planLinkChange(ctx api.Context, call api.AIToolCall) (linkChange, error) {
 	var args linkToolArgs
@@ -151,24 +132,6 @@ func userLinkIndex(links []Link, keyword string) (int, error) {
 		return -1, linkRefusal("“%s” is a built-in quicklink, which cannot change", keyword)
 	}
 	return -1, linkRefusal("no quicklink has the keyword “%s”; list them first", keyword)
-}
-
-// linkChanges names what an update changes.
-func linkChanges(before, after Link) string {
-	var changes []string
-	if after.Name != before.Name {
-		changes = append(changes, fmt.Sprintf("name to “%s”", after.Name))
-	}
-	if after.Keyword != before.Keyword {
-		changes = append(changes, fmt.Sprintf("keyword to “%s”", after.Keyword))
-	}
-	if after.URL != before.URL {
-		changes = append(changes, "URL to "+after.URL)
-	}
-	if len(changes) == 0 {
-		return "nothing changes"
-	}
-	return strings.Join(changes, ", ")
 }
 
 func (e Extension) toolLinks(ctx api.Context) []toolLink {

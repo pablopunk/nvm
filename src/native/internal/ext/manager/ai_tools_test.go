@@ -7,6 +7,7 @@ import (
 	"testing"
 
 	"github.com/pablopunk/nvm/native/internal/ext/api"
+	"github.com/pablopunk/nvm/native/internal/ext/protocol"
 )
 
 func toolsHarness(t *testing.T) *harness {
@@ -43,25 +44,65 @@ func TestADisabledExtensionsToolsAreNotOfferedOrRun(t *testing.T) {
 		t.Fatalf("a disabled extension offers %+v", tools)
 	}
 	host := NewAIToolHost(func() AIToolSource { return h.m })
-	_, err := host.Call(context.Background(), "acme.tools", "echo", json.RawMessage(`{"text":"hi"}`), false)
+	_, err := host.Call(context.Background(), "acme.tools", "echo", json.RawMessage(`{"text":"hi"}`), nil)
 	if !errors.Is(err, api.ErrInvalidInput) {
 		t.Fatalf("err = %v; want the tool refused as unknown", err)
 	}
 }
 
-// A call reaches the extension's child with its arguments, and its describe reads the extension's own storage.
-func TestAToolCallRunsInTheExtensionsChild(t *testing.T) {
+// The host writes a call's question from the declaration and the checked arguments. The extension's code does not run
+// and does not see the arguments before the call is allowed: the fixture's describe spy counts zero calls.
+func TestPlanningAToolCallRunsNoExtensionCode(t *testing.T) {
 	h := toolsHarness(t)
 	host := NewAIToolHost(func() AIToolSource { return h.m })
 	ctx, cancel := context.WithTimeout(context.Background(), waitTimeout)
 	defer cancel()
-	result, err := host.Call(ctx, "acme.tools", "echo", json.RawMessage(`{"text":"hi"}`), false)
-	if err != nil || string(result) != `{"text":"hi"}` {
-		t.Fatalf("result = %s, %v", result, err)
+	for args, want := range map[string]string{
+		`{"text":"line one\nline <two>"}`: `Tools fixture: Use “echo” with text "line one\nline <two>"`,
+		``:                                `Tools fixture: Use “reset-count” with no arguments`,
+	} {
+		tool := "echo"
+		if args == "" {
+			tool = "reset-count"
+		}
+		plan, err := host.Plan("acme.tools", tool, json.RawMessage(args))
+		if err != nil || plan.Question() != want {
+			t.Fatalf("question = %q, %v; want %q", plan.Question(), err, want)
+		}
 	}
-	plan, err := host.Plan(ctx, "acme.tools", "reset-count", nil)
-	if err != nil || plan.Question() != "Tools fixture: Reset the count from 0 to 0" {
-		t.Fatalf("plan = %+v, %v", plan, err)
+	result, err := host.Call(ctx, "acme.tools", "echo", json.RawMessage(`{"text":"hi"}`), nil)
+	if err != nil || string(result) != `{"described":0,"text":"hi"}` {
+		t.Fatalf("result = %s, %v; the extension ran before consent", result, err)
+	}
+}
+
+// A call that asks every time runs only by redeeming the grant of that exact call, once.
+func TestAnAskingToolRunsOnlyOnItsOwnGrantOnce(t *testing.T) {
+	h := toolsHarness(t)
+	host := NewAIToolHost(func() AIToolSource { return h.m })
+	ctx, cancel := context.WithTimeout(context.Background(), waitTimeout)
+	defer cancel()
+	plan, err := host.Plan("acme.tools", "reset-count", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if plan.Tool.Revision == "" {
+		t.Fatal("the plan does not name the extension's source revision")
+	}
+	if _, err := host.Call(ctx, "acme.tools", "reset-count", nil, nil); !errors.Is(err, api.ErrPermission) {
+		t.Fatalf("no grant: err = %v", err)
+	}
+	other := plan.EffectBinding()
+	other.Tool = "echo"
+	if _, err := host.Call(ctx, "acme.tools", "reset-count", nil, protocol.MintEffectGrant(other)); !errors.Is(err, api.ErrPermission) {
+		t.Fatalf("a grant of another call: err = %v", err)
+	}
+	grant := protocol.MintEffectGrant(plan.EffectBinding())
+	if _, err := host.Call(ctx, "acme.tools", "reset-count", nil, grant); err != nil {
+		t.Fatalf("the granted call: %v", err)
+	}
+	if _, err := host.Call(ctx, "acme.tools", "reset-count", nil, grant); !errors.Is(err, api.ErrPermission) {
+		t.Fatalf("a replayed grant: err = %v", err)
 	}
 }
 

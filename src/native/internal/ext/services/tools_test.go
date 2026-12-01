@@ -11,8 +11,8 @@ import (
 
 // recordingTools is a tool host with one tool of each kind that matters here, which records the calls it runs.
 type recordingTools struct {
-	ran      []string
-	approved []bool
+	ran    []string
+	grants []*protocol.EffectGrant
 }
 
 var toolClasses = map[string]api.AIToolClass{"forecast": api.AIToolRead, "history": api.AIToolSensitiveRead, "forget": api.AIToolDestructive}
@@ -21,14 +21,14 @@ func (r *recordingTools) List(string) []api.AIToolRecord {
 	return []api.AIToolRecord{{ExtensionID: "acme.weather", Name: "forecast", Class: api.AIToolRead}}
 }
 
-func (r *recordingTools) Plan(_ context.Context, extensionID, tool string, args json.RawMessage) (protocol.ToolPlan, error) {
+func (r *recordingTools) Plan(extensionID, tool string, args json.RawMessage) (protocol.ToolPlan, error) {
 	record := api.AIToolRecord{ExtensionID: extensionID, ExtensionTitle: "Weather", Name: tool, Class: toolClasses[tool]}
-	return protocol.ToolPlan{Tool: record, Args: args, Description: "Forget the saved cities"}, nil
+	return protocol.ToolPlan{Tool: record, Args: json.RawMessage(`{"city":"Oslo"}`)}, nil
 }
 
-func (r *recordingTools) Call(_ context.Context, _, tool string, _ json.RawMessage, approved bool) (json.RawMessage, error) {
+func (r *recordingTools) Call(_ context.Context, _, tool string, _ json.RawMessage, grant *protocol.EffectGrant) (json.RawMessage, error) {
 	r.ran = append(r.ran, tool)
-	r.approved = append(r.approved, approved)
+	r.grants = append(r.grants, grant)
 	return json.RawMessage(`{"ok":true}`), nil
 }
 
@@ -57,18 +57,22 @@ func TestToolsNeedTheToolsCapabilityAndAPaletteRunToCall(t *testing.T) {
 		t.Fatalf("a search ran a tool: %v", tools.ran)
 	}
 	mustOK(t, serveTool(caller, protocol.MethodRun, "forecast"))
-	if len(questions) != 0 || len(tools.ran) != 1 || tools.approved[0] {
-		t.Fatalf("a read asked %v, ran %v approved %v", questions, tools.ran, tools.approved)
+	if len(questions) != 0 || len(tools.ran) != 1 || tools.grants[0] != nil {
+		t.Fatalf("a read asked %v, ran %v with grants %v", questions, tools.ran, tools.grants)
 	}
 }
 
-// A destructive tool asks the palette with the extension's description, and runs with the user's approval.
-func TestADestructiveToolAsksAndRunsApproved(t *testing.T) {
+// A destructive tool asks the palette with the host's own words for the call, and runs with a grant bound to that call.
+func TestADestructiveToolAsksAndRunsWithAGrantForThatCall(t *testing.T) {
 	tools := &recordingTools{}
 	var questions []Question
 	mustOK(t, serveTool(toolCaller(tools, &questions, true), protocol.MethodRun, "forget"))
-	if len(questions) != 1 || questions[0].Action != "Weather: Forget the saved cities" || !tools.approved[0] {
-		t.Fatalf("questions %+v, approved %v", questions, tools.approved)
+	if len(questions) != 1 || questions[0].Action != `Weather: Use “forget” with city "Oslo"` || tools.grants[0] == nil {
+		t.Fatalf("questions %+v, grants %v", questions, tools.grants)
+	}
+	call := protocol.EffectBinding{ExtensionID: "acme.weather", Tool: "forget", Args: `{"city":"Oslo"}`, Class: api.AIToolDestructive}
+	if err := tools.grants[0].Redeem(call); err != nil {
+		t.Fatalf("the grant does not allow the call the user was asked about: %v", err)
 	}
 }
 
@@ -86,8 +90,8 @@ func TestASensitiveReadAsksButIsNotApprovedToRemove(t *testing.T) {
 	tools := &recordingTools{}
 	var questions []Question
 	mustOK(t, serveTool(toolCaller(tools, &questions, true), protocol.MethodRun, "history"))
-	if len(questions) != 1 || tools.approved[0] {
-		t.Fatalf("questions %+v, approved %v", questions, tools.approved)
+	if len(questions) != 1 || tools.grants[0] != nil {
+		t.Fatalf("questions %+v, grants %v", questions, tools.grants)
 	}
 }
 
@@ -96,14 +100,12 @@ func TestAnExtensionCannotCallItsOwnToolsThroughTheService(t *testing.T) {
 	requireCode(t, serveTool(weather, protocol.MethodRun, "forecast"), api.CodeInvalid, "own tools")
 }
 
-// A request the user already allowed does not ask again when the tool removes data.
-func TestAnApprovedRequestDoesNotAskAgain(t *testing.T) {
+// A destructive service call asks every time, even inside a tool call the user allowed: that answer covers the call
+// alone, never what the tool's own code does next.
+func TestADestructiveServiceCallAsksEveryTime(t *testing.T) {
 	asked := 0
 	h := New(Deps{Confirm: func(context.Context, Question) (bool, error) { asked++; return false, nil }}, manifestFor("acme.weather"))
-	if err := h.confirmDestructive(protocol.WithUserApproval(context.Background()), "Remove 3 clipboard items"); err != nil || asked != 0 {
-		t.Fatalf("err = %v, asked %d", err, asked)
-	}
 	if err := h.confirmDestructive(context.Background(), "Remove 3 clipboard items"); err == nil || asked != 1 {
-		t.Fatalf("an unapproved request did not ask: err = %v, asked %d", err, asked)
+		t.Fatalf("a destructive call did not ask: err = %v, asked %d", err, asked)
 	}
 }

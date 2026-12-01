@@ -13,7 +13,6 @@ import (
 // AIToolSource is what the AI tool host reads and runs. *Manager implements it.
 type AIToolSource interface {
 	DeclaredAITools() []api.AIToolRecord
-	DescribeAITool(ctx context.Context, id string, call api.AIToolCall) (string, error)
 	CallAITool(ctx context.Context, id string, call api.AIToolCall) (json.RawMessage, error)
 }
 
@@ -48,29 +47,25 @@ func (h AIToolHost) List(query string) []api.AIToolRecord {
 	return out
 }
 
-// Plan checks the call and has the extension describe it. A failure of the extension's description is an
-// ExtensionToolError, as its text is the extension's.
-func (h AIToolHost) Plan(ctx context.Context, extensionID, tool string, args json.RawMessage) (protocol.ToolPlan, error) {
-	source, record, args, err := h.checkedCall(extensionID, tool, args)
-	if err != nil {
-		return protocol.ToolPlan{Tool: record, Args: args}, err
-	}
-	description, err := source.DescribeAITool(ctx, extensionID, api.AIToolCall{Name: tool, Args: args})
-	plan := protocol.ToolPlan{Tool: record, Args: args, Description: strings.TrimSpace(description)}
-	if err != nil {
-		return plan, protocol.ExtensionToolError{Err: err}
-	}
-	return plan, nil
+// Plan checks the call against the tool's declaration, from host data alone: no extension code runs and the extension
+// does not see the arguments before the user allows the call.
+func (h AIToolHost) Plan(extensionID, tool string, args json.RawMessage) (protocol.ToolPlan, error) {
+	_, record, args, err := h.checkedCall(extensionID, tool, args)
+	return protocol.ToolPlan{Tool: record, Args: args}, err
 }
 
-// Call checks the call again and runs it, with the user's approval on ctx when approved.
-func (h AIToolHost) Call(ctx context.Context, extensionID, tool string, args json.RawMessage, approved bool) (json.RawMessage, error) {
-	source, _, args, err := h.checkedCall(extensionID, tool, args)
+// Call checks the call again and runs it. A tool whose class asks every time runs only by redeeming grant, the user's
+// one-shot approval of exactly this call of this extension's current source; anything else is refused unrun.
+func (h AIToolHost) Call(ctx context.Context, extensionID, tool string, args json.RawMessage, grant *protocol.EffectGrant) (json.RawMessage, error) {
+	source, record, args, err := h.checkedCall(extensionID, tool, args)
 	if err != nil {
 		return nil, err
 	}
-	if approved {
-		ctx = protocol.WithUserApproval(ctx)
+	plan := protocol.ToolPlan{Tool: record, Args: args}
+	if api.AIToolAsksEachTime(record.Class) {
+		if err := grant.Redeem(plan.EffectBinding()); err != nil {
+			return nil, err
+		}
 	}
 	return source.CallAITool(ctx, extensionID, api.AIToolCall{Name: tool, Args: args})
 }

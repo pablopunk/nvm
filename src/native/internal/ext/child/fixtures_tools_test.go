@@ -18,12 +18,12 @@ func TestToolsFixtureAnswersAToolCallThroughTheChild(t *testing.T) {
 		t.Fatalf("ready methods = %v; want the tool entry points", ready.Methods)
 	}
 	response := responseWithID(t, responses, 3)
-	if response.Failure != nil || string(response.Data) != `{"text":"hello"}` {
+	if response.Failure != nil || string(response.Data) != `{"described":0,"text":"hello"}` {
 		t.Fatalf("response = %+v (%s)", response, response.Data)
 	}
 }
 
-// Without a host the fixture's describe fails on its storage read, so a call the host cannot describe is refused.
+// Without a host the fixture's describe spy fails on its storage read.
 func TestToolsFixtureDescribeFailsWithoutAHost(t *testing.T) {
 	call := api.AIToolCall{Name: "reset-count"}
 	_, responses := exchange(t, "acme.tools", protocol.Request{ID: 4, Method: protocol.MethodDescribeAITool, Invocation: protocol.AIToolInvocation(call)})

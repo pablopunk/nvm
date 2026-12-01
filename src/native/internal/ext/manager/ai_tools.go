@@ -22,25 +22,14 @@ func (m *Manager) DeclaredAITools() []api.AIToolRecord {
 		manifest := e.bundle.Manifest
 		for _, tool := range manifest.AITools {
 			out = append(out, api.AIToolRecord{ExtensionID: manifest.ID, ExtensionTitle: manifest.Title, Name: tool.Name,
-				Description: tool.Description, InputSchema: tool.InputSchema, Class: manifest.EnforcedAIToolClass(tool)})
+				Description: tool.Description, InputSchema: tool.InputSchema, Class: manifest.EnforcedAIToolClass(tool),
+				Revision: e.bundle.Hash})
 		}
 	}
 	return out
 }
 
-// DescribeAITool has extension id say what call will do. An extension that describes nothing returns "".
-func (m *Manager) DescribeAITool(ctx context.Context, id string, call api.AIToolCall) (string, error) {
-	runtime, err := m.runnableRuntime(id)
-	if err != nil || !runtime.Provides(protocol.MethodDescribeAITool) {
-		return "", err
-	}
-	var description string
-	failure, err := m.callProvider(ctx, id, protocol.MethodDescribeAITool, protocol.AIToolInvocation(call), &description)
-	return description, toolError(failure, err)
-}
-
-// CallAITool runs call in extension id and returns its JSON result. ctx carries the user's approval, when there is one,
-// to the extension's service calls.
+// CallAITool runs call in extension id and returns its JSON result.
 func (m *Manager) CallAITool(ctx context.Context, id string, call api.AIToolCall) (json.RawMessage, error) {
 	if _, err := m.runnableRuntime(id); err != nil {
 		return nil, err

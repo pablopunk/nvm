@@ -13,10 +13,11 @@ import (
 // api.ErrInvalidInput and runs nothing.
 type AIToolHost interface {
 	List(query string) []api.AIToolRecord
-	// Plan finds the tool, checks args against its input and has the extension describe the call, without running it.
-	Plan(ctx context.Context, extensionID, tool string, args json.RawMessage) (protocol.ToolPlan, error)
-	// Call runs the tool. approved marks a call the user allowed, so the tool's own service calls do not ask again.
-	Call(ctx context.Context, extensionID, tool string, args json.RawMessage, approved bool) (json.RawMessage, error)
+	// Plan finds the tool and checks args against its input from host data alone, without running extension code.
+	Plan(extensionID, tool string, args json.RawMessage) (protocol.ToolPlan, error)
+	// Call runs the tool. A tool whose class asks every time needs grant, the user's one-shot approval of this exact
+	// call; it covers the call alone, never the tool's own service calls.
+	Call(ctx context.Context, extensionID, tool string, args json.RawMessage, grant *protocol.EffectGrant) (json.RawMessage, error)
 }
 
 // serveTools lists the AI tools of enabled extensions with the tools declaration and, from a palette action or a
@@ -56,21 +57,29 @@ func (h *Handler) callTool(ctx context.Context, call protocol.ServiceCall) (json
 	case args.ExtensionID == h.manifest.ID:
 		return nil, invalid("an extension runs its own tools directly, not through the tools service")
 	}
-	plan, err := h.deps.Tools.Plan(ctx, args.ExtensionID, args.Tool, args.Args)
+	plan, err := h.deps.Tools.Plan(args.ExtensionID, args.Tool, args.Args)
 	if err != nil {
 		return nil, err
 	}
-	approved := aiToolAsksEachTime(plan.Tool.Class)
-	if approved || plan.Tool.Class == api.AIToolSensitiveRead {
-		if err := h.confirmDestructive(ctx, plan.Question()); err != nil {
-			return nil, err
-		}
+	grant, err := h.approvedEffect(ctx, plan)
+	if err != nil {
+		return nil, err
 	}
-	return h.deps.Tools.Call(ctx, args.ExtensionID, args.Tool, plan.Args, approved)
+	return h.deps.Tools.Call(ctx, args.ExtensionID, args.Tool, plan.Args, grant)
 }
 
-// aiToolAsksEachTime reports whether every call of the class needs the user's allow. Only such a call runs with the
-// user's approval, so a tool asked about once for a read never removes data unasked.
-func aiToolAsksEachTime(class api.AIToolClass) bool {
-	return class == api.AIToolDestructive || class == api.AIToolExternal || class == api.AIToolSetting
+// approvedEffect asks the user about a call whose class asks, and for a class that asks every time mints the one-shot
+// grant of the exact call the user allowed. A sensitive read is asked about and gets no grant: it changes nothing.
+func (h *Handler) approvedEffect(ctx context.Context, plan protocol.ToolPlan) (*protocol.EffectGrant, error) {
+	asksEachTime := api.AIToolAsksEachTime(plan.Tool.Class)
+	if !asksEachTime && plan.Tool.Class != api.AIToolSensitiveRead {
+		return nil, nil
+	}
+	if err := h.confirmDestructive(ctx, plan.Question()); err != nil {
+		return nil, err
+	}
+	if !asksEachTime {
+		return nil, nil
+	}
+	return protocol.MintEffectGrant(plan.EffectBinding()), nil
 }
