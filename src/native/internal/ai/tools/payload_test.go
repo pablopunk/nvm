@@ -33,12 +33,12 @@ func TestTheApprovedPayloadIsShownInFull(t *testing.T) {
 // Characters that draw nothing or reorder the text are written out, so what the user reads is what runs.
 func TestHiddenCharactersInThePayloadAreWrittenOut(t *testing.T) {
 	r := newRig(t)
-	got := r.summary("copy_text", map[string]string{"text": "safe‮txt.exe​\x07\nnext"})
+	got := r.summary("copy_text", map[string]string{"text": "safe\u202Etxt.exe\u200B\x07\nnext"})
 	want := `safe\u{202E}txt.exe\u{200B}\u{0007}` + "\nnext"
 	if got != want {
 		t.Fatalf("shown %q; want %q", got, want)
 	}
-	if got := r.summary("open_url", openURL("https://example.com/​path")); got != `https://example.com/\u{200B}path` {
+	if got := r.summary("open_url", openURL("https://example.com/\u200Bpath")); got != `https://example.com/\u{200B}path` {
 		t.Fatalf("shown %q", got)
 	}
 }
