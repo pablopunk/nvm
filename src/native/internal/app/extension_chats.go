@@ -29,21 +29,19 @@ func (c extensionChats) List() []api.ChatSummary {
 	return out
 }
 
-// Get returns one chat with its transcript, and false when the store has no chat with the id. A private turn's content
-// is its durable form, stubs, whether the turn is still live or settled.
+// Get returns one chat with its transcript as every extension but the host's chat view reads it: a private turn's
+// content as stubs, live or settled, and every tool row as its name and status alone (see extensionFacingMessages).
 func (c extensionChats) Get(chatID string) (api.ChatDetail, bool) {
-	return c.detail(chatID, chat.DurableMessages)
+	return c.detail(chatID, extensionFacingMessages)
 }
 
-// GetLive is Get with a private turn's live content whole, for the host's own chat view alone.
+// GetLive is the chat whole, a private turn's live content and its tool rows included, for the host's own chat view.
 func (c extensionChats) GetLive(chatID string) (api.ChatDetail, bool) {
-	return c.detail(chatID, liveMessages)
+	return c.detail(chatID, hostChatViewMessages)
 }
 
-func liveMessages(messages []chat.Message) []chat.Message { return messages }
-
-// detail is the chat with id as an extension reads it, its messages in the form shown gives them.
-func (c extensionChats) detail(chatID string, shown func([]chat.Message) []chat.Message) (api.ChatDetail, bool) {
+// detail is the chat with id, its messages in the form shown gives them.
+func (c extensionChats) detail(chatID string, shown func([]chat.Message) []api.ChatMessage) (api.ChatDetail, bool) {
 	var detail api.ChatDetail
 	found := false
 	c.p.onChatsThread(func() {
@@ -54,12 +52,7 @@ func (c extensionChats) detail(chatID string, shown func([]chat.Message) []chat.
 		if !ok {
 			return
 		}
-		visible := shown(record.Messages)
-		messages := make([]api.ChatMessage, 0, len(visible))
-		for _, message := range visible {
-			messages = append(messages, apiChatMessage(message))
-		}
-		detail, found = api.ChatDetail{ChatSummary: chatSummary(record), Messages: messages}, true
+		detail, found = api.ChatDetail{ChatSummary: chatSummary(record), Messages: shown(record.Messages)}, true
 	})
 	return detail, found
 }

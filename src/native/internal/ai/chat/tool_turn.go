@@ -1,18 +1,36 @@
 package chat
 
 import (
+	"slices"
+
 	"github.com/pablopunk/nvm/native/internal/ai/agent"
 	"github.com/pablopunk/nvm/native/internal/backend"
 )
 
 // endReply closes the streaming reply of a model turn that asked for tools: it keeps the text and attaches the calls.
+// An engine that reports its calls one at a time, as Pi does, adds each later call to the reply that already closed, so
+// every call has the reply that owns it and the host's correlation ID in a private turn (see withHostCallMetadata).
 func (s *Service) endReply(id string, calls []backend.ToolCall) {
 	_ = s.mutate(id, func(c *Chat) {
 		if index := streamingIndex(c); index >= 0 {
 			c.Messages[index].Status = StatusComplete
 			c.Messages[index].Calls = calls
+			return
+		}
+		if index := lastReplyIndex(c); index >= 0 {
+			c.Messages[index].Calls = append(slices.Clone(c.Messages[index].Calls), calls...)
 		}
 	})
+}
+
+// lastReplyIndex returns the position of the chat's last assistant reply, or -1.
+func lastReplyIndex(c *Chat) int {
+	for i := len(c.Messages) - 1; i >= 0; i-- {
+		if c.Messages[i].Author == AuthorAssistant {
+			return i
+		}
+	}
+	return -1
 }
 
 // beginReply starts the streaming reply of the next model turn of a run.
