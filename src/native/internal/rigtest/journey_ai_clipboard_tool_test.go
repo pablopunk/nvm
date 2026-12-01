@@ -64,5 +64,6 @@ func TestJourneyAIProgramReadsClipboardHistoryAfterOneQuestion(t *testing.T) {
 	if later := lastProgramResult(t, fake); strings.Contains(later, copied) || !strings.Contains(later, "[private result hidden]") {
 		t.Fatalf("the next turn replays the private read: %q", tailOf(later, 600))
 	}
+	modelNeverReceived(t, fake, aiClipboardRead)
 	shoot(t, app, "ai-clipboard-3-next-turn-keeps-a-stub")
 }

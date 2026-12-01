@@ -59,14 +59,22 @@ func TestJourneyAIProgramClipboardReadStopsExtensionTools(t *testing.T) {
 	if later := lastProgramResult(t, fake); strings.Contains(later, canary) {
 		t.Fatalf("the next turn replays the private read: %q", tailOf(later, 600))
 	}
+	modelNeverReceived(t, fake, aiCopyRefused)
 	shoot(t, app, "ai-clipboard-copy-2-next-turn-keeps-a-stub")
 }
 
-// modelNeverReceived fails when any chat request the model received holds text.
+// modelNeverReceived fails when any chat request the model received holds text, such as a private turn's own answer,
+// which only a later turn's history could carry.
 func modelNeverReceived(t *testing.T, fake *FakeBackend, text string) {
 	t.Helper()
+	modelNeverReceivedAfter(t, fake, 0, text)
+}
+
+// modelNeverReceivedAfter fails when a chat request from the first-th on holds text.
+func modelNeverReceivedAfter(t *testing.T, fake *FakeBackend, first int, text string) {
+	t.Helper()
 	for i, body := range chatRequestBodies(fake) {
-		if strings.Contains(body, text) {
+		if i >= first && strings.Contains(body, text) {
 			t.Fatalf("chat request %d sent %q to the model", i, text)
 		}
 	}
