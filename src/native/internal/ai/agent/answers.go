@@ -13,16 +13,16 @@ type Answers struct {
 	answers map[string]bool
 }
 
-// Earlier is the answer the user gave to scope earlier in the turn, when there is one.
-func (a *Answers) Earlier(scope string) (allowed, answered bool) {
+// LookupDecision is the answer the user gave to scope earlier in the turn, when there is one.
+func (a *Answers) LookupDecision(scope string) (allowed, answered bool) {
 	a.mu.Lock()
 	defer a.mu.Unlock()
 	allowed, answered = a.answers[scope]
 	return allowed, answered
 }
 
-// Keep remembers the user's answer to scope for the rest of the turn.
-func (a *Answers) Keep(scope string, allowed bool) {
+// RememberDecision remembers the user's answer to scope for the rest of the turn.
+func (a *Answers) RememberDecision(scope string, allowed bool) {
 	a.mu.Lock()
 	defer a.mu.Unlock()
 	if a.answers == nil {

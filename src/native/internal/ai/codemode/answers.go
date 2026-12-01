@@ -15,7 +15,7 @@ func answerScope(k key, scope string, call protocol.ServiceCall) string {
 // earlierAnswer is the user's answer to the same question earlier in this turn, when there was one the gate keeps. Every
 // program of the turn shares the answers, so a refusal in one program holds in the next.
 func (g *gate) earlierAnswer(scope string) (allowed, answered bool) {
-	return g.answers.Earlier(answerKey(scope))
+	return g.answers.LookupDecision(answerKey(scope))
 }
 
 // answerKey keeps a program call's answers apart from the turn's own tool calls in the answers they share.
@@ -28,8 +28,8 @@ func answerKey(scope string) string {
 func (g *gate) keepAnswer(class Class, scope string, answer outcome) {
 	switch {
 	case answer == outcomeDeclined:
-		g.answers.Keep(answerKey(scope), false)
+		g.answers.RememberDecision(answerKey(scope), false)
 	case answer == outcomeRan && class.allowCoversRepeats():
-		g.answers.Keep(answerKey(scope), true)
+		g.answers.RememberDecision(answerKey(scope), true)
 	}
 }

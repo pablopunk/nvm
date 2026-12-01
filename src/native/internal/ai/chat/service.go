@@ -3,6 +3,7 @@ package chat
 import (
 	"context"
 	"slices"
+	"strings"
 	"time"
 
 	"github.com/pablopunk/nvm/native/internal/ai/agent"
@@ -53,6 +54,14 @@ type Options struct {
 	// Engine returns the engine that drives the replies of a chat, or nil for the native loop. It runs on the UI thread
 	// and is asked for every turn, so it returns the same engine for a chat as long as the chat should keep its context.
 	Engine func(chat Chat) agent.Engine
+}
+
+// Toolset is the tools a conversation may call and the policy each call passes before it runs.
+type Toolset struct {
+	Registry *agent.Registry
+	Policy   agent.Policy
+	// BuilderTurn binds builder callbacks to this toolset's turn, never a later turn of the same chat.
+	BuilderTurn *BuilderTurn
 }
 
 // Service runs the chats: it sends a message, streams the reply into the transcript, stops or repeats a turn,
@@ -202,6 +211,35 @@ func (s *Service) Expire() ([]string, error) {
 	return removed, err
 }
 
+// Send adds text as the user's message and starts a reply. Without a connected account the message is kept and a
+// sign-in notice follows it, so the transcript shows what happened.
+func (s *Service) Send(id, text string) error {
+	return s.SendWithImages(id, text, nil)
+}
+
+// SendWithImages is Send with pictures the message carries. A message may be pictures alone.
+func (s *Service) SendWithImages(id, text string, images []Image) error {
+	text = strings.TrimSpace(text)
+	switch {
+	case text == "" && len(images) == 0:
+		return ErrEmpty
+	case s.Busy(id):
+		return ErrBusy
+	}
+	err := s.mutate(id, func(c *Chat) {
+		message := s.message(AuthorUser, text, StatusComplete)
+		message.Images = images
+		c.Messages = append(c.Messages, message)
+		if c.Title == "" {
+			c.Title = TitleFor(titleText(text))
+		}
+	})
+	if err != nil {
+		return err
+	}
+	return s.startTurn(id)
+}
+
 // Retitle names the chat id. A chat an extension action opens is named before its first message, so the list and the
 // transcript show what it edits.
 func (s *Service) Retitle(id, title string) error {
@@ -228,7 +266,7 @@ func (s *Service) Regenerate(id string) error {
 	if !asked {
 		return ErrNothingToAsk
 	}
-	return s.startTurn(id, "")
+	return s.startTurn(id)
 }
 
 // Stop cancels the turn of the chat. The reply keeps the text it has; the turn settles on the UI thread.
@@ -290,7 +328,7 @@ func (s *Service) resolveTiers(client *backend.Client) {
 }
 
 // startTurn starts a reply to the chat's last message. Without a connected account it writes the sign-in notice.
-func (s *Service) startTurn(id string, typed typedMessage) error {
+func (s *Service) startTurn(id string) error {
 	chat, ok := s.Chat(id)
 	if !ok {
 		return ErrNotFound
@@ -307,7 +345,7 @@ func (s *Service) startTurn(id string, typed typedMessage) error {
 	if err != nil {
 		return err
 	}
-	setup, builderTurn := s.setupFor(chat, typed)
+	setup, builderTurn := s.setupFor(chat)
 	r := newRun(s.startAgent(chat, history, setup), chat.Kind, chat.Tier, s.opts.Clock.Now())
 	r.builderTurn = builderTurn
 	s.runs[id] = r

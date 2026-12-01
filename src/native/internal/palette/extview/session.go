@@ -29,9 +29,6 @@ type Session struct {
 	chatRenderer *aichat.ExtensionChat
 	chatCopies   *chatCopyState
 	chatRevision uint64
-	// typedComposerText is the text the user typed whole into this session's chat composer, set only while the result
-	// of its submit is applied; see takeTypedComposerText.
-	typedComposerText string
 	// chatSideSession and chatSidePage are the side page of a chat view, kept between renders.
 	chatSideSession       *Session
 	chatSidePage          *palette.View

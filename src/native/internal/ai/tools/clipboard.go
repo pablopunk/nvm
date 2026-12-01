@@ -63,9 +63,12 @@ type copyArgs struct {
 	Text string `json:"text"`
 }
 
-func (c clipboardTools) runCopy(_ context.Context, args json.RawMessage) (agent.Result, error) {
+func (c clipboardTools) runCopy(ctx context.Context, args json.RawMessage) (agent.Result, error) {
 	var in copyArgs
 	if err := decodeArgs(args, &in); err != nil {
+		return agent.Result{}, err
+	}
+	if err := ctx.Err(); err != nil {
 		return agent.Result{}, err
 	}
 	if err := c.deps.Clipboard.WriteText(in.Text); err != nil {

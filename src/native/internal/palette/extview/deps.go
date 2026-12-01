@@ -144,13 +144,9 @@ type Deps struct {
 // ChatPages is the chat store as the chat actions use it. Start creates a chat of kind (conversation or builder), bound to
 // extension when it is not empty, and sends prompt first when it is not empty; it returns the chat's ID. The built-in shows
 // the chat, so the store never builds a page. Send with an empty text and no pictures allows a tool call that waits.
-// SendTyped sends text the user typed whole into the composer, the one message that may grant its own launch, and
-// StartTyped starts a conversation with such a message.
 type ChatPages interface {
 	Start(kind, prompt, extension string) (chatID string, err error)
-	StartTyped(prompt string) (chatID string, err error)
 	Send(chatID, text string, images []chat.Image) error
-	SendTyped(chatID, text string) error
 	Regenerate(chatID string) error
 	Decide(chatID, callID string, allow bool) error
 	Stop(chatID string)

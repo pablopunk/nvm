@@ -98,25 +98,6 @@ func (c extensionChatPages) Start(kind, prompt, extension string) (string, error
 	return record.ID, nil
 }
 
-// StartTyped creates a conversation and sends prompt, which the user typed whole into a new chat's composer, as its first
-// message, so it may grant the launch it asks for. It returns the chat's ID.
-func (c extensionChatPages) StartTyped(prompt string) (string, error) {
-	if c.p.chats == nil {
-		return "", errChatsUnavailable
-	}
-	chatKind, tier := startedChatKind("conversation")
-	record, err := c.p.chats.NewChat(chatKind, tier)
-	if err != nil {
-		return "", err
-	}
-	c.p.onUI(func() {
-		if err := c.p.chats.SendTyped(record.ID, prompt); err != nil {
-			log.Println("chat: could not send:", err)
-		}
-	})
-	return record.ID, nil
-}
-
 // openOwner returns the chat that owns an extension, after sending prompt to it when there is one.
 func (c extensionChatPages) openOwner(chatID, prompt string) string {
 	if prompt != "" {
@@ -156,14 +137,6 @@ func (c extensionChatPages) Send(chatID, text string, images []chat.Image) error
 		return nil
 	}
 	return c.p.chats.SendWithImages(chatID, text, images)
-}
-
-// SendTyped sends text the user typed whole into the chat's composer, which may grant the launch it asks for.
-func (c extensionChatPages) SendTyped(chatID, text string) error {
-	if c.p.chats == nil {
-		return errChatsUnavailable
-	}
-	return c.p.chats.SendTyped(chatID, text)
 }
 
 // Stop ends the reply the chat with id is streaming.

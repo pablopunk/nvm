@@ -42,3 +42,13 @@ func TestHiddenCharactersInThePayloadAreWrittenOut(t *testing.T) {
 		t.Fatalf("shown %q", got)
 	}
 }
+
+// A text that spells out a code point reads apart from the character it names: its backslash is doubled.
+func TestASpelledOutCodePointNeverReadsAsTheCharacter(t *testing.T) {
+	r := newRig(t)
+	spelled := r.summary("copy_text", map[string]string{"text": `a\u{202E}b`})
+	hidden := r.summary("copy_text", map[string]string{"text": "a\u202Eb"})
+	if spelled != `a\\u{202E}b` || hidden != `a\u{202E}b` || spelled == hidden {
+		t.Fatalf("the spelled text shows %q and the hidden character %q", spelled, hidden)
+	}
+}

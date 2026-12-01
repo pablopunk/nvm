@@ -7,7 +7,6 @@ import (
 	"sync/atomic"
 	"testing"
 
-	"github.com/pablopunk/nvm/native/internal/backend"
 	"github.com/pablopunk/nvm/native/internal/platform/fake"
 )
 
@@ -42,47 +41,14 @@ func TestARefusalDoesNotCoverAnotherResource(t *testing.T) {
 	}
 }
 
-// onceWaiver waives the first call whose arguments it names.
-type onceWaiver struct {
-	arguments string
-	spent     atomic.Bool
-}
-
-func (w *onceWaiver) Waive(call backend.ToolCall, tool Tool) (Tool, bool) {
-	return tool, CanonicalArguments(json.RawMessage(call.Function.Arguments)) == w.arguments && w.spent.CompareAndSwap(false, true)
-}
-
-// boundWaiver waives every call and runs its own bound tool in place of the call's.
-type boundWaiver struct{ runs *atomic.Int32 }
-
-func (w boundWaiver) Waive(_ backend.ToolCall, tool Tool) (Tool, bool) {
-	tool.Run = func(context.Context, json.RawMessage) (Result, error) {
-		w.runs.Add(1)
-		return Result{Text: "bound"}, nil
-	}
-	return tool, true
-}
-
-// A waived call runs the tool the waiver bound, not a fresh run of the call's tool.
-func TestAWaivedCallRunsTheWaiversBoundTool(t *testing.T) {
-	var runs, bound atomic.Int32
-	model := NewScriptedModel(callChunks(call(0, "d1", "delete", `{"text":"file"}`)), textTurn("Done."))
-	s := setup(model, registry(t, confirmingEcho(&runs)), fake.NewClock())
-	s.Waiver = boundWaiver{runs: &bound}
-	answering(t, Start(context.Background(), s, user("x")), true)
-	if runs.Load() != 0 || bound.Load() != 1 {
-		t.Fatalf("the call's tool ran %d times and the bound one %d; want only the bound one", runs.Load(), bound.Load())
-	}
-}
-
-// A tool that names its resource makes every spelling of one resource share the refusal, while another resource asks.
-func TestARefusalCoversEverySpellingOfTheNamedResource(t *testing.T) {
+// A tool that prepares its target makes every spelling of one target share the refusal, while another target asks.
+func TestARefusalCoversEverySpellingOfThePreparedTarget(t *testing.T) {
 	var runs atomic.Int32
 	tool := confirmingEcho(&runs)
-	tool.Resource = func(args json.RawMessage) (string, bool) {
+	tool.Prepare = func(args json.RawMessage) (Prepared, error) {
 		var in struct{ Text string }
 		_ = json.Unmarshal(args, &in)
-		return strings.ToLower(strings.TrimSpace(in.Text)), true
+		return Prepared{Target: strings.ToLower(strings.TrimSpace(in.Text))}, nil
 	}
 	model := NewScriptedModel(
 		callChunks(call(0, "d1", "delete", `{"text":"File"}`)),
@@ -95,24 +61,6 @@ func TestARefusalCoversEverySpellingOfTheNamedResource(t *testing.T) {
 	}
 	if retry := eventsOf(events, EventToolEnd)[1]; retry.Outcome != "Refused by you earlier" {
 		t.Fatalf("the second spelling ended %+v", retry)
-	}
-}
-
-// A waived call runs without its question; the host's waiver decides, and the next call asks again.
-func TestAWaivedCallRunsWithoutAskingAndTheNextOneAsks(t *testing.T) {
-	var runs atomic.Int32
-	model := NewScriptedModel(
-		callChunks(call(0, "d1", "delete", `{"text":"file"}`)),
-		callChunks(call(0, "d2", "delete", `{"text":"file"}`)),
-		textTurn("Done."))
-	s := setup(model, registry(t, confirmingEcho(&runs)), fake.NewClock())
-	s.Waiver = &onceWaiver{arguments: `{"text":"file"}`}
-	events := answering(t, Start(context.Background(), s, user("x")), true)
-	if approvals := len(eventsOf(events, EventApproval)); approvals != 1 || runs.Load() != 2 {
-		t.Fatalf("asked %d times and ran %d; want the second call asked and both run", approvals, runs.Load())
-	}
-	if first := eventsOf(events, EventApproval)[0]; first.Call.ID != "d2" {
-		t.Fatalf("asked about %q; want only the call after the waived one", first.Call.ID)
 	}
 }
 
