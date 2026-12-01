@@ -20,17 +20,32 @@ type ToolCallArgs struct {
 	Args        json.RawMessage `json:"args,omitempty"`
 }
 
-// ToolPlan is a tool call the host prepared before anyone approves it, from host data alone: the tool with the class
-// the host enforces, and the arguments as the host checked them. No extension code runs to make it. Host-only;
-// extensions never read it.
+// ToolPlan is a tool call the host prepared before anyone approves it, from host data alone: the tool as the host
+// declares it (the class it enforces, the extension's source revision and load, and whether its results are private)
+// and the arguments in their one normalized form (NormalizeArguments). No extension code runs to make it. The host asks
+// about a plan, binds the user's grant to it and dispatches that same plan; the dispatch refuses it once the extension
+// was reloaded or its class changed. Host-only; extensions never read it.
 type ToolPlan struct {
 	Tool api.AIToolRecord
 	Args json.RawMessage
 }
 
+// ToolOutcome is what a dispatched tool call returned and whether it holds private data: the plan's own mark, or a
+// private read made by the tool's nested service calls.
+type ToolOutcome struct {
+	Data    json.RawMessage
+	Private bool
+}
+
 // AIToolAsksEachTime reports whether every call of class waits for the user's answer, and runs only once per answer.
 func AIToolAsksEachTime(class api.AIToolClass) bool {
 	return class == api.AIToolDestructive || class == api.AIToolExternal || class == api.AIToolSetting
+}
+
+// AIToolNeedsGrant reports whether a call of class runs only on the user's grant of its plan: every class that asks,
+// the sensitive read included.
+func AIToolNeedsGrant(class api.AIToolClass) bool {
+	return AIToolAsksEachTime(class) || class == api.AIToolSensitiveRead
 }
 
 // AIToolInvocation carries a tool call to the extension: the tool's name in Ref.ID and its JSON arguments in Value.
@@ -66,9 +81,9 @@ func argumentsInWords(args json.RawMessage) string {
 	return "with " + strings.Join(parts, ", ")
 }
 
-// EffectBinding is what the user allowed when they allowed a tool call: the extension at its source revision, the tool,
-// its canonical arguments and the class the host enforced. The tool and its arguments are the call's target.
+// EffectBinding is what the user allowed when they allowed a tool call: the extension at its source revision and load,
+// the tool, its normalized arguments and the class the host enforced. The tool and its arguments are the call's target.
 func (p ToolPlan) EffectBinding() EffectBinding {
-	return EffectBinding{ExtensionID: p.Tool.ExtensionID, Revision: p.Tool.Revision, Tool: p.Tool.Name,
-		Args: CanonicalJSON(p.Args), Class: p.Tool.Class}
+	return EffectBinding{ExtensionID: p.Tool.ExtensionID, Revision: p.Tool.Revision, Generation: p.Tool.Generation, Tool: p.Tool.Name,
+		Args: string(p.Args), Class: p.Tool.Class}
 }

@@ -52,6 +52,11 @@ func (m *Manager) callProvider(ctx context.Context, id, method string, invocatio
 	if err != nil {
 		return nil, err
 	}
+	return m.callRuntime(ctx, runtime, id, method, invocation, into)
+}
+
+// callRuntime is callProvider on a runtime the caller already holds.
+func (m *Manager) callRuntime(ctx context.Context, runtime runner, id, method string, invocation *api.Invocation, into any) (*api.Failure, error) {
 	budget := m.config.BudgetFor(method)
 	callCtx, cancel := m.callContext(ctx, id, budget)
 	defer cancel()

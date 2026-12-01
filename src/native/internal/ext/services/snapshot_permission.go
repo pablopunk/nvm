@@ -21,6 +21,7 @@ func (h *Handler) serveMarked(ctx context.Context, call protocol.ServiceCall) pr
 		return protocol.ServiceReply{Failure: &failure}
 	}
 	result, err := h.dispatch(ctx, call)
+	markWhatTheCallRead(ctx, call)
 	if err != nil {
 		if _, ok := err.(snapshotPermissionDenied); ok {
 			data, _ := json.Marshal(result)

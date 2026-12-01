@@ -12,15 +12,18 @@ import (
 
 // AIToolSource is what the AI tool host reads and runs. *Manager implements it.
 type AIToolSource interface {
+	// DeclaredAITools lists the tools of the runnable extensions as the host enforces them, with the load each belongs to.
 	DeclaredAITools() []api.AIToolRecord
-	CallAITool(ctx context.Context, id string, call api.AIToolCall) (json.RawMessage, error)
+	// DispatchAITool runs a planned call on the load it was planned against, and refuses it unrun when that load, its
+	// source revision or the tool's class changed since.
+	DispatchAITool(ctx context.Context, plan protocol.ToolPlan) (json.RawMessage, error)
 }
 
 var errAIToolsUnavailable = fmt.Errorf("extension AI tools cannot be used before the extensions start: %w", api.ErrNotAvailable)
 
-// AIToolHost lists and runs the AI tools of enabled extensions, as services.AIToolHost says. It never runs a tool whose
-// arguments do not fit its input, and it looks the tool up again before each call, so a tool of an extension turned off
-// meanwhile does not run.
+// AIToolHost lists, plans and dispatches the AI tools of enabled extensions, as services.AIToolHost says. A plan holds
+// the arguments in their one normalized form, checked against the tool's input; dispatch runs that same plan and no
+// other.
 type AIToolHost struct {
 	source func() AIToolSource
 }
@@ -47,41 +50,43 @@ func (h AIToolHost) List(query string) []api.AIToolRecord {
 	return out
 }
 
-// Plan checks the call against the tool's declaration, from host data alone: no extension code runs and the extension
-// does not see the arguments before the user allows the call.
+// Plan finds the tool among the enabled extensions' tools, normalizes args once and checks that form against the
+// tool's input, from host data alone: no extension code runs and the extension does not see the arguments before the
+// user allows the call.
 func (h AIToolHost) Plan(extensionID, tool string, args json.RawMessage) (protocol.ToolPlan, error) {
-	_, record, args, err := h.checkedCall(extensionID, tool, args)
-	return protocol.ToolPlan{Tool: record, Args: args}, err
-}
-
-// Call checks the call again and runs it. A tool whose class asks every time runs only by redeeming grant, the user's
-// one-shot approval of exactly this call of this extension's current source; anything else is refused unrun.
-func (h AIToolHost) Call(ctx context.Context, extensionID, tool string, args json.RawMessage, grant *protocol.EffectGrant) (json.RawMessage, error) {
-	source, record, args, err := h.checkedCall(extensionID, tool, args)
-	if err != nil {
-		return nil, err
-	}
-	plan := protocol.ToolPlan{Tool: record, Args: args}
-	if protocol.AIToolAsksEachTime(record.Class) {
-		if err := grant.Redeem(plan.EffectBinding()); err != nil {
-			return nil, err
-		}
-	}
-	return source.CallAITool(ctx, extensionID, api.AIToolCall{Name: tool, Args: args})
-}
-
-// checkedCall finds the tool among the enabled extensions' tools and checks args against its input.
-func (h AIToolHost) checkedCall(extensionID, tool string, args json.RawMessage) (AIToolSource, api.AIToolRecord, json.RawMessage, error) {
 	source := h.source()
 	if source == nil {
-		return nil, api.AIToolRecord{}, args, errAIToolsUnavailable
+		return protocol.ToolPlan{Tool: api.AIToolRecord{ExtensionID: extensionID, Name: tool}, Args: args}, errAIToolsUnavailable
 	}
 	record, found := findAITool(source.DeclaredAITools(), extensionID, tool)
 	if !found {
-		return nil, record, args, fmt.Errorf("no enabled extension %q has the tool %q; list the tools first: %w", extensionID, tool, api.ErrInvalidInput)
+		return protocol.ToolPlan{Tool: record, Args: args}, fmt.Errorf("no enabled extension %q has the tool %q; list the tools first: %w", extensionID, tool, api.ErrInvalidInput)
 	}
-	args, err := checkAIToolArgs(record.InputSchema, args)
-	return source, record, args, err
+	normalized, err := checkAIToolArgs(record.InputSchema, args)
+	return protocol.ToolPlan{Tool: record, Args: normalized}, err
+}
+
+// Dispatch runs plan. A plan whose class asks the user runs only by redeeming grant, the user's one-shot approval of
+// exactly this plan; anything else is refused unrun. The outcome is private when the tool's results are, or when the
+// tool's nested service calls read private data; a nested dispatch marks its caller's record too. The outcome's mark
+// holds on failure as well, whose words may quote the data. The tool's nested service work ends with ctx.
+func (h AIToolHost) Dispatch(ctx context.Context, plan protocol.ToolPlan, grant *protocol.EffectGrant) (protocol.ToolOutcome, error) {
+	source := h.source()
+	if source == nil {
+		return protocol.ToolOutcome{}, errAIToolsUnavailable
+	}
+	if protocol.AIToolNeedsGrant(plan.Tool.Class) {
+		if err := grant.Redeem(plan.EffectBinding()); err != nil {
+			return protocol.ToolOutcome{}, err
+		}
+	}
+	reads := &protocol.PrivateReads{}
+	data, err := source.DispatchAITool(protocol.WithCallerScope(protocol.WithPrivateReads(ctx, reads)), plan)
+	outcome := protocol.ToolOutcome{Data: data, Private: plan.Tool.Private || reads.Read()}
+	if outcome.Private {
+		protocol.MarkPrivateRead(ctx)
+	}
+	return outcome, err
 }
 
 func findAITool(tools []api.AIToolRecord, extensionID, name string) (api.AIToolRecord, bool) {

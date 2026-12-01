@@ -11,13 +11,14 @@ import (
 type EffectBinding struct {
 	ExtensionID string
 	Revision    string
+	Generation  uint64
 	Tool        string
 	Args        string
 	Class       api.AIToolClass
 }
 
 // EffectGrant is the host's one-shot token for one effect the user allowed, such as an external, destructive or setting
-// tool call. The host mints it when the user answers, and the dispatch of the bound call redeems it once. It never
+// tool call or a sensitive read. The host mints it when the user answers, and the dispatch of the bound call redeems it once. It never
 // crosses to an extension, and it allows nothing else: a nested confirmation of the running tool, a second call or the
 // same call again asks the user on its own.
 type EffectGrant struct {
@@ -32,7 +33,7 @@ func MintEffectGrant(binding EffectBinding) *EffectGrant {
 }
 
 // Redeem spends the grant on the call it is bound to. It refuses a missing grant, one already spent, and one bound to
-// another extension, revision, tool, arguments or class, and then nothing runs.
+// another extension, revision, load, tool, arguments or class, and then nothing runs.
 func (g *EffectGrant) Redeem(call EffectBinding) error {
 	switch {
 	case g == nil:

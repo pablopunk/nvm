@@ -8,16 +8,18 @@ import (
 	"github.com/pablopunk/nvm/native/internal/ext/protocol"
 )
 
-// AIToolHost lists and runs the AI tools enabled extensions declare, for the tools service. A tool of a disabled
-// extension is unknown. A refusal, such as an unknown tool or arguments that do not fit its input, wraps
-// api.ErrInvalidInput and runs nothing.
+// AIToolHost lists, plans and dispatches the AI tools enabled extensions declare, for the tools service and the chat's
+// programs. A tool of a disabled extension is unknown. A refusal, such as an unknown tool or arguments that are
+// ambiguous or do not fit its input, wraps api.ErrInvalidInput and runs nothing.
 type AIToolHost interface {
 	List(query string) []api.AIToolRecord
-	// Plan finds the tool and checks args against its input from host data alone, without running extension code.
+	// Plan finds the tool, normalizes args once and checks them against its input from host data alone, without running
+	// extension code.
 	Plan(extensionID, tool string, args json.RawMessage) (protocol.ToolPlan, error)
-	// Call runs the tool. A tool whose class asks every time needs grant, the user's one-shot approval of this exact
-	// call; it covers the call alone, never the tool's own service calls.
-	Call(ctx context.Context, extensionID, tool string, args json.RawMessage, grant *protocol.EffectGrant) (json.RawMessage, error)
+	// Dispatch runs plan, the same plan the user was asked about. A class that asks needs grant, the user's one-shot
+	// approval of this plan; it covers the call alone, never the tool's own service calls. The dispatch refuses a plan
+	// whose extension was reloaded or whose class changed since.
+	Dispatch(ctx context.Context, plan protocol.ToolPlan, grant *protocol.EffectGrant) (protocol.ToolOutcome, error)
 }
 
 // serveTools lists the AI tools of enabled extensions with the tools declaration and, from a palette action or a
@@ -65,21 +67,18 @@ func (h *Handler) callTool(ctx context.Context, call protocol.ServiceCall) (json
 	if err != nil {
 		return nil, err
 	}
-	return h.deps.Tools.Call(ctx, args.ExtensionID, args.Tool, plan.Args, grant)
+	outcome, err := h.deps.Tools.Dispatch(ctx, plan, grant)
+	return outcome.Data, err
 }
 
-// approvedEffect asks the user about a call whose class asks, and for a class that asks every time mints the one-shot
-// grant of the exact call the user allowed. A sensitive read is asked about and gets no grant: it changes nothing.
+// approvedEffect asks the user about a call whose class asks, the sensitive read included, and mints the one-shot grant
+// of the plan the user allowed.
 func (h *Handler) approvedEffect(ctx context.Context, plan protocol.ToolPlan) (*protocol.EffectGrant, error) {
-	asksEachTime := protocol.AIToolAsksEachTime(plan.Tool.Class)
-	if !asksEachTime && plan.Tool.Class != api.AIToolSensitiveRead {
+	if !protocol.AIToolNeedsGrant(plan.Tool.Class) {
 		return nil, nil
 	}
 	if err := h.confirmDestructive(ctx, plan.Question()); err != nil {
 		return nil, err
-	}
-	if !asksEachTime {
-		return nil, nil
 	}
 	return protocol.MintEffectGrant(plan.EffectBinding()), nil
 }

@@ -8,10 +8,14 @@ import (
 	"github.com/pablopunk/nvm/native/internal/ext/api"
 )
 
+func approvedDeletePlan() ToolPlan {
+	args, _ := NormalizeArguments([]byte(`{ "id": "n1", "force": true }`))
+	return ToolPlan{Tool: api.AIToolRecord{ExtensionID: "acme.notes", Revision: "r1", Generation: 7, Name: "delete-note", Class: api.AIToolDestructive},
+		Args: args}
+}
+
 func approvedDelete() EffectBinding {
-	plan := ToolPlan{Tool: api.AIToolRecord{ExtensionID: "acme.notes", Revision: "r1", Name: "delete-note", Class: api.AIToolDestructive},
-		Args: json.RawMessage(`{ "id": "n1", "force": true }`)}
-	return plan.EffectBinding()
+	return approvedDeletePlan().EffectBinding()
 }
 
 // A grant allows the one call the user was asked about, once: a replay, other arguments, another tool, another source
@@ -22,6 +26,7 @@ func TestAnEffectGrantAllowsItsOwnCallOnce(t *testing.T) {
 		"other tool":      func(b *EffectBinding) { b.Tool = "delete-notes" },
 		"other extension": func(b *EffectBinding) { b.ExtensionID = "acme.other" },
 		"other revision":  func(b *EffectBinding) { b.Revision = "r2" },
+		"other load":      func(b *EffectBinding) { b.Generation = 8 },
 		"other class":     func(b *EffectBinding) { b.Class = api.AIToolExternal },
 	}
 	for name, change := range refusals {
@@ -32,8 +37,8 @@ func TestAnEffectGrantAllowsItsOwnCallOnce(t *testing.T) {
 		}
 	}
 	grant := MintEffectGrant(approvedDelete())
-	respelled := ToolPlan{Tool: api.AIToolRecord{ExtensionID: "acme.notes", Revision: "r1", Name: "delete-note", Class: api.AIToolDestructive},
-		Args: json.RawMessage(`{"force":true,"id":"n1"}`)}
+	respelled := approvedDeletePlan()
+	respelled.Args, _ = NormalizeArguments([]byte(`{"force":true,  "id":"n1"}`))
 	if err := grant.Redeem(respelled.EffectBinding()); err != nil {
 		t.Fatalf("the approved call, spelled another way: %v", err)
 	}
