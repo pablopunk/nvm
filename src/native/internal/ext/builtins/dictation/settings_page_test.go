@@ -69,16 +69,49 @@ func TestADownloadThatCannotStartSaysWhyAndKeepsThePageOpen(t *testing.T) {
 	}
 }
 
-// A saved microphone that is not connected keeps the Microphone row, with System Default to reset it, even when the
-// host lists no microphone.
-func TestASavedMicrophoneThatIsNotConnectedKeepsTheRowToResetIt(t *testing.T) {
+// A saved microphone that is not connected shows as a status row, never as a choice to step to, and the Microphone row
+// stays to reset it to System Default, even when the host lists no microphone.
+func TestASavedMicrophoneThatIsNotConnectedShowsAsAStatusBesideTheReset(t *testing.T) {
 	ctx := newContext()
 	ctx.dictation.devices = nil
 	ctx.settings.choose(t, map[string]any{SettingDeviceID: "mic-gone"})
-	row := settingsRow(t, run(t, New(Legacy{}), ctx, RefOpenSettings, nil, nil).View, SettingDeviceID)
-	want := []api.SettingChoice{{Value: defaultDeviceID, Title: systemDefaultTitle}, {Value: "mic-gone", Title: missingMicrophoneTitle}}
-	if len(row.Choices) != 2 || row.Choices[0] != want[0] || row.Choices[1] != want[1] || row.Subtitle != missingMicrophoneHint {
-		t.Fatalf("row %+v; want System Default and the missing microphone, with the reset hint", row)
+	view := run(t, New(Legacy{}), ctx, RefOpenSettings, nil, nil).View
+	row := settingsRow(t, view, SettingDeviceID)
+	if row.Kind != api.SettingRowAction || row.Action == nil || row.Action.Ref.ID != refUseSystemMicrophone {
+		t.Fatalf("row %+v; want the row to reset to System Default", row)
+	}
+	status := settingsRow(t, view, missingMicrophoneRowID)
+	if status.Kind != api.SettingRowStatus || status.Setting != "" || status.Action != nil || status.Title != missingMicrophoneTitle {
+		t.Fatalf("status %+v; want a row that only says the microphone is not connected", status)
+	}
+	if err := view.Settings.Validate(); err != nil {
+		t.Fatalf("the page does not validate: %v", err)
+	}
+	reset := run(t, New(Legacy{}), ctx, refUseSystemMicrophone, nil, nil)
+	if readSettings(ctx).DeviceID != defaultDeviceID || reset.Navigation != api.NavReplace {
+		t.Fatalf("reset %+v, microphone %q; want System Default saved and the page kept open", reset, readSettings(ctx).DeviceID)
+	}
+	for _, row := range reset.View.Settings.Rows {
+		if row.ID == missingMicrophoneRowID || row.ID == SettingDeviceID {
+			t.Fatalf("row %q still shows after the reset", row.ID)
+		}
+	}
+}
+
+// With another microphone listed, the missing one is still only a status: the Microphone row steps through the
+// system microphone and the listed ones.
+func TestAMissingMicrophoneIsNeverAChoice(t *testing.T) {
+	rows := microphoneRows([]api.DictationDevice{{ID: "mic-1", Title: "USB Mic"}}, "mic-gone")
+	if len(rows) != 2 || rows[1].ID != missingMicrophoneRowID {
+		t.Fatalf("rows %+v; want the Microphone row and the status", rows)
+	}
+	for _, choice := range rows[0].Choices {
+		if choice.Value == "mic-gone" {
+			t.Fatalf("choices %+v; want no choice of the missing microphone", rows[0].Choices)
+		}
+	}
+	if err := api.SettingsView("Dictation", rows...).Settings.Validate(); err != nil {
+		t.Fatal(err)
 	}
 }
 
@@ -96,8 +129,11 @@ func TestPreferencesCannotChooseAMicrophoneThatIsNotConnected(t *testing.T) {
 		}
 	}
 	unlisted := MicrophoneChoiceCheck(func() ([]api.DictationDevice, error) { return nil, errors.New("helper missing") })
-	if err := unlisted(json.RawMessage(`"mic-gone"`)); err != nil {
-		t.Fatalf("check with no device list = %v; want it accepted, since it cannot be checked", err)
+	if err := unlisted(json.RawMessage(`"mic-1"`)); err == nil || !strings.Contains(err.Error(), "helper missing") {
+		t.Fatalf("check with no device list = %v; want a new microphone refused, since it cannot be checked", err)
+	}
+	if err := unlisted(json.RawMessage(`"default"`)); err != nil {
+		t.Fatalf("check of System Default with no device list = %v; want it accepted", err)
 	}
 }
 

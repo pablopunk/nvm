@@ -63,3 +63,14 @@ func TestASettingsDownloadKeepsThePageOpenAndItsRefreshOffersRetryOnFailure(t *t
 		t.Fatal("the page kept refreshing after the download failed")
 	}
 }
+
+// A status row only says where something stands: it draws muted, has no action and cannot be chosen.
+func TestASettingsStatusRowCannotBeChosen(t *testing.T) {
+	view := api.SettingsView("Dictation Settings", api.SettingRow{ID: "missing", Kind: api.SettingRowStatus,
+		Title: "Chosen Microphone Not Connected", Subtitle: "Connect it again."})
+	page := NewSession(Deps{}, "nevermind.dictation", view).Open(&fakeHost{})
+	row := settingsRow(t, page, "", "Chosen Microphone Not Connected")
+	if !row.Disabled || len(row.Actions) != 0 || row.ID != "missing" {
+		t.Fatalf("row %+v; want a disabled row with no actions", row)
+	}
+}

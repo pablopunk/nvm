@@ -11,6 +11,7 @@ const (
 	refInstallModel        = "install-device-model"
 	refRefreshSettings     = "refresh-settings"
 	refCleanupNeedsAccount = "cleanup-needs-account"
+	refUseSystemMicrophone = "use-system-microphone"
 	dictionaryHint         = "One preferred term per line"
 	settingsSearchHint     = "Search Dictation Settings"
 	cleanupNeedsAccount    = "Sign in to Nevermind to use AI cleaning."
@@ -29,10 +30,7 @@ func (e Extension) openSettings(ctx api.Context) (api.Result, error) {
 // its row follows the download to the end or the failure.
 func settingsView(ctx api.Context) api.View {
 	model := deviceModelOrFailure(ctx)
-	var rows []api.SettingRow
-	if microphone, offered := microphoneRow(devicesOf(ctx), readSettings(ctx).DeviceID); offered {
-		rows = append(rows, microphone)
-	}
+	rows := microphoneRows(devicesOf(ctx), readSettings(ctx).DeviceID)
 	rows = append(rows,
 		engineRow(model),
 		cleanupRow(cleanupAvailable(ctx)),
@@ -63,23 +61,40 @@ func deviceModelOrFailure(ctx api.Context) api.DictationDeviceModel {
 	return model
 }
 
-// microphoneRow steps through the system microphone and each listed one. A saved microphone that is not listed stays a
-// choice, named as not connected, so the row is there to reset it to the system microphone.
-func microphoneRow(devices []api.DictationDevice, savedID string) (api.SettingRow, bool) {
+// microphoneRows are the Microphone row, which steps through the system microphone and each listed one, and a status
+// row when the saved microphone is not listed. With the system microphone the only one listed, the Microphone row is
+// there only to reset a missing microphone, as a Use System Default action.
+func microphoneRows(devices []api.DictationDevice, savedID string) []api.SettingRow {
 	choices := []api.SettingChoice{{Value: defaultDeviceID, Title: systemDefaultTitle}}
 	for _, device := range devices {
 		if !isDefaultDevice(device.ID) {
 			choices = append(choices, api.SettingChoice{Value: device.ID, Title: device.Title})
 		}
 	}
-	row := api.SettingRow{ID: SettingDeviceID, Kind: api.SettingRowChoice, Setting: SettingDeviceID, Title: "Microphone",
-		Icon: "mic", ActionTitle: "Next Microphone"}
-	if isMissingMicrophone(devices, savedID) {
-		choices = append(choices, api.SettingChoice{Value: savedID, Title: missingMicrophoneTitle})
-		row.Subtitle = missingMicrophoneHint
+	missing := isMissingMicrophone(devices, savedID)
+	var rows []api.SettingRow
+	switch {
+	case len(choices) > 1:
+		rows = append(rows, api.SettingRow{ID: SettingDeviceID, Kind: api.SettingRowChoice, Setting: SettingDeviceID,
+			Title: "Microphone", Icon: "mic", ActionTitle: "Next Microphone", Choices: choices})
+	case missing:
+		reset := api.Run(refUseSystemMicrophone, "Use "+systemDefaultTitle, nil)
+		rows = append(rows, api.SettingRow{ID: SettingDeviceID, Kind: api.SettingRowAction, Title: "Microphone",
+			Icon: "mic", Accessory: savedID, Action: &reset})
 	}
-	row.Choices = choices
-	return row, len(choices) > 1
+	if missing {
+		rows = append(rows, missingMicrophoneRow())
+	}
+	return rows
+}
+
+// useSystemMicrophone saves the system microphone as the choice and keeps the settings page open on it.
+func useSystemMicrophone(ctx api.Context) (api.Result, error) {
+	if err := ctx.Settings().Set(SettingDeviceID, defaultDeviceID); err != nil {
+		return api.Result{Toast: errorToast(err.Error())}, nil
+	}
+	publishDeviceTitle(ctx, defaultDeviceID)
+	return replaceView(ctx, settingsView(ctx)), nil
 }
 
 // engineRow chooses where speech becomes text and says where the on-device model's download stands. Until the model

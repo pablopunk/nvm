@@ -38,17 +38,18 @@ func TestEveryRowOfTheSettingsPageStoresADeclaredSetting(t *testing.T) {
 }
 
 func TestTheMicrophoneRowOffersTheSystemMicrophoneAndEachListedOne(t *testing.T) {
-	row, offered := microphoneRow([]api.DictationDevice{{ID: "mic-1", Title: "USB Mic", IsDefault: true}, {ID: "mic-2", Title: "Desk Mic"}}, defaultDeviceID)
+	rows := microphoneRows([]api.DictationDevice{{ID: "mic-1", Title: "USB Mic", IsDefault: true}, {ID: "mic-2", Title: "Desk Mic"}}, defaultDeviceID)
 	want := []api.SettingChoice{{Value: defaultDeviceID, Title: systemDefaultTitle}, {Value: "mic-1", Title: "USB Mic"}, {Value: "mic-2", Title: "Desk Mic"}}
-	if !offered || len(row.Choices) != len(want) {
-		t.Fatalf("row %+v; want %v", row, want)
+	if len(rows) != 1 || len(rows[0].Choices) != len(want) {
+		t.Fatalf("rows %+v; want one row with %v", rows, want)
 	}
+	row := rows[0]
 	for i := range want {
 		if row.Choices[i] != want[i] {
 			t.Fatalf("choice %d = %+v; want %+v", i, row.Choices[i], want[i])
 		}
 	}
-	if _, offered := microphoneRow(nil, defaultDeviceID); offered {
+	if rows := microphoneRows(nil, defaultDeviceID); len(rows) != 0 {
 		t.Fatal("a microphone row was offered with no microphone to choose")
 	}
 }

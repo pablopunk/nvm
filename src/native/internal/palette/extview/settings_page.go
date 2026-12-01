@@ -63,6 +63,9 @@ func (s *Session) settingItems(query string) []search.Item {
 }
 
 func (s *Session) settingItem(row api.SettingRow) search.Item {
+	if row.Kind == api.SettingRowStatus {
+		return search.Item{ID: row.ID, Title: row.Title, Subtitle: row.Subtitle, Icon: row.Icon, Accessory: row.Accessory, Disabled: true}
+	}
 	actions := []search.Action{s.settingAction(row)}
 	for _, also := range row.Also {
 		actions = append(actions, s.settingAction(also))

@@ -349,6 +349,7 @@ func init() {
 		"SettingRowAction":              reflect.ValueOf(api.SettingRowAction),
 		"SettingRowChoice":              reflect.ValueOf(api.SettingRowChoice),
 		"SettingRowRecorder":            reflect.ValueOf(api.SettingRowRecorder),
+		"SettingRowStatus":              reflect.ValueOf(api.SettingRowStatus),
 		"SettingRowText":                reflect.ValueOf(api.SettingRowText),
 		"SettingRowToggle":              reflect.ValueOf(api.SettingRowToggle),
 		"SettingString":                 reflect.ValueOf(constant.MakeFromLiteral("\"string\"", token.STRING, 0)),

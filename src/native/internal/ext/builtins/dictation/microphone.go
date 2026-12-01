@@ -7,10 +7,11 @@ import (
 	"github.com/pablopunk/nvm/native/internal/ext/api"
 )
 
-// The copy of a saved microphone that is not connected now.
+// The status row of a saved microphone that is not connected now.
 const (
-	missingMicrophoneTitle = "Not Connected"
-	missingMicrophoneHint  = "The chosen microphone is not connected. Switch to System Default to record from the system microphone."
+	missingMicrophoneRowID = "microphone-not-connected"
+	missingMicrophoneTitle = "Chosen Microphone Not Connected"
+	missingMicrophoneHint  = "Connect it again, or choose System Default on the Microphone row to record from the system microphone."
 )
 
 // isMissingMicrophone reports whether the saved microphone is one the host does not list now. The system microphone is
@@ -19,18 +20,30 @@ func isMissingMicrophone(devices []api.DictationDevice, savedID string) bool {
 	return !isDefaultDevice(savedID) && deviceTitle(devices, savedID) == ""
 }
 
-// MicrophoneChoiceCheck refuses a Preferences change of the microphone to an id the host does not list. When the host
-// cannot list microphones, the id is accepted, since it cannot be checked; "default" is always accepted.
+// MicrophoneChoiceCheck refuses a Preferences change of the microphone to an id the host does not list, or to any id
+// but "default" when the host cannot list microphones, since that id cannot be checked. "default" is always accepted.
 func MicrophoneChoiceCheck(listDevices func() ([]api.DictationDevice, error)) func(json.RawMessage) error {
 	return func(value json.RawMessage) error {
 		var id string
 		if err := json.Unmarshal(value, &id); err != nil {
 			return err
 		}
-		devices, err := listDevices()
-		if err != nil || !isMissingMicrophone(devices, id) {
+		if isDefaultDevice(id) {
 			return nil
 		}
-		return fmt.Errorf("no connected microphone has the id %q; use %q or an id Dictation().Devices() lists", id, defaultDeviceID)
+		devices, err := listDevices()
+		if err != nil {
+			return fmt.Errorf("the microphones cannot be listed now (%v), so only %q can be chosen", err, defaultDeviceID)
+		}
+		if isMissingMicrophone(devices, id) {
+			return fmt.Errorf("no connected microphone has the id %q; use %q or an id Dictation().Devices() lists", id, defaultDeviceID)
+		}
+		return nil
 	}
+}
+
+// missingMicrophoneRow says that the saved microphone is not connected. It is a status, never a choice to step to.
+func missingMicrophoneRow() api.SettingRow {
+	return api.SettingRow{ID: missingMicrophoneRowID, Kind: api.SettingRowStatus, Title: missingMicrophoneTitle,
+		Subtitle: missingMicrophoneHint, Icon: "mic"}
 }

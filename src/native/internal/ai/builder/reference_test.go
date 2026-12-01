@@ -49,8 +49,8 @@ func TestReferenceNamesTheEntryPointsAndTheirContext(t *testing.T) {
 // Choices, Min and Max 64 more. The extensions service (Extensions, ExtensionRecord and two capabilities) added about 470,
 // and the Preferences service (List, Set, PreferenceRecord) about 480 more. UpdateState.ReleaseNotes added about 30.
 // Extension AI tools (Manifest.AITools, AITool, AIToolClass, AIToolCall, the CallAITool and DescribeAITool entry points,
-// the Tools service and the tools capability) added 1574.
-const maxReferenceBytes = 63<<10 + 1536 + 1574
+// the Tools service and the tools capability) added 1574. The settings status row (SettingRowStatus) added 30.
+const maxReferenceBytes = 63<<10 + 1536 + 1574 + 30
 
 func TestReferenceStaysWithinItsSizeBudget(t *testing.T) {
 	if len(apiReference) > maxReferenceBytes {

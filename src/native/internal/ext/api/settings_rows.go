@@ -6,7 +6,9 @@ import (
 )
 
 // SettingRowKind is how a settings row is drawn and edited: toggle flips a boolean, choice steps through Choices,
-// recorder opens the host's shortcut recorder, text edits a string, and action runs its Action.
+// recorder opens the host's shortcut recorder, text edits a string, and action runs its Action. A status row only says
+// where something stands, such as a chosen device that is not connected: it stores nothing, runs nothing and cannot be
+// selected.
 type SettingRowKind string
 
 const (
@@ -15,6 +17,7 @@ const (
 	SettingRowRecorder SettingRowKind = "recorder"
 	SettingRowText     SettingRowKind = "text"
 	SettingRowAction   SettingRowKind = "action"
+	SettingRowStatus   SettingRowKind = "status"
 )
 
 // settingRowLimit bounds the rows of one settings view, counting the extra actions of each row.
@@ -120,6 +123,11 @@ func validateSettingRowKind(row SettingRow) error {
 			return fmt.Errorf("settings row %q: an action row needs an action", row.ID)
 		}
 		return row.Action.Validate()
+	case SettingRowStatus:
+		if row.Setting != "" || len(row.Choices) > 0 || row.Action != nil || len(row.Also) > 0 {
+			return fmt.Errorf("settings row %q: a status row stores no setting and has no choices or actions", row.ID)
+		}
+		return nil
 	}
 	return fmt.Errorf("settings row %q has unknown kind %q", row.ID, row.Kind)
 }
