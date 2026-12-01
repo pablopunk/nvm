@@ -14,6 +14,9 @@ func (s *Service) settle(id string, r *run, outcome Outcome) {
 	s.endReasoning(r)
 	s.ClearStep(id)
 	s.logTurnEnd(r, outcome)
+	if s.privateTurns[id] {
+		forgetEngineContext(r.engine)
+	}
 	if s.doomed[id] {
 		delete(s.privateTurns, id)
 		_ = s.remove(id)

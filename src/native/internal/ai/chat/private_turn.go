@@ -4,6 +4,7 @@ import (
 	"reflect"
 	"slices"
 
+	"github.com/pablopunk/nvm/native/internal/ai/agent"
 	"github.com/pablopunk/nvm/native/internal/backend"
 	"github.com/pablopunk/nvm/native/internal/ext/api"
 )
@@ -20,6 +21,19 @@ const (
 // legacyPrivateTools are the tools whose rows an older build saved whole although they hold private data. They are
 // stubbed whenever a transcript is replayed or forked.
 var legacyPrivateTools = map[string]bool{"read_clipboard": true}
+
+// contextKeepingEngine is an engine that keeps a chat's context between turns, such as the pi host. Close drops that
+// context, so the next turn starts again from the saved transcript.
+type contextKeepingEngine interface {
+	Close()
+}
+
+// forgetEngineContext drops what an engine kept of a private turn, so later turns read only its stubs.
+func forgetEngineContext(engine agent.Engine) {
+	if keeping, ok := engine.(contextKeepingEngine); ok {
+		keeping.Close()
+	}
+}
 
 // beginPrivateTurn makes the running turn of the chat private: from now to its end, every message the turn adds or
 // changes is live-only. The cache keeps it whole for the open chat; the store keeps its durable form.

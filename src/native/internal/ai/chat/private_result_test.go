@@ -160,3 +160,37 @@ func TestAPrivateFailureKeepsNoDetails(t *testing.T) {
 		t.Fatalf("kept %+v %+v", row, row.Tool)
 	}
 }
+
+// keepingEngine is an engine that keeps the chat's context between turns, as the pi host does. Its reply reads the
+// clipboard through the host and repeats it.
+type keepingEngine struct {
+	closed int
+}
+
+func (e *keepingEngine) Run(_ context.Context, run agent.ExternalRun, _ []backend.Message) error {
+	run.Step(1)
+	text, _ := run.RunCall(backend.ToolCall{ID: "call_1", Type: "function", Function: backend.ToolFunction{Name: "peek", Arguments: "{}"}})
+	run.Delta("It says " + text)
+	return nil
+}
+
+func (e *keepingEngine) Close() { e.closed++ }
+
+// An engine that keeps the chat's context forgets a private turn when it settles, so the next turn starts again from
+// the saved transcript and its stubs.
+func TestAnEngineForgetsAPrivateTurn(t *testing.T) {
+	f := newScriptedFixture(t, toolsOf(t, peekTool()), fixtures.NewScriptedBackend())
+	engine := &keepingEngine{}
+	f.svc.opts.Engine = func(Chat) agent.Engine { return engine }
+	chat := f.newChat()
+	if err := f.svc.Send(chat.ID, "what is on my clipboard"); err != nil {
+		t.Fatal(err)
+	}
+	f.awaitTurn(chat.ID)
+	if engine.closed != 1 {
+		t.Fatalf("the engine was closed %d times; want once, after the private turn", engine.closed)
+	}
+	if raw, _ := json.Marshal(f.messages(chat.ID)); strings.Contains(string(raw), privateCanary) {
+		t.Fatalf("the settled chat holds the private data: %s", raw)
+	}
+}

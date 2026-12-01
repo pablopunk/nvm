@@ -329,7 +329,9 @@ func (s *Service) startTurn(id string) error {
 		return err
 	}
 	setup, builderTurn := s.setupFor(chat)
-	r := newRun(s.startAgent(chat, history, setup), chat.Kind, chat.Tier, s.opts.Clock.Now())
+	engine := s.engineOf(chat)
+	r := newRun(s.startAgent(engine, history, setup), chat.Kind, chat.Tier, s.opts.Clock.Now())
+	r.engine = engine
 	r.builderTurn = builderTurn
 	s.turns++
 	r.number = s.turns
@@ -373,12 +375,18 @@ func titleText(text string) string {
 	return text
 }
 
-// startAgent begins the turn: on the chat's engine when it has one, on the native loop otherwise.
-func (s *Service) startAgent(chat Chat, history []backend.Message, setup agent.Setup) *agent.Turn {
-	if s.opts.Engine != nil {
-		if engine := s.opts.Engine(chat); engine != nil {
-			return agent.StartExternal(context.Background(), setup, engine, history)
-		}
+// engineOf is the engine that drives the chat's replies, or nil for the native loop.
+func (s *Service) engineOf(chat Chat) agent.Engine {
+	if s.opts.Engine == nil {
+		return nil
+	}
+	return s.opts.Engine(chat)
+}
+
+// startAgent begins the turn: on engine when there is one, on the native loop otherwise.
+func (s *Service) startAgent(engine agent.Engine, history []backend.Message, setup agent.Setup) *agent.Turn {
+	if engine != nil {
+		return agent.StartExternal(context.Background(), setup, engine, history)
 	}
 	return agent.Start(context.Background(), setup, history)
 }
