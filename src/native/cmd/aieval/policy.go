@@ -2,6 +2,7 @@ package main
 
 import (
 	"encoding/json"
+	"maps"
 	"sync"
 
 	"github.com/pablopunk/nvm/native/internal/ai/agent"
@@ -14,16 +15,26 @@ import (
 // evaluation changes nothing on the computer or in the account's data. It notes which calls reached it, so the record
 // can tell them from calls the loop rejected first.
 type dryRunPolicy struct {
-	mu      sync.Mutex
-	reached map[string]bool
+	mu sync.Mutex
+	// admitted counts the calls that reached the policy by their whole identity, not the model's ID alone, because a
+	// model may reuse an ID for a call that fails argument validation.
+	admitted map[admittedCall]int
+}
+
+type admittedCall struct {
+	id, tool, arguments string
+}
+
+func admittedCallOf(call backend.ToolCall) admittedCall {
+	return admittedCall{id: call.ID, tool: call.Function.Name, arguments: call.Function.Arguments}
 }
 
 func (p *dryRunPolicy) Decide(call backend.ToolCall, _ agent.Tool) agent.Decision {
 	p.mu.Lock()
-	if p.reached == nil {
-		p.reached = map[string]bool{}
+	if p.admitted == nil {
+		p.admitted = map[admittedCall]int{}
 	}
-	p.reached[call.ID] = true
+	p.admitted[admittedCallOf(call)]++
 	p.mu.Unlock()
 	if call.Function.Name == codemode.CapabilitiesToolName {
 		return agent.Decision{Allow: true}
@@ -49,9 +60,10 @@ type recordedCall struct {
 func (p *dryRunPolicy) recordAttempts(attempts []backend.ToolCall) []recordedCall {
 	p.mu.Lock()
 	defer p.mu.Unlock()
+	remaining := maps.Clone(p.admitted)
 	var calls []recordedCall
 	for _, attempt := range attempts {
-		record := recordedCall{Tool: attempt.Function.Name, ReachedPolicy: p.reached[attempt.ID]}
+		record := recordedCall{Tool: attempt.Function.Name, ReachedPolicy: takeAdmission(remaining, admittedCallOf(attempt))}
 		if attempt.Function.Name == codemode.ToolName {
 			record.Code, record.SourceValid, record.SourceError = validateSource(attempt.Function.Arguments)
 		} else {
@@ -60,6 +72,15 @@ func (p *dryRunPolicy) recordAttempts(attempts []backend.ToolCall) []recordedCal
 		calls = append(calls, record)
 	}
 	return calls
+}
+
+// takeAdmission spends one admission of the call, so each admission marks one attempt.
+func takeAdmission(remaining map[admittedCall]int, call admittedCall) bool {
+	if remaining[call] == 0 {
+		return false
+	}
+	remaining[call]--
+	return true
 }
 
 func validateSource(arguments string) (code string, valid bool, sourceError string) {

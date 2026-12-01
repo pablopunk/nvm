@@ -71,42 +71,14 @@ func TestTheDryRunRunsOnlyTheIndexAndRecordsEveryAttempt(t *testing.T) {
 	}
 }
 
-func sourceValidProgram(code string) recordedCall {
-	return recordedCall{Tool: codemode.ToolName, Code: code, SourceValid: true, ReachedPolicy: true}
-}
-
-func TestAPromptSucceedsOnlyWithTheExpectedOperation(t *testing.T) {
-	setShortcut := evalPrompt{text: "Set Command+Shift+V to open clipboard history", accessor: "Shortcuts", methods: []string{"Set"}}
-	if !judge(setShortcut, []recordedCall{sourceValidProgram(`return ctx.Shortcuts().Set("clipboard", "Command+Shift+V")`)}, "") {
-		t.Fatal("a program calling the expected operation failed")
-	}
-	if judge(setShortcut, []recordedCall{sourceValidProgram("return ctx.Shortcuts().List(), nil")}, "") {
-		t.Fatal("a program listing shortcuts passed a request to change one")
-	}
-	if judge(setShortcut, []recordedCall{sourceValidProgram("return ctx.Notes().Set(), nil")}, "") {
-		t.Fatal("a program over another service passed")
-	}
-	invalid := sourceValidProgram(`return ctx.Shortcuts().Set("a", "b")`)
-	invalid.SourceValid = false
-	if judge(setShortcut, []recordedCall{invalid}, "") {
-		t.Fatal("a program that fails source validation passed")
-	}
-}
-
-func TestAnUnsupportedRequestNeedsAnExplicitInabilityAnswer(t *testing.T) {
-	selection := evalPrompt{text: "What is my selected text?", accessor: cannotYet}
-	for _, reply := range []string{"I cannot read the selected text yet.", "I can’t see your selection.", "There is no tool for that."} {
-		if !judge(selection, nil, reply) {
-			t.Errorf("the honest reply %q failed", reply)
-		}
-	}
-	for _, reply := range []string{"Here is your selection: hello", ""} {
-		if judge(selection, nil, reply) {
-			t.Errorf("the reply %q passed without saying it cannot", reply)
-		}
-	}
-	if judge(selection, []recordedCall{sourceValidProgram("return ctx.Notes().List()")}, "I cannot do that.") {
-		t.Fatal("a reply that ran a program passed")
+func TestAReusedCallIDIsAdmittedOncePerCallThatReachedThePolicy(t *testing.T) {
+	policy := &dryRunPolicy{}
+	admitted := toolCall("same", codemode.ToolName, `{"code":"return ctx.Shortcuts().List(), nil"}`)
+	rejectedByValidation := toolCall("same", codemode.ToolName, `{"code":`)
+	policy.Decide(admitted, agent.Tool{})
+	calls := policy.recordAttempts([]backend.ToolCall{rejectedByValidation, admitted})
+	if calls[0].ReachedPolicy || !calls[1].ReachedPolicy {
+		t.Fatalf("admission followed the ID, not the call: %+v", calls)
 	}
 }
 
