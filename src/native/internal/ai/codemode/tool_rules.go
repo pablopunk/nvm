@@ -1,6 +1,7 @@
 package codemode
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -20,7 +21,7 @@ func toolRules() map[key]rule {
 		op(protocol.OpList): {class: ClassRead, label: "Listing extension tools", describe: describeToolQuery, journal: journalNone},
 		op(protocol.OpCall): {class: ClassDestructive, label: "Using an extension tool", prepare: prepareToolCall,
 			classify: classifyToolCall, describe: describeToolCall, subject: toolCallSubject, journal: journalToolCall,
-			runsExtensionCode: true, startsExtensionCode: always},
+			runsExtensionCode: true, startsExtensionCode: always, dispatch: dispatchPlannedToolCall},
 	}
 }
 
@@ -49,6 +50,35 @@ func prepareToolCall(g *gate, call protocol.ServiceCall) (protocol.ServiceCall, 
 	checked, _ := json.Marshal(args)
 	call.Args = checked
 	return call, nil
+}
+
+// dispatchPlannedToolCall runs the plan the user was asked about, on the grant of that plan when its class asks: the
+// gate reaches it only once the call may run. The run's result turns private when the tool's outcome is private, its
+// failure included.
+func dispatchPlannedToolCall(g *gate, ctx context.Context) protocol.ServiceReply {
+	plan := keptPlan[protocol.ToolPlan](g)
+	var grant *protocol.EffectGrant
+	if protocol.AIToolNeedsGrant(plan.Tool.Class) {
+		grant = protocol.MintEffectGrant(plan.EffectBinding())
+	}
+	outcome, err := g.tools.Dispatch(ctx, plan, grant)
+	if outcome.Private {
+		g.noteAPrivateRead()
+	}
+	if err != nil {
+		failure := failureOfError(err)
+		return protocol.ServiceReply{Failure: &failure}
+	}
+	return protocol.ServiceReply{Data: outcome.Data}
+}
+
+// failureOfError is the failure an error stands for, keeping the code of a failure an extension returned.
+func failureOfError(err error) api.Failure {
+	var returned protocol.FailureError
+	if errors.As(err, &returned) {
+		return returned.Failure
+	}
+	return api.FailureOf(err)
 }
 
 // classifyToolCall is the class the host enforces for the planned tool. The scope names the tool's extension; with the

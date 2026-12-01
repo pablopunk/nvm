@@ -24,11 +24,28 @@ func (g *gate) refuseAfterPrivateRead(r rule, call protocol.ServiceCall, step ag
 	return failure(api.CodePermission, privateTurnRefusal)
 }
 
+// disclosesPrivateData reports whether the call is a durable write of host content in a turn that read private data.
+func (g *gate) disclosesPrivateData(r rule) bool {
+	return r.disclosesInPrivateTurn && g.privateData.WasRead()
+}
+
+// disclosureLabelled is a call's question, opened with the disclosure label when the call can disclose private data.
+func disclosureLabelled(detail string, disclosure bool) string {
+	if !disclosure {
+		return detail
+	}
+	return agent.PrivateTurnDisclosure + detail
+}
+
 // noteWhatTheCallRead records a sensitive read the services answered, for the turn and for this run's result.
 func (g *gate) noteWhatTheCallRead(r rule) {
-	if r.class != ClassSensitiveRead {
-		return
+	if r.class == ClassSensitiveRead {
+		g.noteAPrivateRead()
 	}
+}
+
+// noteAPrivateRead records that a call of this run read private data, for the turn and for this run's result.
+func (g *gate) noteAPrivateRead() {
 	g.privateData.MarkRead()
 	g.mu.Lock()
 	defer g.mu.Unlock()

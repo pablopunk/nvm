@@ -102,7 +102,7 @@ func (r *Runner) Run(ctx context.Context, body string) (agent.Result, error) {
 	stopOnCancel := context.AfterFunc(ctx, runtime.Stop)
 	defer stopOnCancel()
 	runtime.Start()
-	response, err := runtime.Do(ctx, protocol.Request{Method: protocol.MethodProgram})
+	response, err := runtime.Do(protocol.WithCallerScope(ctx), protocol.Request{Method: protocol.MethodProgram})
 	if ctx.Err() != nil {
 		return agent.Result{}, ctx.Err()
 	}

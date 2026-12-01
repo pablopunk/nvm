@@ -9,6 +9,7 @@ import (
 
 	"github.com/pablopunk/nvm/native/internal/ext/api"
 	"github.com/pablopunk/nvm/native/internal/ext/manager"
+	"github.com/pablopunk/nvm/native/internal/ext/protocol"
 )
 
 // extensionFailureCanary is text an extension wrote into its failure, which only the user may read.
@@ -20,12 +21,12 @@ type failingToolSource struct {
 	failCall bool
 }
 
-func (s *failingToolSource) CallAITool(ctx context.Context, id string, call api.AIToolCall) (json.RawMessage, error) {
+func (s *failingToolSource) DispatchAITool(ctx context.Context, plan protocol.ToolPlan) (json.RawMessage, error) {
 	if s.failCall {
-		_, _ = s.fakeToolSource.CallAITool(ctx, id, call)
+		_, _ = s.fakeToolSource.DispatchAITool(ctx, plan)
 		return nil, fmt.Errorf("token %s leaked", extensionFailureCanary)
 	}
-	return s.fakeToolSource.CallAITool(ctx, id, call)
+	return s.fakeToolSource.DispatchAITool(ctx, plan)
 }
 
 // The words of an extension tool's failure reach the user's row and never the model: the model's journal and the program's error carry the host's reason and the error code only.

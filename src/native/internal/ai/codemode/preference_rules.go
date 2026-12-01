@@ -17,7 +17,7 @@ func preferenceRules() map[key]rule {
 	return map[key]rule{
 		op(protocol.OpList): {class: ClassRead, label: "Listing settings", describe: describePreferenceQuery, journal: journalNone},
 		op(protocol.OpSet): {class: ClassSetting, label: "Changing a setting", prepare: preparePreferenceChange,
-			describe: describePreferenceSet, journal: journalPreferenceSet},
+			describe: describePreferenceSet, journal: journalPreferenceSet, startsExtensionCode: always},
 	}
 }
 

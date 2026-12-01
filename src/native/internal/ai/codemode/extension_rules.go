@@ -27,7 +27,7 @@ func extensionRules() map[key]rule {
 		op(protocol.OpOpenReview): {class: ClassWrite, label: "Opening an extension review", prepare: prepareExtensionReview,
 			describe: describeExtensionReview, journal: journalExtensionReviewOpened},
 		op(protocol.OpSetMenuBarItem): {class: ClassSetting, label: "Changing a menu bar item", prepare: prepareExtensionMenuBar,
-			describe: describeExtensionMenuBar, journal: journalExtensionMenuBar},
+			describe: describeExtensionMenuBar, journal: journalExtensionMenuBar, startsExtensionCode: showsAnExtensionMenuBarItem},
 	}
 }
 
@@ -138,4 +138,9 @@ func shownOrHidden(shown bool) string {
 		return "shown"
 	}
 	return "hidden"
+}
+
+// showsAnExtensionMenuBarItem reports whether the call shows an extension's menu bar item, which starts its renderer.
+func showsAnExtensionMenuBarItem(g *gate) bool {
+	return keptPlan[extensionPlan](g).shown
 }

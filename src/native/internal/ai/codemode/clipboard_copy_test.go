@@ -10,6 +10,7 @@ import (
 	"github.com/pablopunk/nvm/native/internal/ext/api"
 	"github.com/pablopunk/nvm/native/internal/ext/builtins/clipboard"
 	"github.com/pablopunk/nvm/native/internal/ext/manager"
+	"github.com/pablopunk/nvm/native/internal/ext/protocol"
 )
 
 // clipboardCopyTool is the clipboard built-in's tool that puts a history item back on the clipboard.
@@ -26,7 +27,8 @@ func (s *clipboardSource) DeclaredAITools() []api.AIToolRecord {
 	return toolRecordsOf(clipboard.New(nil).Manifest())
 }
 
-func (s *clipboardSource) CallAITool(_ context.Context, _ string, call api.AIToolCall) (json.RawMessage, error) {
+func (s *clipboardSource) DispatchAITool(_ context.Context, plan protocol.ToolPlan) (json.RawMessage, error) {
+	call := api.AIToolCall{Name: plan.Tool.Name, Args: plan.Args}
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if s.failure != nil {

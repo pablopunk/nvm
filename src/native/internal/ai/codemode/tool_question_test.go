@@ -8,6 +8,7 @@ import (
 
 	"github.com/pablopunk/nvm/native/internal/ext/api"
 	"github.com/pablopunk/nvm/native/internal/ext/manager"
+	"github.com/pablopunk/nvm/native/internal/ext/protocol"
 )
 
 // silentToolSource declares one external tool, of an extension whose title hides a direction override.
@@ -18,7 +19,7 @@ func (silentToolSource) DeclaredAITools() []api.AIToolRecord {
 		InputSchema: json.RawMessage(`{"type":"object","properties":{"text":{"type":"string"}},"required":["text"],"additionalProperties":false}`)}}
 }
 
-func (silentToolSource) CallAITool(context.Context, string, api.AIToolCall) (json.RawMessage, error) {
+func (silentToolSource) DispatchAITool(context.Context, protocol.ToolPlan) (json.RawMessage, error) {
 	return json.RawMessage("null"), nil
 }
 

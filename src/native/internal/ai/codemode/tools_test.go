@@ -43,12 +43,14 @@ func toolRecordsOf(manifest api.Manifest) []api.AIToolRecord {
 	var records []api.AIToolRecord
 	for _, tool := range manifest.AITools {
 		records = append(records, api.AIToolRecord{ExtensionID: manifest.ID, ExtensionTitle: manifest.Title, Name: tool.Name,
-			Description: tool.Description, InputSchema: tool.InputSchema, Class: manifest.EnforcedAIToolClass(tool)})
+			Description: tool.Description, InputSchema: tool.InputSchema, Class: manifest.EnforcedAIToolClass(tool),
+			Private: manifest.AIToolResultsArePrivate()})
 	}
 	return records
 }
 
-func (s *fakeToolSource) CallAITool(_ context.Context, id string, call api.AIToolCall) (json.RawMessage, error) {
+func (s *fakeToolSource) DispatchAITool(_ context.Context, plan protocol.ToolPlan) (json.RawMessage, error) {
+	id, call := plan.Tool.ExtensionID, api.AIToolCall{Name: plan.Tool.Name, Args: plan.Args}
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	s.ran = append(s.ran, id+"/"+call.Name)
