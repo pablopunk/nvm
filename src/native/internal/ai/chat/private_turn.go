@@ -36,18 +36,21 @@ func forgetEngineContext(engine agent.Engine) {
 }
 
 // beginPrivateTurn makes the running turn of the chat private: from now to its end, every message the turn adds or
-// changes is live-only. The cache keeps it whole for the open chat; the store keeps its durable form.
+// changes is live-only. The cache keeps it whole for the open chat until the next turn; the store keeps its durable
+// form.
 func (s *Service) beginPrivateTurn(id string) {
 	s.privateTurns[id] = true
 }
 
-// endPrivateTurn replaces the live-only messages of the chat's cache with their durable form, which the store already
-// holds, once the private turn has settled.
+// endPrivateTurn stops marking the chat's changes live-only once its private turn has settled. The open chat still
+// shows what the turn said until the chat's next turn starts; everything that leaves the chat reads the stubs.
 func (s *Service) endPrivateTurn(id string) {
-	if !s.privateTurns[id] {
-		return
-	}
 	delete(s.privateTurns, id)
+}
+
+// forgetLiveOnlyContent replaces the live-only messages of the chat's cache with their durable form, which the store
+// already holds. A new turn of the chat does it first, so the private turn's content leaves memory too.
+func (s *Service) forgetLiveOnlyContent(id string) {
 	index := s.cache.indexOf(id)
 	if index < 0 {
 		return

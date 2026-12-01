@@ -89,8 +89,8 @@ type Message struct {
 	Images []Image            `json:"images,omitempty"`
 	// Reasoning is the model's reasoning for this reply, kept up to MaxReasoningBytes. The palette shows it collapsed.
 	Reasoning string `json:"reasoning,omitempty"`
-	// Private marks a message a private turn added or changed after it read private data. While that turn runs the open
-	// chat shows it whole; what is saved, replayed, forked, copied or exported is its DurableMessage.
+	// Private marks a message a private turn added or changed after it read private data. The open chat shows it whole
+	// until the chat's next turn starts; what is saved, replayed, forked, copied or exported is its DurableMessage.
 	Private bool      `json:"private,omitempty"`
 	At      time.Time `json:"at"`
 }

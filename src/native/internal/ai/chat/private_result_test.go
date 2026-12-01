@@ -83,17 +83,17 @@ func TestAPrivateTurnIsLiveOnlyToItsEnd(t *testing.T) {
 	if raw, _ := json.Marshal(saved); strings.Contains(string(raw), privateCanary) {
 		t.Fatalf("the saved transcript holds the private data: %s", raw)
 	}
-	if raw, _ := json.Marshal(f.messages(chat.ID)); strings.Contains(string(raw), privateCanary) {
-		t.Fatalf("the settled chat holds the private data: %s", raw)
-	}
-	if reply, _ := LastReply(f.chatOf(chat.ID)); reply != privateTurnStub {
-		t.Fatalf("the reply a copy takes is %q; want the stub", reply)
+	if raw, _ := json.Marshal(DurableMessages(f.messages(chat.ID))); strings.Contains(string(raw), privateCanary) {
+		t.Fatalf("what leaves the settled chat holds the private data: %s", raw)
 	}
 
 	if err := f.svc.Send(chat.ID, "and now?"); err != nil {
 		t.Fatal(err)
 	}
 	f.awaitTurn(chat.ID)
+	if raw, _ := json.Marshal(f.messages(chat.ID)); strings.Contains(string(raw), privateCanary) {
+		t.Fatalf("the chat kept the private turn in memory after its next turn: %s", raw)
+	}
 	if next := backend.Requests()[4]; strings.Contains(next, privateCanary) || !strings.Contains(next, privateResultStub) {
 		t.Fatalf("the next turn's request replays the private turn: %s", next)
 	}
@@ -112,8 +112,8 @@ func TestAPrivateTurnIsLiveOnlyToItsEnd(t *testing.T) {
 	}
 }
 
-// While a turn is private, the open chat keeps what it changes whole and the store keeps the stub; once it settles,
-// the open chat holds the stub too.
+// While a turn is private, the open chat keeps what it changes whole and the store keeps the stub; once the chat's next
+// turn starts, the open chat holds the stub too.
 func TestAPrivateTurnShowsItsContentOnlyWhileItRuns(t *testing.T) {
 	f := newScriptedFixture(t, Toolset{}, fixtures.NewScriptedBackend())
 	chat := f.newChat()
@@ -134,6 +134,7 @@ func TestAPrivateTurnShowsItsContentOnlyWhileItRuns(t *testing.T) {
 		t.Fatalf("the store holds %s", raw)
 	}
 	f.svc.endPrivateTurn(chat.ID)
+	f.svc.forgetLiveOnlyContent(chat.ID)
 	if last := f.messages(chat.ID); last[len(last)-1].Text != privateTurnStub || last[0].Private {
 		t.Fatalf("after the turn the open chat shows %+v", last)
 	}
@@ -190,7 +191,7 @@ func TestAnEngineForgetsAPrivateTurn(t *testing.T) {
 	if engine.closed != 1 {
 		t.Fatalf("the engine was closed %d times; want once, after the private turn", engine.closed)
 	}
-	if raw, _ := json.Marshal(f.messages(chat.ID)); strings.Contains(string(raw), privateCanary) {
-		t.Fatalf("the settled chat holds the private data: %s", raw)
+	if raw, _ := json.Marshal(DurableMessages(f.messages(chat.ID))); strings.Contains(string(raw), privateCanary) {
+		t.Fatalf("what leaves the settled chat holds the private data: %s", raw)
 	}
 }

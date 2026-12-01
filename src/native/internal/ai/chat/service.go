@@ -321,6 +321,8 @@ func (s *Service) startTurn(id string) error {
 			c.Messages = append(c.Messages, s.noticeMessage(SignInNotice()))
 		})
 	}
+	s.forgetLiveOnlyContent(id)
+	chat, _ = s.Chat(id)
 	history := Request(s.opts.SystemPrompt(chat), chat)
 	err := s.mutate(id, func(c *Chat) {
 		c.Messages = append(c.Messages, s.message(AuthorAssistant, "", StatusStreaming))
