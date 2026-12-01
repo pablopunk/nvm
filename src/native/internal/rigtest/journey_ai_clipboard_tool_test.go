@@ -10,32 +10,32 @@ import (
 const (
 	aiClipboardRefused = "CLIPBOARD-REFUSED-MARK"
 	aiClipboardRead    = "CLIPBOARD-READ-MARK"
+	aiClipboardLater   = "CLIPBOARD-LATER-MARK"
 	// aiClipboardQuery is what the program searches for. The copied text adds a unique suffix the program never names,
 	// so only a read that ran can bring the whole text to the model.
 	aiClipboardQuery = "rig sensitive"
 )
 
-// searchClipboardTwice searches the clipboard history for query twice in one program: a SensitiveRead tool asks once
-// per run and extension, so only the first call may ask.
-func searchClipboardTwice(query string) string {
-	return `args := map[string]any{"query": "` + query + `"}
-first, err := ctx.Tools().Call("nevermind.clipboard", "search-clipboard", args)
-if err != nil {
-	return nil, err
-}
-second, err := ctx.Tools().Call("nevermind.clipboard", "search-clipboard", args)
-return []any{first, second}, err`
+// searchClipboard searches the clipboard history for query.
+func searchClipboard(query string) string {
+	return `return ctx.Tools().Call("nevermind.clipboard", "search-clipboard", map[string]any{"query": "` + query + `"})`
 }
 
-// TestJourneyAIProgramReadsClipboardHistoryAfterOneQuestion (#330): clipboard search is a SensitiveRead tool. Ctrl+D
-// refuses the first program's read and the model hears the decline. The second program reads twice, Ctrl+Enter answers the
-// one question it asks, the turn ends without another question, and the copied text reaches the model.
+// clipboardSearchQuestion is the question the host writes for searchClipboard from the declaration and the arguments.
+func clipboardSearchQuestion(query string) string {
+	return `Clipboard History: Use “search-clipboard” with query "` + query + `"`
+}
+
+// TestJourneyAIProgramReadsClipboardHistoryAfterOneQuestion (#330): clipboard search is a SensitiveRead tool, asked with
+// the question the host writes. Ctrl+D refuses the first program's read and the model hears the decline. Ctrl+Enter
+// allows the second, and the copied text reaches the model in that turn only: the next turn's request holds the stub.
 func TestJourneyAIProgramReadsClipboardHistoryAfterOneQuestion(t *testing.T) {
 	copied := uniqueClipboardText(aiClipboardQuery)
-	question := "Read the clipboard history items that contain “" + aiClipboardQuery + "”"
+	question := clipboardSearchQuestion(aiClipboardQuery)
 	app, fake := launchSignedInWithScript(t, "", scriptOf(
-		programTurn(t, "call_clipboard_refused", searchClipboardTwice(aiClipboardQuery), aiClipboardRefused),
-		programTurn(t, "call_clipboard_read", searchClipboardTwice(aiClipboardQuery), aiClipboardRead),
+		programTurn(t, "call_clipboard_refused", searchClipboard(aiClipboardQuery), aiClipboardRefused),
+		programTurn(t, "call_clipboard_read", searchClipboard(aiClipboardQuery), aiClipboardRead),
+		answerTurn(aiClipboardLater),
 	))
 	must(t, app.ClipboardSet(copied))
 	openRootCommand(t, app, "Clipboard History", "Search Clipboard History")
@@ -58,4 +58,11 @@ func TestJourneyAIProgramReadsClipboardHistoryAfterOneQuestion(t *testing.T) {
 	waitForTurnEnd(t, app, aiClipboardRead)
 	modelReceived(t, fake, copied)
 	shoot(t, app, "ai-clipboard-2-read-after-one-question")
+
+	askFollowUp(t, app, "What else?")
+	waitForTurnEnd(t, app, aiClipboardLater)
+	if later := lastProgramResult(t, fake); strings.Contains(later, copied) || !strings.Contains(later, "[private result hidden]") {
+		t.Fatalf("the next turn replays the private read: %q", tailOf(later, 600))
+	}
+	shoot(t, app, "ai-clipboard-3-next-turn-keeps-a-stub")
 }

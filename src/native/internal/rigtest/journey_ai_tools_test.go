@@ -7,7 +7,9 @@ import "testing"
 const (
 	aiSnippetName     = "Rig greeting"
 	aiSnippetKeyword  = "rgreet"
-	aiSnippetQuestion = "Delete the snippet “" + aiSnippetName + "” (keyword “" + aiSnippetKeyword + "”)"
+	// aiSnippetQuestion is the start of the question the host writes for deleteGreeting: the tool and its id argument,
+	// from the declaration and the arguments, with no extension code run before the answer.
+	aiSnippetQuestion = `Snippets: Use “delete-snippet” with id "`
 	aiQuicklinkName   = "Rig Docs"
 	aiQuicklinkKey    = "rdocs"
 	aiToolsListed     = "TOOLS-LISTED-MARK"
@@ -43,8 +45,8 @@ return ctx.Tools().Call("nevermind.snippets", "delete-snippet", map[string]any{"
 // TestJourneyAIProgramUsesSnippetsAndQuicklinksTools (#330): the AI lists the extensions' tools, creates a snippet and a
 // quicklink without asking (Write), and a second snippet with the same keyword is refused before anyone is asked; the
 // model reads the host's reason, never the extension's. The Snippets command shows the one snippet, and typing the
-// quicklink's keyword at the root offers it. A second chat deletes the snippet, a Destructive tool that asks every time:
-// Ctrl+D keeps it, Ctrl+Enter deletes it.
+// quicklink's keyword at the root offers it. A second chat deletes the snippet, a Destructive tool that asks every time
+// with the question the host writes: Ctrl+D keeps it, Ctrl+Enter deletes it.
 func TestJourneyAIProgramUsesSnippetsAndQuicklinksTools(t *testing.T) {
 	app, fake := launchSignedInWithScript(t, "", scriptOf(
 		programTurn(t, "call_tools_list", listEveryTool, aiToolsListed),
@@ -86,7 +88,7 @@ func TestJourneyAIProgramUsesSnippetsAndQuicklinksTools(t *testing.T) {
 	hidePalette(t, app)
 	askFirstQuestion(t, app, "Delete the greeting snippet")
 	waitForApproval(t, app, aiSnippetQuestion)
-	shoot(t, app, "ai-tools-4-delete-asks")
+	shoot(t, app, "ai-tools-4-delete-asks-with-the-hosts-preview")
 	refuseApproval(t, app)
 	waitForTurnEnd(t, app, aiSnippetKept)
 	modelReceived(t, fake, "the user declined")
