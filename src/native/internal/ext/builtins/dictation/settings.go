@@ -34,6 +34,8 @@ type Settings struct {
 	CopyToClipboard  bool
 	UseScreenContext bool
 	Engine           api.DictationEngine
+	// EngineUnreadable is why the host could not read the engine. A dictation or retry then does not run.
+	EngineUnreadable error
 }
 
 var engineChoices = []api.SettingChoice{
@@ -66,18 +68,16 @@ func jsonOf(value any) json.RawMessage {
 	return raw
 }
 
-// A setting the host cannot read keeps its default.
+// A setting the host cannot read keeps its default, except the engine; see readEngine.
 func readSettings(ctx api.Context) Settings {
 	settings := Settings{DeviceID: defaultDeviceID}
-	var engine string
 	store := ctx.Settings()
+	settings.Engine, settings.EngineUnreadable = readEngine(store)
 	_ = store.Get(SettingDeviceID, &settings.DeviceID)
-	_ = store.Get(SettingEngine, &engine)
 	_ = store.Get(SettingCleanup, &settings.CleanupWithAI)
 	_ = store.Get(SettingDictionary, &settings.Dictionary)
 	_ = store.Get(SettingClipboard, &settings.CopyToClipboard)
 	_ = store.Get(SettingScreen, &settings.UseScreenContext)
-	settings.Engine = engineOrCloud(api.DictationEngine(engine))
 	if settings.DeviceID == "" {
 		settings.DeviceID = defaultDeviceID
 	}

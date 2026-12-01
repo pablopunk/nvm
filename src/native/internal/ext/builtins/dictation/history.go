@@ -167,7 +167,13 @@ func (e Extension) openHistory(ctx api.Context) (api.Result, error) {
 // retry transcribes a saved dictation again on the chosen engine. On This Device without its model ready keeps the
 // audio and says where the model stands; the cloud is a separate action, never a silent fallback.
 func (e Extension) retry(ctx api.Context, id string) (api.Result, error) {
-	engine := readSettings(ctx).Engine
+	settings := readSettings(ctx)
+	if settings.EngineUnreadable != nil {
+		result := replaceView(ctx, e.historyView(ctx))
+		result.Toast = &api.Toast{Message: settings.EngineUnreadable.Error(), Tone: "error"}
+		return result, nil
+	}
+	engine := settings.Engine
 	if engine == api.DictationEngineDevice {
 		if notice := deviceModelNotice(ctx); notice != "" {
 			result := replaceView(ctx, e.historyView(ctx))

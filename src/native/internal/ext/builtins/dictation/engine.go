@@ -30,6 +30,16 @@ func engineOrCloud(engine api.DictationEngine) api.DictationEngine {
 	return api.DictationEngineCloud
 }
 
+// readEngine is where speech becomes text. An unset engine is the declared default, the cloud. An engine the host cannot
+// read is an error and never the cloud, since the user may have chosen to keep their recordings on this device.
+func readEngine(store api.Settings) (api.DictationEngine, error) {
+	var engine string
+	if err := store.Get(SettingEngine, &engine); err != nil {
+		return "", fmt.Errorf("cannot read the Transcription setting, so nothing ran: %w", err)
+	}
+	return engineOrCloud(api.DictationEngine(engine)), nil
+}
+
 // deviceModelNotice is what a dictation on the device says when its model is not ready, after starting the download
 // when none runs. An empty notice means the model is ready.
 func deviceModelNotice(ctx api.Context) string {
@@ -77,7 +87,9 @@ func downloadStartedToast(ctx api.Context, size int64) *api.Toast {
 		return errorToast(err.Error())
 	case model.Status == api.DictationModelFailed:
 		return errorToast("The download failed: " + model.Error)
-	case model.Status != api.DictationModelDownloading && model.Status != api.DictationModelReady:
+	case model.Status == api.DictationModelReady:
+		return &api.Toast{Message: "The on-device model is downloaded"}
+	case model.Status != api.DictationModelDownloading:
 		return errorToast("The download did not start. Try again.")
 	}
 	return &api.Toast{Message: "Downloading the on-device model (" + sizeText(size) + ")"}

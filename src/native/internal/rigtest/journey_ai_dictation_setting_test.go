@@ -8,20 +8,20 @@ const (
 	aiDictationQuestion      = "Change “Copy Transcription to Clipboard” in Dictation from off to on"
 	aiDictationChanged       = "DICTATION-CLIPBOARD-ON-MARK"
 	aiDictationScreenRefused = "DICTATION-SCREEN-REFUSED-MARK"
-	aiDictationUnknownEngine = "DICTATION-ENGINE-REFUSED-MARK"
+	aiDictationCloudRefused  = "DICTATION-ENGINE-REFUSED-MARK"
 	clipboardSettingTitle    = "Copy Transcription to Clipboard"
 	dictationSettingsHint    = "Search Dictation Settings"
 )
 
 // TestJourneyAIProgramChangesADictationSetting: Dictation's settings are declared, so Preferences().Set reaches them.
 // The approval row asks to keep transcripts on the clipboard and Enter allows it. Screen text sends data off the
-// device, so turning it on is refused before anyone is asked, as is an engine Dictation does not declare. The Dictation
+// device, so turning it on is refused before anyone is asked, as is moving transcription to the cloud. The Dictation
 // settings page, opened from the Settings page, then shows the clipboard switch on.
 func TestJourneyAIProgramChangesADictationSetting(t *testing.T) {
 	app, fake := launchSignedInWithScript(t, "", scriptOf(
 		programTurn(t, "call_dictation_clipboard", setDictationProgram("copyToClipboard", "true"), aiDictationChanged),
 		programTurn(t, "call_dictation_screen", setDictationProgram("useScreenContext", "true"), aiDictationScreenRefused),
-		programTurn(t, "call_dictation_engine", setDictationProgram("engine", `"whisper"`), aiDictationUnknownEngine),
+		programTurn(t, "call_dictation_engine", setDictationProgram("engine", `"cloud"`), aiDictationCloudRefused),
 	))
 
 	askFirstQuestion(t, app, "Keep my dictations on the clipboard")
@@ -35,9 +35,9 @@ func TestJourneyAIProgramChangesADictationSetting(t *testing.T) {
 	waitForTurnEnd(t, app, aiDictationScreenRefused)
 	modelReceived(t, fake, "only the user changes it, in Dictation Settings")
 
-	askFollowUp(t, app, "Now transcribe with whisper")
-	waitForTurnEnd(t, app, aiDictationUnknownEngine)
-	modelReceived(t, fake, "accepts only")
+	askFollowUp(t, app, "Now transcribe in the cloud")
+	waitForTurnEnd(t, app, aiDictationCloudRefused)
+	modelReceived(t, fake, "the cloud receives the user's recordings")
 
 	openRootCommand(t, app, "Settings", "Search Settings")
 	must(t, app.Type("Dictation"))

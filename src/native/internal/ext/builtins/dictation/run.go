@@ -30,6 +30,10 @@ func (e Extension) toggle(ctx api.Context) (api.Result, error) {
 // the microphone opens, and names the device once its title is known.
 func (e Extension) start(ctx api.Context) (api.Result, error) {
 	settings := readSettings(ctx)
+	if settings.EngineUnreadable != nil {
+		showIndicator(ctx, failureIndicator(settings.EngineUnreadable.Error()))
+		return api.Result{}, nil
+	}
 	optIns := optInsOf(settings, aiAvailable(ctx))
 	e.session.beginStart(frontmostAppID(ctx), optIns)
 	defer e.session.endStart()
@@ -37,7 +41,7 @@ func (e Extension) start(ctx api.Context) (api.Result, error) {
 	if optIns.cleanWithAI {
 		prepareCleanup(ctx)
 	}
-	engine := engineOrCloud(settings.Engine)
+	engine := settings.Engine
 	if engine == api.DictationEngineDevice {
 		if notice := deviceModelNotice(ctx); notice != "" {
 			showIndicator(ctx, failureIndicator(notice))

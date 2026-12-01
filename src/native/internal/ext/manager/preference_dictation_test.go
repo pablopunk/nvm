@@ -53,7 +53,7 @@ func TestPreferencesListAndChangeTheDictationSettings(t *testing.T) {
 }
 
 // TestNoExtensionOrAIProgramTurnsOnASettingThatSendsDataOut: AI cleanup and screen text send the user's words off the
-// device, so Preferences refuses them on both paths. An extension with preferences.write gets the refusal from its
+// device, and the cloud engine sends their recordings, so Preferences refuses all three on both paths. An extension with preferences.write gets the refusal from its
 // service call, an AI program gets it from the plan before anyone is asked, and neither is listed or saved.
 func TestNoExtensionOrAIProgramTurnsOnASettingThatSendsDataOut(t *testing.T) {
 	h := newHarness(t, func(opts *Options) { opts.BuiltIns = []api.Extension{dictbuiltin.New(dictbuiltin.Legacy{})} })
@@ -63,7 +63,11 @@ func TestNoExtensionOrAIProgramTurnsOnASettingThatSendsDataOut(t *testing.T) {
 		Identity:     api.Identity{ID: "acme.writer", Title: "Writer"},
 		Capabilities: []api.Capability{api.CapabilityPreferences, api.CapabilityPreferencesWrite}})
 
-	for _, setting := range []string{dictbuiltin.SettingCleanup, dictbuiltin.SettingScreen} {
+	if err := h.m.WriteSetting(dictbuiltin.ID, dictbuiltin.SettingEngine, "device"); err != nil {
+		t.Fatal(err)
+	}
+	unchanged := map[string]string{dictbuiltin.SettingCleanup: "false", dictbuiltin.SettingScreen: "false", dictbuiltin.SettingEngine: `"device"`}
+	for setting, saved := range unchanged {
 		_, err := editor.Plan(context.Background(), dictbuiltin.ID, setting, json.RawMessage(`true`))
 		if !errors.Is(err, api.ErrInvalidInput) || !strings.Contains(err.Error(), "Dictation Settings") {
 			t.Errorf("AI plan to turn %s on: %v; want it refused before asking", setting, err)
@@ -72,8 +76,8 @@ func TestNoExtensionOrAIProgramTurnsOnASettingThatSendsDataOut(t *testing.T) {
 		if reply.Failure == nil || !strings.Contains(reply.Failure.Message, "Dictation Settings") {
 			t.Errorf("extension turning %s on: %+v; want it refused", setting, reply)
 		}
-		if value, err := h.m.SettingValue(dictbuiltin.ID, setting); err != nil || string(value) != "false" {
-			t.Errorf("%s = %s, %v; want it still off", setting, value, err)
+		if value, err := h.m.SettingValue(dictbuiltin.ID, setting); err != nil || string(value) != saved {
+			t.Errorf("%s = %s, %v; want it still %s", setting, value, err, saved)
 		}
 	}
 	records, err := editor.List(context.Background(), "dictation")
@@ -81,7 +85,7 @@ func TestNoExtensionOrAIProgramTurnsOnASettingThatSendsDataOut(t *testing.T) {
 		t.Fatal(err)
 	}
 	for _, record := range records {
-		if record.ID == dictbuiltin.SettingCleanup || record.ID == dictbuiltin.SettingScreen {
+		if _, refused := unchanged[record.ID]; refused {
 			t.Errorf("List(dictation) offered %q, which Preferences cannot change", record.ID)
 		}
 	}
