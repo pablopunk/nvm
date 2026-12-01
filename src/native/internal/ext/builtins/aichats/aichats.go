@@ -228,8 +228,8 @@ func tierAction(id, tier string) api.Action {
 	return api.Action{Kind: api.ActionChat, Op: api.ChatTier, Chat: &api.ChatAction{ChatID: id, Tier: api.ModelTier(tier)}}
 }
 
-// continueAction sends the composer's text and pictures to the chat with id. Empty text with no pictures allows a
-// waiting tool call, as Enter on an empty composer does.
+// continueAction sends the composer's text and pictures to the chat with id. Empty text with no pictures sends nothing
+// and allows nothing: only the host's Allow allows a waiting tool call.
 func continueAction(id string, in api.Invocation) api.Action {
 	return api.Action{Kind: api.ActionChat, Op: api.ChatContinue, Chat: &api.ChatAction{
 		ChatID: id, Message: in.Form["message"].Text, Images: in.Images,
