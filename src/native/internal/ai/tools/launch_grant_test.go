@@ -12,6 +12,13 @@ import (
 // waives reports whether waiver lets one call of the named tool, with arguments, run without asking.
 func (r *rig) waives(waiver agent.Waiver, name string, arguments any) bool {
 	r.t.Helper()
+	_, ok := r.waived(waiver, name, arguments)
+	return ok
+}
+
+// waived is the tool waiver runs in place of one call of the named tool, and whether it lets the call run unasked.
+func (r *rig) waived(waiver agent.Waiver, name string, arguments any) (agent.Tool, bool) {
+	r.t.Helper()
 	tool, ok := r.set.Tools.Lookup(name)
 	if !ok {
 		r.t.Fatalf("no tool %s", name)
@@ -32,7 +39,8 @@ func TestAPlainRequestGrantsItsOneLaunchOnce(t *testing.T) {
 		args          map[string]string
 	}{
 		"bare host":        {"open github.com", "open_url", openURL("https://github.com/")},
-		"host spelling":    {"Open github.com.", "open_url", openURL("https://GitHub.com:443")},
+		"host spelling":    {"Open github.com", "open_url", openURL("https://GitHub.com:443")},
+		"app, full stop":   {"Open Safari.", "open_app", openApp("Safari")},
 		"full address":     {"go to https://example.com/a?b=1", "open_url", openURL("https://example.com/a?b=1")},
 		"exact app":        {"open Safari", "open_app", openApp("safari")},
 		"app with suffix":  {"please launch Safari.app", "open_app", openApp("Safari")},

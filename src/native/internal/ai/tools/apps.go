@@ -74,9 +74,10 @@ func (a appTools) open() agent.Tool {
 		Summarize: func(args json.RawMessage) string {
 			var in appName
 			_ = json.Unmarshal(args, &in)
-			return in.Name
+			return visiblePayload(in.Name)
 		},
-		Run: a.runOpen,
+		Resource: appResource,
+		Run:      a.runOpen,
 	}
 }
 
@@ -97,10 +98,24 @@ func (a appTools) runOpen(_ context.Context, args json.RawMessage) (agent.Result
 	if err != nil {
 		return agent.Result{}, err
 	}
-	if err := a.deps.Shell.LaunchApp(app); err != nil {
+	return launchApp(a.deps.Shell, app)
+}
+
+// launchApp opens the app record a call resolved to.
+func launchApp(shell platform.Shell, app platform.App) (agent.Result, error) {
+	if err := shell.LaunchApp(app); err != nil {
 		return agent.Result{}, err
 	}
 	return agent.Result{Text: "Opened " + app.Name + ".", Outcome: "Opened " + app.Name}, nil
+}
+
+// appResource names the app an open_app call asks for, as the name matching reads it, for keying the user's refusal.
+func appResource(args json.RawMessage) (string, bool) {
+	var in appName
+	if json.Unmarshal(args, &in) != nil {
+		return "", false
+	}
+	return appNameKey(in.Name), true
 }
 
 // matchApp returns the app whose name equals name, ignoring case, or the one app whose name contains it. Several
@@ -110,7 +125,7 @@ func matchApp(apps []platform.App, name string) (platform.App, error) {
 	var partial []platform.App
 	for _, app := range apps {
 		lower := strings.ToLower(app.Name)
-		if lower == wanted {
+		if appNameKey(app.Name) == appNameKey(name) {
 			return app, nil
 		}
 		if strings.Contains(lower, wanted) {

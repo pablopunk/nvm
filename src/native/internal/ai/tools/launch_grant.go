@@ -1,6 +1,7 @@
 package tools
 
 import (
+	"context"
 	"encoding/json"
 	"strings"
 	"sync"
@@ -10,7 +11,7 @@ import (
 	"github.com/pablopunk/nvm/native/internal/platform"
 )
 
-// launchGrant lets the one launch the user's current message asks for run without a second question. It covers exactly
+// launchGrant lets the one launch the user's typed message asks for run without a second question. It covers exactly
 // the normalized web address or the one installed app the message names, and only once.
 type launchGrant struct {
 	request launchRequest
@@ -20,8 +21,8 @@ type launchGrant struct {
 	spent bool
 }
 
-// LaunchGrantFor is the waiver of a turn whose current user message is message. Older messages never grant anything:
-// the chat passes only the message the turn answers.
+// LaunchGrantFor is the waiver of a turn that answers message, a message the user typed into the composer for this turn.
+// The chat calls it only for such a message; a replayed, seeded or pasted message never reaches it.
 func (s Set) LaunchGrantFor(message string) agent.Waiver {
 	request, ok := launchRequestIn(message)
 	if !ok {
@@ -30,52 +31,65 @@ func (s Set) LaunchGrantFor(message string) agent.Waiver {
 	return &launchGrant{request: request, shell: s.shell}
 }
 
-// Waive lets the call through when it opens exactly the granted target and the grant is not yet spent.
-func (g *launchGrant) Waive(call backend.ToolCall, tool agent.Tool) bool {
+// Waive lets the call through when it opens exactly the granted target and the grant is not yet spent. It returns the
+// tool bound to what it checked: an app launch opens the app record it resolved, without looking the name up again.
+func (g *launchGrant) Waive(call backend.ToolCall, tool agent.Tool) (agent.Tool, bool) {
 	g.mu.Lock()
 	defer g.mu.Unlock()
-	if g.spent || !g.covers(tool.Name, json.RawMessage(normalizedArguments(call.Function.Arguments))) {
-		return false
+	if g.spent {
+		return tool, false
 	}
-	g.spent = true
-	return true
+	bound, ok := g.bind(tool, json.RawMessage(normalizedArguments(call.Function.Arguments)))
+	g.spent = ok
+	return bound, ok
 }
 
-func (g *launchGrant) covers(toolName string, args json.RawMessage) bool {
+func (g *launchGrant) bind(tool agent.Tool, args json.RawMessage) (agent.Tool, bool) {
 	switch {
-	case toolName == "open_url" && g.request.url != "":
+	case tool.Name == "open_url" && g.request.url != nil:
 		var in linkArgs
 		if json.Unmarshal(args, &in) != nil {
-			return false
+			return tool, false
 		}
-		normalized, ok := normalizedWebAddress(in.URL)
-		return ok && normalized == g.request.url
-	case toolName == "open_app" && g.request.app != "":
+		address, ok := normalizedWebAddress(in.URL)
+		return tool, ok && address == *g.request.url
+	case tool.Name == "open_app" && g.request.app != "":
 		var in appName
 		if json.Unmarshal(args, &in) != nil {
-			return false
+			return tool, false
 		}
-		return g.sameInstalledApp(in.Name)
+		app, ok := g.sameInstalledApp(in.Name)
+		if !ok {
+			return tool, false
+		}
+		tool.Run = g.launchResolved(app)
+		return tool, true
 	}
-	return false
+	return tool, false
 }
 
-// sameInstalledApp reports whether the call's name opens the one installed app the message named exactly. A name
-// several apps share, or one only part of an app's name, grants nothing.
-func (g *launchGrant) sameInstalledApp(callName string) bool {
+// sameInstalledApp is the one installed app both the message and the call name exactly, from one read of the app
+// list. A name several apps share, or one only part of an app's name, grants nothing.
+func (g *launchGrant) sameInstalledApp(callName string) (platform.App, bool) {
 	apps, err := g.shell.InstalledApps()
 	if err != nil {
-		return false
+		return platform.App{}, false
 	}
 	requested, ok := onlyAppNamed(apps, g.request.app)
 	if !ok {
-		return false
+		return platform.App{}, false
 	}
-	called, err := matchApp(apps, callName)
-	return err == nil && called.Path == requested.Path
+	called, ok := onlyAppNamed(apps, callName)
+	return requested, ok && called.Path == requested.Path
 }
 
-// onlyAppNamed is the one installed app whose name equals name, ignoring case and a trailing ".app".
+func (g *launchGrant) launchResolved(app platform.App) agent.RunFunc {
+	return func(context.Context, json.RawMessage) (agent.Result, error) {
+		return launchApp(g.shell, app)
+	}
+}
+
+// onlyAppNamed is the one installed app whose name equals name, ignoring case, surrounding spaces and a trailing ".app".
 func onlyAppNamed(apps []platform.App, name string) (platform.App, bool) {
 	wanted := appNameKey(name)
 	var found []platform.App
@@ -92,10 +106,12 @@ func onlyAppNamed(apps []platform.App, name string) (platform.App, bool) {
 
 func appNameKey(name string) string {
 	lower := strings.ToLower(strings.TrimSpace(name))
-	return strings.TrimSuffix(lower, ".app")
+	return strings.TrimSpace(strings.TrimSuffix(lower, ".app"))
 }
 
 // noLaunchGrant is the waiver of a message that asks to open nothing in plain words.
 type noLaunchGrant struct{}
 
-func (noLaunchGrant) Waive(backend.ToolCall, agent.Tool) bool { return false }
+func (noLaunchGrant) Waive(_ backend.ToolCall, tool agent.Tool) (agent.Tool, bool) {
+	return tool, false
+}
