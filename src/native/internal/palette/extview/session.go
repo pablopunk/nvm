@@ -73,6 +73,9 @@ type Session struct {
 	manualRefreshHost     search.Host
 	itemsRevision         uint64
 	stopInterval          chan struct{}
+	inactive              bool
+	refreshGeneration     uint64
+	cancelRefresh         context.CancelFunc
 	form                  *formState
 	media                 *palette.View
 	page                  platform.WebPage
@@ -130,6 +133,7 @@ func (s *Session) Palette() *palette.View {
 		page.OnDataChanged = s.refreshAfterMutation
 	}
 	page.Subtitle = s.view.Subtitle
+	s.followPageActivity(page)
 	s.attachViewMenu(page)
 	s.palettePage = page
 	return page

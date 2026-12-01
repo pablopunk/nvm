@@ -117,12 +117,16 @@ func (s *Session) refreshNow() {
 		return
 	}
 	s.refreshing = true
+	generation := s.refreshGeneration
 	revision := s.itemsRevision
 	var snapshotVersion uint64
 	if s.snapshotRef != nil && s.deps.CommandSnapshots != nil {
 		snapshotVersion = s.deps.CommandSnapshots.Version(s.snapshotIdentity, *s.snapshotRef)
 	}
 	s.invokeRefresh(*refresh.Ref, func(result api.Result, failure *api.Failure) {
+		if generation != s.refreshGeneration {
+			return
+		}
 		s.refreshing = false
 		if s.dismissed {
 			return
@@ -204,28 +208,6 @@ func (s *Session) runPendingRefreshAfterStaleResult() {
 	}
 }
 
-// startInterval runs the refresh every IntervalMs while the view is open, on the UI thread.
-func (s *Session) startInterval() {
-	interval := s.refreshInterval()
-	if interval <= 0 || s.deps.Clock == nil {
-		return
-	}
-	stop := make(chan struct{})
-	s.stopInterval = stop
-	ticker := s.deps.Clock.NewTicker(interval)
-	go func() {
-		defer ticker.Stop()
-		for {
-			select {
-			case <-stop:
-				return
-			case <-ticker.C():
-				s.onUI(s.refreshNow)
-			}
-		}
-	}()
-}
-
 // close ends the view's background work when the palette leaves it: no load or refresh result changes it afterwards.
 func (s *Session) close() {
 	if s.dismissed {
@@ -238,9 +220,7 @@ func (s *Session) close() {
 	if s.cancelWork != nil {
 		s.cancelWork()
 	}
-	if s.stopInterval != nil {
-		close(s.stopInterval)
-	}
+	s.stopIntervalTicker()
 }
 
 // loadMoreRow is the pagination row at the end of the list. Its action asks the extension for the next page.

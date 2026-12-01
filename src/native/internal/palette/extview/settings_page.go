@@ -29,6 +29,7 @@ func (s *Session) takeRefreshedViewWhole(view *api.View) bool {
 		return false
 	}
 	s.view = *view
+	s.followRefreshInterval()
 	return true
 }
 
