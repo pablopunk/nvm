@@ -159,6 +159,7 @@ type Manager struct {
 	builtInSettings func(id string) services.SettingsHost
 	mu              sync.Mutex
 	editGeneration  uint64
+	loadGeneration  uint64
 	closed          bool // set by Close under mu; nothing is remembered or written afterwards
 	entries         map[string]*entry
 	// commands keeps each extension's durable commands once they are known; see CachedCommands.
@@ -184,6 +185,8 @@ type entry struct {
 	platforms api.Platforms
 	// enabledApplied is the enabled state this entry's runtime was started or left stopped for.
 	enabledApplied bool
+	// generation names this load of the extension; see api.AIToolRecord.Generation.
+	generation uint64
 }
 
 // New opens the extensions folder root, removes leftovers of interrupted installs, and loads every extension.
@@ -326,7 +329,7 @@ func (m *Manager) replaceLocked(key string, loaded bundle.Bundle) {
 		m.commands.forget(old.bundle.Manifest.ID)
 	}
 	m.commands.forget(loaded.Manifest.ID)
-	next := &entry{bundle: loaded, platforms: sourcecheck.SupportedPlatforms(loaded.Sources)}
+	next := &entry{bundle: loaded, platforms: sourcecheck.SupportedPlatforms(loaded.Sources), generation: m.nextLoadGenerationLocked()}
 	if loaded.Runnable() {
 		next.host = services.New(m.serviceDeps, loaded.Manifest)
 		next.runtime = supervisor.New(m.config, loaded.Manifest.Identity, filepath.Join(loaded.Dir, bundle.SourceFile), next.host)
@@ -338,6 +341,11 @@ func (m *Manager) replaceLocked(key string, loaded bundle.Bundle) {
 		}
 	}
 	m.entries[key] = next
+}
+
+func (m *Manager) nextLoadGenerationLocked() uint64 {
+	m.loadGeneration++
+	return m.loadGeneration
 }
 
 // stopEntry stops the entry's child and then closes its services, which flushes the extension's data.

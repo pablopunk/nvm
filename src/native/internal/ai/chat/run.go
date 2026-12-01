@@ -24,6 +24,8 @@ type run struct {
 	builderTurn     *BuilderTurn
 	// reasoningSince is when the reasoning of the current model turn began; zero when none is open.
 	reasoningSince time.Time
+	// engine drives the turn when the chat has one; nil is the native loop.
+	engine agent.Engine
 }
 
 // newRun wraps a started turn of a chat of kind on tier, begun at started.

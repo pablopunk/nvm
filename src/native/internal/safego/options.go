@@ -26,6 +26,7 @@ type options struct {
 	restarts    bool
 	maxRestarts int
 	window      time.Duration
+	codeOnly    bool
 }
 
 var (
@@ -80,6 +81,13 @@ func WithClock(clock platform.Clock) Option {
 // WithReporter sets where failures are reported.
 func WithReporter(reporter Reporter) Option {
 	return func(o *options) { o.reporter = reporter }
+}
+
+// WithCodeOnlyReports reports each failure with the call's name and whether it panicked, failed or timed out, never the
+// error's words or the panic's value, which can quote the data the call held. The stack's frames still go. The caller
+// still gets the whole error back.
+func WithCodeOnlyReports() Option {
+	return func(o *options) { o.codeOnly = true }
 }
 
 // WithTimeout cancels the context given to each attempt after d. The function must return once its

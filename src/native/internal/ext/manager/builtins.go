@@ -45,10 +45,11 @@ func (m *Manager) registerBuiltIns(exts []api.Extension) {
 			return host.Serve(ctx, call)
 		}
 		m.entries[builtinKeyPrefix+manifest.ID] = &entry{
-			bundle:  bundle.Bundle{Dir: "", Manifest: manifest},
-			runtime: builtin.New(ext, m.ports.Clock, serve),
-			host:    host,
-			builtin: true,
+			bundle:     bundle.Bundle{Dir: "", Manifest: manifest},
+			runtime:    builtin.New(ext, m.ports.Clock, serve),
+			host:       host,
+			builtin:    true,
+			generation: m.nextLoadGenerationLocked(),
 		}
 	}
 }

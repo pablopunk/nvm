@@ -57,6 +57,10 @@ type gate struct {
 	titles map[string]string
 	// plan is what the rule's prepare step learned from the host for the call being asked about or run; see keepPlan.
 	plan any
+	// privateData is the turn's record of private data read, which every run of the turn shares.
+	privateData *agent.PrivateData
+	// readPrivateData is set once a call of this run read private data, so the run's result is private.
+	readPrivateData bool
 }
 
 type gateConfig struct {
@@ -72,6 +76,7 @@ type gateConfig struct {
 	runCtx       context.Context
 	steps        agent.SubCalls
 	answers      *agent.Answers
+	privateData  *agent.PrivateData
 	maxCalls     int
 	approvalWait time.Duration
 }
@@ -86,8 +91,12 @@ func newGate(cfg gateConfig) *gate {
 	if cfg.answers == nil {
 		cfg.answers = &agent.Answers{}
 	}
+	if cfg.privateData == nil {
+		cfg.privateData = &agent.PrivateData{}
+	}
 	return &gate{rules: cfg.rules, notes: cfg.notes, shortcuts: cfg.shortcuts, aliases: cfg.aliases, jobs: cfg.jobs, extensions: cfg.extensions, clock: cfg.clock, runCtx: cfg.runCtx, steps: cfg.steps,
-		maxCalls: cfg.maxCalls, approvalWait: cfg.approvalWait, answers: cfg.answers, titles: map[string]string{}, preferences: cfg.preferences, tools: cfg.tools}
+		maxCalls: cfg.maxCalls, approvalWait: cfg.approvalWait, answers: cfg.answers, titles: map[string]string{}, preferences: cfg.preferences, tools: cfg.tools,
+		privateData: cfg.privateData}
 }
 
 // Serve is the supervisor's service handler for the program.
@@ -104,27 +113,35 @@ func (g *gate) Serve(ctx context.Context, call protocol.ServiceCall) protocol.Se
 	g.forgetPlan()
 	call, unprepared := r.prepared(g, call)
 	r, scope := r.classified(g, k)
-	step := g.begin(r.label, r.describe(g, call))
+	disclosure := g.disclosesPrivateData(r)
+	step := g.begin(r.label, disclosureLabelled(r.describe(g, call), disclosure))
 	if unprepared != nil {
 		failure := api.Failure{Code: api.CodeInvalid, Message: unprepared.Error()}
-		return g.finishFailed(r, call, step, failure, modelFailureOfUnprepared(unprepared, failure))
+		return g.finishFailed(r, call, step, failure, failure)
 	}
-	if verdict := g.verdict(r, answerScope(k, scope, call), step); verdict != outcomeRan {
+	if g.startsExtensionCodeAfterPrivateRead(r) {
+		return g.refuseAfterPrivateRead(r, call, step)
+	}
+	if verdict := g.verdict(r, answerScope(k, scope, call), step, disclosure); verdict != outcomeRan {
 		return g.finishWithoutRunning(r, call, step, verdict)
 	}
-	reply := g.execute(ctx, k, call)
+	reply := g.run(ctx, r, k, call)
+	g.noteWhatTheCallRead(r)
 	if reply.Failure != nil {
 		return g.finishFailed(r, call, step, *reply.Failure, r.modelFailureOfRun(*reply.Failure))
 	}
 	return g.finishRan(r, call, step, reply)
 }
 
-// verdict decides whether the call may run: the run must still be live, and a class that asks needs the user's allow.
-// An answer covers only the exact operation and resource of scope: a decline is final for the run, and the allow of a
-// sensitive read covers its exact repeats.
-func (g *gate) verdict(r rule, scope string, step agent.SubCall) outcome {
+// verdict decides whether the call may run: the run must still be live, and a class that asks needs the user's allow,
+// as does a disclosure, every time. An answer covers only the exact operation and resource of scope: a decline is final
+// for the run, and the allow of a sensitive read covers its exact repeats.
+func (g *gate) verdict(r rule, scope string, step agent.SubCall, disclosure bool) outcome {
 	if g.runCtx.Err() != nil {
 		return outcomeCancelled
+	}
+	if disclosure {
+		return g.ask(step)
 	}
 	if !r.class.asks() {
 		return outcomeRan
@@ -158,6 +175,17 @@ func (g *gate) ask(step agent.SubCall) outcome {
 		return outcomeDeclined
 	}
 	return outcomeRan
+}
+
+// run runs one call the gate allowed: the rule's own dispatch of the host's plan, or the extension services.
+func (g *gate) run(ctx context.Context, r rule, k key, call protocol.ServiceCall) protocol.ServiceReply {
+	if r.dispatch == nil {
+		return g.execute(ctx, k, call)
+	}
+	if ctx.Err() != nil || g.runCtx.Err() != nil {
+		return failure(api.CodeCancelled, "the chat was stopped before this call ran")
+	}
+	return r.dispatch(g, ctx)
 }
 
 // execute lets the extension services answer one call the gate allowed. The allowance is for exactly this call and is

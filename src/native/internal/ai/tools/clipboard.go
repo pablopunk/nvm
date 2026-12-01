@@ -20,12 +20,13 @@ type clipboardTools struct {
 // read returns the clipboard text. The clipboard may hold a password or a token, so the user must allow each read.
 func (c clipboardTools) read() agent.Tool {
 	return agent.Tool{
-		Name:        "read_clipboard",
-		Description: "Read the plain text on the clipboard. The user must allow each read, because the text is sent to the model.",
-		Label:       "Reading the clipboard",
-		Schema:      json.RawMessage(`{"type":"object","properties":{},"additionalProperties":false}`),
-		Confirm:     true,
-		Run:         c.runRead,
+		Name:             "read_clipboard",
+		Description:      "Read the plain text on the clipboard. The user must allow each read, because the text is sent to the model.",
+		Label:            "Reading the clipboard",
+		Schema:           json.RawMessage(`{"type":"object","properties":{},"additionalProperties":false}`),
+		Confirm:          true,
+		ReadsPrivateData: true,
+		Run:              c.runRead,
 	}
 }
 
@@ -49,7 +50,8 @@ func (c clipboardTools) copy() agent.Tool {
 		Schema: json.RawMessage(fmt.Sprintf(`{"type":"object","properties":{`+
 			`"text":{"type":"string","minLength":1,"maxLength":%d}},`+
 			`"required":["text"],"additionalProperties":false}`, maxClipboardRunes)),
-		Confirm: true,
+		Confirm:                true,
+		DisclosesInPrivateTurn: true,
 		Summarize: func(args json.RawMessage) string {
 			var in copyArgs
 			_ = json.Unmarshal(args, &in)

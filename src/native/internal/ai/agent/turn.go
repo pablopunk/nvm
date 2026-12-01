@@ -98,6 +98,7 @@ type turnRun struct {
 	messages []backend.Message
 	usage    Usage
 	answers  Answers
+	private  PrivateData
 	finished bool
 	started  time.Time
 	// waited is the time the turn spent waiting for the user's answers, in nanoseconds. A running tool adds to it from
@@ -113,6 +114,8 @@ type turnRun struct {
 	// ended is set once the terminal event is sent; the reader may stop reading then, so later reports are dropped
 	// rather than left blocking.
 	ended bool
+	// sealed is set when the turn starts ending; no nested step is admitted after it (see admitStep).
+	sealed bool
 }
 
 func (r *turnRun) emit(event Event) {
@@ -121,7 +124,39 @@ func (r *turnRun) emit(event Event) {
 	if r.closed || r.ended {
 		return
 	}
+	event.Private = event.Private || r.private.WasRead()
 	r.turn.events <- event
+}
+
+// admitStep counts a nested step a tool starts, unless the turn is ending: a step that would start after the turn
+// sealed its admission is refused, so no row begins after the terminal event.
+func (r *turnRun) admitStep() bool {
+	r.emitMu.Lock()
+	defer r.emitMu.Unlock()
+	if r.sealed || r.closed || r.ended {
+		return false
+	}
+	r.openSteps.Add(1)
+	return true
+}
+
+// sealSteps stops admitting nested steps. The terminal event then waits only for the steps already admitted.
+func (r *turnRun) sealSteps() {
+	r.emitMu.Lock()
+	defer r.emitMu.Unlock()
+	r.sealed = true
+}
+
+// emitTerminal sends the terminal event and ends the stream under one lock, so no report slips between them.
+func (r *turnRun) emitTerminal(event Event) {
+	r.emitMu.Lock()
+	defer r.emitMu.Unlock()
+	if r.closed || r.ended {
+		return
+	}
+	event.Private = event.Private || r.private.WasRead()
+	r.turn.events <- event
+	r.ended = true
 }
 
 // stepSettleWait bounds how long the terminal event waits for nested steps still ending, such as a program's call
@@ -177,11 +212,9 @@ func (r *turnRun) finish(event Event) {
 	}
 	r.finished = true
 	event.Usage = r.usage
+	r.sealSteps()
 	r.awaitOpenSteps()
-	r.emit(event)
-	r.emitMu.Lock()
-	r.ended = true
-	r.emitMu.Unlock()
+	r.emitTerminal(event)
 }
 
 // execute runs the loop: a model turn, then the calls it asked for, until the model answers without calls or the step

@@ -53,8 +53,7 @@ func TestSnippetToolsCreateSearchUpdateAndDelete(t *testing.T) {
 	}
 }
 
-// A keyword another snippet holds is refused while the call is described, so the user is never asked about a change
-// that would fail, and the reason names the snippet that holds it.
+// A keyword another snippet holds is refused when the call runs, and the reason names the snippet that holds it.
 func TestSnippetToolsRefuseAKeywordAnotherSnippetHas(t *testing.T) {
 	ext, ctx := New(nil), newContext()
 	first, _ := callSnippetTool(t, ext, ctx, toolCreate, `{"name":"Signature","keyword":"sig","text":"Best"}`)
@@ -63,32 +62,19 @@ func TestSnippetToolsRefuseAKeywordAnotherSnippetHas(t *testing.T) {
 		"create": snippetToolCall(toolCreate, `{"name":"Other","keyword":"Sig","text":"x"}`),
 		"update": snippetToolCall(toolUpdate, `{"id":"`+second.(toolSnippet).ID+`","keyword":"sig"}`),
 	} {
-		_, err := ext.DescribeAITool(ctx, call)
+		_, err := ext.CallAITool(ctx, call)
 		if !errors.Is(err, api.ErrInvalidInput) || !strings.Contains(err.Error(), "already used by “Signature”") {
 			t.Errorf("%s: err = %v", name, err)
 		}
 	}
-	if _, err := ext.DescribeAITool(ctx, snippetToolCall(toolUpdate, `{"id":"`+first.(toolSnippet).ID+`","keyword":"sig","name":"Sign-off"}`)); err != nil {
+	if _, err := ext.CallAITool(ctx, snippetToolCall(toolUpdate, `{"id":"`+first.(toolSnippet).ID+`","keyword":"sig","name":"Sign-off"}`)); err != nil {
 		t.Fatalf("a snippet keeping its own keyword was refused: %v", err)
 	}
 }
 
-func TestSnippetToolDescriptionsNameTheSnippet(t *testing.T) {
+func TestSnippetToolsRefuseASnippetTheyDoNotHave(t *testing.T) {
 	ext, ctx := New(nil), newContext()
-	created, _ := callSnippetTool(t, ext, ctx, toolCreate, `{"name":"Signature","keyword":"sig","text":"Best"}`)
-	id := created.(toolSnippet).ID
-	cases := map[string]struct{ call, want string }{
-		toolDelete: {`{"id":"` + id + `"}`, "Delete the snippet “Signature” (keyword “sig”)"},
-		toolUpdate: {`{"id":"` + id + `","name":"Sign-off","keyword":""}`, "Change the snippet “Signature”: name to “Sign-off”, keyword removed"},
-		toolCreate: {`{"name":"Address","text":"Main St"}`, "Create the snippet “Address”"},
-	}
-	for name, c := range cases {
-		described, err := ext.DescribeAITool(ctx, snippetToolCall(name, c.call))
-		if err != nil || described != c.want {
-			t.Errorf("%s: described = %q, %v; want %q", name, described, err, c.want)
-		}
-	}
-	if _, err := ext.DescribeAITool(ctx, snippetToolCall(toolDelete, `{"id":"snip-gone"}`)); !errors.Is(err, api.ErrInvalidInput) {
+	if _, err := ext.CallAITool(ctx, snippetToolCall(toolDelete, `{"id":"snip-gone"}`)); !errors.Is(err, api.ErrInvalidInput) {
 		t.Fatalf("a missing snippet: err = %v", err)
 	}
 }

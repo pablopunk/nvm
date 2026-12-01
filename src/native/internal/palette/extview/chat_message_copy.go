@@ -46,7 +46,7 @@ func (s *Session) messageCopier() func(search.Host, int) {
 		}
 		message := snapshot[index]
 		if message.Tool == nil && (message.Role == "user" || message.Role == "assistant") && message.Content != "" {
-			s.deps.CopyText(h, message.Content)
+			s.deps.CopyText(h, copiedChatContent(message))
 		}
 	}
 	state.copy = copyMessage
@@ -66,4 +66,12 @@ func snapshotChatMessages(messages []api.ChatMessage) []api.ChatMessage {
 		}
 	}
 	return snapshot
+}
+
+// copiedChatContent is what a copy of a transcript turn takes: its text, or the stub of a private turn's content.
+func copiedChatContent(message api.ChatMessage) string {
+	if message.Private {
+		return api.PrivateChatContentStub
+	}
+	return message.Content
 }

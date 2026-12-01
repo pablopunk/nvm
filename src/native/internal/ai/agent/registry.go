@@ -18,6 +18,9 @@ type Result struct {
 	// Failed ends the call as failed while the model still reads Text. A tool uses it for a failure the model can act on,
 	// such as a program that did not compile.
 	Failed bool
+	// Private marks a result that holds private data the call read, such as a program's read of the clipboard history.
+	// It is ReadsPrivateData for one call.
+	Private bool
 }
 
 // Tool is one capability the model may call. Its name is what the model sees, so it names an intent, not a mechanism.
@@ -33,6 +36,13 @@ type Tool struct {
 	Timeout time.Duration
 	// Confirm makes every call wait for the user's allow before it runs.
 	Confirm bool
+	// ReadsPrivateData marks a tool whose every result and failure may hold private data, such as the clipboard. The
+	// model reads them in the turn that ran the call only, what is kept of the call holds a stub, and the rest of the
+	// turn runs no extension code.
+	ReadsPrivateData bool
+	// DisclosesInPrivateTurn marks a tool that sends data out, such as opening a link or copying text. In a turn that read
+	// private data it asks every time, Confirm or not, and its question opens with PrivateTurnDisclosure.
+	DisclosesInPrivateTurn bool
 	// PathArgs names the arguments that hold a file path. A path policy checks them before the call runs.
 	PathArgs []string
 	// Summarize returns the one-line summary of a call's arguments shown in the transcript. Nil shows nothing.

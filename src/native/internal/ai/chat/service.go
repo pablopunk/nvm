@@ -79,6 +79,8 @@ type Service struct {
 	doomed map[string]bool
 	// steps holds what each chat is doing outside its reply, such as a builder's check of the extension it wrote.
 	steps map[string]Step
+	// privateTurns holds the chats whose running turn read private data; see beginPrivateTurn.
+	privateTurns map[string]bool
 }
 
 // New returns a service over opts. Turns a quit cut off are settled as failed. Expired conversations are removed by
@@ -90,7 +92,8 @@ func New(opts Options) *Service {
 	if opts.Logger == nil {
 		opts.Logger = logx.Default()
 	}
-	s := &Service{opts: opts, runs: map[string]*run{}, models: map[Tier]backend.ModelDescriptor{}, doomed: map[string]bool{}, steps: map[string]Step{}}
+	s := &Service{opts: opts, runs: map[string]*run{}, models: map[Tier]backend.ModelDescriptor{}, doomed: map[string]bool{}, steps: map[string]Step{},
+		privateTurns: map[string]bool{}}
 	s.Reload()
 	s.settleCutOffTurns()
 	return s
@@ -132,8 +135,13 @@ func (s *Service) Chat(id string) (Chat, bool) {
 }
 
 // mutate applies change to the chat with id, in the store and in the cache. The change runs once on each copy,
-// so it must be a pure function of the chat it is given.
+// so it must be a pure function of the chat it is given. While the chat's turn is private, the messages the change adds
+// or touches are live-only: the cache keeps them whole and the store the durable form of the cache's messages.
 func (s *Service) mutate(id string, change func(*Chat)) error {
+	private := s.privateTurns[id]
+	if private {
+		change = liveOnlyChange(change)
+	}
 	if draft, ok := s.cache.draft(id); ok {
 		return s.mutateDraft(draft, change)
 	}
@@ -142,13 +150,17 @@ func (s *Service) mutate(id string, change func(*Chat)) error {
 		return ErrNotFound
 	}
 	now := s.opts.Clock.Now()
-	if err := s.opts.Store.Mutate(id, now, change); err != nil {
-		return err
-	}
 	next := s.cache.chats[index]
 	next.Messages = slices.Clone(next.Messages)
 	change(&next)
 	next.UpdatedAt = now
+	saved := change
+	if private {
+		saved = savedAs(change, next.Messages)
+	}
+	if err := s.opts.Store.Mutate(id, now, saved); err != nil {
+		return err
+	}
 	s.cache.replace(index, next)
 	return nil
 }
@@ -303,8 +315,7 @@ func (s *Service) resolveTiers(client *backend.Client) {
 
 // startTurn starts a reply to the chat's last message. Without a connected account it writes the sign-in notice.
 func (s *Service) startTurn(id string) error {
-	chat, ok := s.Chat(id)
-	if !ok {
+	if _, ok := s.Chat(id); !ok {
 		return ErrNotFound
 	}
 	if !s.opts.Connected() {
@@ -312,7 +323,10 @@ func (s *Service) startTurn(id string) error {
 			c.Messages = append(c.Messages, s.noticeMessage(SignInNotice()))
 		})
 	}
-	history := Request(s.opts.SystemPrompt(chat), chat)
+	s.forgetLiveOnlyContent(id)
+	chat, _ := s.Chat(id)
+	engine := s.engineOf(chat)
+	history := s.historyFor(engine, chat)
 	err := s.mutate(id, func(c *Chat) {
 		c.Messages = append(c.Messages, s.message(AuthorAssistant, "", StatusStreaming))
 	})
@@ -320,7 +334,8 @@ func (s *Service) startTurn(id string) error {
 		return err
 	}
 	setup, builderTurn := s.setupFor(chat)
-	r := newRun(s.startAgent(chat, history, setup), chat.Kind, chat.Tier, s.opts.Clock.Now())
+	r := newRun(s.startAgent(engine, history, setup), chat.Kind, chat.Tier, s.opts.Clock.Now())
+	r.engine = engine
 	r.builderTurn = builderTurn
 	s.turns++
 	r.number = s.turns
@@ -362,14 +377,4 @@ func titleText(text string) string {
 		return "Image"
 	}
 	return text
-}
-
-// startAgent begins the turn: on the chat's engine when it has one, on the native loop otherwise.
-func (s *Service) startAgent(chat Chat, history []backend.Message, setup agent.Setup) *agent.Turn {
-	if s.opts.Engine != nil {
-		if engine := s.opts.Engine(chat); engine != nil {
-			return agent.StartExternal(context.Background(), setup, engine, history)
-		}
-	}
-	return agent.Start(context.Background(), setup, history)
 }

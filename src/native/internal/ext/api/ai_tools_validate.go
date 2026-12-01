@@ -24,13 +24,19 @@ var aiToolClassRank = map[AIToolClass]int{
 // floor. A folder extension cannot make its tools run unasked, and neither can an extension that reads secrets.
 func (m Manifest) EnforcedAIToolClass(tool AITool) AIToolClass {
 	floor := AIToolRead
-	if !m.IsBuiltIn() || m.declaresSensitiveData() {
+	if m.AIToolResultsArePrivate() {
 		floor = AIToolSensitiveRead
 	}
 	if aiToolClassRank[tool.Class] < aiToolClassRank[floor] {
 		return floor
 	}
 	return tool.Class
+}
+
+// AIToolResultsArePrivate reports whether the host treats every result of the extension's AI tools as private data,
+// whatever their class: a folder extension's, and those of one that declares clipboard.history or secrets.
+func (m Manifest) AIToolResultsArePrivate() bool {
+	return !m.IsBuiltIn() || m.declaresSensitiveData()
 }
 
 func (m Manifest) declaresSensitiveData() bool {

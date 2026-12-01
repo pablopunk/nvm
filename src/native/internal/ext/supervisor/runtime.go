@@ -223,7 +223,8 @@ func (r *Runtime) Do(ctx context.Context, req protocol.Request) (protocol.Respon
 	}
 	go func() {
 		defer func() { <-r.slots }()
-		exchangeCtx := context.WithoutCancel(ctx)
+		exchangeCtx, release := protocol.NestedServiceContext(ctx)
+		defer release()
 		if req.Method == protocol.MethodSearch || req.Invocation != nil && req.Invocation.AwaitInitialView {
 			exchangeCtx = ctx
 		}

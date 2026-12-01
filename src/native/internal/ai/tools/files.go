@@ -83,13 +83,14 @@ func (f fileTools) runSearch(ctx context.Context, args json.RawMessage) (agent.R
 
 func (f fileTools) read() agent.Tool {
 	return agent.Tool{
-		Name:        "read_file",
-		Description: "Read the start of a text file in the user's home folder. Long files are cut.",
-		Label:       "Reading a file",
-		Schema:      json.RawMessage(schemaRequiredString("path", 1, maxPathRunes)),
-		PathArgs:    []string{"path"},
-		Summarize:   pathSummary,
-		Run:         f.runRead,
+		Name:             "read_file",
+		Description:      "Read the start of a text file in the user's home folder. Long files are cut.",
+		Label:            "Reading a file",
+		Schema:           json.RawMessage(schemaRequiredString("path", 1, maxPathRunes)),
+		PathArgs:         []string{"path"},
+		Summarize:        pathSummary,
+		ReadsPrivateData: true,
+		Run:              f.runRead,
 	}
 }
 

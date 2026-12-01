@@ -10,11 +10,13 @@ import (
 // abandonedResult is what the model reads for a call the turn stopped before it ran, so the transcript stays valid.
 const abandonedResult = "Tool call was not run because the turn was cancelled."
 
-// callResult is how one call ended: its status, the text the model reads and the line the transcript shows.
+// callResult is how one call ended: its status, the text the model reads and the line the transcript shows. private
+// marks a result or failure that holds private data, which the model reads in this turn only.
 type callResult struct {
 	status  CallStatus
 	result  string
 	outcome string
+	private bool
 }
 
 // runCalls executes calls in order, one tool message each. It reports false when the turn was cancelled; the calls
@@ -53,13 +55,16 @@ func (r *turnRun) runCall(call backend.ToolCall) callResult {
 	if prepared.Input != "" {
 		info.Input = prepared.Input
 	}
+	if r.disclosesPrivateData(tool) {
+		info.Input = PrivateTurnDisclosure + info.Input
+	}
 	r.emit(Event{Kind: EventToolStart, Call: info})
 	outcome := failure
 	if outcome == nil {
 		decided := r.decideAndRun(call, tool, prepared, info)
 		outcome = &decided
 	}
-	r.emit(Event{Kind: EventToolEnd, Call: info, Status: outcome.status, Result: outcome.result, Outcome: outcome.outcome})
+	r.emit(Event{Kind: EventToolEnd, Call: info, Status: outcome.status, Result: outcome.result, Outcome: outcome.outcome, Private: outcome.private})
 	return *outcome
 }
 
@@ -79,6 +84,9 @@ func (r *turnRun) abandon(calls []backend.ToolCall) {
 func (r *turnRun) check(call backend.ToolCall, tool Tool, known bool) (Prepared, *callResult) {
 	if !known {
 		return Prepared{}, &callResult{status: CallFailed, result: call.Function.Name + " is not a registered tool", outcome: "Unknown tool"}
+	}
+	if err := argumentsRefusal(call.Function.Arguments); err != nil {
+		return Prepared{}, &callResult{status: CallFailed, result: "tool arguments must be one unambiguous JSON object: " + err.Error(), outcome: "Invalid arguments"}
 	}
 	arguments := json.RawMessage(normalizedArguments(call.Function.Arguments))
 	if !isJSONObject(string(arguments)) {
@@ -103,7 +111,7 @@ func (r *turnRun) check(call backend.ToolCall, tool Tool, known bool) (Prepared,
 // decideAndRun runs a checked call: the user must allow it when the tool asks, the turn must still be live, and only
 // then does it run, on what the tool prepared when it prepared anything.
 func (r *turnRun) decideAndRun(call backend.ToolCall, tool Tool, prepared Prepared, info CallInfo) callResult {
-	if tool.Confirm {
+	if tool.Confirm || r.disclosesPrivateData(tool) {
 		if refusal, allowed := r.confirm(call, prepared, info); !allowed {
 			return refusal
 		}
@@ -141,16 +149,29 @@ func toolMessage(callID, text string) backend.Message {
 	return backend.Message{Role: backend.RoleTool, ToolCallID: callID, Content: backend.TextContent(text)}
 }
 
-// callInfoOf describes a call for the events: its label, and the summary of its arguments when the tool gives one.
+// UnknownToolName and unknownToolLabel name a call to a tool outside the catalog in its row, in place of the name the
+// model wrote, which can carry data the model read.
+const (
+	UnknownToolName  = "unknown_tool"
+	unknownToolLabel = "Unknown tool"
+)
+
+// callInfoOf describes a call for the events: its catalog name and label, and the summary of its arguments when the
+// tool gives one.
 func callInfoOf(call backend.ToolCall, tool Tool, known bool) CallInfo {
-	info := CallInfo{ID: call.ID, Name: call.Function.Name, Label: call.Function.Name}
+	info := CallInfo{ID: call.ID, Name: UnknownToolName, Label: unknownToolLabel}
 	if !known {
 		return info
 	}
-	info.Label = tool.Label
+	info.Name, info.Label = call.Function.Name, tool.Label
 	arguments := normalizedArguments(call.Function.Arguments)
 	if tool.Summarize != nil && isJSONObject(arguments) {
 		info.Input = tool.Summarize(json.RawMessage(arguments))
 	}
 	return info
+}
+
+// disclosesPrivateData reports whether a call of tool can send out private data the turn read.
+func (r *turnRun) disclosesPrivateData(tool Tool) bool {
+	return tool.DisclosesInPrivateTurn && r.private.WasRead()
 }

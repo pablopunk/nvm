@@ -7,6 +7,7 @@ import (
 	"slices"
 
 	"github.com/pablopunk/nvm/native/internal/ext/api"
+	"github.com/pablopunk/nvm/native/internal/ext/protocol"
 )
 
 // aiToolInput is the part of a tool's JSON Schema the host checks: the properties, their types, which are required and
@@ -19,11 +20,13 @@ type aiToolInput struct {
 	AdditionalProperties *bool    `json:"additionalProperties"`
 }
 
-// checkAIToolArgs returns args as a JSON object that has every required property, no property the schema forbids and
-// a value of the declared type for each one it names. Empty or null arguments are the empty object.
+// checkAIToolArgs returns args in their one normalized form (protocol.NormalizeArguments), checked to have every
+// required property, no property the schema forbids and a value of the declared type for each one it names. Ambiguous
+// arguments, with a key twice or keys that differ only by case at any depth, are refused.
 func checkAIToolArgs(schema, args json.RawMessage) (json.RawMessage, error) {
-	if len(args) == 0 || string(args) == "null" {
-		args = json.RawMessage("{}")
+	args, err := protocol.NormalizeArguments(args)
+	if err != nil {
+		return nil, err
 	}
 	var values map[string]json.RawMessage
 	if json.Unmarshal(args, &values) != nil || values == nil {

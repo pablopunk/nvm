@@ -1,6 +1,7 @@
 package codemode
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -20,14 +21,15 @@ func toolRules() map[key]rule {
 		op(protocol.OpList): {class: ClassRead, label: "Listing extension tools", describe: describeToolQuery, journal: journalNone},
 		op(protocol.OpCall): {class: ClassDestructive, label: "Using an extension tool", prepare: prepareToolCall,
 			classify: classifyToolCall, describe: describeToolCall, subject: toolCallSubject, journal: journalToolCall,
-			runsExtensionCode: true},
+			runsExtensionCode: true, startsExtensionCode: always, dispatch: dispatchPlannedToolCall},
 	}
 }
 
 var errToolsUnavailable = errors.New("extension tools are not available in this build")
 
-// prepareToolCall has the host find the tool among the enabled extensions, check the arguments against its input and
-// have the extension describe the call. The call runs with the arguments as the host checked them.
+// prepareToolCall has the host find the tool among the enabled extensions and check the arguments against its input,
+// from host data alone: no extension code runs before the user allows the call. The call runs with the arguments as the
+// host checked them.
 func prepareToolCall(g *gate, call protocol.ServiceCall) (protocol.ServiceCall, error) {
 	var args protocol.ToolCallArgs
 	_ = json.Unmarshal(call.Args, &args)
@@ -36,7 +38,7 @@ func prepareToolCall(g *gate, call protocol.ServiceCall) (protocol.ServiceCall, 
 		keepPlan(g, unplanned)
 		return call, errToolsUnavailable
 	}
-	plan, err := g.tools.Plan(g.runCtx, args.ExtensionID, args.Tool, args.Args)
+	plan, err := g.tools.Plan(args.ExtensionID, args.Tool, args.Args)
 	if plan.Tool.Name == "" {
 		plan = unplanned
 	}
@@ -48,6 +50,35 @@ func prepareToolCall(g *gate, call protocol.ServiceCall) (protocol.ServiceCall, 
 	checked, _ := json.Marshal(args)
 	call.Args = checked
 	return call, nil
+}
+
+// dispatchPlannedToolCall runs the plan the user was asked about, on the grant of that plan when its class asks: the
+// gate reaches it only once the call may run. The run's result turns private when the tool's outcome is private, its
+// failure included.
+func dispatchPlannedToolCall(g *gate, ctx context.Context) protocol.ServiceReply {
+	plan := keptPlan[protocol.ToolPlan](g)
+	var grant *protocol.EffectGrant
+	if protocol.AIToolNeedsGrant(plan.Tool.Class) {
+		grant = protocol.MintEffectGrant(plan.EffectBinding())
+	}
+	outcome, err := g.tools.Dispatch(ctx, plan, grant)
+	if outcome.Private {
+		g.noteAPrivateRead()
+	}
+	if err != nil {
+		failure := failureOfError(err)
+		return protocol.ServiceReply{Failure: &failure}
+	}
+	return protocol.ServiceReply{Data: outcome.Data}
+}
+
+// failureOfError is the failure an error stands for, keeping the code of a failure an extension returned.
+func failureOfError(err error) api.Failure {
+	var returned protocol.FailureError
+	if errors.As(err, &returned) {
+		return returned.Failure
+	}
+	return api.FailureOf(err)
 }
 
 // classifyToolCall is the class the host enforces for the planned tool. The scope names the tool's extension; with the
@@ -67,9 +98,9 @@ func describeToolQuery(_ *gate, call protocol.ServiceCall) string {
 	return fmt.Sprintf("Tools matching “%s”", clip(args.Query, 60))
 }
 
-// describeToolCall is the question of a tool call: the extension's title from the host, and what the call does in the
-// extension's own words, or its whole arguments when it says nothing. The assembled question is whole, with every hidden
-// character written out, titles included, so what the user reads is what the call acts on.
+// describeToolCall is the question of a tool call, which the host writes: the extension's title, the tool's name and
+// every argument whole, with every hidden character written out, titles included, so what the user reads is what the
+// call acts on.
 func describeToolCall(g *gate, _ protocol.ServiceCall) string {
 	plan := keptPlan[protocol.ToolPlan](g)
 	if plan.Tool.ExtensionTitle == "" {
@@ -78,8 +109,8 @@ func describeToolCall(g *gate, _ protocol.ServiceCall) string {
 	return agent.VisiblePayload(plan.Question())
 }
 
-// toolCallSubject names a tool call for the model by its tool and extension only. The extension's description can hold
-// the private data the call acts on, such as a clipboard item's text, so it stays in the user's question.
+// toolCallSubject names a tool call for the model by its tool and extension only. The arguments can hold private data
+// the call acts on, so they stay in the user's question.
 func toolCallSubject(g *gate, _ protocol.ServiceCall) string {
 	return "Use " + toolAndExtensionName(keptPlan[protocol.ToolPlan](g).Tool)
 }

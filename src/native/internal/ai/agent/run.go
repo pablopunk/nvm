@@ -11,20 +11,29 @@ import (
 )
 
 // run executes one checked call under the panic guard and the tool timeout, then caps what the model reads. A tool
-// that outlives its deadline is reported as timed out; a panic is reported as a failed tool, never as a crash.
+// that outlives its deadline is reported as timed out; a panic is reported as a failed tool, never as a crash. The
+// diagnostics report of a failure, which can leave the device, holds codes only: a tool's words can quote what it read.
 func (r *turnRun) run(tool Tool, arguments json.RawMessage, info CallInfo) callResult {
 	var result Result
 	err := safego.Run("agent.tool."+tool.Name, func(ctx context.Context) error {
 		output, err := tool.Run(ctx, arguments)
 		result = output
 		return err
-	}, safego.WithContext(r.toolContext(info)), safego.WithClock(r.setup.Clock), safego.WithTimeout(r.toolTimeout(tool)))
-	return r.classify(result, err)
+	}, safego.WithContext(r.toolContext(tool, info)), safego.WithClock(r.setup.Clock), safego.WithTimeout(r.toolTimeout(tool)),
+		safego.WithCodeOnlyReports())
+	outcome := r.classify(result, err)
+	if outcome.status != CallCancelled && (tool.ReadsPrivateData || result.Private) {
+		r.private.MarkRead()
+		outcome.private = true
+	}
+	return outcome
 }
 
-// toolContext is what a tool runs under: the turn's context, the port for its nested calls and the turn's answers.
-func (r *turnRun) toolContext(info CallInfo) context.Context {
-	return WithAnswers(WithSubCalls(r.ctx, &callScope{run: r, parent: info}), &r.answers)
+// toolContext is what a tool runs under: the turn's context, the port for its nested calls, the turn's answers and its
+// record of private data read.
+func (r *turnRun) toolContext(tool Tool, info CallInfo) context.Context {
+	steps := &callScope{run: r, parent: info, stepsArePrivate: tool.ReadsPrivateData}
+	return WithPrivateData(WithAnswers(WithSubCalls(r.ctx, steps), &r.answers), &r.private)
 }
 
 // toolTimeout is the wall-clock limit of a tool's run: its own, the turn's default, or none for a tool that bounds its

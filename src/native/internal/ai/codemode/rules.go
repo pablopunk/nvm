@@ -1,6 +1,7 @@
 package codemode
 
 import (
+	"context"
 	"encoding/json"
 	"fmt"
 	"maps"
@@ -39,6 +40,15 @@ type rule struct {
 	// runsExtensionCode marks a call an extension's own code answers, such as an AI tool's. Its failure's words are the
 	// extension's, so the model reads a reason the host wrote, with the error code.
 	runsExtensionCode bool
+	// startsExtensionCode, when set, reports whether the call runs or starts an extension's own code, or delivers data to
+	// one, whose effects the host cannot see. Such a call is refused once the turn has read private data.
+	startsExtensionCode func(g *gate) bool
+	// dispatch, when set, runs the call the gate allowed in place of the extension services: the host runs the plan it
+	// asked about, as for an extension's AI tool, and nothing plans it again.
+	dispatch func(g *gate, ctx context.Context) protocol.ServiceReply
+	// disclosesInPrivateTurn marks a durable write of host content, such as a note, that can keep private data the turn
+	// read. Once the turn has read private data it asks every time, and its question says it may disclose that data.
+	disclosesInPrivateTurn bool
 }
 
 // programRules are every operation a program may use, the allowlist of the gate.
@@ -60,11 +70,11 @@ func notesRules() map[key]rule {
 		op(protocol.OpList):       {class: ClassRead, label: "Listing notes", describe: describeNothing, journal: journalNone},
 		op(protocol.OpGet):        {class: ClassRead, label: "Reading a note", describe: describeNoteByKey, journal: journalNone},
 		op(protocol.OpSearch):     {class: ClassRead, label: "Searching notes", describe: describeSearch, journal: journalNone},
-		op(protocol.OpRecent):     {class: ClassWrite, label: "Opening the latest note", describe: describeNothing, journal: journalRecent},
-		op(protocol.OpCreate):     {class: ClassWrite, label: "Creating a note", describe: describeNothing, journal: journalCreated},
-		op(protocol.OpCreateWith): {class: ClassWrite, label: "Creating a note", describe: describeNewNote, journal: journalCreated},
-		op(protocol.OpUpdate):     {class: ClassWrite, label: "Editing a note", describe: describeNoteByID, journal: journalUpdated},
-		op(protocol.OpDelete):     {class: ClassDestructive, label: "Deleting a note", describe: describeDelete, journal: journalDeleted},
+		op(protocol.OpRecent):     {class: ClassWrite, label: "Opening the latest note", describe: describeNothing, journal: journalRecent, disclosesInPrivateTurn: true},
+		op(protocol.OpCreate):     {class: ClassWrite, label: "Creating a note", describe: describeNothing, journal: journalCreated, disclosesInPrivateTurn: true},
+		op(protocol.OpCreateWith): {class: ClassWrite, label: "Creating a note", describe: describeNewNote, journal: journalCreated, disclosesInPrivateTurn: true},
+		op(protocol.OpUpdate):     {class: ClassWrite, label: "Editing a note", describe: describeNoteByID, journal: journalUpdated, disclosesInPrivateTurn: true},
+		op(protocol.OpDelete):     {class: ClassDestructive, label: "Deleting a note", describe: describeDelete, journal: journalDeleted, disclosesInPrivateTurn: true},
 	}
 }
 

@@ -29,6 +29,9 @@ type ExternalRun interface {
 	// RunCall asks the host to run a tool call: it checks the call, asks the user when the tool needs it, runs it, reports
 	// it on the stream, and returns the text the model reads with how the call ended.
 	RunCall(call backend.ToolCall) (text string, status CallStatus)
+	// TurnIsPrivate reports whether the turn has read private data. From then to the turn's end the engine runs none of
+	// its own tools that send data out, such as a web search or a page fetch.
+	TurnIsPrivate() bool
 	// AddUsage adds the token count of the turn.
 	AddUsage(usage Usage)
 }
@@ -96,6 +99,10 @@ func (e externalRun) RunCall(call backend.ToolCall) (string, CallStatus) {
 	e.run.emit(Event{Kind: EventCalls, Calls: []backend.ToolCall{call}})
 	outcome := e.run.runCall(call)
 	return outcome.result, outcome.status
+}
+
+func (e externalRun) TurnIsPrivate() bool {
+	return e.run.private.WasRead()
 }
 
 // wireCall is the transcript's record of a call the engine ran itself.

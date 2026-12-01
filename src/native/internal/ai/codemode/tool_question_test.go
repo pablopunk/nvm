@@ -8,10 +8,10 @@ import (
 
 	"github.com/pablopunk/nvm/native/internal/ext/api"
 	"github.com/pablopunk/nvm/native/internal/ext/manager"
+	"github.com/pablopunk/nvm/native/internal/ext/protocol"
 )
 
-// silentToolSource declares one external tool, of an extension whose title hides a direction override, that describes
-// none of its calls.
+// silentToolSource declares one external tool, of an extension whose title hides a direction override.
 type silentToolSource struct{}
 
 func (silentToolSource) DeclaredAITools() []api.AIToolRecord {
@@ -19,17 +19,13 @@ func (silentToolSource) DeclaredAITools() []api.AIToolRecord {
 		InputSchema: json.RawMessage(`{"type":"object","properties":{"text":{"type":"string"}},"required":["text"],"additionalProperties":false}`)}}
 }
 
-func (silentToolSource) DescribeAITool(context.Context, string, api.AIToolCall) (string, error) {
-	return "", nil
-}
-
-func (silentToolSource) CallAITool(context.Context, string, api.AIToolCall) (json.RawMessage, error) {
+func (silentToolSource) DispatchAITool(context.Context, protocol.ToolPlan) (json.RawMessage, error) {
 	return json.RawMessage("null"), nil
 }
 
-// A tool that describes nothing is asked about with the whole of its arguments, not a clipped part, and the question
-// writes out every hidden character, the extension's title included.
-func TestAToolWithoutADescriptionIsAskedWithItsWholeEscapedArguments(t *testing.T) {
+// A tool call is asked about with the whole of its arguments, not a clipped part, and the question writes out every
+// hidden character, the extension's title included.
+func TestAToolCallIsAskedWithItsWholeEscapedArguments(t *testing.T) {
 	f := newFixture(t, func(opts *Options) {
 		opts.Tools = manager.NewAIToolHost(func() manager.AIToolSource { return silentToolSource{} })
 	})

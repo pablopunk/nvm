@@ -25,8 +25,8 @@ func TestARefusalReachesTheModelWithItsCauseNamedOnce(t *testing.T) {
 			`_, err := ctx.Preferences().Set("nevermind.settings", "clipboardLimit", "999")` + "\nreturn nil, err", "accepts only"},
 		"extension already on (#328)": {func(t *testing.T) *fixture { f, _ := extensionsFixture(t); return f },
 			`return nil, ctx.Extensions().OpenReview("acme.clock")`, "is already on"},
-		"tool call the extension refuses (#330)": {func(t *testing.T) *fixture { f, _ := toolsFixture(t); return f },
-			`return ctx.Tools().Call("nevermind.snippets", "delete-snippet", map[string]any{"id": "gone"})`, "could not describe this call (error code invalid-input)"},
+		"tool call the host refuses (#330)": {func(t *testing.T) *fixture { f, _ := toolsFixture(t); return f },
+			`return ctx.Tools().Call("nevermind.snippets", "delete-snippet", map[string]any{"id": 3})`, "must be of type string"},
 	}
 	doubled := api.ErrInvalidInput.Error() + ": " + api.ErrInvalidInput.Error()
 	for name, c := range cases {

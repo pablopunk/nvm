@@ -65,6 +65,10 @@ type Event struct {
 	Result string
 	// Outcome is the one-line result the transcript shows for the call.
 	Outcome string
+	// Private marks an event of a private turn, one emitted once the turn read private data: its text, reasoning, call
+	// arguments, results, approval details and failures are live-only. The model and the open chat read them in this turn;
+	// what is kept of the turn holds stubs and safe metadata in their place.
+	Private bool
 	// Err is the failure of EventError; its type says which failure it is.
 	Err error
 	// Usage is the token count of all model turns, set on EventDone.

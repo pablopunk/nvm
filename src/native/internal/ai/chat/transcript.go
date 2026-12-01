@@ -30,62 +30,83 @@ const unfinishedResult = "The tool did not finish, so there is no result."
 // returned. It skips notices, streaming replies and tool entries that did not finish; a stopped reply stays, so a
 // resumed chat sees what the user saw. The caller makes sure the chat ends with the user message it is answering.
 func Request(system string, chat Chat) []backend.Message {
-	messages := []backend.Message{{Role: backend.RoleSystem, Content: backend.TextContent(system)}}
-	results := finishedResults(chat.Messages)
+	durable := DurableMessages(chat.Messages)
+	answers := answersByReply(durable)
+	ids := newWireCallIDs(durable)
 	var turns []backend.Message
-	picturesAt := latestPictureMessage(chat.Messages)
-	for index, message := range chat.Messages {
-		turns = append(turns, turnsOf(message, results, index == picturesAt)...)
+	picturesAt := latestPictureMessage(durable)
+	for index, message := range durable {
+		turns = append(turns, turnsOf(message, answers[index], ids, index == picturesAt)...)
 	}
-	if len(turns) > MaxHistoryMessages {
-		turns = dropLeadingToolMessages(turns[len(turns)-MaxHistoryMessages:])
-	}
-	return append(messages, turns...)
+	return withSystemPrompt(system, latestWindow(turns))
 }
 
-// finishedResults maps the call id of each tool entry that has ended to the text the model reads for it.
-func finishedResults(messages []Message) map[string]string {
-	results := map[string]string{}
-	for _, message := range messages {
-		if message.Author == AuthorTool && message.Tool != nil && !toolStillRunning(message.Status) {
-			results[message.Tool.CallID] = message.Text
-		}
+// ConversationText is the request of an engine that keeps no tool traffic, such as the pi host: the system prompt, then
+// the most recent user and assistant text of the saved conversation. Tool rows never count against its window, so a
+// tool-heavy reply cannot push the question and answer before it out.
+func ConversationText(system string, chat Chat) []backend.Message {
+	durable := DurableMessages(chat.Messages)
+	var turns []backend.Message
+	picturesAt := latestPictureMessage(durable)
+	for index, message := range durable {
+		turns = append(turns, textTurnsOf(message, index == picturesAt)...)
 	}
-	return results
+	return withSystemPrompt(system, latestWindow(turns))
+}
+
+func withSystemPrompt(system string, turns []backend.Message) []backend.Message {
+	return append([]backend.Message{{Role: backend.RoleSystem, Content: backend.TextContent(system)}}, turns...)
+}
+
+// latestWindow keeps the last MaxHistoryMessages turns, never opening on a tool answer whose call was cut.
+func latestWindow(turns []backend.Message) []backend.Message {
+	if len(turns) <= MaxHistoryMessages {
+		return turns
+	}
+	return dropLeadingToolMessages(turns[len(turns)-MaxHistoryMessages:])
 }
 
 // turnsOf converts one transcript entry into the wire messages it stands for. A tool entry is sent with the assistant
 // message that called it, so it contributes nothing on its own. A user message's pictures go with it only when
 // sendPictures is set, which the newest message that has pictures does; older ones keep a note that they were attached.
-func turnsOf(message Message, results map[string]string, sendPictures bool) []backend.Message {
+func turnsOf(message Message, answers []callAnswer, ids *wireCallIDs, sendPictures bool) []backend.Message {
+	if message.Author == AuthorAssistant && message.Status != StatusStreaming && len(message.Calls) > 0 {
+		return callTurns(message, answers, ids)
+	}
+	return textTurnsOf(message, sendPictures)
+}
+
+// textTurnsOf is what one transcript entry said: a user message, or the text of a settled assistant reply.
+func textTurnsOf(message Message, sendPictures bool) []backend.Message {
 	settled := message.Status != StatusStreaming
 	switch {
 	case message.Author == AuthorUser && (message.Text != "" || len(message.Images) > 0):
 		return []backend.Message{{Role: backend.RoleUser, Content: userContent(message, sendPictures)}}
-	case message.Author == AuthorAssistant && settled && len(message.Calls) > 0:
-		return callTurns(message, results)
 	case message.Author == AuthorAssistant && settled && message.Text != "":
 		return []backend.Message{{Role: backend.RoleAssistant, Content: backend.TextContent(truncateRunes(message.Text))}}
 	}
 	return nil
 }
 
-// callTurns is an assistant message with its calls, followed by the answer to each call. A call that never got an
-// answer, such as one cut off by a restart, is answered as unfinished so the request stays valid.
-func callTurns(message Message, results map[string]string) []backend.Message {
-	assistant := backend.Message{Role: backend.RoleAssistant, ToolCalls: message.Calls}
+// callTurns is an assistant message with its calls, followed by the answer to each call under the same wire ID. A call
+// that never got an answer, such as one cut off by a restart, is answered as unfinished so the request stays valid.
+func callTurns(message Message, answers []callAnswer, ids *wireCallIDs) []backend.Message {
+	calls := make([]backend.ToolCall, len(message.Calls))
+	answerTurns := make([]backend.Message, len(message.Calls))
+	for j, call := range message.Calls {
+		call.ID = ids.next(call.ID)
+		calls[j] = call
+		text := unfinishedResult
+		if answers[j].finished {
+			text = answers[j].text
+		}
+		answerTurns[j] = backend.Message{Role: backend.RoleTool, ToolCallID: call.ID, Content: backend.TextContent(truncateRunes(text))}
+	}
+	assistant := backend.Message{Role: backend.RoleAssistant, ToolCalls: calls}
 	if message.Text != "" {
 		assistant.Content = backend.TextContent(truncateRunes(message.Text))
 	}
-	turns := []backend.Message{assistant}
-	for _, call := range message.Calls {
-		text, ok := results[call.ID]
-		if !ok {
-			text = unfinishedResult
-		}
-		turns = append(turns, backend.Message{Role: backend.RoleTool, ToolCallID: call.ID, Content: backend.TextContent(truncateRunes(text))})
-	}
-	return turns
+	return append([]backend.Message{assistant}, answerTurns...)
 }
 
 // dropLeadingToolMessages removes tool answers at the start of a window whose call was cut off.

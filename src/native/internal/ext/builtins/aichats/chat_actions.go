@@ -103,8 +103,16 @@ func answerAction(op, chatID, callID, title, shortcut string) api.Action {
 func lastText(messages []api.ChatMessage, role string) string {
 	for i := len(messages) - 1; i >= 0; i-- {
 		if messages[i].Role == role && messages[i].Tool == nil && messages[i].Content != "" {
-			return messages[i].Content
+			return copiedContent(messages[i])
 		}
 	}
 	return ""
+}
+
+// copiedContent is what a copy of a transcript turn takes: its text, or the stub of a private turn's content.
+func copiedContent(message api.ChatMessage) string {
+	if message.Private {
+		return api.PrivateChatContentStub
+	}
+	return message.Content
 }

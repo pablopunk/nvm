@@ -14,7 +14,12 @@ func (s *Service) settle(id string, r *run, outcome Outcome) {
 	s.endReasoning(r)
 	s.ClearStep(id)
 	s.logTurnEnd(r, outcome)
+	private := s.privateTurns[id]
+	if private {
+		forgetEngineContext(r.engine)
+	}
 	if s.doomed[id] {
+		delete(s.privateTurns, id)
 		_ = s.remove(id)
 		return
 	}
@@ -24,8 +29,9 @@ func (s *Service) settle(id string, r *run, outcome Outcome) {
 	_ = s.mutate(id, func(c *Chat) {
 		finishTurn(c, outcome, s.opts.Clock.Now())
 	})
+	s.endPrivateTurn(id)
 	if chat, ok := s.Chat(id); ok {
-		s.logFailedTurn(chat, outcome)
+		s.logFailedTurn(chat, outcome, private)
 	}
 	if outcome.Err != nil && s.opts.NoteError != nil {
 		s.opts.NoteError(outcome.Err)

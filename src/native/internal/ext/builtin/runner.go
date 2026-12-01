@@ -38,17 +38,19 @@ func New(ext api.Extension, clock platform.Clock, serve func(context.Context, pr
 }
 
 // servingCall returns the runner one call of method runs with: its services see the method, and outlive the call's
-// budget as a child's services do, so a wait for the user is not cut short.
-func (r *Runner) servingCall(ctx context.Context, method string) *Runner {
+// budget as a child's services do, so a wait for the user is not cut short, but end with an AI turn's scope. The caller
+// calls release once the call is answered.
+func (r *Runner) servingCall(ctx context.Context, method string) (call *Runner, release func()) {
 	if r.serve == nil {
-		return r
+		return r, func() {}
 	}
-	serviceCtx := protocol.WithRequestMethod(context.WithoutCancel(ctx), method)
-	call := *r
-	call.context = r.context.Serving(func(request protocol.ServiceCall) protocol.ServiceReply {
+	nested, release := protocol.NestedServiceContext(ctx)
+	serviceCtx := protocol.WithRequestMethod(nested, method)
+	serving := *r
+	serving.context = r.context.Serving(func(request protocol.ServiceCall) protocol.ServiceReply {
 		return r.serve(serviceCtx, request)
 	})
-	return &call
+	return &serving, release
 }
 
 // Provides reports whether the extension implements the protocol method.
@@ -148,7 +150,9 @@ func (r *Runner) answer(ctx context.Context, method, query string, invocation *a
 			response = protocol.Response{Failure: child.PanicFailure(recovered)}
 		}
 	}()
-	call, finishEvidence := r.servingCall(ctx, method).observedCall()
+	serving, release := r.servingCall(ctx, method)
+	defer release()
+	call, finishEvidence := serving.observedCall()
 	defer func() { response.SnapshotEvidence = finishEvidence() }()
 	data, err := call.dispatch(ctx, method, query, invocation)
 	if err != nil {

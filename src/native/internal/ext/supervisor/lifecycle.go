@@ -154,12 +154,22 @@ func (r *Runtime) startFailed(generation uint64, reason string, broken bool) {
 	if broken {
 		r.state = StateBroken
 		r.reason = reason
-		r.addDiagnosticLocked("does not load: " + reason)
+		logged := r.loggableReason(api.CodeInvalid, reason)
+		r.addDiagnosticLocked("does not load: " + logged)
 		r.notifyLocked()
-		r.logLifecycle(logx.Warn, "extension does not load", logx.F{"reason": reason})
+		r.logLifecycle(logx.Warn, "extension does not load", logx.F{"reason": logged})
 		return
 	}
-	r.recordFailureLocked(reason)
+	r.recordFailureLocked(api.CodeInternal, reason)
+}
+
+// loggableReason is what logs and diagnostics keep of a failure: the reason, or for a conversation's program, which may
+// hold private data a chat read, only the failure's code. The caller still sees the whole reason.
+func (r *Runtime) loggableReason(code api.ErrorCode, reason string) string {
+	if r.program {
+		return "code " + string(code)
+	}
+	return reason
 }
 
 // detachChildLocked removes the running child from the runtime and wakes its reader. The caller kills it.
@@ -174,7 +184,7 @@ func (r *Runtime) detachChildLocked() *childProcess {
 
 // recordFailureLocked counts a failure inside the failure window. Enough of them disable the extension; fewer
 // schedule the next start after an exponential backoff.
-func (r *Runtime) recordFailureLocked(reason string) {
+func (r *Runtime) recordFailureLocked(code api.ErrorCode, reason string) {
 	now := r.cfg.Clock.Now()
 	window := r.cfg.failureWindow()
 	kept := r.failures[:0]
@@ -185,17 +195,18 @@ func (r *Runtime) recordFailureLocked(reason string) {
 	}
 	r.failures = append(kept, now)
 	r.reason = reason
-	r.addDiagnosticLocked("failed: " + reason)
+	logged := r.loggableReason(code, reason)
+	r.addDiagnosticLocked("failed: " + logged)
 	defer r.notifyLocked()
 	if len(r.failures) >= r.cfg.maxFailures() {
 		r.state = StateDisabled
 		r.reason = fmt.Sprintf("disabled after %d failures in %s; last: %s", len(r.failures), window, reason)
-		r.logLifecycle(logx.Warn, "extension disabled after repeated failures", logx.F{"reason": r.reason})
+		r.logLifecycle(logx.Warn, "extension disabled after repeated failures", logx.F{"reason": fmt.Sprintf("disabled after %d failures; last: %s", len(r.failures), logged)})
 		return
 	}
 	r.state = StateFailed
 	r.retryAt = now.Add(backoffFor(len(r.failures)))
-	r.logLifecycle(logx.Warn, "extension failed; restart after backoff", logx.F{"reason": reason})
+	r.logLifecycle(logx.Warn, "extension failed; restart after backoff", logx.F{"reason": logged})
 }
 
 // backoffFor is the wait after the n-th failure: 250 ms, doubling, capped at 30 s.

@@ -1,9 +1,7 @@
 package protocol
 
 import (
-	"context"
 	"encoding/json"
-	"fmt"
 
 	"github.com/pablopunk/nvm/native/internal/ext/api"
 )
@@ -21,12 +19,32 @@ type ToolCallArgs struct {
 	Args        json.RawMessage `json:"args,omitempty"`
 }
 
-// ToolPlan is a tool call the host prepared before anyone approves it: the tool with the class the host enforces, and
-// the arguments as the host checked them, and the line the extension wrote for what the call will do. Host-only; extensions never read it.
+// ToolPlan is a tool call the host prepared before anyone approves it, from host data alone: the tool as the host
+// declares it (the class it enforces, the extension's source revision and load, and whether its results are private)
+// and the arguments in their one normalized form (NormalizeArguments). No extension code runs to make it. The host asks
+// about a plan, binds the user's grant to it and dispatches that same plan; the dispatch refuses it once the extension
+// was reloaded or its class changed. Host-only; extensions never read it.
 type ToolPlan struct {
-	Tool        api.AIToolRecord
-	Args        json.RawMessage
-	Description string
+	Tool api.AIToolRecord
+	Args json.RawMessage
+}
+
+// ToolOutcome is what a dispatched tool call returned and whether it holds private data: the plan's own mark, or a
+// private read made by the tool's nested service calls.
+type ToolOutcome struct {
+	Data    json.RawMessage
+	Private bool
+}
+
+// AIToolAsksEachTime reports whether every call of class waits for the user's answer, and runs only once per answer.
+func AIToolAsksEachTime(class api.AIToolClass) bool {
+	return class == api.AIToolDestructive || class == api.AIToolExternal || class == api.AIToolSetting
+}
+
+// AIToolNeedsGrant reports whether a call of class runs only on the user's grant of its plan: every class that asks,
+// the sensitive read included.
+func AIToolNeedsGrant(class api.AIToolClass) bool {
+	return AIToolAsksEachTime(class) || class == api.AIToolSensitiveRead
 }
 
 // AIToolInvocation carries a tool call to the extension: the tool's name in Ref.ID and its JSON arguments in Value.
@@ -42,36 +60,26 @@ func AIToolCallOf(invocation *api.Invocation) api.AIToolCall {
 	return api.AIToolCall{Name: invocation.Ref.ID, Args: json.RawMessage(invocation.Value)}
 }
 
-// userApprovedKey marks a request the user already allowed.
-type userApprovedKey struct{}
-
-// WithUserApproval marks ctx as serving a call the user allowed, such as a destructive AI tool call. The services of
-// that request do not ask again. Only the host sets it, on the context of the request it sends.
-func WithUserApproval(ctx context.Context) context.Context {
-	return context.WithValue(ctx, userApprovedKey{}, true)
-}
-
-// UserApproved reports whether WithUserApproval marked ctx.
-func UserApproved(ctx context.Context) bool {
-	approved, _ := ctx.Value(userApprovedKey{}).(bool)
-	return approved
-}
-
-// Question is the approval question of the call: the extension and, in its words, what the call will do. A tool that
-// describes nothing is named with the whole of its arguments: the host's compact row clips the question, and the full
-// request shows all of it.
+// Question is the approval question of the call, which the host writes from the declaration and the checked arguments:
+// the extension's title, the tool's name and the whole argument object as canonical JSON, with quoted keys and sorted
+// names, so no argument value can read as another argument. The host's compact row clips it; the full request shows
+// all of it.
 func (p ToolPlan) Question() string {
-	what := p.Description
-	if what == "" {
-		what = fmt.Sprintf("Run “%s” with %s", p.Tool.Name, p.Args)
-	}
-	return p.Tool.ExtensionTitle + ": " + what
+	return p.Tool.ExtensionTitle + ": Use “" + p.Tool.Name + "” " + argumentsAsJSON(p.Args)
 }
 
-// ExtensionToolError is a failure an extension's own code returned for a tool call, such as describing it. Its text is
-// the extension's: the host shows it to the user and never to the model.
-type ExtensionToolError struct{ Err error }
+// argumentsAsJSON is "with" and the canonical JSON of a non-empty argument object, or "with no arguments".
+func argumentsAsJSON(args json.RawMessage) string {
+	var values map[string]json.RawMessage
+	if json.Unmarshal(args, &values) != nil || len(values) == 0 {
+		return "with no arguments"
+	}
+	return "with " + CanonicalJSON(args)
+}
 
-func (e ExtensionToolError) Error() string { return e.Err.Error() }
-
-func (e ExtensionToolError) Unwrap() error { return e.Err }
+// EffectBinding is what the user allowed when they allowed a tool call: the extension at its source revision and load,
+// the tool, its normalized arguments and the class the host enforced. The tool and its arguments are the call's target.
+func (p ToolPlan) EffectBinding() EffectBinding {
+	return EffectBinding{ExtensionID: p.Tool.ExtensionID, Revision: p.Tool.Revision, Generation: p.Tool.Generation, Tool: p.Tool.Name,
+		Args: string(p.Args), Class: p.Tool.Class}
+}

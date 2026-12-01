@@ -12,16 +12,18 @@ import (
 
 // AIToolSource is what the AI tool host reads and runs. *Manager implements it.
 type AIToolSource interface {
+	// DeclaredAITools lists the tools of the runnable extensions as the host enforces them, with the load each belongs to.
 	DeclaredAITools() []api.AIToolRecord
-	DescribeAITool(ctx context.Context, id string, call api.AIToolCall) (string, error)
-	CallAITool(ctx context.Context, id string, call api.AIToolCall) (json.RawMessage, error)
+	// DispatchAITool runs a planned call on the load it was planned against, and refuses it unrun when that load, its
+	// source revision or the tool's class changed since.
+	DispatchAITool(ctx context.Context, plan protocol.ToolPlan) (json.RawMessage, error)
 }
 
 var errAIToolsUnavailable = fmt.Errorf("extension AI tools cannot be used before the extensions start: %w", api.ErrNotAvailable)
 
-// AIToolHost lists and runs the AI tools of enabled extensions, as services.AIToolHost says. It never runs a tool whose
-// arguments do not fit its input, and it looks the tool up again before each call, so a tool of an extension turned off
-// meanwhile does not run.
+// AIToolHost lists, plans and dispatches the AI tools of enabled extensions, as services.AIToolHost says. A plan holds
+// the arguments in their one normalized form, checked against the tool's input; dispatch runs that same plan and no
+// other.
 type AIToolHost struct {
 	source func() AIToolSource
 }
@@ -48,45 +50,60 @@ func (h AIToolHost) List(query string) []api.AIToolRecord {
 	return out
 }
 
-// Plan checks the call and has the extension describe it. A failure of the extension's description is an
-// ExtensionToolError, as its text is the extension's.
-func (h AIToolHost) Plan(ctx context.Context, extensionID, tool string, args json.RawMessage) (protocol.ToolPlan, error) {
-	source, record, args, err := h.checkedCall(extensionID, tool, args)
-	if err != nil {
-		return protocol.ToolPlan{Tool: record, Args: args}, err
-	}
-	description, err := source.DescribeAITool(ctx, extensionID, api.AIToolCall{Name: tool, Args: args})
-	plan := protocol.ToolPlan{Tool: record, Args: args, Description: strings.TrimSpace(description)}
-	if err != nil {
-		return plan, protocol.ExtensionToolError{Err: err}
-	}
-	return plan, nil
-}
-
-// Call checks the call again and runs it, with the user's approval on ctx when approved.
-func (h AIToolHost) Call(ctx context.Context, extensionID, tool string, args json.RawMessage, approved bool) (json.RawMessage, error) {
-	source, _, args, err := h.checkedCall(extensionID, tool, args)
-	if err != nil {
-		return nil, err
-	}
-	if approved {
-		ctx = protocol.WithUserApproval(ctx)
-	}
-	return source.CallAITool(ctx, extensionID, api.AIToolCall{Name: tool, Args: args})
-}
-
-// checkedCall finds the tool among the enabled extensions' tools and checks args against its input.
-func (h AIToolHost) checkedCall(extensionID, tool string, args json.RawMessage) (AIToolSource, api.AIToolRecord, json.RawMessage, error) {
+// Plan finds the tool among the enabled extensions' tools, normalizes args once and checks that form against the
+// tool's input, from host data alone: no extension code runs and the extension does not see the arguments before the
+// user allows the call.
+func (h AIToolHost) Plan(extensionID, tool string, args json.RawMessage) (protocol.ToolPlan, error) {
 	source := h.source()
 	if source == nil {
-		return nil, api.AIToolRecord{}, args, errAIToolsUnavailable
+		return protocol.ToolPlan{Tool: api.AIToolRecord{ExtensionID: extensionID, Name: tool}, Args: args}, errAIToolsUnavailable
 	}
 	record, found := findAITool(source.DeclaredAITools(), extensionID, tool)
 	if !found {
-		return nil, record, args, fmt.Errorf("no enabled extension %q has the tool %q; list the tools first: %w", extensionID, tool, api.ErrInvalidInput)
+		return protocol.ToolPlan{Tool: record, Args: args}, fmt.Errorf("no enabled extension %q has the tool %q; list the tools first: %w", extensionID, tool, api.ErrInvalidInput)
 	}
-	args, err := checkAIToolArgs(record.InputSchema, args)
-	return source, record, args, err
+	normalized, err := checkAIToolArgs(record.InputSchema, args)
+	return protocol.ToolPlan{Tool: record, Args: normalized}, err
+}
+
+// Dispatch runs plan. A plan whose class asks the user runs only by redeeming grant, the user's one-shot approval of
+// exactly this plan; anything else is refused unrun. The outcome is private when the tool's results are, or when the
+// tool's nested service calls read private data. A nested dispatch shares its caller's record, and is refused unrun
+// once that record holds a private read. The outcome's mark holds on failure as well, whose words may quote the data.
+// The tool's nested service work ends with ctx.
+func (h AIToolHost) Dispatch(ctx context.Context, plan protocol.ToolPlan, grant *protocol.EffectGrant) (protocol.ToolOutcome, error) {
+	source := h.source()
+	if source == nil {
+		return protocol.ToolOutcome{}, errAIToolsUnavailable
+	}
+	if protocol.AIToolNeedsGrant(plan.Tool.Class) {
+		if err := grant.Redeem(plan.EffectBinding()); err != nil {
+			return protocol.ToolOutcome{}, err
+		}
+	}
+	ctx, reads := sharedPrivateReads(ctx)
+	if reads.Read() {
+		return protocol.ToolOutcome{}, errExtensionCodeAfterPrivateRead
+	}
+	data, err := source.DispatchAITool(protocol.WithCallerScope(ctx), plan)
+	outcome := protocol.ToolOutcome{Data: data, Private: plan.Tool.Private || reads.Read()}
+	if outcome.Private {
+		protocol.MarkPrivateRead(ctx)
+	}
+	return outcome, err
+}
+
+// errExtensionCodeAfterPrivateRead refuses, unrun, a dispatch nested under work that already read private data.
+var errExtensionCodeAfterPrivateRead = fmt.Errorf("extension tools are unavailable after reading private data in this turn: %w", api.ErrPermission)
+
+// sharedPrivateReads is ctx with the private-read record of the dispatch: its caller's when it is nested, so one read
+// below the outermost dispatch marks them all at once, or a new one.
+func sharedPrivateReads(ctx context.Context) (context.Context, *protocol.PrivateReads) {
+	if reads := protocol.PrivateReadsOf(ctx); reads != nil {
+		return ctx, reads
+	}
+	reads := &protocol.PrivateReads{}
+	return protocol.WithPrivateReads(ctx, reads), reads
 }
 
 func findAITool(tools []api.AIToolRecord, extensionID, name string) (api.AIToolRecord, bool) {

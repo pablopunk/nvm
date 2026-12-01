@@ -9,15 +9,15 @@ import (
 
 const (
 	aiCopyRefused = "COPY-REFUSED-MARK"
-	aiCopyAllowed = "COPY-ALLOWED-MARK"
-	// aiCopyQuery finds the canary item. The canary adds a unique suffix the program never names, so only a question
-	// that leaked the item's text could bring the whole canary to the model.
-	aiCopyQuery    = "rig canary"
-	aiCopyQuestion = "Copy this text to the clipboard"
+	aiCopyLater   = "COPY-LATER-MARK"
+	// aiCopyQuery finds the canary item. The canary adds a unique suffix the program never names, so only the allowed
+	// read can bring the whole canary to the model.
+	aiCopyQuery = "rig canary"
+	// aiPrivateTurnRefusal is what the model reads of an extension tool after the turn read private data.
+	aiPrivateTurnRefusal = "extension tools are unavailable after reading private data in this turn"
 )
 
-// copyFoundClipboardItem finds the newest history item that holds query and puts it back on the clipboard. It returns
-// nothing, so the item's text can reach the model only through what the host writes.
+// copyFoundClipboardItem finds the newest history item that holds query and puts it back on the clipboard.
 func copyFoundClipboardItem(query string) string {
 	return `found, err := ctx.Tools().Call("nevermind.clipboard", "search-clipboard", map[string]any{"query": "` + query + `"})
 if err != nil {
@@ -28,47 +28,53 @@ _, err = ctx.Tools().Call("nevermind.clipboard", "copy-clipboard-item", map[stri
 return nil, err`
 }
 
-// TestJourneyAIProgramClipboardCopyKeepsTheItemFromTheModel: a program copies a clipboard history item back. The
-// question shows the item's whole text to the user. Ctrl+D refuses the copy and Ctrl+Enter allows it in the next turn;
-// neither answer sends the item's text to the model, which reads only the tool's name and the outcome.
-func TestJourneyAIProgramClipboardCopyKeepsTheItemFromTheModel(t *testing.T) {
+// TestJourneyAIProgramClipboardReadStopsExtensionTools: a program reads the clipboard history, which the user allows,
+// and then calls an extension tool to copy an item back. That turn has read private data, so the copy is refused
+// without a question and the clipboard keeps what it had; the model reads why. The next turn's request holds the
+// transcript's stub, not the item's text.
+func TestJourneyAIProgramClipboardReadStopsExtensionTools(t *testing.T) {
 	canary := uniqueClipboardText(aiCopyQuery)
-	searchQuestion := "Read the clipboard history items that contain “" + aiCopyQuery + "”"
 	app, fake := launchSignedInWithScript(t, "", scriptOf(
-		programTurn(t, "call_copy_refused", copyFoundClipboardItem(aiCopyQuery), aiCopyRefused),
-		programTurn(t, "call_copy_allowed", copyFoundClipboardItem(aiCopyQuery), aiCopyAllowed),
+		programTurn(t, "call_copy_after_read", copyFoundClipboardItem(aiCopyQuery), aiCopyRefused),
+		answerTurn(aiCopyLater),
 	))
 	must(t, app.ClipboardSet(canary))
 	openRootCommand(t, app, "Clipboard History", "Search Clipboard History")
 	waitForRow(t, app, canary, clipWait)
 	hidePalette(t, app)
+	must(t, app.ClipboardSet("rig placeholder"))
 
 	askFirstQuestion(t, app, "Copy my rig canary again")
-	waitForApproval(t, app, searchQuestion)
+	waitForApproval(t, app, clipboardSearchQuestion(aiCopyQuery))
 	allowApproval(t, app)
-	waitForApproval(t, app, aiCopyQuestion)
-	shoot(t, app, "ai-clipboard-copy-1-asks-with-allow")
-	refuseApproval(t, app)
 	waitForTurnEnd(t, app, aiCopyRefused)
-	modelReceived(t, fake, "“copy-clipboard-item” of", "the user declined")
-	modelNeverReceived(t, fake, canary)
+	modelReceived(t, fake, aiPrivateTurnRefusal)
+	if current, err := app.ClipboardGet(); err != nil || current != "rig placeholder" {
+		t.Fatalf("the refused copy changed the clipboard to %q (%v)", current, err)
+	}
+	shoot(t, app, "ai-clipboard-copy-1-refused-after-private-read")
 
-	askFollowUp(t, app, "Try again, I will allow it")
-	waitForApproval(t, app, searchQuestion)
-	allowApproval(t, app)
-	waitForApproval(t, app, aiCopyQuestion)
-	allowApproval(t, app)
-	waitForTurnEnd(t, app, aiCopyAllowed)
-	modelReceived(t, fake, "used “copy-clipboard-item” of")
-	modelNeverReceived(t, fake, canary)
-	shoot(t, app, "ai-clipboard-copy-2-allowed")
+	askFollowUp(t, app, "What did you find?")
+	waitForTurnEnd(t, app, aiCopyLater)
+	if later := lastProgramResult(t, fake); strings.Contains(later, canary) {
+		t.Fatalf("the next turn replays the private read: %q", tailOf(later, 600))
+	}
+	modelNeverReceived(t, fake, aiCopyRefused)
+	shoot(t, app, "ai-clipboard-copy-2-next-turn-keeps-a-stub")
 }
 
-// modelNeverReceived fails when any chat request the model received holds text.
+// modelNeverReceived fails when any chat request the model received holds text, such as a private turn's own answer,
+// which only a later turn's history could carry.
 func modelNeverReceived(t *testing.T, fake *FakeBackend, text string) {
 	t.Helper()
+	modelNeverReceivedAfter(t, fake, 0, text)
+}
+
+// modelNeverReceivedAfter fails when a chat request from the first-th on holds text.
+func modelNeverReceivedAfter(t *testing.T, fake *FakeBackend, first int, text string) {
+	t.Helper()
 	for i, body := range chatRequestBodies(fake) {
-		if strings.Contains(body, text) {
+		if i >= first && strings.Contains(body, text) {
 			t.Fatalf("chat request %d sent %q to the model", i, text)
 		}
 	}

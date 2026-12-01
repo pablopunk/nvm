@@ -190,6 +190,10 @@ type ChatDetail struct {
 // by the host; the actions run when the user picks them, on the palette.
 type AIChats interface {
 	List() []ChatSummary
+	// Get returns one chat with its transcript. A turn a private chat turn produced after it read private data comes
+	// back as stubs (see ChatMessage.Private), live or settled. Every tool row, in any chat, holds only its tool's
+	// catalog name and its status under a host-made CallID (see ChatTool). Only the host's own chat view,
+	// ChatViewExtensionID, reads a chat whole.
 	Get(chatID string) (ChatDetail, bool)
 	New(prompt string) Action
 	Open(chatID string) Action

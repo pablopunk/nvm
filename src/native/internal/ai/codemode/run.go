@@ -87,7 +87,7 @@ func (r *Runner) Run(ctx context.Context, body string) (agent.Result, error) {
 	defer staged.remove()
 	g := newGate(gateConfig{
 		rules: programRules(), notes: r.opts.Notes, shortcuts: r.opts.ShortcutEditor, aliases: r.opts.AliasEditor, jobs: r.opts.Jobs, extensions: r.opts.Extensions,
-		clock: r.opts.Supervisor.Clock, runCtx: ctx, steps: agent.SubCallsFrom(ctx), answers: agent.AnswersFrom(ctx),
+		clock: r.opts.Supervisor.Clock, runCtx: ctx, steps: agent.SubCallsFrom(ctx), answers: agent.AnswersFrom(ctx), privateData: agent.PrivateDataFrom(ctx),
 		maxCalls: r.opts.MaxServiceCalls, approvalWait: r.opts.ApprovalWait,
 		preferences: r.opts.Preferences, tools: r.opts.Tools,
 	})
@@ -102,11 +102,13 @@ func (r *Runner) Run(ctx context.Context, body string) (agent.Result, error) {
 	stopOnCancel := context.AfterFunc(ctx, runtime.Stop)
 	defer stopOnCancel()
 	runtime.Start()
-	response, err := runtime.Do(ctx, protocol.Request{Method: protocol.MethodProgram})
+	response, err := runtime.Do(protocol.WithCallerScope(ctx), protocol.Request{Method: protocol.MethodProgram})
 	if ctx.Err() != nil {
 		return agent.Result{}, ctx.Err()
 	}
-	return resultOf(runtime, g.journal(), response, err), nil
+	result := resultOf(runtime, g.journal(), response, err)
+	result.Private = g.ranPrivateRead()
+	return result, nil
 }
 
 // resultOf is what the model reads for a finished run, from the child's response or from the way it stopped.

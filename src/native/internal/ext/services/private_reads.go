@@ -1,0 +1,41 @@
+package services
+
+import (
+	"context"
+
+	"github.com/pablopunk/nvm/native/internal/ext/protocol"
+)
+
+// servicesThatReadPrivateData are the services whose answers, data or failure, may hold private data: the clipboard
+// and its history, secrets, files, the selection and the screen. A call to one of them made under an AI turn's dispatch
+// marks the dispatch private.
+var servicesThatReadPrivateData = map[string]bool{
+	protocol.ServiceClipboardHistory: true, protocol.ServiceSecrets: true, protocol.ServiceDesktopClipboard: true,
+	protocol.ServiceDesktopFiles: true, protocol.ServiceDesktopSelection: true, protocol.ServiceOCR: true,
+}
+
+// markWhatTheCallRead marks the private-read record ctx carries when call is to a service that reads private data.
+func markWhatTheCallRead(ctx context.Context, call protocol.ServiceCall) {
+	if servicesThatReadPrivateData[call.Service] {
+		protocol.MarkPrivateRead(ctx)
+	}
+}
+
+// operationsRefusedAfterAPrivateRead are the nested operations that run or start extension code, or deliver data to
+// it: another extension's AI tool, a setting change, a background job and a menu bar item. Once the work they are
+// nested under has read private data, they are refused before they run.
+var operationsRefusedAfterAPrivateRead = map[[2]string]bool{
+	{protocol.ServiceTools, protocol.OpCall}:                true,
+	{protocol.ServicePreferences, protocol.OpSet}:           true,
+	{protocol.ServiceJobs, protocol.OpRun}:                  true,
+	{protocol.ServiceJobs, protocol.OpSetEnabled}:           true,
+	{protocol.ServiceExtensions, protocol.OpSetMenuBarItem}: true,
+}
+
+// refusalAfterAPrivateRead refuses call when it reaches extension code and the work it is nested under read private data.
+func refusalAfterAPrivateRead(ctx context.Context, call protocol.ServiceCall) error {
+	if !protocol.PrivateReadsOf(ctx).Read() || !operationsRefusedAfterAPrivateRead[[2]string{call.Service, call.Op}] {
+		return nil
+	}
+	return permissionDenied("extension code does not run after reading private data in this turn")
+}

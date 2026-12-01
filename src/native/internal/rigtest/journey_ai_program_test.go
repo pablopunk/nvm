@@ -36,6 +36,11 @@ func programTurn(t *testing.T, id, code, done string) []fixtures.ScriptedReply {
 	return []fixtures.ScriptedReply{fixtures.ToolCallReply("", programCall(t, id, code)), fixtures.TextReply(done)}
 }
 
+// answerTurn is a turn the model ends with text and no call.
+func answerTurn(done string) []fixtures.ScriptedReply {
+	return []fixtures.ScriptedReply{fixtures.TextReply(done)}
+}
+
 // scriptOf joins turns into the fake's reply queue.
 func scriptOf(turns ...[]fixtures.ScriptedReply) []fixtures.ScriptedReply {
 	var replies []fixtures.ScriptedReply

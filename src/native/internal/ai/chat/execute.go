@@ -19,6 +19,9 @@ func (s *Service) consume(id string, r *run) {
 
 // apply writes one event of a turn into the chat. It runs on the UI thread.
 func (s *Service) apply(id string, r *run, event agent.Event) {
+	if event.Private {
+		s.beginPrivateTurn(id)
+	}
 	if event.Kind != agent.EventReasoning {
 		s.endReasoning(r)
 	}

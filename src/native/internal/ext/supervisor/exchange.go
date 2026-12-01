@@ -195,7 +195,10 @@ func (r *Runtime) awaitResponse(ctx, lifetime context.Context, child *childProce
 						return protocol.Response{}, err
 					}
 				} else {
-					reply, err = r.answerViewService(context.Background(), lifetime, child, call, req.Method)
+					reply, err = r.answerViewService(ctx, lifetime, child, call, req.Method)
+					if ctx.Err() != nil {
+						return protocol.Response{}, r.cancelRequestChild(child, req.Method, ctx.Err())
+					}
 					if errors.Is(err, context.DeadlineExceeded) {
 						return protocol.Response{}, r.failChild(child, api.CodeTimeout, "service did not finish in time")
 					}
@@ -341,7 +344,7 @@ func (r *Runtime) failChild(child *childProcess, code api.ErrorCode, reason stri
 	if current {
 		r.child = nil
 		close(child.done)
-		r.recordFailureLocked(reason)
+		r.recordFailureLocked(code, reason)
 	}
 	r.mu.Unlock()
 	_ = child.proc.Kill()

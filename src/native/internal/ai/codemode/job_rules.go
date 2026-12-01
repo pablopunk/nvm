@@ -22,9 +22,9 @@ func jobRules() map[key]rule {
 	return map[key]rule{
 		op(protocol.OpList): {class: ClassRead, label: "Listing background jobs", describe: describeNothing, journal: journalNone},
 		op(protocol.OpSetEnabled): {class: ClassSetting, label: "Changing a background job", prepare: prepareJobSetEnabled,
-			describe: describeJobSetEnabled, journal: journalJobSetEnabled},
+			describe: describeJobSetEnabled, journal: journalJobSetEnabled, startsExtensionCode: turnsOnAnExtensionJob},
 		op(protocol.OpRun): {class: ClassExternal, label: "Running a background job", prepare: prepareJob,
-			describe: describeJobRun, journal: journalJobRun},
+			describe: describeJobRun, journal: journalJobRun, startsExtensionCode: runsAnExtensionJob},
 		op(protocol.OpClearError): {class: ClassWrite, label: "Clearing a job error", prepare: prepareJob,
 			describe: describeJobName, journal: journalJobErrorCleared},
 	}
@@ -67,6 +67,15 @@ func (g *gate) planJob(id string, enabled bool) (jobPlan, error) {
 		}
 	}
 	return plan, fmt.Errorf("no background job has the id %q; list them first", id)
+}
+
+func runsAnExtensionJob(g *gate) bool {
+	return keptPlan[jobPlan](g).job.Owner == api.JobOwnerExtension
+}
+
+func turnsOnAnExtensionJob(g *gate) bool {
+	plan := keptPlan[jobPlan](g)
+	return plan.enabled && plan.job.Owner == api.JobOwnerExtension
 }
 
 // jobName is how a row names the job: its title from the host, or its id when the host has none.

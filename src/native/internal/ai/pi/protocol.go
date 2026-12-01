@@ -36,12 +36,14 @@ type promptMessage struct {
 	AgentDir     string           `json:"agentDir"`
 }
 
-// toolResultMessage answers a tool_call of the host. Status is the agent package's call status.
+// toolResultMessage answers a tool_call of the host. Status is the agent package's call status. TurnPrivate tells the
+// host the turn has read private data, so it refuses its web tools for the rest of the turn.
 type toolResultMessage struct {
-	Type   string `json:"type"`
-	CallID string `json:"callId"`
-	Text   string `json:"text"`
-	Status string `json:"status"`
+	Type        string `json:"type"`
+	CallID      string `json:"callId"`
+	Text        string `json:"text"`
+	Status      string `json:"status"`
+	TurnPrivate bool   `json:"turnPrivate,omitempty"`
 }
 
 type abortMessage struct {

@@ -176,7 +176,17 @@ type ChatMessage struct {
 	Images    []ChatImage `json:"images,omitempty"`
 	Tool      *ChatTool   `json:"tool,omitempty"`
 	Streaming bool        `json:"streaming,omitempty"`
+	// Private marks a turn a private chat turn produced after it read private data. The host's open chat shows it whole
+	// until the chat's next turn; every other reader, a copy and an export take PrivateChatContentStub in its place.
+	Private bool `json:"private,omitempty"`
 }
+
+// ChatViewExtensionID is the built-in extension that draws the host's open chat. It alone reads a private turn's
+// content whole through AIChats.Get, for that turn's live view.
+const ChatViewExtensionID = "nevermind.ai-builder"
+
+// PrivateChatContentStub is what a copy, an export or a saved transcript holds in place of a private turn's content.
+const PrivateChatContentStub = "[private turn: content hidden]"
 
 // ChatImage is a picture in a chat turn, as a data URL.
 type ChatImage struct {
@@ -187,6 +197,11 @@ type ChatImage struct {
 // ChatTool is transient activity: running or waiting tools share one live status slot; done and failed tools stay
 // out of the visible conversation. Result describes an outcome or approval request. Only the host's Allow allows a
 // waiting tool. Protocol records may remain in Messages for the model.
+//
+// AIChats.Get gives an extension each tool row as Name and Status alone: Name is the host's catalog name of the tool, or
+// unknown_tool, and CallID is a host-made ID, tool-<n> for a call and tool-<n>.<k> for the k-th step nested under it.
+// The call's arguments, question, result, error and the model's own call ID never reach it. Only the host's chat view
+// reads the other fields.
 type ChatTool struct {
 	Name   string `json:"name"`
 	Status string `json:"status"`

@@ -43,8 +43,11 @@ func SubCallsFrom(ctx context.Context) SubCalls {
 type callScope struct {
 	run    *turnRun
 	parent CallInfo
-	mu     sync.Mutex
-	next   int
+	// stepsArePrivate marks the steps of a tool that reads private data: they can carry it before the tool returns and
+	// marks the turn private, so their rows are live-only from their first event.
+	stepsArePrivate bool
+	mu              sync.Mutex
+	next            int
 }
 
 func (s *callScope) Begin(label, detail string) SubCall {
@@ -53,15 +56,24 @@ func (s *callScope) Begin(label, detail string) SubCall {
 	id := fmt.Sprintf("%s:%d", s.parent.ID, s.next)
 	s.mu.Unlock()
 	info := CallInfo{ID: id, ParentID: s.parent.ID, Name: s.parent.Name + ".step", Label: label, Input: detail}
-	s.run.openSteps.Add(1)
-	s.run.emit(Event{Kind: EventToolStart, Call: info})
-	return &subCall{run: s.run, info: info}
+	if !s.run.admitStep() {
+		return sealedStep{}
+	}
+	s.run.emit(Event{Kind: EventToolStart, Call: info, Private: s.stepsArePrivate})
+	return &subCall{run: s.run, info: info, private: s.stepsArePrivate}
 }
 
+// sealedStep is a nested call a tool began after its turn sealed admission: it cannot ask, and its end reports nothing.
+type sealedStep struct{}
+
+func (sealedStep) Ask(context.Context) (bool, error) { return false, context.Canceled }
+func (sealedStep) End(CallStatus, string, string)    {}
+
 type subCall struct {
-	run  *turnRun
-	info CallInfo
-	once sync.Once
+	run     *turnRun
+	info    CallInfo
+	private bool
+	once    sync.Once
 }
 
 func (c *subCall) Ask(ctx context.Context) (bool, error) {
@@ -76,7 +88,7 @@ func (c *subCall) Ask(ctx context.Context) (bool, error) {
 
 func (c *subCall) End(status CallStatus, outcome, result string) {
 	c.once.Do(func() {
-		c.run.emit(Event{Kind: EventToolEnd, Call: c.info, Status: status, Result: result, Outcome: outcome})
+		c.run.emit(Event{Kind: EventToolEnd, Call: c.info, Status: status, Result: result, Outcome: outcome, Private: c.private})
 		c.run.openSteps.Done()
 	})
 }
