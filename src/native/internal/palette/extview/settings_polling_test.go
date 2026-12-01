@@ -21,6 +21,7 @@ type pollingHarness struct {
 	session   *Session
 	page      *palette.View
 	palette   *palette.Palette
+	host      *fakeHost
 }
 
 // visibilityWindow is a palette window that is visible between Show and Hide.
@@ -42,7 +43,8 @@ func newPollingHarness(t *testing.T) *pollingHarness {
 	h := &pollingHarness{t: t, clock: fake.NewClock(), ui: make(chan func(), 8)}
 	deps := Deps{Clock: h.clock, OnUI: func(fn func()) { h.ui <- fn }, InvokeRefresh: h.recordRefresh}
 	h.session = NewSession(deps, "nevermind.dictation", downloadPage("Download", true))
-	h.page = h.session.Open(&fakeHost{})
+	h.host = &fakeHost{}
+	h.page = h.session.Open(h.host)
 	t.Cleanup(h.session.close)
 	visible := false
 	root := &palette.View{Title: "Root", Search: func(string) []search.Item { return nil }}
@@ -150,5 +152,25 @@ func TestASettingsPageStopsPollingWhenItsRefreshEnds(t *testing.T) {
 	h.awaitNoTicker()
 	if h.session.view.Refresh != nil {
 		t.Fatal("the page kept its refresh after the download finished")
+	}
+}
+
+// Each settings row carries its row id, and a refresh that brings the same page again does not redraw it.
+func TestAnUnchangedSettingsRefreshDoesNotRedrawThePage(t *testing.T) {
+	h := newPollingHarness(t)
+	if rows := h.page.Search(""); len(rows) != 1 || rows[0].ID != "engine" {
+		t.Fatalf("rows %+v; want the engine row with its id", rows)
+	}
+	h.tick()
+	same := downloadPage("Download", true)
+	h.refreshes[0].done(api.Result{View: &same}, nil)
+	if h.host.refresh != 0 {
+		t.Fatalf("host refreshes = %d; want none for a page that did not change", h.host.refresh)
+	}
+	h.tick()
+	moved := downloadPage("Retry Download", true)
+	h.refreshes[1].done(api.Result{View: &moved}, nil)
+	if h.host.refresh != 1 {
+		t.Fatalf("host refreshes = %d; want one for a page that changed", h.host.refresh)
 	}
 }

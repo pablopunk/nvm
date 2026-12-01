@@ -151,8 +151,7 @@ func (s *Session) refreshNow() {
 		if failure != nil && manualHost != nil {
 			manualHost.Toast(failure.Message)
 		}
-		if failure == nil && s.takeRefreshedViewWhole(result.View) {
-			s.refreshHost()
+		if failure == nil && s.tookRefreshedViewWhole(result.View) {
 			return
 		}
 		if failure != nil {

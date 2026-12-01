@@ -2,6 +2,7 @@ package extview
 
 import (
 	"encoding/json"
+	"reflect"
 	"strings"
 
 	"github.com/pablopunk/nvm/native/internal/ext/api"
@@ -17,20 +18,33 @@ func (s *Session) settingsPage() *palette.View {
 
 // takeRefreshedViewWhole replaces the open view with a refresh's view when the two change as a whole: a chat, whose
 // transcript, tier and side page change together while a reply streams, and a settings page, whose rows say where
-// something the extension runs stands, such as a download.
-func (s *Session) takeRefreshedViewWhole(view *api.View) bool {
+// something the extension runs stands, such as a download. changed is false for a settings page that is the same again,
+// which then needs no redraw.
+func (s *Session) takeRefreshedViewWhole(view *api.View) (taken, changed bool) {
 	switch {
 	case view == nil:
-		return false
+		return false, false
 	case view.Kind == api.ViewChat && view.Chat != nil:
 		s.chatRevision++
 	case view.Kind == api.ViewSettings && view.Settings != nil && s.view.Kind == api.ViewSettings:
+		if reflect.DeepEqual(s.view, *view) {
+			return true, false
+		}
 	default:
-		return false
+		return false, false
 	}
 	s.view = *view
 	s.followRefreshInterval()
-	return true
+	return true, true
+}
+
+// tookRefreshedViewWhole takes a refresh's whole view when it replaces the open one, and redraws when it changed.
+func (s *Session) tookRefreshedViewWhole(view *api.View) bool {
+	taken, changed := s.takeRefreshedViewWhole(view)
+	if changed {
+		s.refreshHost()
+	}
+	return taken
 }
 
 // settingItems are the rows whose titles contain the query, as the host's settings view has always searched them.
@@ -57,7 +71,7 @@ func (s *Session) settingItem(row api.SettingRow) search.Item {
 	if text, ok := s.hostRowSubtitle(row.ID); ok {
 		subtitle = text
 	}
-	return search.Item{Title: row.Title, Subtitle: subtitle, Icon: row.Icon, Accessory: s.settingAccessory(row), Actions: actions}
+	return search.Item{ID: row.ID, Title: row.Title, Subtitle: subtitle, Icon: row.Icon, Accessory: s.settingAccessory(row), Actions: actions}
 }
 
 func (s *Session) hostRowSubtitle(rowID string) (string, bool) {
