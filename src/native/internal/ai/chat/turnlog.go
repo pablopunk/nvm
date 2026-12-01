@@ -11,9 +11,13 @@ import (
 	"github.com/pablopunk/nvm/native/internal/logx"
 )
 
+// privateTurnErrorCode stands in the log for the words of a private turn's failure, which can quote what it read.
+const privateTurnErrorCode = "private_turn_failure"
+
 // logFailedTurn writes a turn that ended in a failure to the app log at warn: the chat's kind and tier, the notice it
-// showed and how the backend failed. It never carries the transcript or the error's server text.
-func (s *Service) logFailedTurn(chat Chat, outcome Outcome) {
+// showed and how the backend failed. It never carries the transcript or the error's server text, and a private turn's
+// failure goes as a code only.
+func (s *Service) logFailedTurn(chat Chat, outcome Outcome, private bool) {
 	if outcome.Ending != EndFailed {
 		return
 	}
@@ -27,6 +31,8 @@ func (s *Service) logFailedTurn(chat Chat, outcome Outcome) {
 		fields["kind"] = string(typed.Kind)
 		fields["status"] = typed.Status
 		fields["code"] = typed.Code
+	} else if outcome.Err != nil && private {
+		fields["error_code"] = privateTurnErrorCode
 	} else if outcome.Err != nil {
 		fields["error"] = outcome.Err.Error()
 	}
@@ -42,7 +48,7 @@ func (s *Service) settleCutOffTurns() {
 			continue
 		}
 		_ = s.mutate(chat.ID, func(c *Chat) { finishTurn(c, outcome, s.opts.Clock.Now()) })
-		s.logFailedTurn(chat, outcome)
+		s.logFailedTurn(chat, outcome, false)
 	}
 }
 

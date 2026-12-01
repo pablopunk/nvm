@@ -11,14 +11,16 @@ import (
 )
 
 // run executes one checked call under the panic guard and the tool timeout, then caps what the model reads. A tool
-// that outlives its deadline is reported as timed out; a panic is reported as a failed tool, never as a crash.
+// that outlives its deadline is reported as timed out; a panic is reported as a failed tool, never as a crash. The
+// diagnostics report of a failure, which can leave the device, holds codes only: a tool's words can quote what it read.
 func (r *turnRun) run(tool Tool, arguments json.RawMessage, info CallInfo) callResult {
 	var result Result
 	err := safego.Run("agent.tool."+tool.Name, func(ctx context.Context) error {
 		output, err := tool.Run(ctx, arguments)
 		result = output
 		return err
-	}, safego.WithContext(r.toolContext(info)), safego.WithClock(r.setup.Clock), safego.WithTimeout(r.toolTimeout(tool)))
+	}, safego.WithContext(r.toolContext(info)), safego.WithClock(r.setup.Clock), safego.WithTimeout(r.toolTimeout(tool)),
+		safego.WithCodeOnlyReports())
 	outcome := r.classify(result, err)
 	if outcome.status != CallCancelled && (tool.ReadsPrivateData || result.Private) {
 		r.private.MarkRead()

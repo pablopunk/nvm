@@ -72,6 +72,9 @@ func report(o options, name string, err error, attempt int, disabled bool) {
 	var panicked *PanicError
 	isPanic := errors.As(err, &panicked)
 	failure := Failure{Name: name, Panic: isPanic, Err: err, Attempt: attempt, Disabled: disabled}
+	if o.codeOnly {
+		failure.Err = codeOnlyFailure(name, err, isPanic)
+	}
 	if isPanic {
 		failure.Stack = panicked.Stack
 	}

@@ -1,6 +1,7 @@
 package safego
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"os"
@@ -52,4 +53,15 @@ func (stderrReporter) Report(f Failure) string {
 	fmt.Fprintf(os.Stderr, "safego: %s failed (attempt %d, panic %t, disabled %t): %v\n",
 		f.Name, f.Attempt, f.Panic, f.Disabled, f.Err)
 	return ""
+}
+
+// codeOnlyFailure is the words a code-only report gives err: the call's name and how it ended, nothing err says.
+func codeOnlyFailure(name string, err error, panicked bool) error {
+	switch {
+	case panicked:
+		return fmt.Errorf("safego: %s panicked", name)
+	case errors.Is(err, context.DeadlineExceeded):
+		return fmt.Errorf("safego: %s timed out", name)
+	}
+	return fmt.Errorf("safego: %s failed", name)
 }
