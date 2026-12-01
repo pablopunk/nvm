@@ -315,8 +315,7 @@ func (s *Service) resolveTiers(client *backend.Client) {
 
 // startTurn starts a reply to the chat's last message. Without a connected account it writes the sign-in notice.
 func (s *Service) startTurn(id string) error {
-	chat, ok := s.Chat(id)
-	if !ok {
+	if _, ok := s.Chat(id); !ok {
 		return ErrNotFound
 	}
 	if !s.opts.Connected() {
@@ -325,7 +324,7 @@ func (s *Service) startTurn(id string) error {
 		})
 	}
 	s.forgetLiveOnlyContent(id)
-	chat, _ = s.Chat(id)
+	chat, _ := s.Chat(id)
 	history := Request(s.opts.SystemPrompt(chat), chat)
 	err := s.mutate(id, func(c *Chat) {
 		c.Messages = append(c.Messages, s.message(AuthorAssistant, "", StatusStreaming))
