@@ -15,6 +15,9 @@ func extensionFacingMessages(messages []chat.Message) []api.ChatMessage {
 	ids := newHostToolRowIDs()
 	out := make([]api.ChatMessage, 0, len(durable))
 	for _, message := range durable {
+		if message.Author == chat.AuthorAssistant {
+			ids.startReply()
+		}
 		shown := apiChatMessage(message)
 		if shown.Tool != nil {
 			shown.Tool = ids.nameAndStatusOnly(message)
@@ -34,22 +37,29 @@ func hostChatViewMessages(messages []chat.Message) []api.ChatMessage {
 }
 
 // hostToolRowIDs is the one mapping from a transcript's call IDs, which the model can write, to the IDs extensions read.
-// A top-level row reads tool-<n>; a nested step reads its parent's ID and its position under it, tool-<n>.<k>.
+// Every top-level row reads tool-<n> by its place in the chat, so a model that repeats a call ID, such as call_0 on every
+// step, still gets one ID per row; a nested step reads its parent's ID within the same reply and its position under it,
+// tool-<n>.<k>.
 type hostToolRowIDs struct {
-	ids      map[string]string
+	inReply  map[string]string
 	children map[string]int
 	topLevel int
 }
 
 func newHostToolRowIDs() *hostToolRowIDs {
-	return &hostToolRowIDs{ids: map[string]string{}, children: map[string]int{}}
+	return &hostToolRowIDs{inReply: map[string]string{}, children: map[string]int{}}
+}
+
+// startReply scopes the parents nested steps name to the rows of the reply that follows.
+func (h *hostToolRowIDs) startReply() {
+	h.inReply = map[string]string{}
 }
 
 // nameAndStatusOnly is a tool row as an extension reads it: no input, question, result, error or approval handle.
 func (h *hostToolRowIDs) nameAndStatusOnly(message chat.Message) *api.ChatTool {
 	tool := &api.ChatTool{Name: agent.UnknownToolName, Status: toolStatusWord(message.Status)}
 	if run := message.Tool; run != nil {
-		tool.CallID = h.idOf(run.CallID, run.ParentID)
+		tool.CallID = h.idOf(*run)
 		if run.Name != "" {
 			tool.Name = run.Name
 		}
@@ -57,19 +67,21 @@ func (h *hostToolRowIDs) nameAndStatusOnly(message chat.Message) *api.ChatTool {
 	return tool
 }
 
-func (h *hostToolRowIDs) idOf(callID, parentID string) string {
-	if id, seen := h.ids[callID]; seen {
-		return id
+func (h *hostToolRowIDs) idOf(run chat.ToolRun) string {
+	if run.ParentID == "" {
+		return h.nextTopLevel(run.CallID)
 	}
-	var id string
-	if parentID != "" {
-		parent := h.idOf(parentID, "")
-		h.children[parent]++
-		id = fmt.Sprintf("%s.%d", parent, h.children[parent])
-	} else {
-		h.topLevel++
-		id = fmt.Sprintf("tool-%d", h.topLevel)
+	parent, seen := h.inReply[run.ParentID]
+	if !seen {
+		parent = h.nextTopLevel(run.ParentID)
 	}
-	h.ids[callID] = id
+	h.children[parent]++
+	return fmt.Sprintf("%s.%d", parent, h.children[parent])
+}
+
+func (h *hostToolRowIDs) nextTopLevel(callID string) string {
+	h.topLevel++
+	id := fmt.Sprintf("tool-%d", h.topLevel)
+	h.inReply[callID] = id
 	return id
 }

@@ -58,3 +58,36 @@ func TestExtensionsReadToolRowsAsNameAndStatusOnly(t *testing.T) {
 		t.Fatalf("the host's chat view lost the waiting question: %s", whole)
 	}
 }
+
+// twoStepsNamedCall0 is a native reply whose model named the call of each of two steps call_0, the second one with a
+// nested note step.
+func twoStepsNamedCall0() []chat.Message {
+	call := backend.ToolCall{ID: "call_0", Type: "function", Function: backend.ToolFunction{Name: "run_program", Arguments: "{}"}}
+	return []chat.Message{
+		{Author: chat.AuthorUser, Text: "Save it twice", Status: chat.StatusComplete},
+		{Author: chat.AuthorAssistant, Status: chat.StatusComplete, Calls: []backend.ToolCall{call}},
+		{Author: chat.AuthorTool, Status: chat.StatusComplete, Tool: &chat.ToolRun{CallID: "call_0", Name: "run_program"}},
+		{Author: chat.AuthorAssistant, Status: chat.StatusComplete, Calls: []backend.ToolCall{call}},
+		{Author: chat.AuthorTool, Status: chat.StatusRunning, Tool: &chat.ToolRun{CallID: "call_0", Name: "run_program"}},
+		{Author: chat.AuthorTool, Status: chat.StatusAwaiting, Tool: &chat.ToolRun{CallID: "call_0:1", ParentID: "call_0", Name: "run_program.step"}},
+	}
+}
+
+// Each row reads its own host ID though the model repeated a call ID across steps, and a nested step reads the ID of
+// the row it runs under in its own reply.
+func TestExtensionsReadOneIDPerToolRowWhenTheModelRepeatsCallIDs(t *testing.T) {
+	var got []api.ChatTool
+	for _, message := range extensionFacingMessages(twoStepsNamedCall0()) {
+		if message.Tool != nil {
+			got = append(got, *message.Tool)
+		}
+	}
+	want := []api.ChatTool{
+		{Name: "run_program", Status: "done", CallID: "tool-1"},
+		{Name: "run_program", Status: "running", CallID: "tool-2"},
+		{Name: "run_program.step", Status: "waiting", CallID: "tool-2.1"},
+	}
+	if !slices.Equal(got, want) {
+		t.Fatalf("tool rows = %+v, want %+v", got, want)
+	}
+}
