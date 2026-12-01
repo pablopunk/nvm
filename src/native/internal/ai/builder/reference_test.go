@@ -54,8 +54,9 @@ func TestReferenceNamesTheEntryPointsAndTheirContext(t *testing.T) {
 // scope of a sensitive read's approval added 31. ChatTool.ApprovalToken, the host's handle of a waiting tool's question
 // that replaced allowing with an empty Submit, added 100. Saying that the host no longer calls DescribeAITool, that a
 // sensitive read's result is live-only and ends extension tools for the turn, and that an allow covers the tool call
-// alone, added 159.
-const maxReferenceBytes = 63<<10 + 1536 + 1574 + 30 + 232 + 31 + 100 + 159
+// alone, added 159. ChatMessage.Private, which marks a private turn's live-only content, and saying that a tool gets
+// its arguments in one normalized form and that a reload between the question and the run refuses it, added 131.
+const maxReferenceBytes = 63<<10 + 1536 + 1574 + 30 + 232 + 31 + 100 + 159 + 131
 
 func TestReferenceStaysWithinItsSizeBudget(t *testing.T) {
 	if len(apiReference) > maxReferenceBytes {
