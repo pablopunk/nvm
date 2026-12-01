@@ -325,7 +325,8 @@ func (s *Service) startTurn(id string) error {
 	}
 	s.forgetLiveOnlyContent(id)
 	chat, _ := s.Chat(id)
-	history := Request(s.opts.SystemPrompt(chat), chat)
+	engine := s.engineOf(chat)
+	history := s.historyFor(engine, chat)
 	err := s.mutate(id, func(c *Chat) {
 		c.Messages = append(c.Messages, s.message(AuthorAssistant, "", StatusStreaming))
 	})
@@ -333,7 +334,6 @@ func (s *Service) startTurn(id string) error {
 		return err
 	}
 	setup, builderTurn := s.setupFor(chat)
-	engine := s.engineOf(chat)
 	r := newRun(s.startAgent(engine, history, setup), chat.Kind, chat.Tier, s.opts.Clock.Now())
 	r.engine = engine
 	r.builderTurn = builderTurn
@@ -377,20 +377,4 @@ func titleText(text string) string {
 		return "Image"
 	}
 	return text
-}
-
-// engineOf is the engine that drives the chat's replies, or nil for the native loop.
-func (s *Service) engineOf(chat Chat) agent.Engine {
-	if s.opts.Engine == nil {
-		return nil
-	}
-	return s.opts.Engine(chat)
-}
-
-// startAgent begins the turn: on engine when there is one, on the native loop otherwise.
-func (s *Service) startAgent(engine agent.Engine, history []backend.Message, setup agent.Setup) *agent.Turn {
-	if engine != nil {
-		return agent.StartExternal(context.Background(), setup, engine, history)
-	}
-	return agent.Start(context.Background(), setup, history)
 }
