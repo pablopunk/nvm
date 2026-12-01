@@ -199,6 +199,9 @@ func TestAnAllowOfAnEarlierQuestionInTheSameTurnIsRefused(t *testing.T) {
 	if second.Turn != first.Turn || second.CallID != first.CallID || second.Token == first.Token {
 		t.Fatalf("second question %+v; want the same turn and call under a token other than %+v", second, first)
 	}
+	if token := awaitingToken(f.messages(chat.ID)); token != second.Token {
+		t.Fatalf("the waiting row carries the token %q; want the second question's %q", token, second.Token)
+	}
 	if err := f.svc.Approve(first); err != ErrNothingToDecide {
 		t.Fatalf("the first question's allow = %v, want ErrNothingToDecide", err)
 	}

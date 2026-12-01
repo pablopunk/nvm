@@ -20,6 +20,10 @@ func (s *Session) allowsShownCalls() bool {
 // and refreshes the transcript. A token that is not the store's current question's is refused with a toast and nothing
 // runs, so an Allow built for an earlier question, in this turn or another, never answers a later one.
 func (s *Session) allowShownQuestion(h search.Host, token string) {
+	if !s.allowsShownCalls() {
+		h.Toast(errCallNoLongerWaits)
+		return
+	}
 	chatID, ok := aichats.SubmitChatID(s.view.Chat.Submit)
 	pending, waiting := s.deps.Chats.PendingApproval(chatID)
 	if !ok || !waiting || token == "" || pending.Token != token {
