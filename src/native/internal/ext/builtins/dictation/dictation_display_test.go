@@ -31,7 +31,7 @@ func TestOpeningSettingsPublishesTheChosenMicrophoneTitle(t *testing.T) {
 	ctx := newContext()
 	ctx.dictation.devices = append(ctx.dictation.devices, api.DictationDevice{ID: "mic-2", Title: "Desk Mic"})
 	ctx.settings.choose(t, map[string]any{SettingDeviceID: "mic-2"})
-	run(t, New(Legacy{}), ctx, RefOpenSettings, nil, nil)
+	openSettingsAndListMicrophones(t, New(Legacy{}), ctx)
 	if got := ctx.settings.displays[SettingDevice]; got != "Desk Mic" {
 		t.Fatalf("published %q on opening the settings; want the chosen microphone's title", got)
 	}

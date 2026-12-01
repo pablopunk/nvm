@@ -9,6 +9,17 @@ import (
 	"github.com/pablopunk/nvm/native/internal/ext/api"
 )
 
+// openSettingsAndListMicrophones opens the settings page and runs its immediate refresh, as the host does after the
+// first paint, and returns the page that refresh answers.
+func openSettingsAndListMicrophones(t *testing.T, ext Extension, ctx api.Context) *api.View {
+	t.Helper()
+	opened := run(t, ext, ctx, RefOpenSettings, nil, nil).View
+	if opened == nil || opened.Refresh == nil || !opened.Refresh.Immediate {
+		t.Fatalf("opened %+v; want the page with an immediate refresh", opened)
+	}
+	return run(t, ext, ctx, opened.Refresh.Ref.ID, nil, nil).View
+}
+
 func settingsRow(t *testing.T, view *api.View, id string) api.SettingRow {
 	t.Helper()
 	if view == nil || view.Settings == nil {
@@ -27,7 +38,7 @@ func settingsRow(t *testing.T, view *api.View, id string) api.SettingRow {
 func TestTheSettingsPageFollowsTheDownloadToItsFailureAndOffersRetry(t *testing.T) {
 	ctx := newContext()
 	ext := New(Legacy{})
-	opened := run(t, ext, ctx, RefOpenSettings, nil, nil).View
+	opened := openSettingsAndListMicrophones(t, ext, ctx)
 	if opened.Refresh != nil {
 		t.Fatal("the page refreshes with no download running")
 	}
@@ -75,7 +86,8 @@ func TestASavedMicrophoneThatIsNotConnectedShowsAsAStatusBesideTheReset(t *testi
 	ctx := newContext()
 	ctx.dictation.devices = nil
 	ctx.settings.choose(t, map[string]any{SettingDeviceID: "mic-gone"})
-	view := run(t, New(Legacy{}), ctx, RefOpenSettings, nil, nil).View
+	ext := New(Legacy{})
+	view := openSettingsAndListMicrophones(t, ext, ctx)
 	row := settingsRow(t, view, SettingDeviceID)
 	if row.Kind != api.SettingRowAction || row.Action == nil || row.Action.Ref.ID != refUseSystemMicrophone {
 		t.Fatalf("row %+v; want the row to reset to System Default", row)
@@ -87,7 +99,7 @@ func TestASavedMicrophoneThatIsNotConnectedShowsAsAStatusBesideTheReset(t *testi
 	if err := view.Settings.Validate(); err != nil {
 		t.Fatalf("the page does not validate: %v", err)
 	}
-	reset := run(t, New(Legacy{}), ctx, refUseSystemMicrophone, nil, nil)
+	reset := run(t, ext, ctx, refUseSystemMicrophone, nil, nil)
 	if readSettings(ctx).DeviceID != defaultDeviceID || reset.Navigation != api.NavReplace {
 		t.Fatalf("reset %+v, microphone %q; want System Default saved and the page kept open", reset, readSettings(ctx).DeviceID)
 	}
@@ -101,7 +113,7 @@ func TestASavedMicrophoneThatIsNotConnectedShowsAsAStatusBesideTheReset(t *testi
 // With another microphone listed, the missing one is still only a status: the Microphone row steps through the
 // system microphone and the listed ones.
 func TestAMissingMicrophoneIsNeverAChoice(t *testing.T) {
-	rows := microphoneRows([]api.DictationDevice{{ID: "mic-1", Title: "USB Mic"}}, "mic-gone")
+	rows := microphoneRows(microphoneList{devices: []api.DictationDevice{{ID: "mic-1", Title: "USB Mic"}}, known: true}, "mic-gone")
 	if len(rows) != 2 || rows[1].ID != missingMicrophoneRowID {
 		t.Fatalf("rows %+v; want the Microphone row and the status", rows)
 	}

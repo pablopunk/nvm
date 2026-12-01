@@ -59,10 +59,11 @@ type Legacy struct {
 // session is the state of the dictation in progress: the app it pastes into and the opt-ins it started with. Actions
 // run on their own goroutines, so it is guarded.
 type session struct {
-	mu       sync.Mutex
-	starting bool
-	target   string
-	optIns   privacyOptIns
+	mu          sync.Mutex
+	starting    bool
+	target      string
+	optIns      privacyOptIns
+	microphones microphoneList
 }
 
 // New returns the dictation built-in with the legacy state it reads until it saves its own.
@@ -128,15 +129,17 @@ func (e Extension) RunAction(ctx api.Context, in api.Invocation) (api.Result, er
 	case refSaveDictionary:
 		return saveDictionary(ctx, in.EditorContent)
 	case refInstallModel:
-		return installDeviceModel(ctx)
+		return e.installDeviceModel(ctx)
 	case refRefreshSettings:
-		return refreshSettings(ctx)
+		return e.refreshSettings(ctx)
+	case refListMicrophones:
+		return e.listMicrophones(ctx)
 	case refCleanupNeedsAccount:
-		return sayCleanupNeedsAccount(ctx)
+		return e.sayCleanupNeedsAccount(ctx)
 	case refToggleCleanup:
-		return toggleCleanup(ctx)
+		return e.toggleCleanup(ctx)
 	case refUseSystemMicrophone:
-		return useSystemMicrophone(ctx)
+		return e.useSystemMicrophone(ctx)
 	case refRetry:
 		return e.retry(ctx, args[argID])
 	case refRetryOnCloud:

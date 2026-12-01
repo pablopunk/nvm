@@ -27,24 +27,24 @@ func onOffText(on bool) string {
 
 // toggleCleanup turns AI cleaning off, or on when the account can use AI now, and keeps the settings page open on the
 // new value. A change that is refused or cannot be saved says why.
-func toggleCleanup(ctx api.Context) (api.Result, error) {
+func (e Extension) toggleCleanup(ctx api.Context) (api.Result, error) {
 	turnOn := !readSettings(ctx).CleanupWithAI
 	if turnOn && !aiAvailable(ctx) {
-		return settingsPageWithError(ctx, cleanupNeedsAccount), nil
+		return e.settingsPageWithError(ctx, cleanupNeedsAccount), nil
 	}
 	if err := ctx.Settings().Set(SettingCleanup, turnOn); err != nil {
-		return settingsPageWithError(ctx, "AI cleaning was not saved: "+err.Error()), nil
+		return e.settingsPageWithError(ctx, "AI cleaning was not saved: "+err.Error()), nil
 	}
-	return replaceView(ctx, settingsView(ctx)), nil
+	return replaceView(ctx, e.settingsView(ctx)), nil
 }
 
 // sayCleanupNeedsAccount keeps the settings page open and says why AI cleaning cannot be turned on.
-func sayCleanupNeedsAccount(ctx api.Context) (api.Result, error) {
-	return settingsPageWithError(ctx, cleanupNeedsAccount), nil
+func (e Extension) sayCleanupNeedsAccount(ctx api.Context) (api.Result, error) {
+	return e.settingsPageWithError(ctx, cleanupNeedsAccount), nil
 }
 
-func settingsPageWithError(ctx api.Context, message string) api.Result {
-	result := replaceView(ctx, settingsView(ctx))
+func (e Extension) settingsPageWithError(ctx api.Context, message string) api.Result {
+	result := replaceView(ctx, e.settingsView(ctx))
 	result.Toast = errorToast(message)
 	return result
 }

@@ -13,28 +13,36 @@ const (
 	refCleanupNeedsAccount = "cleanup-needs-account"
 	refToggleCleanup       = "toggle-cleanup"
 	refUseSystemMicrophone = "use-system-microphone"
+	refListMicrophones     = "list-microphones"
 	dictionaryHint         = "One preferred term per line"
 	settingsSearchHint     = "Search Dictation Settings"
 	cleanupNeedsAccount    = "Sign in to Nevermind to use AI cleaning."
 	downloadRefreshMs      = 1000
 )
 
-// openSettings shows the settings page. Opening it also publishes the microphone's title, so the Settings page's
-// Dictation row names the choice made here.
+// openSettings shows the settings page at once, with the microphones last listed. Listing them again runs after the
+// first paint, as the page's immediate refresh, and also publishes the microphone's title for the Settings page's
+// Dictation row.
 func (e Extension) openSettings(ctx api.Context) (api.Result, error) {
-	publishDeviceTitle(ctx, readSettings(ctx).DeviceID)
-	return pushView(ctx, settingsView(ctx)), nil
+	view := e.settingsView(ctx)
+	view.Refresh = listMicrophonesAfterFirstPaint()
+	return pushView(ctx, view), nil
 }
 
-// settingsView is the Dictation settings page, with the microphones, the model and the AI state read now. The host
-// draws each row over its declared setting and saves each change. While the model downloads, the page refreshes, so
-// its row follows the download to the end or the failure.
-func settingsView(ctx api.Context) api.View {
+func listMicrophonesAfterFirstPaint() *api.Refresh {
+	return &api.Refresh{Immediate: true, Ref: &api.ActionRef{ID: refListMicrophones}}
+}
+
+// settingsView is the Dictation settings page, with the microphones last listed and the model and the AI state read
+// now. The host draws each row over its declared setting and saves each change. While the model downloads, the page
+// refreshes, so its row follows the download to the end or the failure; those refreshes never list the microphones.
+func (e Extension) settingsView(ctx api.Context) api.View {
 	model := deviceModelOrFailure(ctx)
-	rows := microphoneRows(devicesOf(ctx), readSettings(ctx).DeviceID)
+	settings := readSettings(ctx)
+	rows := microphoneRows(e.session.lastListedMicrophones(), settings.DeviceID)
 	rows = append(rows,
 		engineRow(model),
-		cleanupRow(aiAvailable(ctx), readSettings(ctx).CleanupWithAI),
+		cleanupRow(aiAvailable(ctx), settings.CleanupWithAI),
 		dictionaryRow(),
 		toggleRow(SettingClipboard, "Copy Transcription to Clipboard", "clipboard", "Keep the transcription on the clipboard after pasting."),
 		toggleRow(SettingScreen, "Use Screen Text", "scan-text", "Read words from the screen to fix names and terms. Off unless you turn it on."),
@@ -48,9 +56,19 @@ func settingsView(ctx api.Context) api.View {
 }
 
 // refreshSettings is the settings page as it stands now, for the page's refresh.
-func refreshSettings(ctx api.Context) (api.Result, error) {
-	view := settingsView(ctx)
+func (e Extension) refreshSettings(ctx api.Context) (api.Result, error) {
+	view := e.settingsView(ctx)
 	return api.Result{View: &view}, nil
+}
+
+// listMicrophones lists the microphones again, remembers them for the next pages, publishes the chosen one's title
+// and answers the settings page with them.
+func (e Extension) listMicrophones(ctx api.Context) (api.Result, error) {
+	listed := e.session.rememberMicrophones(ctx.Dictation().Devices())
+	if listed.known {
+		_ = ctx.Settings().PublishDisplay(SettingDevice, displayTitleOf(listed.devices, readSettings(ctx).DeviceID))
+	}
+	return e.refreshSettings(ctx)
 }
 
 // deviceModelOrFailure is the on-device model's state, or a failed state that says why the host could not report it.
@@ -60,42 +78,6 @@ func deviceModelOrFailure(ctx api.Context) api.DictationDeviceModel {
 		return api.DictationDeviceModel{Status: api.DictationModelFailed, Error: err.Error()}
 	}
 	return model
-}
-
-// microphoneRows are the Microphone row, which steps through the system microphone and each listed one, and a status
-// row when the saved microphone is not listed. With the system microphone the only one listed, the Microphone row is
-// there only to reset a missing microphone, as a Use System Default action.
-func microphoneRows(devices []api.DictationDevice, savedID string) []api.SettingRow {
-	choices := []api.SettingChoice{{Value: defaultDeviceID, Title: systemDefaultTitle}}
-	for _, device := range devices {
-		if !isDefaultDevice(device.ID) {
-			choices = append(choices, api.SettingChoice{Value: device.ID, Title: device.Title})
-		}
-	}
-	missing := isMissingMicrophone(devices, savedID)
-	var rows []api.SettingRow
-	switch {
-	case len(choices) > 1:
-		rows = append(rows, api.SettingRow{ID: SettingDeviceID, Kind: api.SettingRowChoice, Setting: SettingDeviceID,
-			Title: "Microphone", Icon: "mic", ActionTitle: "Next Microphone", Choices: choices})
-	case missing:
-		reset := api.Run(refUseSystemMicrophone, "Use "+systemDefaultTitle, nil)
-		rows = append(rows, api.SettingRow{ID: SettingDeviceID, Kind: api.SettingRowAction, Title: "Microphone",
-			Icon: "mic", Accessory: savedID, Action: &reset})
-	}
-	if missing {
-		rows = append(rows, missingMicrophoneRow())
-	}
-	return rows
-}
-
-// useSystemMicrophone saves the system microphone as the choice and keeps the settings page open on it.
-func useSystemMicrophone(ctx api.Context) (api.Result, error) {
-	if err := ctx.Settings().Set(SettingDeviceID, defaultDeviceID); err != nil {
-		return api.Result{Toast: errorToast(err.Error())}, nil
-	}
-	publishDeviceTitle(ctx, defaultDeviceID)
-	return replaceView(ctx, settingsView(ctx)), nil
 }
 
 // engineRow chooses where speech becomes text and says where the on-device model's download stands. Until the model
@@ -146,9 +128,9 @@ func saveDictionary(ctx api.Context, text string) (api.Result, error) {
 
 // installDeviceModel starts the on-device model's download and keeps the settings page open on the new state, which
 // it then follows. A download that cannot start says why, and the page offers to retry it.
-func installDeviceModel(ctx api.Context) (api.Result, error) {
+func (e Extension) installDeviceModel(ctx api.Context) (api.Result, error) {
 	toast := startDeviceModelDownload(ctx)
-	result := replaceView(ctx, settingsView(ctx))
+	result := replaceView(ctx, e.settingsView(ctx))
 	result.Toast = toast
 	return result, nil
 }

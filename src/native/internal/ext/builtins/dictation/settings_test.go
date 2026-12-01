@@ -13,7 +13,7 @@ func TestEveryRowOfTheSettingsPageStoresADeclaredSetting(t *testing.T) {
 	}
 	ctx := newContext()
 	ctx.dictation.devices = append(ctx.dictation.devices, api.DictationDevice{ID: "mic-2", Title: "Desk Mic"})
-	view := run(t, New(Legacy{}), ctx, RefOpenSettings, nil, nil).View
+	view := openSettingsAndListMicrophones(t, New(Legacy{}), ctx)
 	if view == nil || view.Settings == nil {
 		t.Fatalf("view %+v; want a settings page", view)
 	}
@@ -38,7 +38,7 @@ func TestEveryRowOfTheSettingsPageStoresADeclaredSetting(t *testing.T) {
 }
 
 func TestTheMicrophoneRowOffersTheSystemMicrophoneAndEachListedOne(t *testing.T) {
-	rows := microphoneRows([]api.DictationDevice{{ID: "mic-1", Title: "USB Mic", IsDefault: true}, {ID: "mic-2", Title: "Desk Mic"}}, defaultDeviceID)
+	rows := microphoneRows(microphoneList{devices: []api.DictationDevice{{ID: "mic-1", Title: "USB Mic", IsDefault: true}, {ID: "mic-2", Title: "Desk Mic"}}, known: true}, defaultDeviceID)
 	want := []api.SettingChoice{{Value: defaultDeviceID, Title: systemDefaultTitle}, {Value: "mic-1", Title: "USB Mic"}, {Value: "mic-2", Title: "Desk Mic"}}
 	if len(rows) != 1 || len(rows[0].Choices) != len(want) {
 		t.Fatalf("rows %+v; want one row with %v", rows, want)
@@ -49,7 +49,7 @@ func TestTheMicrophoneRowOffersTheSystemMicrophoneAndEachListedOne(t *testing.T)
 			t.Fatalf("choice %d = %+v; want %+v", i, row.Choices[i], want[i])
 		}
 	}
-	if rows := microphoneRows(nil, defaultDeviceID); len(rows) != 0 {
+	if rows := microphoneRows(microphoneList{known: true}, defaultDeviceID); len(rows) != 0 {
 		t.Fatal("a microphone row was offered with no microphone to choose")
 	}
 }
