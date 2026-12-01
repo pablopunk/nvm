@@ -1,6 +1,10 @@
 package app
 
 import (
+	"maps"
+
+	"github.com/pablopunk/nvm/native/internal/ext/api"
+	dictbuiltin "github.com/pablopunk/nvm/native/internal/ext/builtins/dictation"
 	"github.com/pablopunk/nvm/native/internal/ext/builtins/settings"
 	"github.com/pablopunk/nvm/native/internal/ext/manager"
 	"github.com/pablopunk/nvm/native/internal/ext/services"
@@ -10,7 +14,15 @@ import (
 // extensionPreferenceEditor reads and changes every extension's declared settings for extensions and conversation
 // programs. Saves run on the UI thread, which owns the Settings page's values; reads never wait for it.
 func (p *App) extensionPreferenceEditor() services.PreferenceEditor {
-	return manager.NewPreferenceEditor(p.preferenceSource, p.onUI, p.preferenceChanged, settings.RecordedElsewhere())
+	return manager.NewPreferenceEditor(p.preferenceSource, p.onUI, p.preferenceChanged, settingsChangedOnlyOnTheirPage())
+}
+
+// settingsChangedOnlyOnTheirPage are the settings Preferences refuses to change: the ones a key recorder sets, and the
+// privacy opt-ins only the user may turn on.
+func settingsChangedOnlyOnTheirPage() map[api.SettingRef]string {
+	refused := settings.RecordedElsewhere()
+	maps.Copy(refused, dictbuiltin.ChangedOnlyInDictationSettings())
+	return refused
 }
 
 // preferenceSource is the extension manager, or nil before the extensions start. The nil is an untyped nil interface.

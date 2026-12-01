@@ -5,28 +5,35 @@ package rigtest
 import "testing"
 
 const (
-	aiDictationQuestion      = "Change “Clean with AI” in Dictation from off to on"
-	aiDictationChanged       = "DICTATION-CLEANUP-ON-MARK"
+	aiDictationQuestion      = "Change “Copy Transcription to Clipboard” in Dictation from off to on"
+	aiDictationChanged       = "DICTATION-CLIPBOARD-ON-MARK"
+	aiDictationScreenRefused = "DICTATION-SCREEN-REFUSED-MARK"
 	aiDictationUnknownEngine = "DICTATION-ENGINE-REFUSED-MARK"
-	cleanupSettingTitle      = "Clean with AI"
+	clipboardSettingTitle    = "Copy Transcription to Clipboard"
 	dictationSettingsHint    = "Search Dictation Settings"
 )
 
-// TestJourneyAIProgramTurnsOnDictationCleanup: Dictation's settings are declared, so Preferences().Set reaches them.
-// The approval row asks to turn “Clean with AI” on, Enter allows it, an engine Dictation does not declare is refused
-// before anyone is asked, and the Dictation settings page, opened from the Settings page, then shows the switch on.
-func TestJourneyAIProgramTurnsOnDictationCleanup(t *testing.T) {
+// TestJourneyAIProgramChangesADictationSetting: Dictation's settings are declared, so Preferences().Set reaches them.
+// The approval row asks to keep transcripts on the clipboard and Enter allows it. Screen text sends data off the
+// device, so turning it on is refused before anyone is asked, as is an engine Dictation does not declare. The Dictation
+// settings page, opened from the Settings page, then shows the clipboard switch on.
+func TestJourneyAIProgramChangesADictationSetting(t *testing.T) {
 	app, fake := launchSignedInWithScript(t, "", scriptOf(
-		programTurn(t, "call_dictation_cleanup", setDictationProgram("cleanupWithAi", "true"), aiDictationChanged),
+		programTurn(t, "call_dictation_clipboard", setDictationProgram("copyToClipboard", "true"), aiDictationChanged),
+		programTurn(t, "call_dictation_screen", setDictationProgram("useScreenContext", "true"), aiDictationScreenRefused),
 		programTurn(t, "call_dictation_engine", setDictationProgram("engine", `"whisper"`), aiDictationUnknownEngine),
 	))
 
-	askFirstQuestion(t, app, "Clean my dictations with AI")
+	askFirstQuestion(t, app, "Keep my dictations on the clipboard")
 	waitForApproval(t, app, aiDictationQuestion)
 	shoot(t, app, "ai-dictation-1-asks")
 	allowApproval(t, app)
 	waitForTurnEnd(t, app, aiDictationChanged)
 	modelReceived(t, fake, "(the user allowed it)")
+
+	askFollowUp(t, app, "Also read my screen while I dictate")
+	waitForTurnEnd(t, app, aiDictationScreenRefused)
+	modelReceived(t, fake, "only the user changes it, in Dictation Settings")
 
 	askFollowUp(t, app, "Now transcribe with whisper")
 	waitForTurnEnd(t, app, aiDictationUnknownEngine)
@@ -38,13 +45,13 @@ func TestJourneyAIProgramTurnsOnDictationCleanup(t *testing.T) {
 	must(t, app.Key("Return"))
 	_, err := app.WaitFor(dictationSettingsHint, elementWait)
 	must(t, err)
-	waitForRow(t, app, cleanupSettingTitle, elementWait)
+	waitForRow(t, app, clipboardSettingTitle, elementWait)
 	shoot(t, app, "ai-dictation-2-settings-page")
-	must(t, app.Type("Clean"))
-	waitForRow(t, app, cleanupSettingTitle, elementWait)
+	must(t, app.Type("Copy"))
+	waitForRow(t, app, clipboardSettingTitle, elementWait)
 	_, err = app.WaitFor("On", elementWait)
 	must(t, err)
-	shoot(t, app, "ai-dictation-3-clean-with-ai-is-on")
+	shoot(t, app, "ai-dictation-3-copy-to-clipboard-is-on")
 }
 
 // setDictationProgram sets one of Dictation's declared settings to the JSON value, by its ids.

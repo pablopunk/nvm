@@ -27,7 +27,7 @@ func (e PreferenceEditor) planOn(source PreferenceSource, extensionID, settingID
 		return protocol.PreferenceChange{}, preferenceRefusal(err)
 	}
 	change := protocol.PreferenceChange{Current: current, Value: value, Revision: revisionOf(current.Value)}
-	if where, recorded := e.recordedElsewhere[api.SettingRef{Extension: extensionID, Setting: settingID}]; recorded {
+	if where, recorded := e.changedOnlyOnTheirPage[api.SettingRef{Extension: extensionID, Setting: settingID}]; recorded {
 		return change, fmt.Errorf("“%s” is not changed here: %s: %w", definition.Title, where, api.ErrInvalidInput)
 	}
 	if err := definition.CheckValue(value); err != nil {
@@ -45,7 +45,7 @@ func (e PreferenceEditor) records(source PreferenceSource) []api.PreferenceRecor
 	var out []api.PreferenceRecord
 	for _, extension := range source.DeclaredPreferences() {
 		for _, definition := range extension.Settings {
-			if _, recorded := e.recordedElsewhere[api.SettingRef{Extension: extension.ID, Setting: definition.ID}]; recorded {
+			if _, recorded := e.changedOnlyOnTheirPage[api.SettingRef{Extension: extension.ID, Setting: definition.ID}]; recorded {
 				continue
 			}
 			if record, err := recordOf(source, extension, definition); err == nil {
