@@ -149,13 +149,21 @@ func toolMessage(callID, text string) backend.Message {
 	return backend.Message{Role: backend.RoleTool, ToolCallID: callID, Content: backend.TextContent(text)}
 }
 
-// callInfoOf describes a call for the events: its label, and the summary of its arguments when the tool gives one.
+// UnknownToolName and unknownToolLabel name a call to a tool outside the catalog in its row, in place of the name the
+// model wrote, which can carry data the model read.
+const (
+	UnknownToolName  = "unknown_tool"
+	unknownToolLabel = "Unknown tool"
+)
+
+// callInfoOf describes a call for the events: its catalog name and label, and the summary of its arguments when the
+// tool gives one.
 func callInfoOf(call backend.ToolCall, tool Tool, known bool) CallInfo {
-	info := CallInfo{ID: call.ID, Name: call.Function.Name, Label: call.Function.Name}
+	info := CallInfo{ID: call.ID, Name: UnknownToolName, Label: unknownToolLabel}
 	if !known {
 		return info
 	}
-	info.Label = tool.Label
+	info.Name, info.Label = call.Function.Name, tool.Label
 	arguments := normalizedArguments(call.Function.Arguments)
 	if tool.Summarize != nil && isJSONObject(arguments) {
 		info.Input = tool.Summarize(json.RawMessage(arguments))

@@ -45,7 +45,7 @@ func (s *Service) setToolStatus(id, callID string, status Status, outcome string
 const privateFailureOutcome = "Failed; private details hidden"
 
 // endToolRun settles the row of a call with how it ended and the text the model reads. In a private turn the saved
-// row holds stubs (see DurableMessage).
+// row holds stubs (see DurableMessages).
 func (s *Service) endToolRun(id string, event agent.Event) {
 	text, outcome := event.Result, event.Outcome
 	_ = s.mutate(id, func(c *Chat) {

@@ -136,12 +136,11 @@ func (s *Service) Chat(id string) (Chat, bool) {
 
 // mutate applies change to the chat with id, in the store and in the cache. The change runs once on each copy,
 // so it must be a pure function of the chat it is given. While the chat's turn is private, the messages the change adds
-// or touches are live-only: the cache keeps them whole and the store their durable form.
+// or touches are live-only: the cache keeps them whole and the store the durable form of the cache's messages.
 func (s *Service) mutate(id string, change func(*Chat)) error {
-	saved := change
-	if s.privateTurns[id] {
+	private := s.privateTurns[id]
+	if private {
 		change = liveOnlyChange(change)
-		saved = savedChange(change)
 	}
 	if draft, ok := s.cache.draft(id); ok {
 		return s.mutateDraft(draft, change)
@@ -151,13 +150,17 @@ func (s *Service) mutate(id string, change func(*Chat)) error {
 		return ErrNotFound
 	}
 	now := s.opts.Clock.Now()
-	if err := s.opts.Store.Mutate(id, now, saved); err != nil {
-		return err
-	}
 	next := s.cache.chats[index]
 	next.Messages = slices.Clone(next.Messages)
 	change(&next)
 	next.UpdatedAt = now
+	saved := change
+	if private {
+		saved = savedAs(change, next.Messages)
+	}
+	if err := s.opts.Store.Mutate(id, now, saved); err != nil {
+		return err
+	}
 	s.cache.replace(index, next)
 	return nil
 }

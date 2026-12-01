@@ -155,7 +155,7 @@ func TestALegacyClipboardRowIsStubbedOnReplay(t *testing.T) {
 
 // A failed row of a private turn keeps neither its text nor its line, which may quote the data.
 func TestAPrivateFailureKeepsNoDetails(t *testing.T) {
-	row := DurableMessage(Message{Author: AuthorTool, Status: StatusFailed, Private: true, Text: "tool failed: " + privateCanary,
+	row := durableMessage(Message{Author: AuthorTool, Status: StatusFailed, Private: true, Text: "tool failed: " + privateCanary,
 		Tool: &ToolRun{Name: "repeat", Input: privateCanary, Outcome: "Failed: " + privateCanary}})
 	if row.Text != privateResultStub || row.Tool.Outcome != privateFailureOutcome || row.Tool.Input != privateTurnStub || row.Tool.Name != "repeat" {
 		t.Fatalf("kept %+v %+v", row, row.Tool)

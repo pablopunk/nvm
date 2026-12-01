@@ -73,11 +73,12 @@ func liveOnlyChange(change func(*Chat)) func(*Chat) {
 	}
 }
 
-// savedChange is change followed by the durable form of every live-only message, which is what the store keeps.
-func savedChange(change func(*Chat)) func(*Chat) {
+// savedAs is change with the durable form of live, the cache's messages after it, as the messages the store keeps. The
+// store's own messages hold the host's call IDs, which a change that finds a row by the model's ID would miss.
+func savedAs(change func(*Chat), live []Message) func(*Chat) {
 	return func(c *Chat) {
 		change(c)
-		c.Messages = DurableMessages(c.Messages)
+		c.Messages = DurableMessages(live)
 	}
 }
 
@@ -98,17 +99,21 @@ func snapshotMessages(messages []Message) []Message {
 }
 
 // DurableMessages is messages as they may be kept, replayed, forked, copied or exported: each live-only message of a
-// private turn, and each legacy row of a private tool, holds stubs and safe metadata in place of its content.
+// private turn, and each legacy row of a private tool, holds stubs and safe metadata in place of its content. The calls
+// of a private turn keep the host's correlation IDs and the catalog's tool names, never the model's (see
+// withHostCallMetadata).
 func DurableMessages(messages []Message) []Message {
 	out := make([]Message, len(messages))
 	for i, message := range messages {
-		out[i] = DurableMessage(message)
+		out[i] = durableMessage(message)
 	}
+	withHostCallMetadata(out)
 	return out
 }
 
-// DurableMessage is message as it may be kept; see DurableMessages. A tool row keeps its tool's name and status.
-func DurableMessage(message Message) Message {
+// durableMessage is message as it may be kept, but for its call IDs; see DurableMessages. A tool row keeps its tool's
+// name and status.
+func durableMessage(message Message) Message {
 	if !message.Private && !isLegacyPrivateRow(message) {
 		return message
 	}
