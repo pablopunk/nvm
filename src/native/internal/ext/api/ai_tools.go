@@ -46,8 +46,9 @@ type AIToolCall struct {
 // the arguments only here, after the host authorized the call, in the one normalized form the user was asked about;
 // arguments with a key twice, or with keys that differ only by case, never reach it. A call of a class that asks runs
 // once per answer of the user to the host's question; that answer covers the call alone, so a service call of the tool
-// that asks the user, such as a delete, asks again. A reload of the extension between the question and the run refuses
-// the call.
+// that asks the user, such as a delete, asks again. A reload the host makes between the question and the run refuses
+// the call. The host does not guard the extension's source files: local extensions are trusted code, so a change on disk
+// is outside what an answer binds (see docs/extension-trust-model.md).
 type AIToolHandler interface {
 	CallAITool(ctx Context, call AIToolCall) (any, error)
 }
