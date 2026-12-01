@@ -8,9 +8,11 @@ import (
 )
 
 // ChatReader is what the AI service reads of the host's chats. The host keeps the transcripts; an extension gets copies.
+// Get holds a private turn's content as stubs; GetLive holds it whole, for the host's own chat view alone.
 type ChatReader interface {
 	List() []api.ChatSummary
 	Get(chatID string) (api.ChatDetail, bool)
+	GetLive(chatID string) (api.ChatDetail, bool)
 }
 
 // listChats answers chat-list with the host's chats, newest first as the host lists them.
@@ -30,6 +32,16 @@ func (h *Handler) getChat(raw json.RawMessage) (protocol.AIChatFound, error) {
 	if h.deps.Chats == nil {
 		return protocol.AIChatFound{}, unavailable("chats are not available in this build")
 	}
+	if h.drawsTheHostsOpenChat() {
+		chat, found := h.deps.Chats.GetLive(args.ID)
+		return protocol.AIChatFound{Chat: chat, Found: found}, nil
+	}
 	chat, found := h.deps.Chats.Get(args.ID)
 	return protocol.AIChatFound{Chat: chat, Found: found}, nil
+}
+
+// drawsTheHostsOpenChat reports whether the caller is the built-in that draws the host's open chat, the one reader of a
+// private turn's live content.
+func (h *Handler) drawsTheHostsOpenChat() bool {
+	return h.manifest.IsBuiltIn() && h.manifest.ID == api.ChatViewExtensionID
 }

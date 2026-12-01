@@ -112,6 +112,7 @@ func init() {
 		"ChatRetry":                     reflect.ValueOf(constant.MakeFromLiteral("\"retry\"", token.STRING, 0)),
 		"ChatStop":                      reflect.ValueOf(constant.MakeFromLiteral("\"stop\"", token.STRING, 0)),
 		"ChatTier":                      reflect.ValueOf(constant.MakeFromLiteral("\"tier\"", token.STRING, 0)),
+		"ChatViewExtensionID":           reflect.ValueOf(constant.MakeFromLiteral("\"nevermind.ai-builder\"", token.STRING, 0)),
 		"CheckCompatibility":            reflect.ValueOf(api.CheckCompatibility),
 		"Checkbox":                      reflect.ValueOf(api.Checkbox),
 		"CodeCancelled":                 reflect.ValueOf(api.CodeCancelled),

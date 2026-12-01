@@ -29,8 +29,21 @@ func (c extensionChats) List() []api.ChatSummary {
 	return out
 }
 
-// Get returns one chat with its transcript, and false when the store has no chat with the id.
+// Get returns one chat with its transcript, and false when the store has no chat with the id. A private turn's content
+// is its durable form, stubs, whether the turn is still live or settled.
 func (c extensionChats) Get(chatID string) (api.ChatDetail, bool) {
+	return c.detail(chatID, chat.DurableMessages)
+}
+
+// GetLive is Get with a private turn's live content whole, for the host's own chat view alone.
+func (c extensionChats) GetLive(chatID string) (api.ChatDetail, bool) {
+	return c.detail(chatID, liveMessages)
+}
+
+func liveMessages(messages []chat.Message) []chat.Message { return messages }
+
+// detail is the chat with id as an extension reads it, its messages in the form shown gives them.
+func (c extensionChats) detail(chatID string, shown func([]chat.Message) []chat.Message) (api.ChatDetail, bool) {
 	var detail api.ChatDetail
 	found := false
 	c.p.onChatsThread(func() {
@@ -41,8 +54,9 @@ func (c extensionChats) Get(chatID string) (api.ChatDetail, bool) {
 		if !ok {
 			return
 		}
-		messages := make([]api.ChatMessage, 0, len(record.Messages))
-		for _, message := range record.Messages {
+		visible := shown(record.Messages)
+		messages := make([]api.ChatMessage, 0, len(visible))
+		for _, message := range visible {
 			messages = append(messages, apiChatMessage(message))
 		}
 		detail, found = api.ChatDetail{ChatSummary: chatSummary(record), Messages: messages}, true

@@ -176,10 +176,14 @@ type ChatMessage struct {
 	Images    []ChatImage `json:"images,omitempty"`
 	Tool      *ChatTool   `json:"tool,omitempty"`
 	Streaming bool        `json:"streaming,omitempty"`
-	// Private marks a turn a private chat turn produced after it read private data. The open chat shows it whole until
-	// the chat's next turn; a copy or export takes PrivateChatContentStub in its place.
+	// Private marks a turn a private chat turn produced after it read private data. The host's open chat shows it whole
+	// until the chat's next turn; every other reader, a copy and an export take PrivateChatContentStub in its place.
 	Private bool `json:"private,omitempty"`
 }
+
+// ChatViewExtensionID is the built-in extension that draws the host's open chat. It alone reads a private turn's
+// content whole through AIChats.Get, for that turn's live view.
+const ChatViewExtensionID = "nevermind.ai-builder"
 
 // PrivateChatContentStub is what a copy, an export or a saved transcript holds in place of a private turn's content.
 const PrivateChatContentStub = "[private turn: content hidden]"

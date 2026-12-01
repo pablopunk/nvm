@@ -85,7 +85,7 @@ func TestAToolCallsQuestionWritesOutHiddenCharacters(t *testing.T) {
 	f.steps.decide = decline
 	f.run(`return ctx.Tools().Call("nevermind.clipboard", "copy-clipboard-item", map[string]any{"id": "safe\u202Etxt.exe"})`)
 	row := lastRow(t, f, "Using an extension tool")
-	if want := `with id "safe\u{202E}txt.exe"`; !strings.HasSuffix(row.detail, want) {
+	if want := `with {"id":"safe\u{202E}txt.exe"}`; !strings.HasSuffix(row.detail, want) {
 		t.Fatalf("the question is %q; want it to end %q", row.detail, want)
 	}
 }

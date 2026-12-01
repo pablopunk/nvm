@@ -35,7 +35,7 @@ func TestAClipboardCopysTextNeverReachesTheModel(t *testing.T) {
 				})
 				turn := f.start()
 				events := drive(turn, func(event agent.Event) { answer(turn, event) })
-				if question := endOf(t, events, "Using an extension tool").Call.Input; !strings.Contains(question, `with id "a"`) {
+				if question := endOf(t, events, "Using an extension tool").Call.Input; !strings.Contains(question, `with {"id":"a"}`) {
 					t.Fatalf("the user's question %q does not show the call's arguments", question)
 				}
 				requests, _ := json.Marshal(f.model.Requests())

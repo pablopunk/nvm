@@ -16,7 +16,7 @@ import (
 )
 
 // ID is the built-in's identity. Its shortcut keys read extension:nevermind.ai-builder:<command id>.
-const ID = "nevermind.ai-builder"
+const ID = api.ChatViewExtensionID
 
 // CommandAIChats is the command that opens the AI Chats list, and cleanupCommandID the hidden job that removes expired
 // conversations. Their IDs double as the refs their handlers answer to.
