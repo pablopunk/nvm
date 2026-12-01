@@ -158,6 +158,7 @@ type Dictation interface {
 	RetryOn(id string, engine DictationEngine) (transcript string, err error)
 	DeleteRecording(id string) error
 	DeviceModel() (DictationDeviceModel, error)
-	// InstallDeviceModel starts the model download in the background and returns at once.
+	// InstallDeviceModel starts the model download in the background and returns at once. A build without the model
+	// returns ErrNotAvailable; read DeviceModel for the download's progress or failure.
 	InstallDeviceModel() error
 }

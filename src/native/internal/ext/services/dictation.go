@@ -21,7 +21,7 @@ type DictationEngine interface {
 	RetryOn(ctx context.Context, id string, engine api.DictationEngine) (string, error)
 	DeleteRecording(id string) error
 	DeviceModel() api.DictationDeviceModel
-	InstallDeviceModel()
+	InstallDeviceModel() error
 }
 
 // serveDictation answers the dictation service. Every operation needs the dictation capability.
@@ -67,8 +67,7 @@ func (h *Handler) serveDictation(ctx context.Context, call protocol.ServiceCall)
 	case protocol.OpDeviceModel:
 		return engine.DeviceModel(), nil
 	case protocol.OpInstallModel:
-		engine.InstallDeviceModel()
-		return nil, nil
+		return nil, engine.InstallDeviceModel()
 	}
 	return nil, invalid("dictation has no operation %q", call.Op)
 }

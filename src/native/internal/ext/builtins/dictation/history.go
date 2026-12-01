@@ -64,9 +64,10 @@ func writeHistory(ctx api.Context, entries []history.Entry) error {
 // nowhere else until a retry succeeds.
 func (e Extension) historyView(ctx api.Context) api.View {
 	entries, saved := e.retainedHistory(ctx)
+	engine := readSettings(ctx).Engine
 	items := make([]api.Item, 0, len(saved)+len(entries))
 	for _, recording := range saved {
-		items = append(items, recordingItem(recording))
+		items = append(items, recordingItem(recording, engine))
 	}
 	for _, entry := range entries {
 		items = append(items, transcriptItem(entry))
@@ -100,21 +101,27 @@ func (e Extension) retainedHistory(ctx api.Context) ([]history.Entry, []api.Save
 	return shown, saved
 }
 
-// recordingItem is the row of an unfinished dictation: Enter retries it, and its menu deletes the saved audio. A
-// dictation whose transcription failed says why.
-func recordingItem(recording api.SavedDictation) api.Item {
-	retry := api.Run(refRetry, "Retry Transcription", map[string]string{argID: recording.ID})
+// recordingItem is the row of an unfinished dictation: Enter retries it on the chosen engine, and its menu deletes the
+// saved audio. With On This Device chosen, the menu also retries on the cloud, which only the user picks. A dictation
+// whose transcription failed says why.
+func recordingItem(recording api.SavedDictation, engine api.DictationEngine) api.Item {
+	args := map[string]string{argID: recording.ID}
+	retry := api.Run(refRetry, "Retry Transcription", args)
 	remove := api.Destructive(api.WithConfirmation(
-		api.Run(refDeleteRecording, "Delete Recording", map[string]string{argID: recording.ID}),
+		api.Run(refDeleteRecording, "Delete Recording", args),
 		api.Confirmation{Message: deleteRecordHint, ConfirmLabel: deleteRecordLabel, Destructive: true},
 	))
+	actions := []api.Action{remove}
+	if engine == api.DictationEngineDevice {
+		actions = []api.Action{api.Run(refRetryOnCloud, retryOnCloudTitle, args), remove}
+	}
 	title, subtitle := recordingTitle, fmt.Sprintf("%s · %d audio segments", formatTime(recording.CreatedAtMs), recording.SegmentCount)
 	if recording.Failure != "" {
 		title, subtitle = failedRecordingTitle, subtitle+" · "+recording.Failure
 	}
 	return api.Item{
 		ID: recording.ID, Title: title, Subtitle: subtitle,
-		Icon: "mic", Primary: &retry, Actions: []api.Action{remove},
+		Icon: "mic", Primary: &retry, Actions: actions,
 	}
 }
 
@@ -157,10 +164,35 @@ func (e Extension) openHistory(ctx api.Context) (api.Result, error) {
 	return pushView(ctx, e.historyView(ctx)), nil
 }
 
-// retry transcribes a saved dictation again. The text takes the dictation's place in the history, with its id and time,
-// and the audio is dropped; a failed or empty retry keeps the audio and says why.
+// retry transcribes a saved dictation again on the chosen engine. On This Device without its model ready keeps the
+// audio and says where the model stands; the cloud is a separate action, never a silent fallback.
 func (e Extension) retry(ctx api.Context, id string) (api.Result, error) {
-	text, err := ctx.Dictation().RetryOn(id, retryEngine(ctx, e.readSettings(ctx).Engine))
+	settings := readSettings(ctx)
+	if settings.EngineUnreadable != nil {
+		result := replaceView(ctx, e.historyView(ctx))
+		result.Toast = &api.Toast{Message: settings.EngineUnreadable.Error(), Tone: "error"}
+		return result, nil
+	}
+	engine := settings.Engine
+	if engine == api.DictationEngineDevice {
+		if notice := deviceModelNotice(ctx); notice != "" {
+			result := replaceView(ctx, e.historyView(ctx))
+			result.Toast = &api.Toast{Message: notRetriedMessage(notice), Tone: "error"}
+			return result, nil
+		}
+	}
+	return e.retryOn(ctx, id, engine)
+}
+
+// notRetriedMessage says why a retry on the device did not run, and where the cloud retry is.
+func notRetriedMessage(notice string) string {
+	return "Not retried: " + notice + ". To use the cloud, choose " + retryOnCloudTitle + " in the actions."
+}
+
+// retryOn transcribes a saved dictation on engine. The text takes the dictation's place in the history, with its id
+// and time, and the audio is dropped; a failed or empty retry keeps the audio and says why.
+func (e Extension) retryOn(ctx api.Context, id string, engine api.DictationEngine) (api.Result, error) {
+	text, err := ctx.Dictation().RetryOn(id, engine)
 	if err != nil {
 		return toast(err.Error(), "error"), nil
 	}

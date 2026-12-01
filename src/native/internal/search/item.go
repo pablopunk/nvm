@@ -65,6 +65,9 @@ type Action struct {
 	// MenuOnly lists the action in the action menu without making it the row's default: Enter runs the first action that
 	// is not MenuOnly, as 1.x's View actions never run on Enter.
 	MenuOnly bool
+	// Payload names what Run acts on beyond the title, such as the choices a step runs through. A refresh whose action
+	// has a new payload rebuilds the open action menu, since the old Run would act on the old payload.
+	Payload string
 }
 
 // DefaultAction is the action Enter runs on the row: its first action the menu does not hold back as MenuOnly. It is false

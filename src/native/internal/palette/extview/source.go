@@ -110,19 +110,23 @@ func (s *Session) refreshAfterMutation() {
 }
 
 // refreshNow runs the view's refresh handler when none is in flight, and patches the view with its result. A chat view
-// takes a whole new view instead, since its transcript, tier and side page change together while a reply streams.
+// or a settings page takes a whole new view instead; see takeRefreshedViewWhole.
 func (s *Session) refreshNow() {
 	refresh := s.view.Refresh
 	if refresh == nil || refresh.Ref == nil || s.refreshing || s.dismissed {
 		return
 	}
 	s.refreshing = true
+	generation := s.refreshGeneration
 	revision := s.itemsRevision
 	var snapshotVersion uint64
 	if s.snapshotRef != nil && s.deps.CommandSnapshots != nil {
 		snapshotVersion = s.deps.CommandSnapshots.Version(s.snapshotIdentity, *s.snapshotRef)
 	}
 	s.invokeRefresh(*refresh.Ref, func(result api.Result, failure *api.Failure) {
+		if generation != s.refreshGeneration {
+			return
+		}
 		s.refreshing = false
 		if s.dismissed {
 			return
@@ -147,10 +151,7 @@ func (s *Session) refreshNow() {
 		if failure != nil && manualHost != nil {
 			manualHost.Toast(failure.Message)
 		}
-		if failure == nil && result.View != nil && result.View.Kind == api.ViewChat && result.View.Chat != nil {
-			s.chatRevision++
-			s.view = *result.View
-			s.refreshHost()
+		if failure == nil && s.tookRefreshedViewWhole(result.View) {
 			return
 		}
 		if failure != nil {
@@ -206,28 +207,6 @@ func (s *Session) runPendingRefreshAfterStaleResult() {
 	}
 }
 
-// startInterval runs the refresh every IntervalMs while the view is open, on the UI thread.
-func (s *Session) startInterval() {
-	interval := s.refreshInterval()
-	if interval <= 0 || s.deps.Clock == nil {
-		return
-	}
-	stop := make(chan struct{})
-	s.stopInterval = stop
-	ticker := s.deps.Clock.NewTicker(interval)
-	go func() {
-		defer ticker.Stop()
-		for {
-			select {
-			case <-stop:
-				return
-			case <-ticker.C():
-				s.onUI(s.refreshNow)
-			}
-		}
-	}()
-}
-
 // close ends the view's background work when the palette leaves it: no load or refresh result changes it afterwards.
 func (s *Session) close() {
 	if s.dismissed {
@@ -240,9 +219,7 @@ func (s *Session) close() {
 	if s.cancelWork != nil {
 		s.cancelWork()
 	}
-	if s.stopInterval != nil {
-		close(s.stopInterval)
-	}
+	s.stopIntervalTicker()
 }
 
 // loadMoreRow is the pagination row at the end of the list. Its action asks the extension for the next page.

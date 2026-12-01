@@ -14,12 +14,12 @@ import (
 var testNow = time.Date(2026, 11, 5, 9, 30, 0, 0, time.UTC)
 
 // fakeDictation is the host's recorder: it answers from a script and records each call.
-
 type fakeDictation struct {
 	api.Dictation
 	status       api.DictationStatus
 	available    bool
 	devices      []api.DictationDevice
+	devicesErr   error
 	startErr     error
 	starts       []api.DictationStartOptions
 	transcript   string
@@ -33,13 +33,15 @@ type fakeDictation struct {
 	deleteFailed bool
 	model        api.DictationDeviceModel
 	installs     int
+	installErr   error
+	installFails string
 	retryEngines []api.DictationEngine
 }
 
 func (d *fakeDictation) Status() (api.DictationStatus, error) { return d.status, nil }
 func (d *fakeDictation) APIAvailable() (bool, error)          { return d.available, nil }
 func (d *fakeDictation) Devices() ([]api.DictationDevice, error) {
-	return d.devices, nil
+	return d.devices, d.devicesErr
 }
 
 func (d *fakeDictation) Start(options api.DictationStartOptions) error {
@@ -83,7 +85,12 @@ func (d *fakeDictation) DeviceModel() (api.DictationDeviceModel, error) {
 
 func (d *fakeDictation) InstallDeviceModel() error {
 	d.installs++
-	if d.model.Status != api.DictationModelReady {
+	switch {
+	case d.installErr != nil:
+		return d.installErr
+	case d.installFails != "":
+		d.model.Status, d.model.Error = api.DictationModelFailed, d.installFails
+	case d.model.Status != api.DictationModelReady:
 		d.model.Status = api.DictationModelDownloading
 	}
 	return nil
@@ -98,7 +105,6 @@ func (d *fakeDictation) DeleteRecording(id string) error {
 }
 
 // fakeIndicators records every indicator change in order.
-
 type fakeIndicators struct {
 	api.Indicators
 	shown   []api.IndicatorInput
@@ -129,7 +135,6 @@ func (i *fakeIndicators) last() api.IndicatorInput {
 }
 
 // fakeAI answers Ask with a reply, or fails, and records the prompts it was asked.
-
 type fakeAI struct {
 	api.AI
 	available bool
@@ -152,7 +157,6 @@ func (a *fakeAI) Ask(prompt string, options api.AIOptions) (string, error) {
 func (a *fakeAI) Prepare(api.AIOptions) error { return nil }
 
 // fakeOCR reads a fixed screen text.
-
 type fakeOCR struct {
 	api.OCR
 	text string
@@ -243,7 +247,6 @@ func (fakeNavigation) Replace(view *api.View) api.Result {
 func (fakeNavigation) Pop() api.Result { return api.Result{Navigation: api.NavPop} }
 
 // fakeContext is the context a test runs the built-in with. Its parts are pointers, so a test reads what the built-in did.
-
 type fakeContext struct {
 	api.Context
 	dictation  *fakeDictation
@@ -254,18 +257,67 @@ type fakeContext struct {
 	logs       *fakeLogs
 	system     fakeSystem
 	frontmost  string
-	settings   *fakeDisplaySettings
+	settings   *fakeSettings
 }
 
-// fakeDisplaySettings records the display text the built-in publishes.
-type fakeDisplaySettings struct {
+// fakeSettings keeps the declared settings' values, refusing what the host refuses, and records the display text the
+// built-in publishes.
+type fakeSettings struct {
 	api.Settings
+	values   map[string]json.RawMessage
 	displays map[string]string
 }
 
-func (s *fakeDisplaySettings) PublishDisplay(id, text string) error {
+func (s *fakeSettings) Get(id string, into any) error {
+	definition, found := declared(id)
+	if !found {
+		return api.ErrNotFound
+	}
+	value, stored := s.values[id]
+	if !stored {
+		value = definition.Value
+	}
+	return json.Unmarshal(value, into)
+}
+
+func (s *fakeSettings) Set(id string, value any) error {
+	definition, found := declared(id)
+	if !found {
+		return api.ErrNotFound
+	}
+	raw, err := json.Marshal(value)
+	if err == nil {
+		err = definition.CheckValue(raw)
+	}
+	if err != nil {
+		return err
+	}
+	s.values[id] = raw
+	return nil
+}
+
+func (s *fakeSettings) PublishDisplay(id, text string) error {
 	s.displays[id] = text
 	return nil
+}
+
+// choose stores the values as if the user picked them on the settings page.
+func (s *fakeSettings) choose(t *testing.T, values map[string]any) {
+	t.Helper()
+	for id, value := range values {
+		if err := s.Set(id, value); err != nil {
+			t.Fatalf("choose %s: %v", id, err)
+		}
+	}
+}
+
+func declared(id string) (api.SettingDefinition, bool) {
+	for _, definition := range settingDefinitions() {
+		if definition.ID == id {
+			return definition, true
+		}
+	}
+	return api.SettingDefinition{}, false
 }
 
 func newContext() fakeContext {
@@ -277,7 +329,7 @@ func newContext() fakeContext {
 		logs:       &fakeLogs{},
 		system:     fakeSystem{capabilities: map[string]bool{"ocr": true}},
 		frontmost:  "com.apple.Notes",
-		settings:   &fakeDisplaySettings{displays: map[string]string{}},
+		settings:   &fakeSettings{values: map[string]json.RawMessage{}, displays: map[string]string{}},
 	}
 }
 
@@ -295,7 +347,6 @@ func (c fakeContext) Navigation() api.Navigation { return fakeNavigation{} }
 func (c fakeContext) Settings() api.Settings     { return c.settings }
 
 // run runs one of the built-in's actions with the given args and form.
-
 func run(t *testing.T, ext Extension, ctx api.Context, ref string, args map[string]string, form api.FormValues) api.Result {
 	t.Helper()
 	result, err := ext.RunAction(ctx, api.Invocation{Ref: api.ActionRef{ID: ref, Args: args}, Form: form})
@@ -306,14 +357,12 @@ func run(t *testing.T, ext Extension, ctx api.Context, ref string, args map[stri
 }
 
 // dictate runs the Dictate action, which starts a dictation when none runs and stops the running one.
-
 func dictate(t *testing.T, ext Extension, ctx api.Context) api.Result {
 	t.Helper()
 	return run(t, ext, ctx, DictateCommandID, nil, nil)
 }
 
 // pasted returns the paste action of a result, or fails the test when the result pastes nothing.
-
 func pasted(t *testing.T, result api.Result) api.Action {
 	t.Helper()
 	if result.Next == nil || result.Next.Kind != api.ActionPasteText {

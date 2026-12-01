@@ -2,6 +2,7 @@ package extview
 
 import (
 	"encoding/json"
+	"reflect"
 	"strings"
 
 	"github.com/pablopunk/nvm/native/internal/ext/api"
@@ -10,9 +11,40 @@ import (
 )
 
 // settingsPage draws a settings view. The rows are searched by their titles, and each row's values are read on every
-// search, so a change shows on the next frame.
+// search, so a change shows on the next frame. Leaving the page stops its refresh.
 func (s *Session) settingsPage() *palette.View {
-	return &palette.View{Title: s.view.Title, Placeholder: s.view.Placeholder, Search: s.settingItems}
+	return &palette.View{Title: s.view.Title, Placeholder: s.view.Placeholder, Search: s.settingItems, OnLeave: s.close}
+}
+
+// takeRefreshedViewWhole replaces the open view with a refresh's view when the two change as a whole: a chat, whose
+// transcript, tier and side page change together while a reply streams, and a settings page, whose rows say where
+// something the extension runs stands, such as a download. changed is false for a settings page that is the same again,
+// which then needs no redraw.
+func (s *Session) takeRefreshedViewWhole(view *api.View) (taken, changed bool) {
+	switch {
+	case view == nil:
+		return false, false
+	case view.Kind == api.ViewChat && view.Chat != nil:
+		s.chatRevision++
+	case view.Kind == api.ViewSettings && view.Settings != nil && s.view.Kind == api.ViewSettings:
+		if reflect.DeepEqual(s.view, *view) {
+			return true, false
+		}
+	default:
+		return false, false
+	}
+	s.view = *view
+	s.followRefreshInterval()
+	return true, true
+}
+
+// tookRefreshedViewWhole takes a refresh's whole view when it replaces the open one, and redraws when it changed.
+func (s *Session) tookRefreshedViewWhole(view *api.View) bool {
+	taken, changed := s.takeRefreshedViewWhole(view)
+	if changed {
+		s.refreshHost()
+	}
+	return taken
 }
 
 // settingItems are the rows whose titles contain the query, as the host's settings view has always searched them.
@@ -31,6 +63,9 @@ func (s *Session) settingItems(query string) []search.Item {
 }
 
 func (s *Session) settingItem(row api.SettingRow) search.Item {
+	if row.Kind == api.SettingRowStatus {
+		return search.Item{ID: row.ID, Title: row.Title, Subtitle: row.Subtitle, Icon: row.Icon, Accessory: row.Accessory, Disabled: true}
+	}
 	actions := []search.Action{s.settingAction(row)}
 	for _, also := range row.Also {
 		actions = append(actions, s.settingAction(also))
@@ -39,7 +74,7 @@ func (s *Session) settingItem(row api.SettingRow) search.Item {
 	if text, ok := s.hostRowSubtitle(row.ID); ok {
 		subtitle = text
 	}
-	return search.Item{Title: row.Title, Subtitle: subtitle, Icon: row.Icon, Accessory: s.settingAccessory(row), Actions: actions}
+	return search.Item{ID: row.ID, Title: row.Title, Subtitle: subtitle, Icon: row.Icon, Accessory: s.settingAccessory(row), Actions: actions}
 }
 
 func (s *Session) hostRowSubtitle(rowID string) (string, bool) {
@@ -115,23 +150,24 @@ func (s *Session) settingAction(row api.SettingRow) search.Action {
 func (s *Session) toggleAction(row api.SettingRow) search.Action {
 	return search.Action{Title: orDefault(row.ActionTitle, "Toggle"), Dismiss: search.DismissNever, Run: func(h search.Host) {
 		value, err := s.readSetting(row)
-		if err == nil {
-			err = s.writeSetting(row, mustJSON(!decodeBool(value)))
+		if err != nil {
+			s.reportSettingFailure(h, err)
+			return
 		}
-		s.reportSettingFailure(h, err)
-		h.Refresh()
+		s.saveSetting(h, row, mustJSON(!decodeBool(value)))
 	}}
 }
 
-// choiceAction steps the setting to the choice after the current one, and back to the first after the last.
+// choiceAction steps the setting to the choice after the current one, and back to the first after the last. Its payload
+// is the choices, so a refresh that lists other choices rebuilds an open action menu.
 func (s *Session) choiceAction(row api.SettingRow) search.Action {
-	return search.Action{Title: orDefault(row.ActionTitle, "Next"), Dismiss: search.DismissNever, Run: func(h search.Host) {
+	return search.Action{Title: orDefault(row.ActionTitle, "Next"), Dismiss: search.DismissNever, Payload: string(mustJSON(row.Choices)), Run: func(h search.Host) {
 		value, err := s.readSetting(row)
-		if err == nil {
-			err = s.writeSetting(row, mustJSON(nextChoice(row.Choices, decodeString(value))))
+		if err != nil {
+			s.reportSettingFailure(h, err)
+			return
 		}
-		s.reportSettingFailure(h, err)
-		h.Refresh()
+		s.saveSetting(h, row, mustJSON(nextChoice(row.Choices, decodeString(value))))
 	}}
 }
 
@@ -164,9 +200,7 @@ func (s *Session) settingTextPage(row api.SettingRow) *palette.View {
 		}
 		return []search.Item{{Title: query, Subtitle: "Enter saves this value", Actions: []search.Action{{Title: "Save", Dismiss: search.DismissNever, Run: func(h search.Host) {
 			h.Pop()
-			err := s.writeSetting(row, mustJSON(query))
-			s.reportSettingFailure(h, err)
-			h.Refresh()
+			s.saveSetting(h, row, mustJSON(query))
 		}}}}}
 	}}
 }
@@ -177,18 +211,4 @@ func (s *Session) readSetting(row api.SettingRow) (json.RawMessage, error) {
 		return nil, errSettingsUnavailable
 	}
 	return s.deps.ReadSetting(s.extID, row.Setting)
-}
-
-func (s *Session) writeSetting(row api.SettingRow, value json.RawMessage) error {
-	if s.deps.WriteSetting == nil {
-		return errSettingsUnavailable
-	}
-	return s.deps.WriteSetting(s.extID, row.Setting, value)
-}
-
-// reportSettingFailure shows why a change was not saved, as a toast. A saved change shows nothing.
-func (s *Session) reportSettingFailure(h search.Host, err error) {
-	if err != nil {
-		h.Toast(err.Error())
-	}
 }

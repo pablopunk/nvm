@@ -9,6 +9,7 @@ package extview
 import (
 	"context"
 	"sync"
+	"time"
 
 	"github.com/egoist/mygo/ui"
 	"github.com/egoist/mygo/ui/markdown"
@@ -73,6 +74,12 @@ type Session struct {
 	manualRefreshHost     search.Host
 	itemsRevision         uint64
 	stopInterval          chan struct{}
+	intervalGeneration    uint64
+	runningInterval       time.Duration
+	settingSaves          map[string]uint64
+	inactive              bool
+	refreshGeneration     uint64
+	cancelRefresh         context.CancelFunc
 	form                  *formState
 	media                 *palette.View
 	page                  platform.WebPage
@@ -130,6 +137,7 @@ func (s *Session) Palette() *palette.View {
 		page.OnDataChanged = s.refreshAfterMutation
 	}
 	page.Subtitle = s.view.Subtitle
+	s.followPageActivity(page)
 	s.attachViewMenu(page)
 	s.palettePage = page
 	return page

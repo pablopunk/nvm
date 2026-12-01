@@ -32,16 +32,25 @@ type PreferenceEditor struct {
 	source      func() PreferenceSource
 	onUI        func(func())
 	afterChange func(extensionID string)
-	// recordedElsewhere names the settings only their own page records, such as a shortcut a key recorder sets, with
-	// where to change each one instead.
-	recordedElsewhere map[api.SettingRef]string
+	// changedOnlyOnTheirPage names the settings only their own page changes, such as a shortcut a key recorder sets or
+	// a privacy opt-in only the user may turn on, with where to change each one instead.
+	changedOnlyOnTheirPage map[api.SettingRef]string
+	// valueChecks refuse values the declaration cannot, such as a microphone that is not connected. They run on the
+	// caller's goroutine, never on the UI thread, since they may ask the OS.
+	valueChecks map[api.SettingRef]func(json.RawMessage) error
 }
 
 // NewPreferenceEditor returns the editor over source, which returns nil until the extensions start. afterChange, when
 // set, runs on the UI thread after a value was saved, so the app can redraw what shows it.
 func NewPreferenceEditor(source func() PreferenceSource, onUI func(func()), afterChange func(extensionID string),
-	recordedElsewhere map[api.SettingRef]string) PreferenceEditor {
-	return PreferenceEditor{source: source, onUI: onUI, afterChange: afterChange, recordedElsewhere: recordedElsewhere}
+	changedOnlyOnTheirPage map[api.SettingRef]string) PreferenceEditor {
+	return PreferenceEditor{source: source, onUI: onUI, afterChange: afterChange, changedOnlyOnTheirPage: changedOnlyOnTheirPage}
+}
+
+// WithValueChecks returns the editor that also refuses the values checks reject, by setting.
+func (e PreferenceEditor) WithValueChecks(checks map[api.SettingRef]func(json.RawMessage) error) PreferenceEditor {
+	e.valueChecks = checks
+	return e
 }
 
 // List returns the settings that match every word of query, as they are now.
@@ -59,12 +68,19 @@ func (e PreferenceEditor) Plan(ctx context.Context, extensionID, settingID strin
 	if err != nil {
 		return protocol.PreferenceChange{}, err
 	}
-	return e.planOn(source, extensionID, settingID, value)
+	change, err := e.planOn(source, extensionID, settingID, value)
+	if err == nil {
+		err = e.checkValue(extensionID, settingID, value)
+	}
+	return change, err
 }
 
 // Set saves value as the setting and returns the setting as saved. A non-empty expect refuses the change when the value
 // moved since that revision.
 func (e PreferenceEditor) Set(ctx context.Context, extensionID, settingID string, value json.RawMessage, expect string) (api.PreferenceRecord, error) {
+	if err := e.checkValue(extensionID, settingID, value); err != nil {
+		return api.PreferenceRecord{}, err
+	}
 	var saved api.PreferenceRecord
 	err := e.saveOnUIThread(ctx, func(source PreferenceSource) error {
 		change, err := e.planOn(source, extensionID, settingID, value)
@@ -85,6 +101,15 @@ func (e PreferenceEditor) Set(ctx context.Context, extensionID, settingID string
 		return nil
 	})
 	return saved, err
+}
+
+// checkValue runs the setting's value check, when it has one, and marks a refusal as invalid input.
+func (e PreferenceEditor) checkValue(extensionID, settingID string, value json.RawMessage) error {
+	check := e.valueChecks[api.SettingRef{Extension: extensionID, Setting: settingID}]
+	if check == nil {
+		return nil
+	}
+	return preferenceRefusal(check(value))
 }
 
 // startedSource is the source once the extensions started, unless ctx already ended.

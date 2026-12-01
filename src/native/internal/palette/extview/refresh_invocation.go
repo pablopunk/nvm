@@ -1,6 +1,10 @@
 package extview
 
-import "github.com/pablopunk/nvm/native/internal/ext/api"
+import (
+	"context"
+
+	"github.com/pablopunk/nvm/native/internal/ext/api"
+)
 
 // invokeRefresh marks host-owned refreshes so the command can revalidate its snapshot.
 func (s *Session) invokeRefresh(ref api.ActionRef, done func(api.Result, *api.Failure)) {
@@ -20,7 +24,12 @@ func (s *Session) invokeRefresh(ref api.ActionRef, done func(api.Result, *api.Fa
 		in.OnSnapshotDenied = s.snapshotDenialHandler(paths, version)
 	}
 	if s.deps.InvokeRefresh != nil {
-		s.deps.InvokeRefresh(s.workContext, s.extID, in, done)
+		ctx, cancel := context.WithCancel(s.workContext)
+		s.cancelRefresh = cancel
+		s.deps.InvokeRefresh(ctx, s.extID, in, func(result api.Result, failure *api.Failure) {
+			cancel()
+			done(result, failure)
+		})
 		return
 	}
 	if s.deps.Invoke == nil {

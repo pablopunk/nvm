@@ -151,7 +151,9 @@ func (p *Palette) showRows(v *View, q string, rows []search.Item, settled, pendi
 		p.chosen = 0
 	}
 	p.shownView, p.shownQuery = v, q
-	p.rowsVersion++
+	if newQuery || !sameRowsAndActions(p.results, rows) {
+		p.rowsVersion++
+	}
 	p.results, p.settled, p.pending = rows, settled, pending
 	p.chooseRequested(v)
 	p.clampChoice(p.chosen)

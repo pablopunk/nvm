@@ -319,14 +319,16 @@ func (e *Engine) DeviceModel() api.DictationDeviceModel {
 	}
 }
 
-// InstallDeviceModel starts the model's download in the background.
-func (e *Engine) InstallDeviceModel() {
+// InstallDeviceModel starts the model's download in the background. A build without the model has nothing to download,
+// which is an error the caller shows.
+func (e *Engine) InstallDeviceModel() error {
 	if e.cfg.Model == nil {
-		return
+		return fmt.Errorf("on-device dictation is not available in this build: %w", api.ErrNotAvailable)
 	}
 	background := e.cfg.Background
 	if background == nil {
 		background = supervisedBackground
 	}
 	e.cfg.Model.Install(background)
+	return nil
 }

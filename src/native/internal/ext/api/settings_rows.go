@@ -6,7 +6,7 @@ import (
 )
 
 // SettingRowKind is how a settings row is drawn and edited: toggle flips a boolean, choice steps through Choices,
-// recorder opens the host's shortcut recorder, text edits a string, and action runs its Action.
+// recorder opens the host's shortcut recorder, text edits a string, and action runs its Action; see SettingRowStatus.
 type SettingRowKind string
 
 const (
@@ -15,6 +15,9 @@ const (
 	SettingRowRecorder SettingRowKind = "recorder"
 	SettingRowText     SettingRowKind = "text"
 	SettingRowAction   SettingRowKind = "action"
+	// SettingRowStatus is a top-level row that only says where something stands, such as a chosen device that is not
+	// connected. It stores nothing, runs nothing, cannot be selected, and is never one of another row's Also.
+	SettingRowStatus SettingRowKind = "status"
 )
 
 // settingRowLimit bounds the rows of one settings view, counting the extra actions of each row.
@@ -88,6 +91,9 @@ func validateSettingRow(row SettingRow, seen map[string]bool, count *int, primar
 	if err := validateSharedDisplayRow(row); err != nil {
 		return err
 	}
+	if !primary && row.Kind == SettingRowStatus {
+		return fmt.Errorf("settings row %q: a status row is a top-level row, not an extra action in Also", row.ID)
+	}
 	if !primary && len(row.Also) > 0 {
 		return fmt.Errorf("settings row %q: an extra action cannot have its own extra actions", row.ID)
 	}
@@ -120,6 +126,11 @@ func validateSettingRowKind(row SettingRow) error {
 			return fmt.Errorf("settings row %q: an action row needs an action", row.ID)
 		}
 		return row.Action.Validate()
+	case SettingRowStatus:
+		if row.Setting != "" || len(row.Choices) > 0 || row.Action != nil || len(row.Also) > 0 {
+			return fmt.Errorf("settings row %q: a status row stores no setting and has no choices or actions", row.ID)
+		}
+		return nil
 	}
 	return fmt.Errorf("settings row %q has unknown kind %q", row.ID, row.Kind)
 }

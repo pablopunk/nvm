@@ -29,15 +29,19 @@ func (e Extension) toggle(ctx api.Context) (api.Result, error) {
 // start opens the microphone with the chosen device, muting the output while it records. The indicator says so while
 // the microphone opens, and names the device once its title is known.
 func (e Extension) start(ctx api.Context) (api.Result, error) {
-	settings := e.readSettings(ctx)
-	cleanWithAI := settings.CleanupWithAI && aiAvailable(ctx)
-	e.session.beginStart(frontmostAppID(ctx))
+	settings := readSettings(ctx)
+	if settings.EngineUnreadable != nil {
+		showIndicator(ctx, failureIndicator(settings.EngineUnreadable.Error()))
+		return api.Result{}, nil
+	}
+	optIns := optInsOf(settings, aiAvailable(ctx))
+	e.session.beginStart(frontmostAppID(ctx), optIns)
 	defer e.session.endStart()
 	showIndicator(ctx, waitingIndicator(""))
-	if cleanWithAI {
+	if optIns.cleanWithAI {
 		prepareCleanup(ctx)
 	}
-	engine := engineOrCloud(settings.Engine)
+	engine := settings.Engine
 	if engine == api.DictationEngineDevice {
 		if notice := deviceModelNotice(ctx); notice != "" {
 			showIndicator(ctx, failureIndicator(notice))
@@ -69,13 +73,14 @@ func showFailure(ctx api.Context, err error) {
 }
 
 // stop ends the recording, cleans the transcript when the settings ask, saves it to the history and pastes it into the
-// app that had focus when the dictation started. The screen words are read while the transcript is on its way.
+// app that had focus when the dictation started. The screen words are read while the transcript is on its way. An
+// opt-in counts only when it was on at the start and is still on now: one turned on mid-recording waits for the next.
 func (e Extension) stop(ctx api.Context) (api.Result, error) {
-	settings := e.readSettings(ctx)
-	cleanWithAI := settings.CleanupWithAI && aiAvailable(ctx)
-	target := e.session.takeTarget()
+	settings := readSettings(ctx)
+	target, started := e.session.takeStart()
+	optIns := started.stillOnIn(optInsOf(settings, aiAvailable(ctx)))
 	showIndicator(ctx, transcribingIndicator())
-	screen := screenTermsAsync(ctx, settings, cleanWithAI)
+	screen := screenTermsAsync(ctx, optIns)
 	transcript, err := ctx.Dictation().Stop()
 	if err != nil {
 		showFailure(ctx, err)
@@ -85,21 +90,20 @@ func (e Extension) stop(ctx api.Context) (api.Result, error) {
 		showIndicator(ctx, noSpeechIndicator())
 		return api.Result{}, nil
 	}
-	if cleanWithAI {
+	if optIns.cleanWithAI {
 		showIndicator(ctx, cleaningIndicator())
 	}
-	text := cleanTranscript(ctx, transcript, cleanWithAI, settings.Dictionary, <-screen)
+	text := cleanTranscript(ctx, transcript, optIns.cleanWithAI, settings.Dictionary, <-screen)
 	e.saveTranscript(ctx, text)
 	hideIndicator(ctx)
-	return api.Result{Next: pasteAction(text, settings, target)}, nil
+	return api.Result{Next: pasteAction(text, optIns.keepOnClipboard, target)}, nil
 }
 
-// pasteAction pastes the transcript into the app the dictation started in, concealed from clipboard history. Unless the
-// settings keep the text on the clipboard, the previous clipboard comes back once the paste has read it.
-func pasteAction(text string, settings Settings, target string) *api.Action {
+// pasteAction pastes the transcript into the app the dictation started in, concealed from clipboard history. Unless keep
+// leaves the text on the clipboard, the previous clipboard comes back once the paste has read it.
+func pasteAction(text string, keep bool, target string) *api.Action {
 	paste := api.PasteText(pasteTitle, text)
 	paste.DismissAfterRun = true
-	keep := settings.CopyToClipboard
 	paste.Paste = &api.PasteOptions{
 		Concealed:           !keep,
 		RestoreClipboard:    !keep,
@@ -150,41 +154,14 @@ func prepareCleanup(ctx api.Context) {
 	}()
 }
 
-// screenTermsAsync reads the words on screen in the background when the cleanup will use them. The result is always
-// sent, empty when no words are read.
-func screenTermsAsync(ctx api.Context, settings Settings, cleanWithAI bool) <-chan []string {
+// screenTermsAsync reads the words on screen in the background when the opt-ins let the cleanup use them. The result
+// is always sent, empty when no words are read.
+func screenTermsAsync(ctx api.Context, optIns privacyOptIns) <-chan []string {
 	terms := make(chan []string, 1)
-	if !(cleanWithAI && settings.UseScreenContext) || !ctx.System().HasCapability("ocr") {
+	if !(optIns.cleanWithAI && optIns.screenText) || !ctx.System().HasCapability("ocr") {
 		terms <- nil
 		return terms
 	}
 	go func() { terms <- readScreenTerms(ctx) }()
 	return terms
-}
-
-func (s *session) isStarting() bool {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	return s.starting
-}
-
-func (s *session) beginStart(target string) {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	s.starting, s.target = true, target
-}
-
-func (s *session) endStart() {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	s.starting = false
-}
-
-// takeTarget returns the app the dictation started in, and forgets it.
-func (s *session) takeTarget() string {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	target := s.target
-	s.target = ""
-	return target
 }

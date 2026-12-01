@@ -58,7 +58,7 @@ func (f *fakeDictationEngine) DeviceModel() api.DictationDeviceModel {
 	return api.DictationDeviceModel{Status: api.DictationModelMissing}
 }
 
-func (f *fakeDictationEngine) InstallDeviceModel() {}
+func (f *fakeDictationEngine) InstallDeviceModel() error { return nil }
 
 func (f *fakeDictationEngine) DeleteRecording(id string) error {
 	f.deleted = append(f.deleted, id)

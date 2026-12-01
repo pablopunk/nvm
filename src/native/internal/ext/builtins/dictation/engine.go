@@ -7,21 +7,6 @@ import (
 	"github.com/pablopunk/nvm/native/internal/ext/api"
 )
 
-// fieldEngine is the settings field that chooses where speech becomes text.
-const fieldEngine = "engine"
-
-// engineField offers the cloud and the on-device model, and says where the model's download stands.
-func engineField(selected api.DictationEngine, model api.DictationDeviceModel) api.Field {
-	field := api.FieldOf(fieldEngine, api.FieldDropdown, "Transcription")
-	field.Value = api.TextValue(string(engineOrCloud(selected)))
-	field.Options = []api.Option{
-		{Title: "Cloud", Value: string(api.DictationEngineCloud)},
-		{Title: "On this device (" + model.Title + ")", Value: string(api.DictationEngineDevice)},
-	}
-	field.Description = deviceModelDescription(model)
-	return field
-}
-
 // deviceModelDescription says what choosing the device means, and where its model stands now.
 func deviceModelDescription(model api.DictationDeviceModel) string {
 	about := "On this device is free, private and works offline, after a one-time " + sizeText(model.SizeBytes) +
@@ -32,17 +17,30 @@ func deviceModelDescription(model api.DictationDeviceModel) string {
 	case api.DictationModelDownloading:
 		return fmt.Sprintf("Downloading the on-device model: %d%%. ", percentOf(model.Progress)) + about
 	case api.DictationModelFailed:
-		return "The last download failed (" + model.Error + "); save again to resume it. " + about
+		return "The last download failed (" + model.Error + "); download it again to resume. " + about
 	}
 	return about
 }
 
-// engineOrCloud reads an unset engine as the cloud, the engine dictation used before the choice existed.
-func engineOrCloud(engine api.DictationEngine) api.DictationEngine {
-	if engine == api.DictationEngineDevice {
-		return engine
+// readEngine is where speech becomes text. An unset engine is the declared default, the cloud, which the host's settings
+// service gives. Any value but the two declared engines, JSON null included, or an engine the host cannot read is an
+// error and never the cloud, since the user may have chosen to keep their recordings on this device.
+func readEngine(store api.Settings) (api.DictationEngine, error) {
+	var engine *string
+	if err := store.Get(SettingEngine, &engine); err != nil {
+		return "", fmt.Errorf("cannot read the Transcription setting, so nothing ran: %w", err)
 	}
-	return api.DictationEngineCloud
+	if engine == nil {
+		return "", fmt.Errorf("the Transcription setting is empty, so nothing ran; choose Cloud or On This Device: %w", api.ErrInvalidInput)
+	}
+	if !isDeclaredEngine(api.DictationEngine(*engine)) {
+		return "", fmt.Errorf("the Transcription setting has no engine %q, so nothing ran; choose Cloud or On This Device: %w", *engine, api.ErrInvalidInput)
+	}
+	return api.DictationEngine(*engine), nil
+}
+
+func isDeclaredEngine(engine api.DictationEngine) bool {
+	return engine == api.DictationEngineCloud || engine == api.DictationEngineDevice
 }
 
 // deviceModelNotice is what a dictation on the device says when its model is not ready, after starting the download
@@ -64,30 +62,44 @@ func deviceModelNotice(ctx api.Context) string {
 	return "the on-device model is downloading (" + sizeText(model.SizeBytes) + ")"
 }
 
-// installNotice starts the model's download when the settings choose the device and it is not there yet, and returns
-// the toast that says so.
-func installNotice(ctx api.Context, engine api.DictationEngine) *api.Toast {
-	if engine != api.DictationEngineDevice {
-		return nil
-	}
+// startDeviceModelDownload starts the model's download when it is not there yet, and returns the toast that says how
+// that went. A download that did not start, or that failed at once, is an error toast with the reason.
+func startDeviceModelDownload(ctx api.Context) *api.Toast {
 	model, err := ctx.Dictation().DeviceModel()
-	if err != nil || model.Status == api.DictationModelReady || model.Status == api.DictationModelDownloading {
-		return nil
+	if err != nil {
+		return errorToast(err.Error())
+	}
+	switch model.Status {
+	case api.DictationModelReady:
+		return &api.Toast{Message: "The on-device model is downloaded"}
+	case api.DictationModelDownloading:
+		return &api.Toast{Message: fmt.Sprintf("The on-device model is downloading (%d%%)", percentOf(model.Progress))}
 	}
 	if err := ctx.Dictation().InstallDeviceModel(); err != nil {
-		return &api.Toast{Message: err.Error(), Tone: "error"}
+		return errorToast(err.Error())
 	}
-	return &api.Toast{Message: "Downloading the on-device model (" + sizeText(model.SizeBytes) + ")"}
+	return downloadStartedToast(ctx, model.SizeBytes)
 }
 
-// retryEngine is the engine a history retry runs on: the chosen one, unless that is the device without its model.
-func retryEngine(ctx api.Context, chosen api.DictationEngine) api.DictationEngine {
-	if engineOrCloud(chosen) == api.DictationEngineDevice {
-		if model, err := ctx.Dictation().DeviceModel(); err == nil && model.Status == api.DictationModelReady {
-			return api.DictationEngineDevice
-		}
+// downloadStartedToast says the download runs, after reading the model's state again: a download that failed at once,
+// or never started, says so.
+func downloadStartedToast(ctx api.Context, size int64) *api.Toast {
+	model, err := ctx.Dictation().DeviceModel()
+	switch {
+	case err != nil:
+		return errorToast(err.Error())
+	case model.Status == api.DictationModelFailed:
+		return errorToast("The download failed: " + model.Error)
+	case model.Status == api.DictationModelReady:
+		return &api.Toast{Message: "The on-device model is downloaded"}
+	case model.Status != api.DictationModelDownloading:
+		return errorToast("The download did not start. Try again.")
 	}
-	return api.DictationEngineCloud
+	return &api.Toast{Message: "Downloading the on-device model (" + sizeText(size) + ")"}
+}
+
+func errorToast(message string) *api.Toast {
+	return &api.Toast{Message: message, Tone: "error"}
 }
 
 func percentOf(progress float64) int {
