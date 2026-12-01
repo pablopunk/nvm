@@ -70,11 +70,11 @@ func notesRules() map[key]rule {
 		op(protocol.OpList):       {class: ClassRead, label: "Listing notes", describe: describeNothing, journal: journalNone},
 		op(protocol.OpGet):        {class: ClassRead, label: "Reading a note", describe: describeNoteByKey, journal: journalNone},
 		op(protocol.OpSearch):     {class: ClassRead, label: "Searching notes", describe: describeSearch, journal: journalNone},
-		op(protocol.OpRecent):     {class: ClassWrite, label: "Opening the latest note", describe: describeNothing, journal: journalRecent},
-		op(protocol.OpCreate):     {class: ClassWrite, label: "Creating a note", describe: describeNothing, journal: journalCreated},
+		op(protocol.OpRecent):     {class: ClassWrite, label: "Opening the latest note", describe: describeNothing, journal: journalRecent, disclosesInPrivateTurn: true},
+		op(protocol.OpCreate):     {class: ClassWrite, label: "Creating a note", describe: describeNothing, journal: journalCreated, disclosesInPrivateTurn: true},
 		op(protocol.OpCreateWith): {class: ClassWrite, label: "Creating a note", describe: describeNewNote, journal: journalCreated, disclosesInPrivateTurn: true},
 		op(protocol.OpUpdate):     {class: ClassWrite, label: "Editing a note", describe: describeNoteByID, journal: journalUpdated, disclosesInPrivateTurn: true},
-		op(protocol.OpDelete):     {class: ClassDestructive, label: "Deleting a note", describe: describeDelete, journal: journalDeleted},
+		op(protocol.OpDelete):     {class: ClassDestructive, label: "Deleting a note", describe: describeDelete, journal: journalDeleted, disclosesInPrivateTurn: true},
 	}
 }
 

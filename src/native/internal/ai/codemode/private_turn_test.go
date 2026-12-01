@@ -76,6 +76,34 @@ func TestANoteWriteInAPrivateTurnAsksAsADisclosure(t *testing.T) {
 	}
 }
 
+// Every note change in a private turn asks every time, and its question says it may disclose private data.
+func TestEveryNoteChangeInAPrivateTurnAsksAsADisclosure(t *testing.T) {
+	changes := map[string]func(id string) string{
+		"Opening the latest note": func(string) string { return `_, err := ctx.Notes().Recent(); return nil, err` },
+		"Creating a note":         func(string) string { return `_, err := ctx.Notes().Create(); return nil, err` },
+		"Editing a note": func(id string) string {
+			return `n, _, err := ctx.Notes().Get("` + id + `")
+if err != nil { return nil, err }
+_, _, err = ctx.Notes().Update(n.ID, "changed", n.UpdatedAt)
+return nil, err`
+		},
+		"Deleting a note": func(id string) string { return `return nil, ctx.Notes().Delete("` + id + `")` },
+	}
+	for label, program := range changes {
+		f := newFixture(t)
+		f.steps.decide = decline
+		kept := f.note("# Kept")
+		result := f.runIn(privateTurn(), program(kept.ID))
+		row := lastRow(t, f, label)
+		if !result.Failed || !row.asked || !strings.HasPrefix(row.detail, agent.PrivateTurnDisclosure) {
+			t.Fatalf("%s: result = %+v, row = %+v", label, result, row)
+		}
+		if notes := f.notes.List(); len(notes) != 1 || notes[0].Markdown != "# Kept" {
+			t.Fatalf("%s: a declined change ran: %+v", label, notes)
+		}
+	}
+}
+
 // A private turn delivers nothing to extension code: a setting change of an extension and showing an extension's menu
 // bar item, which starts its renderer, are refused unasked.
 func TestAPrivateTurnDeliversNothingToExtensions(t *testing.T) {
