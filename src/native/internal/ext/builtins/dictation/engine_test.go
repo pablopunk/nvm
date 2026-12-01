@@ -52,13 +52,32 @@ func TestTheSettingsPageOffersTheModelDownloadUntilItIsReady(t *testing.T) {
 	}
 }
 
-func TestHistoryRetriesOnTheDeviceOnlyWhenItsModelIsReady(t *testing.T) {
+// With On This Device chosen and its model not ready, Retry keeps the recording and says where the model stands. The
+// cloud runs only from its own Retry with Cloud action, and the device once its model is ready.
+func TestHistoryRetryOnTheDeviceNeverFallsBackToTheCloud(t *testing.T) {
 	ctx := newContext()
 	ctx.dictation.retryText = "recovered"
+	ctx.dictation.recordings = []api.SavedDictation{{ID: "dictation-a"}, {ID: "dictation-b"}}
 	ctx.settings.choose(t, map[string]any{SettingDeviceID: "default", SettingEngine: "device"})
-	run(t, New(Legacy{}), ctx, refRetry, map[string]string{argID: "dictation-a"}, nil)
+	ext := New(Legacy{})
+
+	result := run(t, ext, ctx, refRetry, map[string]string{argID: "dictation-a"}, nil)
+	if len(ctx.dictation.retryEngines) != 0 || len(ctx.dictation.deleted) != 0 {
+		t.Fatalf("retry engines %v, deleted %v; want nothing retried and the recording kept", ctx.dictation.retryEngines, ctx.dictation.deleted)
+	}
+	if result.Toast == nil || !strings.Contains(result.Toast.Message, "downloading") || !strings.Contains(result.Toast.Message, retryOnCloudTitle) {
+		t.Fatalf("toast %+v; want the model's state and the cloud action named", result.Toast)
+	}
+	if result.View == nil || result.Navigation != api.NavReplace {
+		t.Fatalf("result %+v; want the history kept open", result)
+	}
+	if row := result.View.Items[0]; len(row.Actions) != 2 || row.Actions[0].Ref.ID != refRetryOnCloud {
+		t.Fatalf("row actions %+v; want Retry with Cloud before Delete", row.Actions)
+	}
+
+	run(t, ext, ctx, refRetryOnCloud, map[string]string{argID: "dictation-a"}, nil)
 	ctx.dictation.model.Status = api.DictationModelReady
-	run(t, New(Legacy{}), ctx, refRetry, map[string]string{argID: "dictation-b"}, nil)
+	run(t, ext, ctx, refRetry, map[string]string{argID: "dictation-b"}, nil)
 	want := []api.DictationEngine{api.DictationEngineCloud, api.DictationEngineDevice}
 	if len(ctx.dictation.retryEngines) != 2 || ctx.dictation.retryEngines[0] != want[0] || ctx.dictation.retryEngines[1] != want[1] {
 		t.Fatalf("retry engines = %v; want %v", ctx.dictation.retryEngines, want)

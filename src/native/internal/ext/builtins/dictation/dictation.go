@@ -36,6 +36,8 @@ const (
 const (
 	RefOpenSettings     = "open-settings"
 	refRetry            = "retry-recording"
+	refRetryOnCloud     = "retry-recording-on-cloud"
+	retryOnCloudTitle   = "Retry with Cloud"
 	refDeleteRecording  = "delete-recording"
 	refDeleteTranscript = "delete-transcript"
 	refClearHistory     = "clear-history"
@@ -129,6 +131,8 @@ func (e Extension) RunAction(ctx api.Context, in api.Invocation) (api.Result, er
 		return installDeviceModel(ctx)
 	case refRetry:
 		return e.retry(ctx, args[argID])
+	case refRetryOnCloud:
+		return e.retryOn(ctx, args[argID], api.DictationEngineCloud)
 	case refDeleteRecording:
 		return e.deleteRecording(ctx, args[argID])
 	case refDeleteTranscript:

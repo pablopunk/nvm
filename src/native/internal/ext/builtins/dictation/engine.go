@@ -65,16 +65,6 @@ func installNotice(ctx api.Context, engine api.DictationEngine) *api.Toast {
 	return &api.Toast{Message: "Downloading the on-device model (" + sizeText(model.SizeBytes) + ")"}
 }
 
-// retryEngine is the engine a history retry runs on: the chosen one, unless that is the device without its model.
-func retryEngine(ctx api.Context, chosen api.DictationEngine) api.DictationEngine {
-	if engineOrCloud(chosen) == api.DictationEngineDevice {
-		if model, err := ctx.Dictation().DeviceModel(); err == nil && model.Status == api.DictationModelReady {
-			return api.DictationEngineDevice
-		}
-	}
-	return api.DictationEngineCloud
-}
-
 func percentOf(progress float64) int {
 	return int(math.Floor(min(1, max(0, progress)) * 100))
 }
