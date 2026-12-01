@@ -134,10 +134,6 @@ func (e Extension) RunAction(ctx api.Context, in api.Invocation) (api.Result, er
 		return e.refreshSettings(ctx)
 	case refListMicrophones:
 		return e.listMicrophones(ctx)
-	case refCleanupNeedsAccount:
-		return e.sayCleanupNeedsAccount(ctx)
-	case refToggleCleanup:
-		return e.toggleCleanup(ctx)
 	case refUseSystemMicrophone:
 		return e.useSystemMicrophone(ctx)
 	case refRetry:

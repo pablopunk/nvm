@@ -127,6 +127,35 @@ func TestAMissingMicrophoneIsNeverAChoice(t *testing.T) {
 	}
 }
 
+// A host that cannot list the microphones shows why, beside a Use System Default action, never "Listing…" for good.
+// Using System Default then saves it.
+func TestMicrophonesThatCannotBeListedShowWhyBesideUseSystemDefault(t *testing.T) {
+	ctx := newContext()
+	ctx.dictation.devicesErr = errors.New("the audio helper is missing")
+	ctx.settings.choose(t, map[string]any{SettingDeviceID: "mic-1"})
+	ext := New(Legacy{})
+	view := openSettingsAndListMicrophones(t, ext, ctx)
+	row := settingsRow(t, view, SettingDeviceID)
+	if row.Kind != api.SettingRowAction || row.Action == nil || row.Action.Ref.ID != refUseSystemMicrophone || row.Subtitle == listingMicrophonesHint {
+		t.Fatalf("row %+v; want Use System Default, not the listing hint", row)
+	}
+	status := settingsRow(t, view, microphonesNotListedRowID)
+	if status.Kind != api.SettingRowStatus || !strings.Contains(status.Subtitle, "audio helper is missing") {
+		t.Fatalf("status %+v; want a status that says why the microphones are not listed", status)
+	}
+	if err := view.Settings.Validate(); err != nil {
+		t.Fatalf("the page does not validate: %v", err)
+	}
+	failing := run(t, ext, unsavableContext{ctx}, refUseSystemMicrophone, nil, nil)
+	if failing.Toast == nil || !strings.Contains(failing.Toast.Message, "disk is full") {
+		t.Fatalf("toast %+v; want the save failure", failing.Toast)
+	}
+	run(t, ext, ctx, refUseSystemMicrophone, nil, nil)
+	if readSettings(ctx).DeviceID != defaultDeviceID {
+		t.Fatalf("microphone %q; want System Default saved", readSettings(ctx).DeviceID)
+	}
+}
+
 func TestPreferencesCannotChooseAMicrophoneThatIsNotConnected(t *testing.T) {
 	listed := func() ([]api.DictationDevice, error) {
 		return []api.DictationDevice{{ID: "mic-1", Title: "USB Mic"}}, nil
@@ -149,53 +178,45 @@ func TestPreferencesCannotChooseAMicrophoneThatIsNotConnected(t *testing.T) {
 	}
 }
 
-// Without an account that can use AI, Clean with AI shows off and only says to sign in. Drawing the page saves nothing.
-func TestCleanWithAIIsOffAndCannotBeTurnedOnWithoutAnAccount(t *testing.T) {
+// Clean with AI is a stored preference the host draws and saves as a toggle. Without an account that can use AI it
+// keeps the stored value, says it takes effect after sign-in, and toggling still only saves. Drawing saves nothing.
+func TestCleanWithAIKeepsItsStoredValueWithoutAnAccount(t *testing.T) {
 	ctx := newContext()
 	ctx.settings.choose(t, map[string]any{SettingCleanup: true})
 	ctx.ai.available = false
 	ext := New(Legacy{})
 	row := settingsRow(t, run(t, ext, ctx, RefOpenSettings, nil, nil).View, SettingCleanup)
-	if row.Kind != api.SettingRowAction || row.Setting != "" || row.Accessory != "Off" || row.Subtitle != cleanupNeedsAccount {
-		t.Fatalf("row %+v; want an action row that shows off and says to sign in", row)
+	if row.Kind != api.SettingRowToggle || row.Setting != SettingCleanup || row.Action != nil {
+		t.Fatalf("row %+v; want the host's toggle over the stored setting", row)
+	}
+	if !strings.HasPrefix(row.Subtitle, "Takes effect after you sign in") {
+		t.Fatalf("subtitle %q; want it to say it takes effect after sign-in", row.Subtitle)
 	}
 	if !readSettings(ctx).CleanupWithAI {
 		t.Fatal("drawing the settings page changed AI cleaning")
 	}
-	result := run(t, ext, ctx, refCleanupNeedsAccount, nil, nil)
-	if result.Toast == nil || result.Toast.Message != cleanupNeedsAccount || result.Navigation != api.NavReplace {
-		t.Fatalf("result %+v; want the sign-in reason with the page kept open", result)
+	ctx.ai.available = true
+	signedIn := settingsRow(t, run(t, ext, ctx, RefOpenSettings, nil, nil).View, SettingCleanup)
+	if signedIn.Subtitle != cleanupDescription {
+		t.Fatalf("subtitle %q; want the plain description once AI is available", signedIn.Subtitle)
 	}
 }
 
-// Turning AI cleaning on checks the account at that moment: an account that lost AI after the page was drawn is
-// refused with the reason. Turning it off always works, and a value that cannot be saved says why.
-func TestTurningCleanWithAIOnChecksTheAccountNow(t *testing.T) {
-	ctx := newContext()
-	ext := New(Legacy{})
-	drawn := settingsRow(t, run(t, ext, ctx, RefOpenSettings, nil, nil).View, SettingCleanup)
-	if drawn.Action == nil || drawn.Action.Ref.ID != refToggleCleanup || drawn.Accessory != "Off" {
-		t.Fatalf("row %+v; want a switch the built-in runs, showing off", drawn)
-	}
-	ctx.ai.available = false
-	refused := run(t, ext, ctx, refToggleCleanup, nil, nil)
-	if readSettings(ctx).CleanupWithAI || refused.Toast == nil || refused.Toast.Message != cleanupNeedsAccount {
-		t.Fatalf("toggle without AI: saved %t, toast %+v; want it refused with the reason", readSettings(ctx).CleanupWithAI, refused.Toast)
-	}
-	ctx.ai.available = true
-	on := run(t, ext, ctx, refToggleCleanup, nil, nil)
-	if !readSettings(ctx).CleanupWithAI || settingsRow(t, on.View, SettingCleanup).Accessory != "On" {
-		t.Fatalf("toggle with AI: saved %t; want it on and shown on", readSettings(ctx).CleanupWithAI)
-	}
-	ctx.ai.available = false
-	run(t, ext, ctx, refToggleCleanup, nil, nil)
-	if readSettings(ctx).CleanupWithAI {
-		t.Fatal("AI cleaning could not be turned off without an account")
-	}
-	ctx.ai.available = true
-	failing := run(t, ext, unsavableContext{ctx}, refToggleCleanup, nil, nil)
-	if failing.Toast == nil || failing.Toast.Tone != "error" || !strings.Contains(failing.Toast.Message, "disk is full") {
-		t.Fatalf("toast %+v; want the save failure", failing.Toast)
+// A dictation checks the account when it starts and when it stops: with AI unavailable at either moment, the stored
+// Clean with AI preference stays on and the transcript is pasted as it was heard.
+func TestDictationSkipsCleanupWhileAIIsUnavailable(t *testing.T) {
+	for _, lostAt := range []string{"start", "stop"} {
+		ctx := newContext()
+		ctx.settings.choose(t, map[string]any{SettingCleanup: true})
+		ext := New(Legacy{})
+		ctx.ai.available = lostAt != "start"
+		dictate(t, ext, ctx)
+		ctx.ai.available = false
+		ctx.dictation.transcript = "raw words"
+		paste := pasted(t, dictate(t, ext, ctx))
+		if paste.Text != "raw words" || len(ctx.ai.prompts) != 0 || !readSettings(ctx).CleanupWithAI {
+			t.Fatalf("AI lost at %s: paste %q, prompts %v; want raw words, no AI call, the preference kept", lostAt, paste.Text, ctx.ai.prompts)
+		}
 	}
 }
 

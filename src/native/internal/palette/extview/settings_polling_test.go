@@ -174,3 +174,25 @@ func TestAnUnchangedSettingsRefreshDoesNotRedrawThePage(t *testing.T) {
 		t.Fatalf("host refreshes = %d; want one for a page that changed", h.host.refresh)
 	}
 }
+
+// A tick already queued on the UI thread when the page is covered is dropped when it runs: it belongs to a ticker that
+// stopped, so it never refreshes the covered page.
+func TestATickQueuedBeforeTheCoverDoesNotRefreshTheCoveredPage(t *testing.T) {
+	h := newPollingHarness(t)
+	h.tick()
+	h.refreshes[0].done(api.Result{View: &h.session.view}, nil)
+	h.clock.AwaitTimers(1)
+	h.clock.Advance(time.Second)
+	var queued func()
+	select {
+	case queued = <-h.ui:
+	case <-time.After(5 * time.Second):
+		t.Fatal("no tick reached the UI thread")
+	}
+	h.palette.Push(&palette.View{Title: "Cover", Search: func(string) []search.Item { return nil }})
+	h.awaitNoTicker()
+	queued()
+	if len(h.refreshes) != 1 {
+		t.Fatalf("refreshes = %d; want the queued tick dropped while the page is covered", len(h.refreshes))
+	}
+}

@@ -22,22 +22,25 @@ func deviceModelDescription(model api.DictationDeviceModel) string {
 	return about
 }
 
-// engineOrCloud reads an unset engine as the cloud, the engine dictation used before the choice existed.
-func engineOrCloud(engine api.DictationEngine) api.DictationEngine {
-	if engine == api.DictationEngineDevice {
-		return engine
-	}
-	return api.DictationEngineCloud
-}
-
-// readEngine is where speech becomes text. An unset engine is the declared default, the cloud. An engine the host cannot
-// read is an error and never the cloud, since the user may have chosen to keep their recordings on this device.
+// readEngine is where speech becomes text. An unset engine is the declared default, the cloud, which the host's settings
+// service gives. Any value but the two declared engines, JSON null included, or an engine the host cannot read is an
+// error and never the cloud, since the user may have chosen to keep their recordings on this device.
 func readEngine(store api.Settings) (api.DictationEngine, error) {
-	var engine string
+	var engine *string
 	if err := store.Get(SettingEngine, &engine); err != nil {
 		return "", fmt.Errorf("cannot read the Transcription setting, so nothing ran: %w", err)
 	}
-	return engineOrCloud(api.DictationEngine(engine)), nil
+	if engine == nil {
+		return "", fmt.Errorf("the Transcription setting is empty, so nothing ran; choose Cloud or On This Device: %w", api.ErrInvalidInput)
+	}
+	if !isDeclaredEngine(api.DictationEngine(*engine)) {
+		return "", fmt.Errorf("the Transcription setting has no engine %q, so nothing ran; choose Cloud or On This Device: %w", *engine, api.ErrInvalidInput)
+	}
+	return api.DictationEngine(*engine), nil
+}
+
+func isDeclaredEngine(engine api.DictationEngine) bool {
+	return engine == api.DictationEngineCloud || engine == api.DictationEngineDevice
 }
 
 // deviceModelNotice is what a dictation on the device says when its model is not ready, after starting the download

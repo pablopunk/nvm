@@ -19,6 +19,7 @@ type fakeDictation struct {
 	status       api.DictationStatus
 	available    bool
 	devices      []api.DictationDevice
+	devicesErr   error
 	startErr     error
 	starts       []api.DictationStartOptions
 	transcript   string
@@ -40,7 +41,7 @@ type fakeDictation struct {
 func (d *fakeDictation) Status() (api.DictationStatus, error) { return d.status, nil }
 func (d *fakeDictation) APIAvailable() (bool, error)          { return d.available, nil }
 func (d *fakeDictation) Devices() ([]api.DictationDevice, error) {
-	return d.devices, nil
+	return d.devices, d.devicesErr
 }
 
 func (d *fakeDictation) Start(options api.DictationStartOptions) error {

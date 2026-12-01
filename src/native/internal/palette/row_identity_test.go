@@ -46,3 +46,17 @@ func TestARefreshThatOnlyChangesRowTextKeepsTheChoiceAndTheOpenMenu(t *testing.T
 		t.Fatal("the menu stayed open over actions the refresh replaced")
 	}
 }
+
+// An action whose payload changed is a new action: the open menu closes, since its cached action would act on the old
+// payload, such as a microphone list that changed.
+func TestARefreshThatChangesAnActionPayloadRebuildsTheActions(t *testing.T) {
+	row := func(payload string) []search.Item {
+		return []search.Item{{ID: "microphone", Title: "Microphone", Actions: []search.Action{{Title: "Next Microphone", Payload: payload}}}}
+	}
+	if !sameRowsAndActions(row(`["default"]`), row(`["default"]`)) {
+		t.Fatal("the same payload counted as a change")
+	}
+	if sameRowsAndActions(row(`["default"]`), row(`["default","usb"]`)) {
+		t.Fatal("a new payload kept the cached actions")
+	}
+}

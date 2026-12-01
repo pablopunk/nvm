@@ -6,9 +6,7 @@ import (
 )
 
 // SettingRowKind is how a settings row is drawn and edited: toggle flips a boolean, choice steps through Choices,
-// recorder opens the host's shortcut recorder, text edits a string, and action runs its Action. A status row only says
-// where something stands, such as a chosen device that is not connected: it stores nothing, runs nothing and cannot be
-// selected.
+// recorder opens the host's shortcut recorder, text edits a string, and action runs its Action; see SettingRowStatus.
 type SettingRowKind string
 
 const (
@@ -17,7 +15,9 @@ const (
 	SettingRowRecorder SettingRowKind = "recorder"
 	SettingRowText     SettingRowKind = "text"
 	SettingRowAction   SettingRowKind = "action"
-	SettingRowStatus   SettingRowKind = "status"
+	// SettingRowStatus is a top-level row that only says where something stands, such as a chosen device that is not
+	// connected. It stores nothing, runs nothing, cannot be selected, and is never one of another row's Also.
+	SettingRowStatus SettingRowKind = "status"
 )
 
 // settingRowLimit bounds the rows of one settings view, counting the extra actions of each row.
@@ -90,6 +90,9 @@ func validateSettingRow(row SettingRow, seen map[string]bool, count *int, primar
 	}
 	if err := validateSharedDisplayRow(row); err != nil {
 		return err
+	}
+	if !primary && row.Kind == SettingRowStatus {
+		return fmt.Errorf("settings row %q: a status row is a top-level row, not an extra action in Also", row.ID)
 	}
 	if !primary && len(row.Also) > 0 {
 		return fmt.Errorf("settings row %q: an extra action cannot have its own extra actions", row.ID)

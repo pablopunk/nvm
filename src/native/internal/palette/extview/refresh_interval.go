@@ -17,10 +17,21 @@ func (s *Session) startInterval() {
 	}
 	stop := make(chan struct{})
 	s.stopInterval = stop
+	s.intervalGeneration++
+	generation := s.intervalGeneration
 	ticker := s.deps.Clock.NewTicker(interval)
 	safego.Go("extview.refresh-interval", func(context.Context) {
-		tickUntilStopped(ticker, stop, func() { s.onUI(s.refreshNow) })
+		tickUntilStopped(ticker, stop, func() { s.onUI(func() { s.refreshOnTick(generation) }) })
 	})
+}
+
+// refreshOnTick refreshes for a tick of the ticker generation started, unless that ticker stopped or the page stopped
+// being active since: a tick queued on the UI thread before the page was covered, hidden or popped is dropped.
+func (s *Session) refreshOnTick(generation uint64) {
+	if generation != s.intervalGeneration || s.stopInterval == nil || s.inactive || s.dismissed {
+		return
+	}
+	s.refreshNow()
 }
 
 func tickUntilStopped(ticker platform.Ticker, stop <-chan struct{}, tick func()) {
@@ -39,6 +50,7 @@ func (s *Session) stopIntervalTicker() {
 	if s.stopInterval != nil {
 		close(s.stopInterval)
 		s.stopInterval = nil
+		s.intervalGeneration++
 	}
 }
 

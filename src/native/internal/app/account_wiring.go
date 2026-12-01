@@ -41,7 +41,6 @@ func (p *App) attachAccount(ports platform.Ports, st *store.Store) {
 		return
 	}
 	p.account = session
-	p.accountWatch.signedIn = session.Snapshot().Connected
 	p.observeAnalyticsOwner()
 	p.refreshBackendReport()
 }
@@ -119,7 +118,6 @@ func (p *App) refreshAccountPage() {
 	p.observeAnalyticsOwner()
 	p.onUI(func() {
 		p.syncCompatibilityAccount()
-		p.turnOffDictationCleanupOnSignOut()
 		p.Refresh()
 		if p.chats != nil {
 			p.chats.AccountChanged()

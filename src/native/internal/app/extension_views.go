@@ -131,6 +131,7 @@ func (p *App) extensionViewDeps(m *manager.Manager) extview.Deps {
 		WriteSetting: func(extID, key string, value json.RawMessage) error {
 			return m.WriteSetting(extID, key, value)
 		},
+		SettingValueCheck:   p.settingValueCheck(),
 		RunUpdate:           p.runUpdateOp,
 		ShortcutAction:      p.runExtensionShortcutAction,
 		SignIn:              p.signInFromRoot,

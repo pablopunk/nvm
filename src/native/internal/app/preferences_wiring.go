@@ -27,6 +27,15 @@ func (p *App) preferenceValueChecks() map[api.SettingRef]func(json.RawMessage) e
 	}
 }
 
+// settingValueCheck runs the same value checks as Preferences for a settings row's save, such as an explicit
+// microphone id, which must be one the host lists now. The settings page runs it off the UI thread.
+func (p *App) settingValueCheck() func(extID, key string) func(json.RawMessage) error {
+	checks := p.preferenceValueChecks()
+	return func(extID, key string) func(json.RawMessage) error {
+		return checks[api.SettingRef{Extension: extID, Setting: key}]
+	}
+}
+
 // settingsChangedOnlyOnTheirPage are the settings Preferences refuses to change: the ones a key recorder sets, and the
 // privacy opt-ins only the user may turn on.
 func settingsChangedOnlyOnTheirPage() map[api.SettingRef]string {

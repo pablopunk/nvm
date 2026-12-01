@@ -54,6 +54,10 @@ type Deps struct {
 	// settings rows report unavailable, or show their own text.
 	ReadSetting  func(extID, key string) (json.RawMessage, error)
 	WriteSetting func(extID, key string, value json.RawMessage) error
+	// SettingValueCheck returns the check that refuses a value the setting's declaration cannot, such as a microphone
+	// that is not connected, or nil when the setting has none. A check may ask the OS, so a settings row runs it off the
+	// UI thread before WriteSetting. Nil accepts every value.
+	SettingValueCheck func(extID, key string) func(json.RawMessage) error
 	// ToggleSetting runs the originating installation's checked setting service asynchronously.
 	ToggleSetting func(extID, key string, identity any, done func(error))
 	RecordSetting func(h search.Host, extID, key string)

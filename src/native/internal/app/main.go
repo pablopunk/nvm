@@ -118,9 +118,8 @@ type App struct {
 	learn                  *usage.Learner
 	history                *palette.QueryHistory
 
-	ports        platform.Ports
-	account      *auth.Session
-	accountWatch signOutWatch
+	ports   platform.Ports
+	account *auth.Session
 	// backendReport is the last compatibility report the active backend gave; the status row reads it.
 	backendReport atomic.Pointer[backend.CompatReport]
 	store         *store.Store

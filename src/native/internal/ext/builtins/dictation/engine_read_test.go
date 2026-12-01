@@ -1,6 +1,7 @@
 package dictation
 
 import (
+	"encoding/json"
 	"errors"
 	"strings"
 	"testing"
@@ -57,6 +58,41 @@ func TestAnUnreadableEngineStopsAnOrdinaryRetryWithAVisibleError(t *testing.T) {
 	}
 	if result.View == nil || result.Navigation != api.NavReplace {
 		t.Fatalf("result %+v; want the history kept open", result)
+	}
+}
+
+// The Transcription setting holds only the two declared engines. An unknown value or JSON null stops the dictation and
+// the retry with an error that names the setting, and never runs on the cloud.
+func TestAnEngineThatIsNotDeclaredStopsDictationAndRetryWithAVisibleError(t *testing.T) {
+	for _, stored := range []string{`"tape"`, `""`, `null`} {
+		ctx := newContext()
+		ctx.settings.values[SettingEngine] = json.RawMessage(stored)
+		ctx.dictation.recordings = []api.SavedDictation{{ID: "dictation-a"}}
+		ext := New(Legacy{})
+		dictate(t, ext, ctx)
+		if len(ctx.dictation.starts) != 0 {
+			t.Fatalf("engine %s: starts = %+v; want no dictation", stored, ctx.dictation.starts)
+		}
+		if last := ctx.indicators.last(); last.Status != api.IndicatorError || !strings.Contains(last.Subtitle, "Transcription setting") {
+			t.Fatalf("engine %s: indicator %+v; want an error that names the Transcription setting", stored, last)
+		}
+		result := run(t, ext, ctx, refRetry, map[string]string{argID: "dictation-a"}, nil)
+		if len(ctx.dictation.retryEngines) != 0 || result.Toast == nil || !strings.Contains(result.Toast.Message, "Transcription setting") {
+			t.Fatalf("engine %s: retried on %v, toast %+v; want no retry and the setting named", stored, ctx.dictation.retryEngines, result.Toast)
+		}
+	}
+}
+
+// The declared engines read as themselves; an absent key reads as the declared default, the cloud.
+func TestTheDeclaredEnginesAndAnAbsentKeyRead(t *testing.T) {
+	for stored, want := range map[string]api.DictationEngine{`"cloud"`: api.DictationEngineCloud, `"device"`: api.DictationEngineDevice, "": api.DictationEngineCloud} {
+		ctx := newContext()
+		if stored != "" {
+			ctx.settings.values[SettingEngine] = json.RawMessage(stored)
+		}
+		if got, err := readEngine(ctx.settings); err != nil || got != want {
+			t.Fatalf("engine %q: readEngine = %q, %v; want %q", stored, got, err, want)
+		}
 	}
 }
 

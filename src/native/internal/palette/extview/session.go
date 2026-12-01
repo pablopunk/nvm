@@ -73,6 +73,7 @@ type Session struct {
 	manualRefreshHost     search.Host
 	itemsRevision         uint64
 	stopInterval          chan struct{}
+	intervalGeneration    uint64
 	inactive              bool
 	refreshGeneration     uint64
 	cancelRefresh         context.CancelFunc

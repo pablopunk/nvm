@@ -39,6 +39,7 @@ func TestSettingsRowsRefuseMalformedShapes(t *testing.T) {
 		"duplicate id":        {[]SettingRow{validToggle("a", "a"), validToggle("a", "b")}, "used twice"},
 		"missing title":       {[]SettingRow{{ID: "a", Kind: SettingRowToggle, Setting: "a"}}, "needs a title"},
 		"nested also":         {[]SettingRow{{ID: "a", Kind: SettingRowToggle, Setting: "a", Title: "A", Also: []SettingRow{{ID: "b", Kind: SettingRowToggle, Setting: "b", Title: "B", Also: []SettingRow{validToggle("c", "c")}}}}}, "extra action cannot"},
+		"status in also":      {[]SettingRow{{ID: "a", Kind: SettingRowToggle, Setting: "a", Title: "A", Also: []SettingRow{{ID: "b", Kind: SettingRowStatus, Title: "B"}}}}, "top-level row"},
 	}
 	for name, tc := range cases {
 		t.Run(name, func(t *testing.T) {

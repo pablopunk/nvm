@@ -150,23 +150,24 @@ func (s *Session) settingAction(row api.SettingRow) search.Action {
 func (s *Session) toggleAction(row api.SettingRow) search.Action {
 	return search.Action{Title: orDefault(row.ActionTitle, "Toggle"), Dismiss: search.DismissNever, Run: func(h search.Host) {
 		value, err := s.readSetting(row)
-		if err == nil {
-			err = s.writeSetting(row, mustJSON(!decodeBool(value)))
+		if err != nil {
+			s.reportSettingFailure(h, err)
+			return
 		}
-		s.reportSettingFailure(h, err)
-		h.Refresh()
+		s.saveSetting(h, row, mustJSON(!decodeBool(value)))
 	}}
 }
 
-// choiceAction steps the setting to the choice after the current one, and back to the first after the last.
+// choiceAction steps the setting to the choice after the current one, and back to the first after the last. Its payload
+// is the choices, so a refresh that lists other choices rebuilds an open action menu.
 func (s *Session) choiceAction(row api.SettingRow) search.Action {
-	return search.Action{Title: orDefault(row.ActionTitle, "Next"), Dismiss: search.DismissNever, Run: func(h search.Host) {
+	return search.Action{Title: orDefault(row.ActionTitle, "Next"), Dismiss: search.DismissNever, Payload: string(mustJSON(row.Choices)), Run: func(h search.Host) {
 		value, err := s.readSetting(row)
-		if err == nil {
-			err = s.writeSetting(row, mustJSON(nextChoice(row.Choices, decodeString(value))))
+		if err != nil {
+			s.reportSettingFailure(h, err)
+			return
 		}
-		s.reportSettingFailure(h, err)
-		h.Refresh()
+		s.saveSetting(h, row, mustJSON(nextChoice(row.Choices, decodeString(value))))
 	}}
 }
 
@@ -199,9 +200,7 @@ func (s *Session) settingTextPage(row api.SettingRow) *palette.View {
 		}
 		return []search.Item{{Title: query, Subtitle: "Enter saves this value", Actions: []search.Action{{Title: "Save", Dismiss: search.DismissNever, Run: func(h search.Host) {
 			h.Pop()
-			err := s.writeSetting(row, mustJSON(query))
-			s.reportSettingFailure(h, err)
-			h.Refresh()
+			s.saveSetting(h, row, mustJSON(query))
 		}}}}}
 	}}
 }
@@ -212,18 +211,4 @@ func (s *Session) readSetting(row api.SettingRow) (json.RawMessage, error) {
 		return nil, errSettingsUnavailable
 	}
 	return s.deps.ReadSetting(s.extID, row.Setting)
-}
-
-func (s *Session) writeSetting(row api.SettingRow, value json.RawMessage) error {
-	if s.deps.WriteSetting == nil {
-		return errSettingsUnavailable
-	}
-	return s.deps.WriteSetting(s.extID, row.Setting, value)
-}
-
-// reportSettingFailure shows why a change was not saved, as a toast. A saved change shows nothing.
-func (s *Session) reportSettingFailure(h search.Host, err error) {
-	if err != nil {
-		h.Toast(err.Error())
-	}
 }

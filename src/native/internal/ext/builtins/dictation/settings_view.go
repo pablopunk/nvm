@@ -10,13 +10,10 @@ const (
 	refSaveDictionary      = "save-dictionary"
 	refInstallModel        = "install-device-model"
 	refRefreshSettings     = "refresh-settings"
-	refCleanupNeedsAccount = "cleanup-needs-account"
-	refToggleCleanup       = "toggle-cleanup"
 	refUseSystemMicrophone = "use-system-microphone"
 	refListMicrophones     = "list-microphones"
 	dictionaryHint         = "One preferred term per line"
 	settingsSearchHint     = "Search Dictation Settings"
-	cleanupNeedsAccount    = "Sign in to Nevermind to use AI cleaning."
 	downloadRefreshMs      = 1000
 )
 
@@ -42,7 +39,7 @@ func (e Extension) settingsView(ctx api.Context) api.View {
 	rows := microphoneRows(e.session.lastListedMicrophones(), settings.DeviceID)
 	rows = append(rows,
 		engineRow(model),
-		cleanupRow(aiAvailable(ctx), settings.CleanupWithAI),
+		cleanupRow(aiAvailable(ctx)),
 		dictionaryRow(),
 		toggleRow(SettingClipboard, "Copy Transcription to Clipboard", "clipboard", "Keep the transcription on the clipboard after pasting."),
 		toggleRow(SettingScreen, "Use Screen Text", "scan-text", "Read words from the screen to fix names and terms. Off unless you turn it on."),
