@@ -59,6 +59,10 @@ type ExtensionChat struct {
 	copyActions   []search.Action
 	// drawnAllowToken is the question whose Allow the activity row drew in the last frame, the one ⌘Enter answers.
 	drawnAllowToken string
+	// allowShortcutSpent marks a ⌘Enter that allowed while ⌘ is still held, so its auto-repeat allows nothing more.
+	allowShortcutSpent bool
+	// composing marks an input method's marked text in the composer, which the draft holds only once it is committed.
+	composing bool
 	// footerRun is the footer's primary action as primaryKey drew it this frame, bound to what the footer showed.
 	footerRun func()
 }
@@ -151,9 +155,10 @@ func (x *ExtensionChat) composer(c *ui.Context, k *design.TokenSet) {
 		if len(x.images) > 0 {
 			attachmentsRow(c, x.images, x.removeImage)
 		}
-		ui.TextAreaBase(c, &x.draft).Bind(&x.input).Lines(1, 6).Placeholder(placeholder).
+		input := ui.TextAreaBase(c, &x.draft).Bind(&x.input).Lines(1, 6).Placeholder(placeholder).
 			PlaceholderColor(k.Tertiary).FontSize(13).TextColor(k.Strong).Padding(8, design.ControlPad).
 			OnTextKey(x.composerKey).Label(composerLabel)
+		x.composing = input.Composing()
 		if x.attaches() {
 			ui.Row(c).Padding(0, 6, 6, 6).AlignItems(ui.Center).Gap(4).Children(func() {
 				attachButton(c, x.spec.PickImages, x.addImages)
