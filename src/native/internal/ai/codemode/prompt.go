@@ -14,7 +14,7 @@ func ConversationPrompt() string {
 		"Reads and note edits run at once; a sensitive read asks once per exact call per turn. " +
 		"Nevermind asks the user before a call deletes, changes a setting, shortcut, alias or " +
 		"extension, runs a job, or uses a tool whose class asks; if the user declines, stop and say so. " +
-		"After a turn reads private data, like clipboard history, note edits and sends ask every time, and extension code " +
-		"and web tools are refused until the next message. " +
+		"After a turn reads private data, note edits and sends ask each time; extension code, " +
+		"web_search and fetch_content are refused for the turn; opening a link still asks. " +
 		"No tool reads the selected text, screen or keyboard: say you cannot do that yet."
 }
