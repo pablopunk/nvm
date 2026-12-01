@@ -176,7 +176,13 @@ type ChatMessage struct {
 	Images    []ChatImage `json:"images,omitempty"`
 	Tool      *ChatTool   `json:"tool,omitempty"`
 	Streaming bool        `json:"streaming,omitempty"`
+	// Private marks a turn a private chat turn produced after it read private data. The open chat shows it whole while
+	// that turn runs; a copy or export takes PrivateChatContentStub in its place.
+	Private bool `json:"private,omitempty"`
 }
+
+// PrivateChatContentStub is what a copy, an export or a saved transcript holds in place of a private turn's content.
+const PrivateChatContentStub = "[private turn: content hidden]"
 
 // ChatImage is a picture in a chat turn, as a data URL.
 type ChatImage struct {

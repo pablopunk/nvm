@@ -88,8 +88,11 @@ type Message struct {
 	Tool   *ToolRun           `json:"tool,omitempty"`
 	Images []Image            `json:"images,omitempty"`
 	// Reasoning is the model's reasoning for this reply, kept up to MaxReasoningBytes. The palette shows it collapsed.
-	Reasoning string    `json:"reasoning,omitempty"`
-	At        time.Time `json:"at"`
+	Reasoning string `json:"reasoning,omitempty"`
+	// Private marks a message a private turn added or changed after it read private data. While that turn runs the open
+	// chat shows it whole; what is saved, replayed, forked, copied or exported is its DurableMessage.
+	Private bool      `json:"private,omitempty"`
+	At      time.Time `json:"at"`
 }
 
 // Chat is one conversation: its kind and tier, its transcript and when it was last changed. A builder chat names the

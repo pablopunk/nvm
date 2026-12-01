@@ -3,7 +3,6 @@ package chat
 import (
 	"errors"
 	"reflect"
-	"slices"
 )
 
 // ErrStaleFork means the source changed since the user chose a message.
@@ -57,7 +56,7 @@ func (s *Service) ForkReply(expected Chat, index int) (Chat, error) {
 	}
 	err = s.mutate(fork.ID, func(c *Chat) {
 		c.Title = source.Title
-		c.Messages = slices.Clone(source.Messages[:user+1])
+		c.Messages = DurableMessages(source.Messages[:user+1])
 	})
 	if err != nil {
 		s.cache.dropDraft(fork.ID)

@@ -326,6 +326,7 @@ func init() {
 		"PreviewTitle":                  reflect.ValueOf(constant.MakeFromLiteral("\"Preview\"", token.STRING, 0)),
 		"PreviewView":                   reflect.ValueOf(api.PreviewView),
 		"Primary":                       reflect.ValueOf(api.Primary),
+		"PrivateChatContentStub":        reflect.ValueOf(constant.MakeFromLiteral("\"[private turn: content hidden]\"", token.STRING, 0)),
 		"ProgressView":                  reflect.ValueOf(api.ProgressView),
 		"ProminencePrimary":             reflect.ValueOf(constant.MakeFromLiteral("\"primary\"", token.STRING, 0)),
 		"PushView":                      reflect.ValueOf(api.PushView),

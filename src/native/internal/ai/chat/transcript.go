@@ -31,6 +31,7 @@ const unfinishedResult = "The tool did not finish, so there is no result."
 // resumed chat sees what the user saw. The caller makes sure the chat ends with the user message it is answering.
 func Request(system string, chat Chat) []backend.Message {
 	messages := []backend.Message{{Role: backend.RoleSystem, Content: backend.TextContent(system)}}
+	chat.Messages = DurableMessages(chat.Messages)
 	results := finishedResults(chat.Messages)
 	var turns []backend.Message
 	picturesAt := latestPictureMessage(chat.Messages)

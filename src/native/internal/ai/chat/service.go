@@ -79,6 +79,8 @@ type Service struct {
 	doomed map[string]bool
 	// steps holds what each chat is doing outside its reply, such as a builder's check of the extension it wrote.
 	steps map[string]Step
+	// privateTurns holds the chats whose running turn read private data; see beginPrivateTurn.
+	privateTurns map[string]bool
 }
 
 // New returns a service over opts. Turns a quit cut off are settled as failed. Expired conversations are removed by
@@ -90,7 +92,8 @@ func New(opts Options) *Service {
 	if opts.Logger == nil {
 		opts.Logger = logx.Default()
 	}
-	s := &Service{opts: opts, runs: map[string]*run{}, models: map[Tier]backend.ModelDescriptor{}, doomed: map[string]bool{}, steps: map[string]Step{}}
+	s := &Service{opts: opts, runs: map[string]*run{}, models: map[Tier]backend.ModelDescriptor{}, doomed: map[string]bool{}, steps: map[string]Step{},
+		privateTurns: map[string]bool{}}
 	s.Reload()
 	s.settleCutOffTurns()
 	return s
@@ -132,8 +135,14 @@ func (s *Service) Chat(id string) (Chat, bool) {
 }
 
 // mutate applies change to the chat with id, in the store and in the cache. The change runs once on each copy,
-// so it must be a pure function of the chat it is given.
+// so it must be a pure function of the chat it is given. While the chat's turn is private, the messages the change adds
+// or touches are live-only: the cache keeps them whole and the store their durable form.
 func (s *Service) mutate(id string, change func(*Chat)) error {
+	saved := change
+	if s.privateTurns[id] {
+		change = liveOnlyChange(change)
+		saved = savedChange(change)
+	}
 	if draft, ok := s.cache.draft(id); ok {
 		return s.mutateDraft(draft, change)
 	}
@@ -142,7 +151,7 @@ func (s *Service) mutate(id string, change func(*Chat)) error {
 		return ErrNotFound
 	}
 	now := s.opts.Clock.Now()
-	if err := s.opts.Store.Mutate(id, now, change); err != nil {
+	if err := s.opts.Store.Mutate(id, now, saved); err != nil {
 		return err
 	}
 	next := s.cache.chats[index]

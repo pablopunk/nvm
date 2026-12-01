@@ -210,6 +210,12 @@ var errChatsUnavailable = errors.New("AI chats are unavailable")
 
 // apiChatMessage is one transcript entry as an extension reads it: its role, text, reasoning, pictures and tool row.
 func apiChatMessage(message chat.Message) api.ChatMessage {
+	shown := apiChatMessageShown(message)
+	shown.Private = message.Private
+	return shown
+}
+
+func apiChatMessageShown(message chat.Message) api.ChatMessage {
 	switch message.Author {
 	case chat.AuthorUser:
 		return api.ChatMessage{Role: "user", Content: message.Text, Images: apiChatImages(message.Images)}

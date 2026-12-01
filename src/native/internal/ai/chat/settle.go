@@ -15,6 +15,7 @@ func (s *Service) settle(id string, r *run, outcome Outcome) {
 	s.ClearStep(id)
 	s.logTurnEnd(r, outcome)
 	if s.doomed[id] {
+		delete(s.privateTurns, id)
 		_ = s.remove(id)
 		return
 	}
@@ -24,6 +25,7 @@ func (s *Service) settle(id string, r *run, outcome Outcome) {
 	_ = s.mutate(id, func(c *Chat) {
 		finishTurn(c, outcome, s.opts.Clock.Now())
 	})
+	s.endPrivateTurn(id)
 	if chat, ok := s.Chat(id); ok {
 		s.logFailedTurn(chat, outcome)
 	}

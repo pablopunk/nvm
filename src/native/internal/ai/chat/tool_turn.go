@@ -41,17 +41,13 @@ func (s *Service) setToolStatus(id, callID string, status Status, outcome string
 	})
 }
 
-// privateResultStub is what the transcript keeps of a result or failure that holds private data. The model read it in
-// the turn that ran the call; later turns, forks and retries read the stub.
-const privateResultStub = "[private result hidden]"
-
-// privateFailureOutcome is the row's line of a failed call whose failure holds private data.
+// privateFailureOutcome is the line a failed row of a private turn keeps.
 const privateFailureOutcome = "Failed; private details hidden"
 
-// endToolRun settles the row of a call with how it ended and the text the model reads, or a stub when that text is
-// private.
+// endToolRun settles the row of a call with how it ended and the text the model reads. In a private turn the saved
+// row holds stubs (see DurableMessage).
 func (s *Service) endToolRun(id string, event agent.Event) {
-	text, outcome := keptResultOf(event)
+	text, outcome := event.Result, event.Outcome
 	_ = s.mutate(id, func(c *Chat) {
 		index := toolIndex(c, event.Call.ID)
 		if index < 0 {
@@ -62,18 +58,6 @@ func (s *Service) endToolRun(id string, event agent.Event) {
 		c.Messages[index].Text = text
 		c.Messages[index].Tool.Outcome = outcome
 	})
-}
-
-// keptResultOf is the text and line the transcript keeps of a call's end: as they came, or stubs for a private result.
-// A successful call's line names no data, so it stays.
-func keptResultOf(event agent.Event) (text, outcome string) {
-	if !event.Private {
-		return event.Result, event.Outcome
-	}
-	if event.Status == agent.CallRan {
-		return privateResultStub, event.Outcome
-	}
-	return privateResultStub, privateFailureOutcome
 }
 
 // toolRunOf is the transcript description of a call.
