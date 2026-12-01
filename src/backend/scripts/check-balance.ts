@@ -1,11 +1,11 @@
 import 'dotenv/config';
-import { Pool, neonConfig } from '@neondatabase/serverless';
+import { Pool } from '@neondatabase/serverless';
+import { configureNeonSockets } from '../src/db/neon-socket';
 import { drizzle } from 'drizzle-orm/neon-serverless';
 import { eq, desc, sql } from 'drizzle-orm';
-import ws from 'ws';
 import * as schema from '../src/db/schema';
 
-neonConfig.webSocketConstructor = ws;
+configureNeonSockets(process.env.DATABASE_URL);
 const pool = new Pool({ connectionString: process.env.DATABASE_URL });
 const db = drizzle(pool, { schema });
 

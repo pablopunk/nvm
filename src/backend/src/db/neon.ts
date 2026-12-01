@@ -1,11 +1,9 @@
-import { neonConfig, Pool } from '@neondatabase/serverless';
+import { Pool } from '@neondatabase/serverless';
 import { drizzle } from 'drizzle-orm/neon-serverless';
-import ws from 'ws';
 import { captureBackendException } from '../lib/error-tracking';
 import { log } from '../lib/log';
+import { configureNeonSockets } from './neon-socket';
 import * as schema from './schema';
-
-neonConfig.webSocketConstructor = ws;
 
 function isAdministrativeTermination(error: unknown) {
   return (
@@ -17,6 +15,7 @@ function isAdministrativeTermination(error: unknown) {
 }
 
 export function createNeonDb(connectionString?: string) {
+  configureNeonSockets(connectionString);
   const pool = new Pool({ connectionString });
   pool.on('error', (error: unknown) => {
     if (isAdministrativeTermination(error)) {
