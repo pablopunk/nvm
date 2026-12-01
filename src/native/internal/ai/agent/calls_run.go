@@ -55,6 +55,9 @@ func (r *turnRun) runCall(call backend.ToolCall) callResult {
 	if prepared.Input != "" {
 		info.Input = prepared.Input
 	}
+	if r.disclosesPrivateData(tool) {
+		info.Input = PrivateTurnDisclosure + info.Input
+	}
 	r.emit(Event{Kind: EventToolStart, Call: info})
 	outcome := failure
 	if outcome == nil {
@@ -82,6 +85,9 @@ func (r *turnRun) check(call backend.ToolCall, tool Tool, known bool) (Prepared,
 	if !known {
 		return Prepared{}, &callResult{status: CallFailed, result: call.Function.Name + " is not a registered tool", outcome: "Unknown tool"}
 	}
+	if err := argumentsRefusal(call.Function.Arguments); err != nil {
+		return Prepared{}, &callResult{status: CallFailed, result: "tool arguments must be one unambiguous JSON object: " + err.Error(), outcome: "Invalid arguments"}
+	}
 	arguments := json.RawMessage(normalizedArguments(call.Function.Arguments))
 	if !isJSONObject(string(arguments)) {
 		return Prepared{}, &callResult{status: CallFailed, result: "tool arguments must be a JSON object", outcome: "Invalid arguments"}
@@ -105,7 +111,7 @@ func (r *turnRun) check(call backend.ToolCall, tool Tool, known bool) (Prepared,
 // decideAndRun runs a checked call: the user must allow it when the tool asks, the turn must still be live, and only
 // then does it run, on what the tool prepared when it prepared anything.
 func (r *turnRun) decideAndRun(call backend.ToolCall, tool Tool, prepared Prepared, info CallInfo) callResult {
-	if tool.Confirm {
+	if tool.Confirm || r.disclosesPrivateData(tool) {
 		if refusal, allowed := r.confirm(call, prepared, info); !allowed {
 			return refusal
 		}
@@ -155,4 +161,9 @@ func callInfoOf(call backend.ToolCall, tool Tool, known bool) CallInfo {
 		info.Input = tool.Summarize(json.RawMessage(arguments))
 	}
 	return info
+}
+
+// disclosesPrivateData reports whether a call of tool can send out private data the turn read.
+func (r *turnRun) disclosesPrivateData(tool Tool) bool {
+	return tool.DisclosesInPrivateTurn && r.private.WasRead()
 }

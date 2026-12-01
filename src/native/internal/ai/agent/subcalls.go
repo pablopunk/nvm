@@ -53,10 +53,18 @@ func (s *callScope) Begin(label, detail string) SubCall {
 	id := fmt.Sprintf("%s:%d", s.parent.ID, s.next)
 	s.mu.Unlock()
 	info := CallInfo{ID: id, ParentID: s.parent.ID, Name: s.parent.Name + ".step", Label: label, Input: detail}
-	s.run.openSteps.Add(1)
+	if !s.run.admitStep() {
+		return sealedStep{}
+	}
 	s.run.emit(Event{Kind: EventToolStart, Call: info})
 	return &subCall{run: s.run, info: info}
 }
+
+// sealedStep is a nested call a tool began after its turn sealed admission: it cannot ask, and its end reports nothing.
+type sealedStep struct{}
+
+func (sealedStep) Ask(context.Context) (bool, error) { return false, context.Canceled }
+func (sealedStep) End(CallStatus, string, string)    {}
 
 type subCall struct {
 	run  *turnRun

@@ -5,9 +5,14 @@ import (
 	"sync/atomic"
 )
 
-// PrivateData records whether a turn has read private data, such as the clipboard or its history. Every call of the
-// turn shares it, the turn's own and the nested calls of its programs: once one of them reads private data, the rest of
-// the turn runs no extension code, whose effects the host cannot see.
+// PrivateTurnDisclosure opens the question of a call that can disclose private data a turn read, such as opening a
+// link, copying text or saving a note: in such a turn it asks every time, and says so.
+const PrivateTurnDisclosure = "Discloses private data this chat read: "
+
+// PrivateData records whether a turn has read private data, such as the clipboard, a file or a private extension
+// tool's result. Every call of the turn shares it, the turn's own and the nested calls of its programs. Once one of
+// them reads private data the turn is private to its end: the rest of it runs no extension code, whose effects the host
+// cannot see, and everything it produces from then on is live-only (see Event.Private).
 type PrivateData struct {
 	read atomic.Bool
 }

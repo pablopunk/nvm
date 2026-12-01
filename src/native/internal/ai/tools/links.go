@@ -15,11 +15,12 @@ type linkTools struct {
 
 func (l linkTools) open() agent.Tool {
 	return agent.Tool{
-		Name:        "open_url",
-		Description: "Open a web address (http or https) in the default browser. The user must allow each one.",
-		Label:       "Opening a link",
-		Schema:      json.RawMessage(schemaRequiredString("url", 1, 2048)),
-		Confirm:     true,
+		Name:                   "open_url",
+		Description:            "Open a web address (http or https) in the default browser. The user must allow each one.",
+		Label:                  "Opening a link",
+		Schema:                 json.RawMessage(schemaRequiredString("url", 1, 2048)),
+		Confirm:                true,
+		DisclosesInPrivateTurn: true,
 		Summarize: func(args json.RawMessage) string {
 			var in linkArgs
 			_ = json.Unmarshal(args, &in)

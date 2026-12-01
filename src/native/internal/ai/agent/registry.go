@@ -40,6 +40,9 @@ type Tool struct {
 	// model reads them in the turn that ran the call only, what is kept of the call holds a stub, and the rest of the
 	// turn runs no extension code.
 	ReadsPrivateData bool
+	// DisclosesInPrivateTurn marks a tool that sends data out, such as opening a link or copying text. In a turn that read
+	// private data it asks every time, Confirm or not, and its question opens with PrivateTurnDisclosure.
+	DisclosesInPrivateTurn bool
 	// PathArgs names the arguments that hold a file path. A path policy checks them before the call runs.
 	PathArgs []string
 	// Summarize returns the one-line summary of a call's arguments shown in the transcript. Nil shows nothing.
