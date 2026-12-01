@@ -10,9 +10,12 @@ import (
 	"github.com/pablopunk/nvm/native/internal/palette"
 )
 
-// approvalWaiting is the approval row's copy (aichat's awaiting line) on this platform: the refuse key is the palette's
-// modifier with D.
-var approvalWaiting = "Waiting for you. Enter allows it, " + palette.KeyLabel("⌃D") + " refuses it."
+// approvalWaiting is the approval row's copy (aichat's awaiting line) on this platform, beside its Allow button: the
+// refuse key is the palette's modifier with D.
+var approvalWaiting = "Waiting for you. " + palette.KeyLabel("⌃D") + " refuses it."
+
+// allowKey is Allow's own shortcut, the palette's modifier with Enter. Enter alone never allows.
+const allowKey = "ctrl+Return"
 
 // The words the scripted model answers with.
 const (
@@ -35,11 +38,12 @@ func chatRequestBodies(fake *FakeBackend) []string {
 	return bodies
 }
 
-// TestJourneyJ32ApprovalRowAllowsWithEnterAndRefusesWithCtrlD is J32: a tool that asks for approval waits in the chat
-// with its keys shown. Enter allows the read, and the clipboard text reaches the model's next request. Ctrl+D (⌘D on
-// macOS) refuses the next read, and the model's next request carries the refusal instead. The model is scripted
-// with the fake backend's reply queue. list_folder never asks, so the tool is read_clipboard, which does.
-func TestJourneyJ32ApprovalRowAllowsWithEnterAndRefusesWithCtrlD(t *testing.T) {
+// TestJourneyJ32ApprovalRowAllowsWithCtrlEnterAndRefusesWithCtrlD is J32: a tool that asks for approval waits in the
+// chat with its Allow button and keys shown. Enter in the empty composer answers nothing; Ctrl+Enter (⌘Enter on macOS)
+// allows the read, and the clipboard text reaches the model's next request. Ctrl+D (⌘D on macOS) refuses the next
+// read, and the model's next request carries the refusal instead. The model is scripted with the fake backend's reply
+// queue. list_folder never asks, so the tool is read_clipboard, which does.
+func TestJourneyJ32ApprovalRowAllowsWithCtrlEnterAndRefusesWithCtrlD(t *testing.T) {
 	fake := StartFakeBackend(t)
 	fake.SetScript(
 		fixtures.ToolCallReply("", fixtures.ToolCall{ID: "call_allow", Name: "read_clipboard", Arguments: []string{"{}"}}),
@@ -58,10 +62,16 @@ func TestJourneyJ32ApprovalRowAllowsWithEnterAndRefusesWithCtrlD(t *testing.T) {
 	must(t, err)
 	shoot(t, app, "j32-1-awaiting")
 	must(t, app.Key("Return"))
+	if _, err := app.WaitFor(approvalAllowedAnswer, elementWait); err == nil || len(chatRequestBodies(fake)) != 1 {
+		t.Fatal("Enter in the empty composer allowed the read")
+	}
+	_, err = app.WaitFor(approvalWaiting, elementWait)
+	must(t, err)
+	must(t, app.Key(allowKey))
 	_, err = app.WaitFor(approvalAllowedAnswer, streamWait)
 	must(t, err)
 	if bodies := chatRequestBodies(fake); len(bodies) < 2 || !strings.Contains(bodies[1], approvalClipboardText) {
-		t.Fatalf("after Enter the model did not receive the clipboard text (%d chat requests)", len(bodies))
+		t.Fatalf("after Ctrl+Enter the model did not receive the clipboard text (%d chat requests)", len(bodies))
 	}
 	assertNoRow(t, app, approvalWaiting)
 	assertNoRow(t, app, "Result")

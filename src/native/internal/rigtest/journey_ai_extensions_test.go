@@ -21,7 +21,7 @@ const (
 )
 
 // TestJourneyAIProgramTurnsAnExtensionOffAndOnlyOpensItsReview (#328): with View fixtures enabled by the user, the AI
-// turns it off. Disable is a Setting call: Ctrl+D refuses the first try and Enter allows the second, after which the
+// turns it off. Disable is a Setting call: Ctrl+D refuses the first try and Ctrl+Enter allows the second, after which the
 // Extensions list shows it Disabled and its command is gone from the root. A second chat asks to turn it back on:
 // OpenReview only shows the review, which the user cancels, and the extension stays Disabled.
 func TestJourneyAIProgramTurnsAnExtensionOffAndOnlyOpensItsReview(t *testing.T) {

@@ -51,8 +51,9 @@ func TestReferenceNamesTheEntryPointsAndTheirContext(t *testing.T) {
 // Extension AI tools (Manifest.AITools, AITool, AIToolClass, AIToolCall, the CallAITool and DescribeAITool entry points,
 // the Tools service and the tools capability) added 1574. The settings status row (SettingRowStatus) added 30, and its doc saying it is a top-level, non-selectable row that
 // is never in Also added 232, so builders do not nest it. Naming the clipboard write as external and the exact-call
-// scope of a sensitive read's approval added 31.
-const maxReferenceBytes = 63<<10 + 1536 + 1574 + 30 + 232 + 31
+// scope of a sensitive read's approval added 31. ChatTool.ApprovalToken, the host's handle of a waiting tool's question
+// that replaced allowing with an empty Submit, added 100.
+const maxReferenceBytes = 63<<10 + 1536 + 1574 + 30 + 232 + 31 + 100
 
 func TestReferenceStaysWithinItsSizeBudget(t *testing.T) {
 	if len(apiReference) > maxReferenceBytes {

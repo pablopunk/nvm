@@ -20,7 +20,7 @@ return "no such job", nil`
 )
 
 // TestJourneyAIProgramListsJobsAndTurnsOneOff (#326): the AI lists the background jobs without asking, then turns the AI
-// conversation cleanup off. SetEnabled is a Setting call, so it asks every time: Ctrl+D refuses the first, Enter allows
+// conversation cleanup off. SetEnabled is a Setting call, so it asks every time: Ctrl+D refuses the first, Ctrl+Enter allows
 // the second, and the Background Tasks page shows the job disabled.
 func TestJourneyAIProgramListsJobsAndTurnsOneOff(t *testing.T) {
 	app, fake := launchSignedInWithScript(t, "", scriptOf(
