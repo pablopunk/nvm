@@ -139,6 +139,14 @@ func (c extensionChatPages) Send(chatID, text string, images []chat.Image) error
 	return c.p.chats.SendWithImages(chatID, text, images)
 }
 
+// SendTyped sends text the user typed whole into the chat's composer, which may grant the launch it asks for.
+func (c extensionChatPages) SendTyped(chatID, text string) error {
+	if c.p.chats == nil {
+		return errChatsUnavailable
+	}
+	return c.p.chats.SendTyped(chatID, text)
+}
+
 // Stop ends the reply the chat with id is streaming.
 func (c extensionChatPages) Stop(chatID string) {
 	if c.p.chats != nil {

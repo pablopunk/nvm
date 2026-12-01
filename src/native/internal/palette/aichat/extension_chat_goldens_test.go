@@ -75,7 +75,7 @@ func TestExtensionChatSendCarriesTextAndPictures(t *testing.T) {
 	var gotText string
 	var gotImages []chat.Image
 	spec, _ := extensionChatFixture(t)
-	spec.Send = func(_ search.Host, text string, images []chat.Image) { gotText, gotImages = text, images }
+	spec.Send = func(_ search.Host, text string, images []chat.Image, _ bool) { gotText, gotImages = text, images }
 	x := NewExtensionChat(nil, func() time.Time { return goldenNow })
 	x.SetSpec(spec)
 	x.images = []chat.Image{testPicture(t, "shot.png", 8, 8, 10)}

@@ -102,7 +102,7 @@ func TestLiveActivityChatGoldens(t *testing.T) {
 func TestApprovalWinsOverConcurrentActivityAndAcceptsEnter(t *testing.T) {
 	sent := false
 	x := NewExtensionChat(nil, func() time.Time { return goldenNow })
-	x.SetSpec(ExtensionChatSpec{Messages: []chat.Message{activityTool("read_clipboard", chat.StatusAwaiting), activityTool("search_files", chat.StatusRunning)}, Send: func(search.Host, string, []chat.Image) { sent = true }})
+	x.SetSpec(ExtensionChatSpec{Messages: []chat.Message{activityTool("read_clipboard", chat.StatusAwaiting), activityTool("search_files", chat.StatusRunning)}, Send: func(search.Host, string, []chat.Image, bool) { sent = true }})
 	if x.presentation.activity != 0 || !x.send("") || !sent {
 		t.Fatal("concurrent activity hid or blocked the approval")
 	}

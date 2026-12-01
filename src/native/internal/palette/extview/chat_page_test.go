@@ -64,7 +64,7 @@ func TestChatSendRunsSubmitWithTheTypedText(t *testing.T) {
 	var got api.Invocation
 	deps := Deps{Invoke: func(_ string, in api.Invocation, _ func(api.Result, *api.Failure)) { got = in }}
 	s := NewSession(deps, "acme.chat", chatFixtureView())
-	s.chatSpec().Send(nil, "hello", nil)
+	s.chatSpec().Send(nil, "hello", nil, true)
 	if got.Ref.ID != "send" || got.Form["message"].Text != "hello" {
 		t.Fatalf("submit = %+v, want send with the message", got)
 	}
@@ -92,7 +92,7 @@ func TestChatSubmitCarriesTheAttachedPictures(t *testing.T) {
 	var got api.Invocation
 	deps := Deps{Invoke: func(_ string, in api.Invocation, _ func(api.Result, *api.Failure)) { got = in }}
 	s := NewSession(deps, "acme.chat", chatFixtureView())
-	s.chatSpec().Send(nil, "look", []chat.Image{{Name: "shot.png", MimeType: "image/png", Data: "AAAA"}})
+	s.chatSpec().Send(nil, "look", []chat.Image{{Name: "shot.png", MimeType: "image/png", Data: "AAAA"}}, false)
 	if len(got.Images) != 1 || got.Images[0].DataURL != "data:image/png;base64,AAAA" || got.Images[0].Title != "shot.png" {
 		t.Fatalf("submit images = %+v, want the picture as a data URL", got.Images)
 	}

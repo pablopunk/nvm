@@ -16,7 +16,7 @@ func awaitingToolSpec(sent *[]string) ExtensionChatSpec {
 			{Author: chat.AuthorUser, Text: "Read my clipboard"},
 			{Author: chat.AuthorTool, Status: chat.StatusAwaiting, Tool: &chat.ToolRun{Name: "read_clipboard", Label: "read_clipboard"}},
 		},
-		Send: func(_ search.Host, text string, _ []chat.Image) { *sent = append(*sent, text) },
+		Send: func(_ search.Host, text string, _ []chat.Image, _ bool) { *sent = append(*sent, text) },
 	}
 }
 
@@ -43,5 +43,34 @@ func TestEmptyEnterSendsNothingWithoutAWaitingToolCall(t *testing.T) {
 	x.SetSpec(spec)
 	if x.send("") || len(sent) != 0 {
 		t.Fatalf("an empty composer sent %q with no tool call waiting", sent)
+	}
+}
+
+// typedSends is a composer whose Send records whether each message was typed.
+func typedSends(typed *[]bool) *ExtensionChat {
+	x := NewExtensionChat(nil, func() time.Time { return goldenNow })
+	x.SetSpec(ExtensionChatSpec{Send: func(_ search.Host, _ string, _ []chat.Image, isTyped bool) { *typed = append(*typed, isTyped) }})
+	return x
+}
+
+// Only a message the user typed whole counts as typed: a paste into the draft, or a picture, makes it not typed, and the
+// next draft starts typed again.
+func TestOnlyAWhollyTypedMessageIsSentAsTyped(t *testing.T) {
+	var typed []bool
+	x := typedSends(&typed)
+	x.send("open github.com")
+	x.notePaste("github.com")
+	x.send("open github.com")
+	x.images = []chat.Image{{Name: "shot.png", MimeType: "image/png", Data: "AA=="}}
+	x.send("open github.com")
+	x.send("open github.com")
+	want := []bool{true, false, false, true}
+	if len(typed) != len(want) {
+		t.Fatalf("typed = %v, want %v", typed, want)
+	}
+	for i := range want {
+		if typed[i] != want[i] {
+			t.Fatalf("typed = %v, want %v", typed, want)
+		}
 	}
 }

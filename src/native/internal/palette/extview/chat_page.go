@@ -89,8 +89,9 @@ func (s *Session) chatSpec() aichat.ExtensionChatSpec {
 	out.Host = s.attachHost
 	if spec.Submit != nil {
 		submit := *spec.Submit
-		out.Send = func(h search.Host, text string, images []chat.Image) {
-			s.submit(h, api.Invocation{Ref: submit, Form: api.FormValues{"message": {Kind: api.FormText, Text: text}}, Images: apiChatImages(images)}, nil)
+		out.Send = func(h search.Host, text string, images []chat.Image, typed bool) {
+			in := api.Invocation{Ref: submit, Form: api.FormValues{"message": {Kind: api.FormText, Text: text}}, Images: apiChatImages(images)}
+			s.submitComposerMessage(h, in, typedComposerText(text, images, typed))
 		}
 	}
 	if spec.Stop != nil {

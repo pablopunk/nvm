@@ -14,8 +14,9 @@ import (
 	"github.com/pablopunk/nvm/native/internal/search"
 )
 
-// ExtensionChatSpec is what an extension's chat view shows. Messages are the transcript; Send receives the typed text
-// and the pictures attached to it on the UI thread; Stop is nil when the view offers no stop; ChooseTier is nil when the
+// ExtensionChatSpec is what an extension's chat view shows. Messages are the transcript; Send receives the composer's
+// text and the pictures attached to it on the UI thread, and typed reports that the user typed every character of the
+// text, with nothing pasted and no pictures; Stop is nil when the view offers no stop; ChooseTier is nil when the
 // view has no tier picker. Attach with PickImages shows the picture control. Side returns the page drawn beside the
 // transcript, or nil for none. Actions are the view's action panel rows. Placeholder is the composer's prompt.
 type ExtensionChatSpec struct {
@@ -25,7 +26,7 @@ type ExtensionChatSpec struct {
 	Tier         chat.Tier
 	Attach       bool
 	PickImages   func(done func([]chat.Image))
-	Send         func(h search.Host, text string, images []chat.Image)
+	Send         func(h search.Host, text string, images []chat.Image, typed bool)
 	Stop         func(h search.Host)
 	ChooseTier   func(h search.Host, tier chat.Tier)
 	Actions      func() []search.Action
@@ -43,6 +44,7 @@ type ExtensionChat struct {
 	presentation  chatPresentation
 	page          *page
 	draft         string
+	draftPasted   bool
 	images        []chat.Image
 	input         ui.Handle
 	host          search.Host
@@ -132,7 +134,7 @@ func (x *ExtensionChat) composer(c *ui.Context, k *design.TokenSet) {
 		}
 		ui.TextAreaBase(c, &x.draft).Bind(&x.input).Lines(1, 6).Placeholder(placeholder).
 			PlaceholderColor(k.Tertiary).FontSize(13).TextColor(k.Strong).Padding(8, design.ControlPad).
-			OnTextKey(x.composerKey)
+			OnTextKey(x.composerKey).OnPaste(x.notePaste)
 		if x.attaches() {
 			ui.Row(c).Padding(0, 6, 6, 6).AlignItems(ui.Center).Gap(4).Children(func() {
 				attachButton(c, x.spec.PickImages, x.addImages)
@@ -162,6 +164,18 @@ func (x *ExtensionChat) removeImage(index int) {
 	x.images = append(x.images[:index:index], x.images[index+1:]...)
 }
 
+// notePaste marks the draft as holding pasted text, so the message it becomes is not one the user typed. The paste
+// itself goes in as usual.
+func (x *ExtensionChat) notePaste(string) bool {
+	x.draftPasted = true
+	return false
+}
+
+// typedByUser reports whether the user typed the whole message: nothing pasted into the draft and no pictures.
+func (x *ExtensionChat) typedByUser() bool {
+	return !x.draftPasted && len(x.images) == 0
+}
+
 // composerKey answers the composer's text: Enter sends what is typed, Shift+Enter breaks the line.
 func (x *ExtensionChat) composerKey(key ui.TextKey) bool {
 	if key.Key != ui.KeyEnter || key.Mods != 0 {
@@ -181,8 +195,8 @@ func (x *ExtensionChat) send(text string) bool {
 		return false
 	}
 	x.page.list.ScrollToEnd()
-	x.spec.Send(x.host, text, x.images)
-	x.draft, x.images = "", nil
+	x.spec.Send(x.host, text, x.images, x.typedByUser())
+	x.draft, x.images, x.draftPasted = "", nil, false
 	return true
 }
 
