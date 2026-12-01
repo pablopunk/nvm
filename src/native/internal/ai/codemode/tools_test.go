@@ -137,7 +137,7 @@ func TestADestructiveToolAsksWithItsDescriptionAndRunsWhenAllowed(t *testing.T) 
 	if !row.asked || row.detail != "Snippets: Delete the snippet “Signature” (keyword “sig”)" {
 		t.Fatalf("row = %+v", row)
 	}
-	contains(t, result.Text, "used “delete-snippet” of Snippets: delete the snippet “Signature” (keyword “sig”) (the user allowed it)")
+	contains(t, result.Text, "used “delete-snippet” of Snippets (the user allowed it)")
 }
 
 func TestADeclinedToolCallRunsNothing(t *testing.T) {
@@ -147,7 +147,7 @@ func TestADeclinedToolCallRunsNothing(t *testing.T) {
 	if ran, _ := source.calls(); !result.Failed || len(ran) != 0 {
 		t.Fatalf("result = %+v, ran %v", result, ran)
 	}
-	contains(t, result.Text, "snippets: Delete the snippet “Signature” (keyword “sig”): the user declined")
+	contains(t, result.Text, "use “delete-snippet” of Snippets: the user declined")
 }
 
 // A built-in's read runs without asking, and without an approval its services could lean on.
@@ -196,7 +196,7 @@ func TestAToolCallTheHostRefusesFailsWithoutAsking(t *testing.T) {
 		"missing argument": {`return ctx.Tools().Call("nevermind.snippets", "delete-snippet", nil)`, `"id" is required`},
 		"wrong type":       {`return ctx.Tools().Call("nevermind.snippets", "delete-snippet", map[string]any{"id": 3})`, "must be of type string"},
 		"unknown argument": {`return ctx.Tools().Call("nevermind.snippets", "delete-snippet", map[string]any{"id": "snip-1", "all": true})`, "takes no argument"},
-		"gone snippet":     {`return ctx.Tools().Call("nevermind.snippets", "delete-snippet", map[string]any{"id": "snip-9"})`, "no longer exists"},
+		"gone snippet":     {`return ctx.Tools().Call("nevermind.snippets", "delete-snippet", map[string]any{"id": "snip-9"})`, "could not describe this call (error code invalid-input)"},
 		"disabled":         {`return ctx.Tools().Call("acme.off", "forecast", nil)`, "no enabled extension"},
 	}
 	for name, c := range cases {

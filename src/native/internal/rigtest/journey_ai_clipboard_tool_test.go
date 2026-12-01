@@ -28,7 +28,7 @@ return []any{first, second}, err`
 }
 
 // TestJourneyAIProgramReadsClipboardHistoryAfterOneQuestion (#330): clipboard search is a SensitiveRead tool. Ctrl+D
-// refuses the first program's read and the model hears the decline. The second program reads twice, Enter answers the
+// refuses the first program's read and the model hears the decline. The second program reads twice, Ctrl+Enter answers the
 // one question it asks, the turn ends without another question, and the copied text reaches the model.
 func TestJourneyAIProgramReadsClipboardHistoryAfterOneQuestion(t *testing.T) {
 	copied := uniqueClipboardText(aiClipboardQuery)

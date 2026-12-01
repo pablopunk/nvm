@@ -54,14 +54,7 @@ func copyEntry(ctx api.Context, id string) (api.Result, error) {
 	if !found {
 		return api.Result{Toast: &api.Toast{Message: missingMessage, Tone: "error"}}, nil
 	}
-	content := api.ClipboardContent{Type: "text", Text: entry.Text}
-	switch entry.Type {
-	case kindHTML:
-		content = api.ClipboardContent{Type: "html", HTML: entry.HTML, Text: entry.Text}
-	case kindFiles:
-		content = api.ClipboardContent{Type: "files", Paths: entry.FilePaths}
-	}
-	if err := ctx.Desktop().Clipboard().Write(content); err != nil {
+	if err := ctx.Desktop().Clipboard().Write(clipboardContentOf(entry)); err != nil {
 		return api.Result{Toast: &api.Toast{Message: copyFailed, Tone: "error"}}, nil
 	}
 	return api.Result{}, nil
@@ -139,4 +132,15 @@ func removedMessage(n int) string {
 		return "Removed 1 clipboard item."
 	}
 	return fmt.Sprintf("Removed %d clipboard items.", n)
+}
+
+// clipboardContentOf is what copying entry puts on the clipboard: its HTML with its text, its files, or its text.
+func clipboardContentOf(entry api.ClipboardEntry) api.ClipboardContent {
+	switch entry.Type {
+	case kindHTML:
+		return api.ClipboardContent{Type: "html", HTML: entry.HTML, Text: entry.Text}
+	case kindFiles:
+		return api.ClipboardContent{Type: "files", Paths: entry.FilePaths}
+	}
+	return api.ClipboardContent{Type: "text", Text: entry.Text}
 }

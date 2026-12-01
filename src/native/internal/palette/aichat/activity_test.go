@@ -12,7 +12,7 @@ import (
 )
 
 func activityTool(name string, status chat.Status) chat.Message {
-	return chat.Message{Author: chat.AuthorTool, Status: status, Tool: &chat.ToolRun{Name: name, Label: name, Outcome: "Private tool result"}}
+	return chat.Message{Author: chat.AuthorTool, Status: status, Tool: &chat.ToolRun{CallID: name, Name: name, Label: name, Outcome: "Private tool result"}}
 }
 
 func TestToolProtocolHistoryIsNeverConversationContent(t *testing.T) {
@@ -36,8 +36,8 @@ func TestCurrentToolReplacesEarlierActivityAndApprovalRemainsActionable(t *testi
 		t.Fatalf("running state = %+v", x.presentation)
 	}
 	messages[2].Status = chat.StatusAwaiting
-	x.SetSpec(ExtensionChatSpec{Messages: messages})
-	if x.streaming() || !x.awaitingAnswer() || !x.canSend("") {
+	x.SetSpec(ExtensionChatSpec{Messages: messages, Allow: allowNothing})
+	if x.streaming() || !x.awaitingAnswer() || x.canSend("") {
 		t.Fatalf("approval state = %+v", x.presentation)
 	}
 	messages = append(messages, chat.Message{Author: chat.AuthorNotice, Notice: &chat.Notice{Title: "Stopped", Message: "The request stopped"}})
@@ -87,23 +87,36 @@ func TestLiveActivityChatGoldens(t *testing.T) {
 			if state == "approval" {
 				messages[3].Status = chat.StatusAwaiting
 				messages[3].Tool.Outcome = "Allow creating the Tailscale toggle?"
+				messages[3].Tool.ApprovalToken = "q1"
 			}
 			if state == "settled" {
 				messages[3].Status = chat.StatusComplete
 				messages = append(messages, chat.Message{Author: chat.AuthorAssistant, Text: "The Tailscale toggle is ready.", Status: chat.StatusComplete})
 			}
-			x.SetSpec(ExtensionChatSpec{Title: "Tailscale toggle", Messages: messages})
+			x.SetSpec(ExtensionChatSpec{Title: "Tailscale toggle", Messages: messages, Allow: allowNothing})
 			r.open(x.View())
 			golden.AssertMatrix(t, "tool-activity-"+state, r.palette.View, pageGoldens)
 		})
 	}
 }
 
-func TestApprovalWinsOverConcurrentActivityAndAcceptsEnter(t *testing.T) {
-	sent := false
+// A waiting question wins the activity row over a call that still runs, and its Allow answers that question's token.
+func TestApprovalWinsOverConcurrentActivity(t *testing.T) {
+	allowed := ""
 	x := NewExtensionChat(nil, func() time.Time { return goldenNow })
-	x.SetSpec(ExtensionChatSpec{Messages: []chat.Message{activityTool("read_clipboard", chat.StatusAwaiting), activityTool("search_files", chat.StatusRunning)}, Send: func(search.Host, string, []chat.Image) { sent = true }})
-	if x.presentation.activity != 0 || !x.send("") || !sent {
-		t.Fatal("concurrent activity hid or blocked the approval")
+	waiting := activityTool("read_clipboard", chat.StatusAwaiting)
+	waiting.Tool.ApprovalToken = "q1"
+	x.SetSpec(ExtensionChatSpec{Messages: []chat.Message{waiting, activityTool("search_files", chat.StatusRunning)},
+		Allow: func(_ search.Host, token string) { allowed = token }})
+	if x.presentation.activity != 0 {
+		t.Fatal("concurrent activity hid the approval")
+	}
+	x.primaryKey()
+	x.footerPrimary()
+	if allowed != "q1" {
+		t.Fatalf("Allow answered %q; want the waiting question q1", allowed)
 	}
 }
+
+// allowNothing stands in for the host's Allow of the built-in chat page, which these tests never press.
+func allowNothing(search.Host, string) {}

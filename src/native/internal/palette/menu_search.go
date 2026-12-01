@@ -20,6 +20,7 @@ func (p *Palette) openActionMenu(chosen int) {
 		p.menuSnapshot = append([]search.Action(nil), p.menuActions()...)
 	}
 	p.menuOwner = p.menuOwnerKey()
+	p.menuActionsVersion = p.pageActionsVersion()
 	p.actionsOpen, p.actChosen = true, chosen
 	p.menuQuery = ""
 	p.menuRanked = nil
@@ -35,6 +36,37 @@ func (p *Palette) closeActionMenu() {
 	diag.ActionTrace("menu-close", logx.F{"was_open": p.actionsOpen})
 	p.resetActionMenu()
 	p.focusInput()
+}
+
+// ActionMenuOpen reports whether the action menu is open, on the palette or on its focused side page.
+func (p *Palette) ActionMenuOpen() bool {
+	if side := p.cur().sideNow(); side.Focused() && side.shell != nil && side.shell.actionsOpen {
+		return true
+	}
+	return p.actionsOpen
+}
+
+// pageActionsVersion is the version of the page's actions, or empty when the page names none.
+func (p *Palette) pageActionsVersion() string {
+	if v := p.cur(); v.ActionsVersion != nil {
+		return v.ActionsVersion()
+	}
+	return ""
+}
+
+// rebuildMenuWhenPageActionsChange builds the open menu again from the page's actions when their version moved since
+// it opened, keeping what the user typed in the menu's search.
+func (p *Palette) rebuildMenuWhenPageActionsChange() {
+	if !p.actionsOpen || p.usesPresentedActions() {
+		return
+	}
+	version := p.pageActionsVersion()
+	if version == p.menuActionsVersion {
+		return
+	}
+	p.menuActionsVersion = version
+	p.menuSnapshot = append([]search.Action(nil), p.menuActions()...)
+	p.menuRanked = nil
 }
 
 func (p *Palette) filteredMenuActions() []search.Action {
@@ -80,6 +112,7 @@ func (p *Palette) menuTextKey(key ui.TextKey) bool {
 }
 
 func (p *Palette) actionPanel(c *ui.Context) {
+	p.rebuildMenuWhenPageActionsChange()
 	var rowAction []int
 	_, height := p.desiredSize()
 	if viewport := c.Root().Bounds(); viewport.H > 0 {

@@ -48,14 +48,19 @@ func (h AIToolHost) List(query string) []api.AIToolRecord {
 	return out
 }
 
-// Plan checks the call and has the extension describe it.
+// Plan checks the call and has the extension describe it. A failure of the extension's description is an
+// ExtensionToolError, as its text is the extension's.
 func (h AIToolHost) Plan(ctx context.Context, extensionID, tool string, args json.RawMessage) (protocol.ToolPlan, error) {
 	source, record, args, err := h.checkedCall(extensionID, tool, args)
 	if err != nil {
 		return protocol.ToolPlan{Tool: record, Args: args}, err
 	}
 	description, err := source.DescribeAITool(ctx, extensionID, api.AIToolCall{Name: tool, Args: args})
-	return protocol.ToolPlan{Tool: record, Args: args, Description: strings.TrimSpace(description)}, err
+	plan := protocol.ToolPlan{Tool: record, Args: args, Description: strings.TrimSpace(description)}
+	if err != nil {
+		return plan, protocol.ExtensionToolError{Err: err}
+	}
+	return plan, nil
 }
 
 // Call checks the call again and runs it, with the user's approval on ctx when approved.

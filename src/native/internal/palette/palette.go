@@ -119,17 +119,19 @@ type Palette struct {
 	// focusList is set while the view on top hides its field and its list must take the keyboard when it is built.
 	focusList bool
 
-	actionsOpen     bool
-	actChosen       int
-	menuQuery       string
-	menuSnapshot    []search.Action
-	menuOwner       string
-	menuRanked      []search.Action
-	menuRankedQuery string
-	menuInput       ui.Handle
-	menuScroll      ui.ScrollState
-	menuReveal      bool
-	menuPointer     pointerAt
+	actionsOpen  bool
+	actChosen    int
+	menuQuery    string
+	menuSnapshot []search.Action
+	menuOwner    string
+	// menuActionsVersion is the page's ActionsVersion when the menu's actions were built.
+	menuActionsVersion string
+	menuRanked         []search.Action
+	menuRankedQuery    string
+	menuInput          ui.Handle
+	menuScroll         ui.ScrollState
+	menuReveal         bool
+	menuPointer        pointerAt
 
 	notice *Notice
 	// returnTo is the window the keyboard goes back to when the palette hides, captured when it was shown.

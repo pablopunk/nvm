@@ -67,10 +67,14 @@ type Toolset struct {
 // Service runs the chats: it sends a message, streams the reply into the transcript, stops or repeats a turn,
 // and keeps the last model each tier resolved to. Its state is owned by the UI thread.
 type Service struct {
-	opts   Options
-	cache  cache
-	runs   map[string]*run
-	models map[Tier]backend.ModelDescriptor
+	opts  Options
+	cache cache
+	runs  map[string]*run
+	// turns counts the turns the service started, so each run has a number no earlier turn had.
+	turns uint64
+	// approvals counts the questions the service asked, so each question's token differs from every earlier one.
+	approvals uint64
+	models    map[Tier]backend.ModelDescriptor
 	// doomed holds the chats removed as soon as their turn settles.
 	doomed map[string]bool
 	// steps holds what each chat is doing outside its reply, such as a builder's check of the extension it wrote.
@@ -276,36 +280,6 @@ func (s *Service) Stop(id string) {
 	}
 }
 
-// Awaiting reports whether a tool call of the chat waits for the user's answer.
-func (s *Service) Awaiting(id string) bool {
-	r, ok := s.runs[id]
-	return ok && r.pending != ""
-}
-
-// Decide answers the tool call the chat is waiting on: allow runs it, refuse tells the model the user said no. It
-// refuses with ErrNothingToDecide when no call waits.
-func (s *Service) Decide(id string, allow bool) error {
-	return s.DecideCall(id, "", allow)
-}
-
-// DecideCall answers the waiting call named callID, so an answer the user gave to one question never answers the next
-// one. An empty callID answers whichever call waits.
-func (s *Service) DecideCall(id, callID string, allow bool) error {
-	r, ok := s.runs[id]
-	if !ok || r.pending == "" || (callID != "" && callID != r.pending) {
-		return ErrNothingToDecide
-	}
-	callID = r.pending
-	if !r.turn.Decide(callID, allow) {
-		return ErrNothingToDecide
-	}
-	r.pending = ""
-	if allow {
-		s.setToolStatus(id, callID, StatusRunning, "")
-	}
-	return nil
-}
-
 // RefreshModels asks the backend which route each tier resolves to, so the palette can name the models. It runs
 // off the UI thread and changes nothing when the account is not connected.
 func (s *Service) RefreshModels() {
@@ -348,6 +322,8 @@ func (s *Service) startTurn(id string) error {
 	setup, builderTurn := s.setupFor(chat)
 	r := newRun(s.startAgent(chat, history, setup), chat.Kind, chat.Tier, s.opts.Clock.Now())
 	r.builderTurn = builderTurn
+	s.turns++
+	r.number = s.turns
 	s.runs[id] = r
 	go s.consume(id, r)
 	return nil

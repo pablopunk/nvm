@@ -13,23 +13,27 @@ const (
 )
 
 // chatOperation runs a chat action on the host: the chat store takes the sends, stops, tier changes, removals, new chats
-// and answers to tool calls, and the built-in that owns the chat views shows the chat that results. A failed store call
-// is a toast; the transcript it came from stays and refreshes in place.
+// and refusals of tool calls, and the built-in that owns the chat views shows the chat that results. A failed store call
+// is a toast; the transcript it came from stays and refreshes in place. No extension action allows a tool call, and an
+// empty continue sends nothing: only the chat page's own Allow answers yes.
 func (s *Session) chatOperation(action api.Action, title string) search.Action {
 	payload := *action.Chat
 	switch action.Op {
 	case api.ChatNew:
 		return s.startChat(title, kindConversation, payload.Prompt, "", payload.Replace)
 	case api.ChatContinue:
+		if payload.Message == "" && len(payload.Images) == 0 {
+			return search.Action{Title: title, Dismiss: search.DismissNever, Run: func(search.Host) {}}
+		}
 		return s.chatStep(title, payload.ChatID, func() error {
 			return s.deps.Chats.Send(payload.ChatID, payload.Message, chatImages(payload.Images))
 		})
 	case api.ChatAgain:
 		return s.chatStep(title, payload.ChatID, func() error { return s.deps.Chats.Regenerate(payload.ChatID) })
 	case api.ChatAllow:
-		return s.chatStep(title, payload.ChatID, func() error { return s.deps.Chats.Decide(payload.ChatID, payload.CallID, true) })
+		return search.Action{Title: title, Dismiss: search.DismissNever, Run: func(h search.Host) { h.Toast(errExtensionsCannotAllow) }}
 	case api.ChatRefuse:
-		return s.chatStep(title, payload.ChatID, func() error { return s.deps.Chats.Decide(payload.ChatID, payload.CallID, false) })
+		return s.chatStep(title, payload.ChatID, func() error { return s.deps.Chats.Refuse(payload.ChatID, payload.CallID) })
 	case api.ChatStop:
 		return s.chatStep(title, payload.ChatID, func() error {
 			s.deps.Chats.Stop(payload.ChatID)

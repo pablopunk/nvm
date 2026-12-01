@@ -192,3 +192,15 @@ func lastAssistantText(chat Chat) string {
 	text, _ := LastReply(chat)
 	return text
 }
+
+// answerWaiting answers the call the chat waits on, as the user does from its row.
+func (f *fixture) answerWaiting(chatID string, allow bool) error {
+	pending, ok := f.svc.PendingApproval(chatID)
+	if !ok {
+		return ErrNothingToDecide
+	}
+	if allow {
+		return f.svc.Approve(pending)
+	}
+	return f.svc.Refuse(chatID, pending.CallID)
+}

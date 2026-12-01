@@ -185,16 +185,18 @@ type ChatImage struct {
 }
 
 // ChatTool is transient activity: running or waiting tools share one live status slot; done and failed tools stay
-// out of the visible conversation. Result describes an outcome or approval request. Submit an empty message to allow
-// a waiting tool. Protocol records may remain in Messages for the model.
+// out of the visible conversation. Result describes an outcome or approval request. Only the host's Allow allows a
+// waiting tool. Protocol records may remain in Messages for the model.
 type ChatTool struct {
 	Name   string `json:"name"`
 	Status string `json:"status"`
 	Result string `json:"result,omitempty"`
-	// CallID is what an Allow or Refuse names; Label and Detail say what the call does.
+	// CallID is what a Refuse names; Label and Detail say what the call does.
 	CallID string `json:"callId,omitempty"`
 	Label  string `json:"label,omitempty"`
 	Detail string `json:"detail,omitempty"`
+	// ApprovalToken is the host's opaque handle of a waiting tool's question; pass it through unchanged.
+	ApprovalToken string `json:"approvalToken,omitempty"`
 }
 
 // NewChatView is the transcript of a chat that has no record yet: a draft with no messages and no tier picker. Submit
@@ -205,7 +207,7 @@ func NewChatView(title string, tier ModelTier, submit ActionRef) View {
 }
 
 // ChatSpec is a transcript view. The host draws the messages, the composer and the streaming progress. Submit runs
-// with the typed text in Invocation.Form["message"] (empty when the user only allows a waiting tool). Stop runs
+// with the typed text in Invocation.Form["message"]. Stop runs
 // while a message streams. Tier is the selected model tier and OnTier runs with the tier the user chose in
 // Ref.Args["tier"]; without OnTier the picker is hidden.
 type ChatSpec struct {

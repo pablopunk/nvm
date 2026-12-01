@@ -15,23 +15,27 @@ import (
 )
 
 // ExtensionChatSpec is what an extension's chat view shows. Messages are the transcript; Send receives the typed text
-// and the pictures attached to it on the UI thread; Stop is nil when the view offers no stop; ChooseTier is nil when the
-// view has no tier picker. Attach with PickImages shows the picture control. Side returns the page drawn beside the
+// and the pictures attached to it on the UI thread; Allow, which only the host sets, allows the waiting question the
+// transcript shows, by the host-issued token its row carries; QuestionWaits, set with Allow, reports whether the chat store
+// still waits on the question of a token, the truth a stale transcript may lag behind; Stop is nil when the view offers no stop; ChooseTier is nil when the view has no tier
+// picker. Attach with PickImages shows the picture control. Side returns the page drawn beside the
 // transcript, or nil for none. Actions are the view's action panel rows. Placeholder is the composer's prompt.
 type ExtensionChatSpec struct {
-	Title        string
-	Messages     []chat.Message
-	Placeholder  string
-	Tier         chat.Tier
-	Attach       bool
-	PickImages   func(done func([]chat.Image))
-	Send         func(h search.Host, text string, images []chat.Image)
-	Stop         func(h search.Host)
-	ChooseTier   func(h search.Host, tier chat.Tier)
-	Actions      func() []search.Action
-	CopyMessage  func(h search.Host, index int)
-	CopyRevision *byte
-	Side         func() *palette.View
+	Title         string
+	Messages      []chat.Message
+	Placeholder   string
+	Tier          chat.Tier
+	Attach        bool
+	PickImages    func(done func([]chat.Image))
+	Send          func(h search.Host, text string, images []chat.Image)
+	Allow         func(h search.Host, token string)
+	QuestionWaits func(token string) bool
+	Stop          func(h search.Host)
+	ChooseTier    func(h search.Host, tier chat.Tier)
+	Actions       func() []search.Action
+	CopyMessage   func(h search.Host, index int)
+	CopyRevision  *byte
+	Side          func() *palette.View
 	// Host receives the palette host each frame the transcript draws, so the owner can start work that needs it.
 	Host func(h search.Host)
 }
@@ -53,6 +57,14 @@ type ExtensionChat struct {
 	wasBusy       bool
 	copyRevision  *byte
 	copyActions   []search.Action
+	// drawnAllowToken is the question whose Allow the activity row drew in the last frame, the one ⌘Enter answers.
+	drawnAllowToken string
+	// allowShortcutSpent marks a ⌘Enter that allowed while ⌘ is still held, so its auto-repeat allows nothing more.
+	allowShortcutSpent bool
+	// composing marks an input method's marked text in the composer, which the draft holds only once it is committed.
+	composing bool
+	// footerRun is the footer's primary action as primaryKey drew it this frame, bound to what the footer showed.
+	footerRun func()
 }
 
 // NewExtensionChat returns the renderer. reply draws a reply's Markdown and now reads the clock for the progress rows.
@@ -81,6 +93,8 @@ func (x *ExtensionChat) View() *palette.View {
 		Body:                 x.body,
 		Input:                &x.input,
 		Actions:              x.actions,
+		OnKey:                x.allowShortcut,
+		ActionsVersion:       x.actionsVersion,
 		Primary:              x.primaryKey,
 		FooterControl:        x.tierPicker,
 		FooterControlVisible: x.hasTierPicker,
@@ -101,6 +115,7 @@ func (x *ExtensionChat) body(c *ui.Context, h search.Host) {
 	}
 	k := design.Tokens(c)
 	x.refocusWhenAReplyEnds()
+	x.drawnAllowToken = ""
 	ui.Column(c).Grow(1).FillHeight().MinHeight(0).Padding(design.Inset, design.Inset, 0, design.Inset).Children(func() {
 		x.transcript(c)
 		x.activity(c)
@@ -108,16 +123,26 @@ func (x *ExtensionChat) body(c *ui.Context, h search.Host) {
 	})
 }
 
-// refocusWhenAReplyEnds gives the keyboard back to the composer when a reply finishes, so the user can answer at once, as
-// 1.x does. Something else may have taken it while the reply ran: a tool that opened the browser, a menu, a click. The
-// side page keeps it when the user gave it there.
+// refocusWhenAReplyEnds gives the keyboard back to the composer when a reply finishes or stops to ask, so the user can
+// answer at once, as 1.x does. Something else may have taken it while the reply ran: a tool that opened the browser, a
+// click. The side page keeps it when the user gave it there, and an open action menu keeps it: closing the menu gives
+// the keyboard back to the composer.
 func (x *ExtensionChat) refocusWhenAReplyEnds() {
 	busy := x.streaming()
-	if x.wasBusy && !busy && !x.side.Focused() {
+	if x.wasBusy && !busy && !x.side.Focused() && !x.actionMenuOwnsKeyboard() {
 		x.input.Focus()
 	}
 	x.wasBusy = busy
 }
+
+// actionMenuOwnsKeyboard reports whether the palette's action menu is open over the chat.
+func (x *ExtensionChat) actionMenuOwnsKeyboard() bool {
+	menu, ok := x.host.(search.ActionMenuHost)
+	return ok && menu.ActionMenuOpen()
+}
+
+// composerLabel names the composer for assistive technology.
+const composerLabel = "Message"
 
 // composer is the lens under the transcript: pictures, the input, and its attachment control.
 func (x *ExtensionChat) composer(c *ui.Context, k *design.TokenSet) {
@@ -130,9 +155,10 @@ func (x *ExtensionChat) composer(c *ui.Context, k *design.TokenSet) {
 		if len(x.images) > 0 {
 			attachmentsRow(c, x.images, x.removeImage)
 		}
-		ui.TextAreaBase(c, &x.draft).Bind(&x.input).Lines(1, 6).Placeholder(placeholder).
+		input := ui.TextAreaBase(c, &x.draft).Bind(&x.input).Lines(1, 6).Placeholder(placeholder).
 			PlaceholderColor(k.Tertiary).FontSize(13).TextColor(k.Strong).Padding(8, design.ControlPad).
-			OnTextKey(x.composerKey)
+			OnTextKey(x.composerKey).Label(composerLabel)
+		x.composing = input.Composing()
 		if x.attaches() {
 			ui.Row(c).Padding(0, 6, 6, 6).AlignItems(ui.Center).Gap(4).Children(func() {
 				attachButton(c, x.spec.PickImages, x.addImages)
@@ -162,7 +188,8 @@ func (x *ExtensionChat) removeImage(index int) {
 	x.images = append(x.images[:index:index], x.images[index+1:]...)
 }
 
-// composerKey answers the composer's text: Enter sends what is typed, Shift+Enter breaks the line.
+// composerKey answers the composer's text: Enter sends what is typed, Shift+Enter breaks the line. Enter never allows a
+// waiting question, so a stray or queued Enter cannot approve anything.
 func (x *ExtensionChat) composerKey(key ui.TextKey) bool {
 	if key.Key != ui.KeyEnter || key.Mods != 0 {
 		return false
@@ -173,11 +200,14 @@ func (x *ExtensionChat) composerKey(key ui.TextKey) bool {
 	return true
 }
 
-// send hands the typed text and the attached pictures to the view. A message needs text or a picture, or an empty Enter
-// that allows the tool call waiting for the user.
+// send hands the typed text and the attached pictures to the view. A message needs text or a picture: an empty or blank
+// composer sends nothing and answers nothing.
 func (x *ExtensionChat) send(text string) bool {
 	text = strings.TrimSpace(text)
-	if !x.canSend(text) || x.spec.Send == nil || (x.streaming() && !x.awaitingAnswer()) {
+	if text == "" && len(x.images) == 0 {
+		return false
+	}
+	if x.spec.Send == nil || (x.streaming() && !x.awaitingAnswer()) {
 		return false
 	}
 	x.page.list.ScrollToEnd()
@@ -187,7 +217,7 @@ func (x *ExtensionChat) send(text string) bool {
 }
 
 func (x *ExtensionChat) canSend(text string) bool {
-	return text != "" || len(x.images) > 0 || x.awaitingAnswer()
+	return text != "" || len(x.images) > 0
 }
 
 func (x *ExtensionChat) awaitingAnswer() bool {
@@ -201,11 +231,11 @@ func (x *ExtensionChat) streaming() bool {
 
 func (x *ExtensionChat) hasTierPicker() bool { return x.spec.ChooseTier != nil }
 
+// footerPrimary runs the footer's primary button: the action primaryKey bound when it drew the button, so a click on
+// Allow answers the question the footer showed, never one that started to wait since.
 func (x *ExtensionChat) footerPrimary() {
-	if x.streaming() && x.spec.Stop != nil {
-		x.spec.Stop(x.host)
-	} else {
-		x.send(x.draft)
+	if x.footerRun != nil {
+		x.footerRun()
 	}
 }
 
@@ -230,7 +260,10 @@ func (x *ExtensionChat) tierPicker(c *ui.Context) {
 func (x *ExtensionChat) actions() []search.Action {
 	var out []search.Action
 	if x.spec.Actions != nil {
-		out = x.spec.Actions()
+		out = append(out, x.spec.Actions()...)
+	}
+	if request := x.showFullRequestAction(); request != nil {
+		out = append(out, *request)
 	}
 	out = append(out, x.messageCopyActions()...)
 	out = withThinkingRow(out, x.thinkingAction())
@@ -284,14 +317,23 @@ func (x *ExtensionChat) sideFor() *palette.Side {
 	return x.side
 }
 
-// primaryKey is the footer's primary action: Stop while a reply streams, Send while there is something to send, and
-// none otherwise, because the footer shows only actions that can run.
+// primaryKey is the footer's primary action, bound to what it shows: Stop while a reply streams, Send while there is
+// something to send, Allow with its own shortcut while a question waits and the composer is empty, and none otherwise,
+// because the footer shows only actions that can run. It never says Send for an action that allows.
 func (x *ExtensionChat) primaryKey() *design.KeyHint {
-	if x.streaming() && x.spec.Stop != nil {
+	x.footerRun = nil
+	switch {
+	case x.streaming() && x.spec.Stop != nil:
+		x.footerRun = func() { x.spec.Stop(x.host) }
 		return &design.KeyHint{Title: "Stop", Emphasized: true}
+	case x.canSend(strings.TrimSpace(x.draft)):
+		x.footerRun = func() { x.send(x.draft) }
+		return &design.KeyHint{Title: "Send", Key: palette.KeyLabel("↵"), Emphasized: true}
+	case x.canAllow():
+		token := x.waitingQuestionToken()
+		x.footerRun = func() { x.allowQuestion(x.host, token) }
+		hint := allowHint(token)
+		return &hint
 	}
-	if !x.canSend(strings.TrimSpace(x.draft)) {
-		return nil
-	}
-	return &design.KeyHint{Title: "Send", Key: palette.KeyLabel("↵"), Emphasized: true}
+	return nil
 }

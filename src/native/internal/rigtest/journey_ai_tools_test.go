@@ -41,9 +41,10 @@ return ctx.Tools().Call("nevermind.snippets", "delete-snippet", map[string]any{"
 )
 
 // TestJourneyAIProgramUsesSnippetsAndQuicklinksTools (#330): the AI lists the extensions' tools, creates a snippet and a
-// quicklink without asking (Write), and a second snippet with the same keyword is refused before anyone is asked. The
-// Snippets command shows the one snippet, and typing the quicklink's keyword at the root offers it. A second chat
-// deletes the snippet, a Destructive tool that asks every time: Ctrl+D keeps it, Enter deletes it.
+// quicklink without asking (Write), and a second snippet with the same keyword is refused before anyone is asked; the
+// model reads the host's reason, never the extension's. The Snippets command shows the one snippet, and typing the
+// quicklink's keyword at the root offers it. A second chat deletes the snippet, a Destructive tool that asks every time:
+// Ctrl+D keeps it, Ctrl+Enter deletes it.
 func TestJourneyAIProgramUsesSnippetsAndQuicklinksTools(t *testing.T) {
 	app, fake := launchSignedInWithScript(t, "", scriptOf(
 		programTurn(t, "call_tools_list", listEveryTool, aiToolsListed),
@@ -65,7 +66,8 @@ func TestJourneyAIProgramUsesSnippetsAndQuicklinksTools(t *testing.T) {
 
 	askFollowUp(t, app, "Save another one with the same keyword")
 	waitForTurnEnd(t, app, aiSnippetConflict)
-	modelReceived(t, fake, "is already used by")
+	modelReceived(t, fake, "the user sees the extension's own message")
+	modelNeverReceived(t, fake, "is already used by")
 	shoot(t, app, "ai-tools-1-keyword-conflict-refused-without-asking")
 
 	askFollowUp(t, app, "Add a docs quicklink")

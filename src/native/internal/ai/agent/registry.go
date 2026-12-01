@@ -37,7 +37,22 @@ type Tool struct {
 	PathArgs []string
 	// Summarize returns the one-line summary of a call's arguments shown in the transcript. Nil shows nothing.
 	Summarize func(args json.RawMessage) string
-	Run       RunFunc
+	// Prepare resolves, before the user is asked, exactly what a call acts on, such as the one installed app a name
+	// matches. The question shows the prepared input, the user's refusal covers the prepared target, and the call runs
+	// the prepared run, so nothing is looked up again between the answer and the run. An error fails the call unasked.
+	Prepare func(args json.RawMessage) (Prepared, error)
+	Run     RunFunc
+}
+
+// Prepared is what a tool's Prepare resolved a call to.
+type Prepared struct {
+	// Input is the summary the question and the transcript show; empty keeps the tool's Summarize.
+	Input string
+	// Target names what the call acts on in one form for every spelling of it; empty names the call by its canonical
+	// arguments.
+	Target string
+	// Run runs the call on exactly what was resolved; nil runs the tool's own Run.
+	Run RunFunc
 }
 
 // Registry is the set of tools a turn may offer and run. Names are unique and keep their registration order.

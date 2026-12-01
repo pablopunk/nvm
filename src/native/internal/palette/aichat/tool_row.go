@@ -9,8 +9,9 @@ import (
 	"time"
 )
 
+// awaitingCopy sits beside the Allow button and names the key that refuses. Enter alone answers nothing.
 func awaitingCopy() string {
-	return "Waiting for you. Enter allows it, " + palette.KeyLabel("⌃D") + " refuses it."
+	return "Waiting for you. " + palette.KeyLabel("⌃D") + " refuses it."
 }
 
 // activity has one stable home above the composer. Completed tool protocol entries never become conversation rows.
@@ -50,9 +51,16 @@ func (x *ExtensionChat) activity(c *ui.Context) {
 				ui.Text(c, m.Tool.Outcome).FontSize(12).TextColor(k.Strong).MaxLines(3)
 			}
 			if m.Tool.Input != "" {
-				ui.Text(c, m.Tool.Input).FontSize(11).TextColor(k.Muted).MaxLines(2)
+				request, cut := compactRequest(m.Tool.Input)
+				ui.Text(c, request).FontSize(11).TextColor(k.Muted).MaxLines(2)
+				if cut {
+					ui.Text(c, fullRequestHint()).FontSize(11).TextColor(k.Muted)
+				}
 			}
-			ui.Text(c, awaitingCopy()).FontSize(11).TextColor(k.Muted)
+			ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
+				x.allowButton(c)
+				ui.Text(c, awaitingCopy()).FontSize(11).TextColor(k.Muted)
+			})
 		}
 	})
 }

@@ -41,11 +41,10 @@ func (s *Service) apply(id string, r *run, event agent.Event) {
 	case agent.EventToolStart:
 		s.startToolRun(id, event.Call)
 	case agent.EventApproval:
-		r.pending = event.Call.ID
-		s.setToolStatus(id, event.Call.ID, StatusAwaiting, "")
+		s.awaitQuestion(id, r, event.Call.ID)
 	case agent.EventToolEnd:
 		if r.pending == event.Call.ID {
-			r.pending = ""
+			r.awaitNothing()
 		}
 		s.endToolRun(id, event)
 	}

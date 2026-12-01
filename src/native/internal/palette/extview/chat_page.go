@@ -93,6 +93,10 @@ func (s *Session) chatSpec() aichat.ExtensionChatSpec {
 			s.submit(h, api.Invocation{Ref: submit, Form: api.FormValues{"message": {Kind: api.FormText, Text: text}}, Images: apiChatImages(images)}, nil)
 		}
 	}
+	if s.allowsShownCalls() {
+		out.Allow = s.allowShownQuestion
+		out.QuestionWaits = s.storeWaitsOnQuestion
+	}
 	if spec.Stop != nil {
 		stop := *spec.Stop
 		out.Stop = func(h search.Host) { s.submit(h, api.Invocation{Ref: stop}, nil) }
@@ -160,6 +164,7 @@ func chatMessage(m api.ChatMessage, now time.Time) chat.Message {
 	case m.Tool != nil:
 		return chat.Message{Author: chat.AuthorTool, Status: toolStatus(m.Tool.Status), At: now, Tool: &chat.ToolRun{
 			CallID: m.Tool.CallID, Name: m.Tool.Name, Label: cmp.Or(m.Tool.Label, m.Tool.Name), Input: m.Tool.Detail, Outcome: m.Tool.Result,
+			ApprovalToken: m.Tool.ApprovalToken,
 		}}
 	case m.Role == "user":
 		return chat.Message{Author: chat.AuthorUser, Text: m.Content, Images: chatImages(m.Images), At: now, Status: chat.StatusComplete}

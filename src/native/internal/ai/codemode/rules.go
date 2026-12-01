@@ -25,6 +25,9 @@ type rule struct {
 	label string
 	// describe is the detail under the label, and the question text of an approval.
 	describe func(g *gate, call protocol.ServiceCall) string
+	// subject, when set, is the payload-free name of the call the model's journal uses in place of describe, for a
+	// rule whose description is for the user's approval only, such as words an extension wrote from private data.
+	subject func(g *gate, call protocol.ServiceCall) string
 	// journal is what happened, from the host's reply.
 	journal func(g *gate, call protocol.ServiceCall, reply protocol.ServiceReply) string
 	// prepare, when set, has the host prepare the call before it is described or asked about, and returns the call to
@@ -33,6 +36,9 @@ type rule struct {
 	// classify, when set, replaces class with the class of the call prepare planned, and names the scope a question
 	// asked once covers. The host decides both, as for an extension's AI tool; an unplanned call keeps class.
 	classify func(g *gate) (Class, string)
+	// runsExtensionCode marks a call an extension's own code answers, such as an AI tool's. Its failure's words are the
+	// extension's, so the model reads a reason the host wrote, with the error code.
+	runsExtensionCode bool
 }
 
 // programRules are every operation a program may use, the allowlist of the gate.
@@ -81,6 +87,15 @@ func (r rule) classified(g *gate, k key) (rule, string) {
 	}
 	r.class = class
 	return r, scope
+}
+
+// journalSubject is how the model's journal names the call: the payload-free subject when the rule's description is
+// approval-only, and the description otherwise.
+func (r rule) journalSubject(g *gate, call protocol.ServiceCall) string {
+	if r.subject != nil {
+		return r.subject(g, call)
+	}
+	return r.describe(g, call)
 }
 
 func describeNothing(*gate, protocol.ServiceCall) string { return "" }

@@ -24,8 +24,8 @@ func TestAllowedCallRunsAfterTheUserAllowsIt(t *testing.T) {
 	if runs.Load() != 0 {
 		t.Fatal("the confirmed call ran before the user allowed it")
 	}
-	if err := f.svc.Decide(chat.ID, true); err != nil {
-		t.Fatalf("Decide: %v", err)
+	if err := f.answerWaiting(chat.ID, true); err != nil {
+		t.Fatalf("answer: %v", err)
 	}
 	f.awaitTurn(chat.ID)
 	if runs.Load() != 1 || !hasToolWith(f.messages(chat.ID), StatusComplete) {
@@ -46,8 +46,8 @@ func TestRefusedCallNeverRunsAndTheModelIsTold(t *testing.T) {
 		t.Fatal(err)
 	}
 	f.awaitState(func(messages []Message) bool { return hasToolWith(messages, StatusAwaiting) })
-	if err := f.svc.Decide(chat.ID, false); err != nil {
-		t.Fatalf("Decide: %v", err)
+	if err := f.answerWaiting(chat.ID, false); err != nil {
+		t.Fatalf("answer: %v", err)
 	}
 	f.awaitTurn(chat.ID)
 	if runs.Load() != 0 || !hasToolWith(f.messages(chat.ID), StatusRefused) {
@@ -62,8 +62,8 @@ func TestRefusedCallNeverRunsAndTheModelIsTold(t *testing.T) {
 func TestDecideWithoutAPendingCallIsRefused(t *testing.T) {
 	f := newScriptedFixture(t, Toolset{}, fixtures.NewScriptedBackend())
 	chat := f.newChat()
-	if err := f.svc.Decide(chat.ID, true); err != ErrNothingToDecide {
-		t.Fatalf("Decide = %v, want ErrNothingToDecide", err)
+	if err := f.answerWaiting(chat.ID, true); err != ErrNothingToDecide {
+		t.Fatalf("an answer = %v, want ErrNothingToDecide", err)
 	}
 }
 
@@ -109,8 +109,8 @@ func TestStopWhileAToolRunsCancelsItsRow(t *testing.T) {
 	}
 }
 
-// TestAnAnswerForOneCallDoesNotAnswerAnother checks that an answer names its call: an answer meant for another call is
-// refused and the waiting call still waits, and the answer that names it runs it.
+// TestAnAnswerForOneCallDoesNotAnswerAnother checks that an answer names its call: an allow or a refusal meant for another
+// call is refused and the waiting call still waits, and the allow that names it runs it.
 func TestAnAnswerForOneCallDoesNotAnswerAnother(t *testing.T) {
 	var runs atomic.Int32
 	backend := fixtures.NewScriptedBackend(
@@ -123,17 +123,100 @@ func TestAnAnswerForOneCallDoesNotAnswerAnother(t *testing.T) {
 		t.Fatal(err)
 	}
 	f.awaitState(func(messages []Message) bool { return hasToolWith(messages, StatusAwaiting) })
-	if err := f.svc.DecideCall(chat.ID, "another-call", true); err != ErrNothingToDecide {
-		t.Fatalf("DecideCall for another call = %v, want ErrNothingToDecide", err)
+	pending, _ := f.svc.PendingApproval(chat.ID)
+	stale := pending
+	stale.CallID = "another-call"
+	if err := f.svc.Approve(stale); err != ErrNothingToDecide {
+		t.Fatalf("an allow for another call = %v, want ErrNothingToDecide", err)
 	}
-	if !f.svc.Awaiting(chat.ID) || runs.Load() != 0 {
+	if err := f.svc.Refuse(chat.ID, "another-call"); err != ErrNothingToDecide {
+		t.Fatalf("a refusal for another call = %v, want ErrNothingToDecide", err)
+	}
+	if _, waiting := f.svc.PendingApproval(chat.ID); !waiting || runs.Load() != 0 {
 		t.Fatal("an answer for another call answered the waiting one")
 	}
-	if err := f.svc.DecideCall(chat.ID, "d1", true); err != nil {
-		t.Fatalf("DecideCall: %v", err)
+	if err := f.svc.Approve(pending); err != nil {
+		t.Fatalf("Approve: %v", err)
 	}
 	f.awaitTurn(chat.ID)
 	if runs.Load() != 1 {
 		t.Fatalf("runs = %d after the named allow", runs.Load())
 	}
+}
+
+// An allow taken from one turn never answers a later turn's call, even one with the same call ID.
+func TestAnAllowFromAnEarlierTurnIsRefused(t *testing.T) {
+	var runs atomic.Int32
+	call := fixtures.ToolCall{ID: "d1", Name: "delete", Arguments: []string{`{"text":"old"}`}}
+	backend := fixtures.NewScriptedBackend(fixtures.ToolCallReply("", call), fixtures.TextReply("Kept."),
+		fixtures.ToolCallReply("", call), fixtures.TextReply("Kept."))
+	f := newScriptedFixture(t, toolsOf(t, deleteTool(&runs)), backend)
+	chat := f.newChat()
+	if err := f.svc.Send(chat.ID, "delete old"); err != nil {
+		t.Fatal(err)
+	}
+	f.awaitState(func(messages []Message) bool { return hasToolWith(messages, StatusAwaiting) })
+	earlier, _ := f.svc.PendingApproval(chat.ID)
+	if err := f.answerWaiting(chat.ID, false); err != nil {
+		t.Fatal(err)
+	}
+	f.awaitTurn(chat.ID)
+	if err := f.svc.Regenerate(chat.ID); err != nil {
+		t.Fatal(err)
+	}
+	f.awaitState(func(messages []Message) bool { return hasToolWith(messages, StatusAwaiting) })
+	if err := f.svc.Approve(earlier); err != ErrNothingToDecide {
+		t.Fatalf("an allow from the earlier turn = %v, want ErrNothingToDecide", err)
+	}
+	if _, waiting := f.svc.PendingApproval(chat.ID); !waiting || runs.Load() != 0 {
+		t.Fatal("an allow from the earlier turn ran the later call")
+	}
+	f.svc.Stop(chat.ID)
+	f.awaitTurn(chat.ID)
+}
+
+// A model that reuses a call ID within one turn asks a new question: the allow of the first question never answers the
+// second, and the transcript row of each question carries that question's own token.
+func TestAnAllowOfAnEarlierQuestionInTheSameTurnIsRefused(t *testing.T) {
+	var runs atomic.Int32
+	call := fixtures.ToolCall{ID: "d1", Name: "delete", Arguments: []string{`{"text":"old"}`}}
+	backend := fixtures.NewScriptedBackend(fixtures.ToolCallReply("", call), fixtures.ToolCallReply("", call), fixtures.TextReply("Done."))
+	f := newScriptedFixture(t, toolsOf(t, deleteTool(&runs)), backend)
+	chat := f.newChat()
+	if err := f.svc.Send(chat.ID, "delete old twice"); err != nil {
+		t.Fatal(err)
+	}
+	f.awaitState(func(messages []Message) bool { return hasToolWith(messages, StatusAwaiting) })
+	first, _ := f.svc.PendingApproval(chat.ID)
+	if token := awaitingToken(f.messages(chat.ID)); token == "" || token != first.Token {
+		t.Fatalf("the waiting row carries the token %q; want the question's %q", token, first.Token)
+	}
+	if err := f.svc.Approve(first); err != nil {
+		t.Fatalf("Approve: %v", err)
+	}
+	f.awaitState(func(messages []Message) bool { return runs.Load() == 1 && hasToolWith(messages, StatusAwaiting) })
+	second, _ := f.svc.PendingApproval(chat.ID)
+	if second.Turn != first.Turn || second.CallID != first.CallID || second.Token == first.Token {
+		t.Fatalf("second question %+v; want the same turn and call under a token other than %+v", second, first)
+	}
+	if token := awaitingToken(f.messages(chat.ID)); token != second.Token {
+		t.Fatalf("the waiting row carries the token %q; want the second question's %q", token, second.Token)
+	}
+	if err := f.svc.Approve(first); err != ErrNothingToDecide {
+		t.Fatalf("the first question's allow = %v, want ErrNothingToDecide", err)
+	}
+	if runs.Load() != 1 {
+		t.Fatalf("runs = %d; the first question's allow ran the second call", runs.Load())
+	}
+	f.svc.Stop(chat.ID)
+	f.awaitTurn(chat.ID)
+}
+
+func awaitingToken(messages []Message) string {
+	for _, message := range messages {
+		if message.Status == StatusAwaiting && message.Tool != nil {
+			return message.Tool.ApprovalToken
+		}
+	}
+	return ""
 }

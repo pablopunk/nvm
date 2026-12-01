@@ -9,12 +9,16 @@ import (
 // run is one turn in flight. Its loop runs on its own goroutine; pending names the tool call that waits for the user's
 // answer. Only the UI thread reads or writes pending and the fields that log the turn.
 type run struct {
-	turn    *agent.Turn
-	pending string
-	kind    Kind
-	tier    Tier
-	started time.Time
-	steps   int
+	turn *agent.Turn
+	// number tells this turn apart from every other turn of the service, so an answer meant for one turn's call never
+	// reaches a later turn's call with the same ID.
+	number       uint64
+	pending      string
+	pendingToken string
+	kind         Kind
+	tier         Tier
+	started      time.Time
+	steps        int
 	// extensionClaims reserves builder targets until this turn settles, including while cancellation drains.
 	extensionClaims map[string]bool
 	builderTurn     *BuilderTurn

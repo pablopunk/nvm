@@ -12,6 +12,9 @@ type KeyHint struct {
 	Key string
 	// Emphasized makes the primary action stand out from secondary controls.
 	Emphasized bool
+	// Identity, when set, keys the hint's button, so a press on the button of one identity never clicks the button of
+	// another, such as the Allow of a later question drawn in the same place.
+	Identity string
 }
 
 // FooterData is the status bar under the palette: where the user is, and what Enter and the action menu do.
@@ -97,6 +100,9 @@ func footerButton(c *ui.Context, hint *KeyHint, action func()) {
 		right = InnerInset
 	}
 	button := ui.ButtonBase(c).Height(InnerHeight).Radius(InnerRadius).Padding(0, right, 0, 10)
+	if hint.Identity != "" {
+		button = button.Key(hint.Identity)
+	}
 	hovered := action != nil && button.Hovered()
 	color := k.Strong
 	if hint.Emphasized {

@@ -143,12 +143,16 @@ type Deps struct {
 
 // ChatPages is the chat store as the chat actions use it. Start creates a chat of kind (conversation or builder), bound to
 // extension when it is not empty, and sends prompt first when it is not empty; it returns the chat's ID. The built-in shows
-// the chat, so the store never builds a page. Send with an empty text and no pictures allows a tool call that waits.
+// the chat, so the store never builds a page. Send with an empty text and no pictures sends nothing. Refuse refuses the
+// waiting call callID. Only the host allows a call: PendingApproval and Approve serve the Allow of the built-in chat page,
+// bound to the question token its transcript row shows, and no extension action reaches them.
 type ChatPages interface {
 	Start(kind, prompt, extension string) (chatID string, err error)
 	Send(chatID, text string, images []chat.Image) error
 	Regenerate(chatID string) error
-	Decide(chatID, callID string, allow bool) error
+	Refuse(chatID, callID string) error
+	PendingApproval(chatID string) (chat.Approval, bool)
+	Approve(approval chat.Approval) error
 	Stop(chatID string)
 	SetTier(chatID string, tier chat.Tier) error
 	Remove(chatID string) error

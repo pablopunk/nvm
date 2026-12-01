@@ -124,16 +124,13 @@ func startedChatKind(kind string) (chat.Kind, chat.Tier) {
 	return chat.KindConversation, chat.TierFast
 }
 
-// Send sends text and pictures to the chat with id, as its composer does. Empty text with no pictures allows the tool
-// call that waits, as Enter on an empty composer does.
+// Send sends text and pictures to the chat with id, as its composer does. Empty text with no pictures sends nothing and
+// never answers a tool call that waits: only the host's own Allow does.
 func (c extensionChatPages) Send(chatID, text string, images []chat.Image) error {
 	if c.p.chats == nil {
 		return errChatsUnavailable
 	}
 	if text == "" && len(images) == 0 {
-		if c.p.chats.Awaiting(chatID) {
-			return c.p.chats.Decide(chatID, true)
-		}
 		return nil
 	}
 	return c.p.chats.SendWithImages(chatID, text, images)
@@ -162,12 +159,28 @@ func (c extensionChatPages) Regenerate(chatID string) error {
 	return c.p.chats.Regenerate(chatID)
 }
 
-// Decide answers the tool call the chat with id waits on: allowed or refused.
-func (c extensionChatPages) Decide(chatID, callID string, allow bool) error {
+// Refuse refuses the tool call callID the chat with id waits on.
+func (c extensionChatPages) Refuse(chatID, callID string) error {
 	if c.p.chats == nil {
 		return errChatsUnavailable
 	}
-	return c.p.chats.DecideCall(chatID, callID, allow)
+	return c.p.chats.Refuse(chatID, callID)
+}
+
+// PendingApproval is the tool call the chat with id waits on, for the host's own Allow.
+func (c extensionChatPages) PendingApproval(chatID string) (chat.Approval, bool) {
+	if c.p.chats == nil {
+		return chat.Approval{}, false
+	}
+	return c.p.chats.PendingApproval(chatID)
+}
+
+// Approve allows exactly the waiting call approval names.
+func (c extensionChatPages) Approve(approval chat.Approval) error {
+	if c.p.chats == nil {
+		return errChatsUnavailable
+	}
+	return c.p.chats.Approve(approval)
 }
 
 // Remove deletes the chat with id.
@@ -225,6 +238,9 @@ func apiChatTool(message chat.Message) *api.ChatTool {
 	tool := &api.ChatTool{Status: toolStatusWord(message.Status)}
 	if run := message.Tool; run != nil {
 		tool.Name, tool.Result, tool.CallID, tool.Label, tool.Detail = run.Name, run.Outcome, run.CallID, run.Label, run.Input
+		if message.Status == chat.StatusAwaiting {
+			tool.ApprovalToken = run.ApprovalToken
+		}
 	}
 	return tool
 }

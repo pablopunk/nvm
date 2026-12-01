@@ -37,14 +37,30 @@ func (r *turnRun) runCalls(calls []backend.ToolCall) bool {
 	return true
 }
 
-// runCall reports one call from start to end: tool_start, any approval, then tool_end.
+// runCall reports one call from start to end: tool_start, any approval, then tool_end. It is the one dispatch every
+// engine's calls pass, so a call that arrives after the turn was stopped, such as one an external engine had queued,
+// ends cancelled before it is checked, asked or run.
 func (r *turnRun) runCall(call backend.ToolCall) callResult {
 	tool, known := r.setup.Tools.Lookup(call.Function.Name)
 	info := callInfoOf(call, tool, known)
+	if r.ctx.Err() != nil {
+		r.emit(Event{Kind: EventToolStart, Call: info})
+		outcome := stoppedBeforeItRan()
+		r.emit(Event{Kind: EventToolEnd, Call: info, Status: outcome.status, Result: outcome.result, Outcome: outcome.outcome})
+		return outcome
+	}
+	prepared, failure := r.check(call, tool, known)
+	if prepared.Input != "" {
+		info.Input = prepared.Input
+	}
 	r.emit(Event{Kind: EventToolStart, Call: info})
-	outcome := r.decideAndRun(call, tool, known, info)
+	outcome := failure
+	if outcome == nil {
+		decided := r.decideAndRun(call, tool, prepared, info)
+		outcome = &decided
+	}
 	r.emit(Event{Kind: EventToolEnd, Call: info, Status: outcome.status, Result: outcome.result, Outcome: outcome.outcome})
-	return outcome
+	return *outcome
 }
 
 // abandon reports the calls a cancelled turn did not run, and answers each one for the transcript.
@@ -57,34 +73,48 @@ func (r *turnRun) abandon(calls []backend.ToolCall) {
 	}
 }
 
-// decideAndRun checks a call in the order the host promises: the tool must exist, its arguments must match the schema,
-// the policy must allow it, the user must allow it when the tool asks, and only then does it run.
-func (r *turnRun) decideAndRun(call backend.ToolCall, tool Tool, known bool, info CallInfo) callResult {
+// check settles a call in the order the host promises before anyone is asked: the tool must exist, its arguments must
+// match the schema, the policy must allow it, and a tool that prepares its target must resolve it. It returns the
+// prepared call, or the result of a call that fails here.
+func (r *turnRun) check(call backend.ToolCall, tool Tool, known bool) (Prepared, *callResult) {
 	if !known {
-		return callResult{status: CallFailed, result: call.Function.Name + " is not a registered tool", outcome: "Unknown tool"}
+		return Prepared{}, &callResult{status: CallFailed, result: call.Function.Name + " is not a registered tool", outcome: "Unknown tool"}
 	}
-	arguments := normalizedArguments(call.Function.Arguments)
-	if !isJSONObject(arguments) {
-		return callResult{status: CallFailed, result: "tool arguments must be a JSON object", outcome: "Invalid arguments"}
+	arguments := json.RawMessage(normalizedArguments(call.Function.Arguments))
+	if !isJSONObject(string(arguments)) {
+		return Prepared{}, &callResult{status: CallFailed, result: "tool arguments must be a JSON object", outcome: "Invalid arguments"}
 	}
-	if err := ValidateArguments(tool.Schema, json.RawMessage(arguments)); err != nil {
-		return callResult{status: CallFailed, result: err.Error(), outcome: "Invalid arguments"}
+	if err := ValidateArguments(tool.Schema, arguments); err != nil {
+		return Prepared{}, &callResult{status: CallFailed, result: err.Error(), outcome: "Invalid arguments"}
 	}
 	if decision := r.setup.Policy.Decide(call, tool); !decision.Allow {
-		return callResult{status: CallRefused, result: "tool call refused: " + decision.Reason, outcome: "Refused: " + decision.Reason}
+		return Prepared{}, &callResult{status: CallRefused, result: "tool call refused: " + decision.Reason, outcome: "Refused: " + decision.Reason}
 	}
+	if tool.Prepare == nil {
+		return Prepared{}, nil
+	}
+	prepared, err := tool.Prepare(arguments)
+	if err != nil {
+		return Prepared{}, &callResult{status: CallFailed, result: err.Error(), outcome: "Failed: " + err.Error()}
+	}
+	return prepared, nil
+}
+
+// decideAndRun runs a checked call: the user must allow it when the tool asks, the turn must still be live, and only
+// then does it run, on what the tool prepared when it prepared anything.
+func (r *turnRun) decideAndRun(call backend.ToolCall, tool Tool, prepared Prepared, info CallInfo) callResult {
 	if tool.Confirm {
-		asked := r.setup.Clock.Now()
-		allowed, cancelled := r.await(r.ctx, call.ID, info)
-		r.waited.Add(int64(r.setup.Clock.Now().Sub(asked)))
-		switch {
-		case cancelled:
-			return callResult{status: CallCancelled, result: abandonedResult, outcome: "Stopped before it ran"}
-		case !allowed:
-			return callResult{status: CallRefused, result: "The user did not allow this tool call.", outcome: "Refused by you"}
+		if refusal, allowed := r.confirm(call, prepared, info); !allowed {
+			return refusal
 		}
 	}
-	return r.run(tool, json.RawMessage(arguments), info)
+	if r.ctx.Err() != nil {
+		return stoppedBeforeItRan()
+	}
+	if prepared.Run != nil {
+		tool.Run = prepared.Run
+	}
+	return r.run(tool, json.RawMessage(normalizedArguments(call.Function.Arguments)), info)
 }
 
 // await asks the user to allow a call and waits for the answer or the end of ctx, which is the turn's context or one

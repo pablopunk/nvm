@@ -8,40 +8,61 @@ import (
 	"github.com/pablopunk/nvm/native/internal/search"
 )
 
-// awaitingToolSpec is a transcript whose newest tool call waits for the user's answer, and a Send that records each
-// message the composer hands it.
-func awaitingToolSpec(sent *[]string) ExtensionChatSpec {
+// awaitingToolSpec is a transcript whose newest tool call, c1, waits for the user's answer to the question q1, with a
+// Send that records each message the composer hands the view and a host Allow that records each token it is given.
+func awaitingToolSpec(sent, allowed *[]string) ExtensionChatSpec {
 	return ExtensionChatSpec{
 		Messages: []chat.Message{
 			{Author: chat.AuthorUser, Text: "Read my clipboard"},
-			{Author: chat.AuthorTool, Status: chat.StatusAwaiting, Tool: &chat.ToolRun{Name: "read_clipboard", Label: "read_clipboard"}},
+			{Author: chat.AuthorTool, Status: chat.StatusAwaiting, Tool: &chat.ToolRun{CallID: "c1", Name: "read_clipboard", Label: "read_clipboard", ApprovalToken: "q1"}},
 		},
-		Send: func(_ search.Host, text string, _ []chat.Image) { *sent = append(*sent, text) },
+		Send:  func(_ search.Host, text string, _ []chat.Image) { *sent = append(*sent, text) },
+		Allow: func(_ search.Host, token string) { *allowed = append(*allowed, token) },
 	}
 }
 
-// TestEmptyEnterSendsAnEmptyMessageWhileAToolCallWaits checks that Enter on an empty composer reaches the view's Send,
-// which allows the waiting tool call, instead of being dropped by the composer.
-func TestEmptyEnterSendsAnEmptyMessageWhileAToolCallWaits(t *testing.T) {
-	var sent []string
-	x := NewExtensionChat(nil, func() time.Time { return goldenNow })
-	x.SetSpec(awaitingToolSpec(&sent))
-	if !x.send("") {
-		t.Fatal("Enter on an empty composer did not send while a tool call waits")
+// Enter on an empty or blank composer does nothing while a question waits: it neither sends nor allows, and the footer
+// offers Allow under its own shortcut, never Send.
+func TestEmptyEnterNeverAllows(t *testing.T) {
+	for _, typed := range []string{"", "   ", "\n\t "} {
+		var sent, allowed []string
+		x := NewExtensionChat(nil, func() time.Time { return goldenNow })
+		x.SetSpec(awaitingToolSpec(&sent, &allowed))
+		x.draft = typed
+		if x.send(typed) || len(sent)+len(allowed) != 0 {
+			t.Fatalf("Enter on %q sent %q and allowed %q; want nothing", typed, sent, allowed)
+		}
+		if hint := x.primaryKey(); hint == nil || hint.Title != allowTitle || hint.Key == "↵" {
+			t.Fatalf("the footer offers %+v over %q; want Allow under its own shortcut", hint, typed)
+		}
 	}
-	if len(sent) != 1 || sent[0] != "" {
-		t.Fatalf("sent = %q, want one empty message for the view to allow the call", sent)
+}
+
+// Without the host's Allow, as in an extension's own chat view, nothing offers to allow.
+func TestNothingAllowsWithoutTheHostsAllow(t *testing.T) {
+	var sent, allowed []string
+	spec := awaitingToolSpec(&sent, &allowed)
+	spec.Allow = nil
+	x := NewExtensionChat(nil, func() time.Time { return goldenNow })
+	x.SetSpec(spec)
+	if x.send("") || len(sent) != 0 || x.primaryKey() != nil {
+		t.Fatalf("an empty composer sent %q", sent)
+	}
+	for _, action := range x.actions() {
+		if action.Title == allowTitle {
+			t.Fatal("the panel offered Allow without the host's")
+		}
 	}
 }
 
 // TestEmptyEnterSendsNothingWithoutAWaitingToolCall keeps an empty composer inert when no tool call waits.
 func TestEmptyEnterSendsNothingWithoutAWaitingToolCall(t *testing.T) {
-	var sent []string
-	spec := awaitingToolSpec(&sent)
+	var sent, allowed []string
+	spec := awaitingToolSpec(&sent, &allowed)
 	spec.Messages = spec.Messages[:1]
 	x := NewExtensionChat(nil, func() time.Time { return goldenNow })
 	x.SetSpec(spec)
-	if x.send("") || len(sent) != 0 {
-		t.Fatalf("an empty composer sent %q with no tool call waiting", sent)
+	if x.send("") || len(sent)+len(allowed) != 0 || x.primaryKey() != nil {
+		t.Fatalf("an empty composer sent %q and allowed %q with no tool call waiting", sent, allowed)
 	}
 }

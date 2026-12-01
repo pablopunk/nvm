@@ -13,14 +13,15 @@ const (
 	toolStatusWaiting = "waiting"
 )
 
-// chatActions is the action menu of a transcript, in the order the desktop app lists it: the answers a waiting tool call
-// needs, then Ask Again, the copies, Stop while a reply streams, the tier, New Chat, Delete Chat, the review of the
-// extension a builder chat wrote, and one Retry row per earlier answer of a conversation.
+// chatActions is the action menu of a transcript, in the order the desktop app lists it: Refuse while a tool call waits
+// (the host adds its own Allow, which no extension can give), then Ask Again, the copies, Stop while a reply streams, the
+// tier, New Chat, Delete Chat, the review of the extension a builder chat wrote, and one Retry row per earlier answer of
+// a conversation.
 func chatActions(detail api.ChatDetail) []api.Action {
 	id := detail.ID
 	var out []api.Action
 	if callID, waiting := waitingCall(detail.Messages); waiting {
-		out = append(out, answerAction(api.ChatAllow, id, callID, "Allow", ""), answerAction(api.ChatRefuse, id, callID, "Refuse", shortcutRefuse))
+		out = append(out, answerAction(api.ChatRefuse, id, callID, "Refuse", shortcutRefuse))
 	}
 	busy := replyStreams(detail.Messages)
 	if !busy && lastText(detail.Messages, "user") != "" {
@@ -91,7 +92,7 @@ func waitingCall(messages []api.ChatMessage) (string, bool) {
 	return "", false
 }
 
-// answerAction allows or refuses the waiting call callID and no other.
+// answerAction refuses the waiting call callID and no other.
 func answerAction(op, chatID, callID, title, shortcut string) api.Action {
 	action := chatOpAction(op, chatID, title, shortcut)
 	action.Chat.CallID = callID

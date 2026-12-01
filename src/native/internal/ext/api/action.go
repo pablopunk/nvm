@@ -63,9 +63,10 @@ const (
 const AccountSignIn = "sign-in"
 
 // Ops of the chat action. Open shows a chat, New starts one with a prompt, Continue sends a message and shows the chat
-// (an empty message allows a tool call that waits), Stop ends a reply that streams, Tier changes the chat's model tier,
-// Remove deletes a chat the user asked to remove, Again drops the last reply and asks the last question again, and
-// Allow and Refuse answer a tool call that waits. Retry leaves the chat and its later messages as they are, starts a new
+// (an empty message sends nothing), Stop ends a reply that streams, Tier changes the chat's model tier, Remove deletes a
+// chat the user asked to remove, Again drops the last reply and asks the last question again, and Refuse refuses the
+// tool call that waits. Allow is refused for every extension: only the host's own Allow on the chat page, bound to the
+// call it shows, allows an AI tool call. Retry leaves the chat and its later messages as they are, starts a new
 // chat from the request the answer at ChatAction.Index replied to, and shows the new chat while it regenerates that answer.
 const (
 	ChatOpen     = "open"

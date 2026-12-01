@@ -32,7 +32,7 @@ return bound.Label, nil`
 )
 
 // TestJourneyAIProgramSetsAGlobalShortcut (#324): the AI binds Clipboard History to a global shortcut. The approval row
-// names the command; Ctrl+D refuses the first try and the model hears the decline, Enter allows the second, and the
+// names the command; Ctrl+D refuses the first try and the model hears the decline, Ctrl+Enter allows the second, and the
 // new shortcut, pressed on the desktop, opens Clipboard History with the copied text.
 func TestJourneyAIProgramSetsAGlobalShortcut(t *testing.T) {
 	app, fake := launchSignedInWithScript(t, "", scriptOf(
@@ -77,7 +77,7 @@ const (
 )
 
 // TestJourneyAIProgramAddsAndRemovesAnAlias (#326): the AI adds the alias zzq to Clipboard History. Ctrl+D refuses the
-// first try, Enter allows the second, and a third try is refused before anyone is asked because the alias is taken.
+// first try, Ctrl+Enter allows the second, and a third try is refused before anyone is asked because the alias is taken.
 // Typing zzq at the root then finds Clipboard History. A second chat removes the alias, and zzq finds it no more.
 func TestJourneyAIProgramAddsAndRemovesAnAlias(t *testing.T) {
 	app, fake := launchSignedInWithScript(t, "", scriptOf(
