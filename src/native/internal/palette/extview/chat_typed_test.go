@@ -29,6 +29,11 @@ func (c *grantRecordingChats) Start(_, prompt, _ string) (string, error) {
 	return "c2", nil
 }
 
+func (c *grantRecordingChats) StartTyped(prompt string) (string, error) {
+	c.typed = append(c.typed, prompt)
+	return "c3", nil
+}
+
 // composerSession is a chat view whose submit the owner answers with a continue that sends reply as the message, with
 // replyImages, as the built-in does with the composer's text.
 func composerSession(chats ChatPages, reply func(typed string) api.ChatAction) *Session {
@@ -88,5 +93,23 @@ func TestTheTypedTextIsSpentByOneSend(t *testing.T) {
 	s.chatOperation(continueAction, "Continue Chat").Run(&fakeHost{})
 	if len(chats.typed) != 1 || len(chats.sent) != 1 {
 		t.Fatalf("typed %q and sent %q; want one of each", chats.typed, chats.sent)
+	}
+}
+
+// A new chat's first message typed whole into its composer starts the chat as typed; one an extension seeds does not.
+func TestANewChatsTypedFirstMessageStartsTheChatAsTyped(t *testing.T) {
+	chats := &grantRecordingChats{}
+	invoke := func(_ string, in api.Invocation, done func(api.Result, *api.Failure)) {
+		if in.Ref.ID != "send" {
+			return
+		}
+		next := api.Action{Kind: api.ActionChat, Op: api.ChatNew, Chat: &api.ChatAction{Prompt: in.Form["message"].Text, Replace: true}}
+		done(api.Result{Next: &next}, nil)
+	}
+	s := NewSession(Deps{Chats: chats, Invoke: invoke}, "nevermind.ai-chats", chatFixtureView())
+	s.chatSpec().Send(&fakeHost{}, "open github.com", nil, true)
+	s.chatSpec().Send(&fakeHost{}, "open gitlab.com", nil, false)
+	if len(chats.typed) != 1 || chats.typed[0] != "open github.com" || len(chats.seeded) != 1 || chats.seeded[0] != "open gitlab.com" {
+		t.Fatalf("typed %q and seeded %q; want the typed message typed and the pasted one seeded", chats.typed, chats.seeded)
 	}
 }

@@ -19,9 +19,12 @@ func (s *Session) chatOperation(action api.Action, title string) search.Action {
 	payload := *action.Chat
 	switch action.Op {
 	case api.ChatNew:
+		if s.takeTypedComposerText(payload.Prompt, payload.Images) {
+			return s.startTypedChat(title, payload.Prompt, payload.Replace)
+		}
 		return s.startChat(title, kindConversation, payload.Prompt, "", payload.Replace)
 	case api.ChatContinue:
-		typed := s.takeTypedComposerText(payload)
+		typed := s.takeTypedComposerText(payload.Message, payload.Images)
 		return s.chatStep(title, payload.ChatID, func() error {
 			if typed {
 				return s.deps.Chats.SendTyped(payload.ChatID, payload.Message)

@@ -21,11 +21,24 @@ func (s *Session) submitComposerMessage(h search.Host, in api.Invocation, typed 
 	s.submitWithTypedText(h, in, nil, typed)
 }
 
-// takeTypedComposerText reports whether a continue action sends exactly the text the user just typed into this
-// session's composer, and spends that text, so only one send can carry it. A continue an extension starts on its own,
-// one with pictures, or one whose text differs from what was typed, is not typed.
-func (s *Session) takeTypedComposerText(payload api.ChatAction) bool {
+// takeTypedComposerText reports whether a new chat's prompt or a continue's message is exactly the text the user just
+// typed into this session's composer, and spends that text, so only one send can carry it. A message an extension
+// sends on its own, one with pictures, or one whose text differs from what was typed, is not typed.
+func (s *Session) takeTypedComposerText(message string, images []api.ChatImage) bool {
 	typed := s.typedComposerText
 	s.typedComposerText = ""
-	return typed != "" && payload.Message == typed && len(payload.Images) == 0
+	return typed != "" && message == typed && len(images) == 0
+}
+
+// startTypedChat starts a conversation whose first message is the text the user typed whole into a new chat's composer,
+// and shows it.
+func (s *Session) startTypedChat(title, prompt string, replace bool) search.Action {
+	return search.Action{Title: title, Dismiss: search.DismissNever, Run: func(h search.Host) {
+		id, err := s.deps.Chats.StartTyped(prompt)
+		if err != nil {
+			h.Toast(err.Error())
+			return
+		}
+		s.openChat(h, id, replace)
+	}}
 }
