@@ -129,6 +129,10 @@ func (e Extension) RunAction(ctx api.Context, in api.Invocation) (api.Result, er
 		return saveDictionary(ctx, in.EditorContent)
 	case refInstallModel:
 		return installDeviceModel(ctx)
+	case refRefreshSettings:
+		return refreshSettings(ctx)
+	case refCleanupNeedsAccount:
+		return sayCleanupNeedsAccount(ctx)
 	case refRetry:
 		return e.retry(ctx, args[argID])
 	case refRetryOnCloud:

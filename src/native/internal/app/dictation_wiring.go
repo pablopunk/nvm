@@ -157,8 +157,8 @@ func (d *extensionDictation) DeviceModel() api.DictationDeviceModel {
 	return d.engineFor().DeviceModel()
 }
 
-func (d *extensionDictation) InstallDeviceModel() {
-	d.engineFor().InstallDeviceModel()
+func (d *extensionDictation) InstallDeviceModel() error {
+	return d.engineFor().InstallDeviceModel()
 }
 
 func (d *extensionDictation) DeleteRecording(id string) error {

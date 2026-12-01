@@ -17,7 +17,7 @@ func TestFailureMessagesSayWhatToDo(t *testing.T) {
 		err  error
 		want string
 	}{
-		{"no microphone", platform.ErrNotFound, "No microphone was found"},
+		{"no microphone", platform.ErrNotFound, "set Microphone to System Default in Dictation Settings"},
 		{"microphone denied", platform.ErrDenied, "Microphone access is denied. Enable it in System Settings"},
 		{"microphone unsupported", platform.ErrUnsupported, "not available on this system yet"},
 		{"codec missing", fmt.Errorf("%w: %w", ErrCodec, platform.ErrUnsupported), "libopus"},

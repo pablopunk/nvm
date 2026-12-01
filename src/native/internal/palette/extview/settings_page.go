@@ -10,9 +10,26 @@ import (
 )
 
 // settingsPage draws a settings view. The rows are searched by their titles, and each row's values are read on every
-// search, so a change shows on the next frame.
+// search, so a change shows on the next frame. Leaving the page stops its refresh.
 func (s *Session) settingsPage() *palette.View {
-	return &palette.View{Title: s.view.Title, Placeholder: s.view.Placeholder, Search: s.settingItems}
+	return &palette.View{Title: s.view.Title, Placeholder: s.view.Placeholder, Search: s.settingItems, OnLeave: s.close}
+}
+
+// takeRefreshedViewWhole replaces the open view with a refresh's view when the two change as a whole: a chat, whose
+// transcript, tier and side page change together while a reply streams, and a settings page, whose rows say where
+// something the extension runs stands, such as a download.
+func (s *Session) takeRefreshedViewWhole(view *api.View) bool {
+	switch {
+	case view == nil:
+		return false
+	case view.Kind == api.ViewChat && view.Chat != nil:
+		s.chatRevision++
+	case view.Kind == api.ViewSettings && view.Settings != nil && s.view.Kind == api.ViewSettings:
+	default:
+		return false
+	}
+	s.view = *view
+	return true
 }
 
 // settingItems are the rows whose titles contain the query, as the host's settings view has always searched them.

@@ -36,7 +36,6 @@ type Settings struct {
 	Engine           api.DictationEngine
 }
 
-// engineChoices are where speech becomes text: the cloud, or the model on this device.
 var engineChoices = []api.SettingChoice{
 	{Value: string(api.DictationEngineCloud), Title: "Cloud"},
 	{Value: string(api.DictationEngineDevice), Title: "On This Device"},
@@ -67,7 +66,7 @@ func jsonOf(value any) json.RawMessage {
 	return raw
 }
 
-// readSettings reads each declared setting. A setting the host cannot read keeps its default.
+// A setting the host cannot read keeps its default.
 func readSettings(ctx api.Context) Settings {
 	settings := Settings{DeviceID: defaultDeviceID}
 	var engine string
@@ -91,7 +90,7 @@ func aiAvailable(ctx api.Context) bool {
 	return err == nil && available
 }
 
-// devicesOf lists the microphones the host knows. A host that cannot list them lists none.
+// A host that cannot list the microphones lists none.
 func devicesOf(ctx api.Context) []api.DictationDevice {
 	devices, err := ctx.Dictation().Devices()
 	if err != nil {

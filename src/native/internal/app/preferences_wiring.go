@@ -1,6 +1,7 @@
 package app
 
 import (
+	"encoding/json"
 	"maps"
 
 	"github.com/pablopunk/nvm/native/internal/ext/api"
@@ -14,7 +15,16 @@ import (
 // extensionPreferenceEditor reads and changes every extension's declared settings for extensions and conversation
 // programs. Saves run on the UI thread, which owns the Settings page's values; reads never wait for it.
 func (p *App) extensionPreferenceEditor() services.PreferenceEditor {
-	return manager.NewPreferenceEditor(p.preferenceSource, p.onUI, p.preferenceChanged, settingsChangedOnlyOnTheirPage())
+	editor := manager.NewPreferenceEditor(p.preferenceSource, p.onUI, p.preferenceChanged, settingsChangedOnlyOnTheirPage())
+	return editor.WithValueChecks(p.preferenceValueChecks())
+}
+
+// preferenceValueChecks refuse the values a declaration cannot: a Dictation microphone that is not connected.
+func (p *App) preferenceValueChecks() map[api.SettingRef]func(json.RawMessage) error {
+	microphone := api.SettingRef{Extension: dictbuiltin.ID, Setting: dictbuiltin.SettingDeviceID}
+	return map[api.SettingRef]func(json.RawMessage) error{
+		microphone: dictbuiltin.MicrophoneChoiceCheck(p.dictationEngine().Devices),
+	}
 }
 
 // settingsChangedOnlyOnTheirPage are the settings Preferences refuses to change: the ones a key recorder sets, and the

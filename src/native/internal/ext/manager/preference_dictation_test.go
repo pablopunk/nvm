@@ -93,3 +93,26 @@ func setPreferenceAsExtension(handler *services.Handler, setting string) protoco
 	ctx := protocol.WithRequestMethod(context.Background(), protocol.MethodRun)
 	return handler.Serve(ctx, protocol.ServiceCall{CallID: 1, Service: protocol.ServicePreferences, Op: protocol.OpSet, Args: args})
 }
+
+// A Preferences change of the microphone must name one that is connected, or "default".
+func TestPreferencesRefuseAMicrophoneThatIsNotConnected(t *testing.T) {
+	h := newHarness(t, func(opts *Options) { opts.BuiltIns = []api.Extension{dictbuiltin.New(dictbuiltin.Legacy{})} })
+	h.waitRunning(dictbuiltin.ID)
+	connected := func() ([]api.DictationDevice, error) {
+		return []api.DictationDevice{{ID: "mic-1", Title: "USB Mic"}}, nil
+	}
+	editor := NewPreferenceEditor(func() PreferenceSource { return h.m }, runAtOnce, nil, nil).WithValueChecks(
+		map[api.SettingRef]func(json.RawMessage) error{
+			{Extension: dictbuiltin.ID, Setting: dictbuiltin.SettingDeviceID}: dictbuiltin.MicrophoneChoiceCheck(connected),
+		})
+
+	if _, err := editor.Plan(context.Background(), dictbuiltin.ID, dictbuiltin.SettingDeviceID, json.RawMessage(`"mic-gone"`)); !errors.Is(err, api.ErrInvalidInput) {
+		t.Fatalf("plan of a missing microphone: %v; want it refused", err)
+	}
+	if _, err := editor.Set(context.Background(), dictbuiltin.ID, dictbuiltin.SettingDeviceID, json.RawMessage(`"mic-gone"`), ""); !errors.Is(err, api.ErrInvalidInput) {
+		t.Fatalf("set of a missing microphone: %v; want it refused", err)
+	}
+	if _, err := editor.Set(context.Background(), dictbuiltin.ID, dictbuiltin.SettingDeviceID, json.RawMessage(`"mic-1"`), ""); err != nil {
+		t.Fatalf("set of a connected microphone: %v", err)
+	}
+}

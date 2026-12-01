@@ -110,7 +110,7 @@ func (s *Session) refreshAfterMutation() {
 }
 
 // refreshNow runs the view's refresh handler when none is in flight, and patches the view with its result. A chat view
-// takes a whole new view instead, since its transcript, tier and side page change together while a reply streams.
+// or a settings page takes a whole new view instead; see takeRefreshedViewWhole.
 func (s *Session) refreshNow() {
 	refresh := s.view.Refresh
 	if refresh == nil || refresh.Ref == nil || s.refreshing || s.dismissed {
@@ -147,9 +147,7 @@ func (s *Session) refreshNow() {
 		if failure != nil && manualHost != nil {
 			manualHost.Toast(failure.Message)
 		}
-		if failure == nil && result.View != nil && result.View.Kind == api.ViewChat && result.View.Chat != nil {
-			s.chatRevision++
-			s.view = *result.View
+		if failure == nil && s.takeRefreshedViewWhole(result.View) {
 			s.refreshHost()
 			return
 		}

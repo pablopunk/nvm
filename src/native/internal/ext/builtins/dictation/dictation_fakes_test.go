@@ -14,7 +14,6 @@ import (
 var testNow = time.Date(2026, 11, 5, 9, 30, 0, 0, time.UTC)
 
 // fakeDictation is the host's recorder: it answers from a script and records each call.
-
 type fakeDictation struct {
 	api.Dictation
 	status       api.DictationStatus
@@ -33,6 +32,8 @@ type fakeDictation struct {
 	deleteFailed bool
 	model        api.DictationDeviceModel
 	installs     int
+	installErr   error
+	installFails string
 	retryEngines []api.DictationEngine
 }
 
@@ -83,7 +84,12 @@ func (d *fakeDictation) DeviceModel() (api.DictationDeviceModel, error) {
 
 func (d *fakeDictation) InstallDeviceModel() error {
 	d.installs++
-	if d.model.Status != api.DictationModelReady {
+	switch {
+	case d.installErr != nil:
+		return d.installErr
+	case d.installFails != "":
+		d.model.Status, d.model.Error = api.DictationModelFailed, d.installFails
+	case d.model.Status != api.DictationModelReady:
 		d.model.Status = api.DictationModelDownloading
 	}
 	return nil
@@ -98,7 +104,6 @@ func (d *fakeDictation) DeleteRecording(id string) error {
 }
 
 // fakeIndicators records every indicator change in order.
-
 type fakeIndicators struct {
 	api.Indicators
 	shown   []api.IndicatorInput
@@ -129,7 +134,6 @@ func (i *fakeIndicators) last() api.IndicatorInput {
 }
 
 // fakeAI answers Ask with a reply, or fails, and records the prompts it was asked.
-
 type fakeAI struct {
 	api.AI
 	available bool
@@ -152,7 +156,6 @@ func (a *fakeAI) Ask(prompt string, options api.AIOptions) (string, error) {
 func (a *fakeAI) Prepare(api.AIOptions) error { return nil }
 
 // fakeOCR reads a fixed screen text.
-
 type fakeOCR struct {
 	api.OCR
 	text string
@@ -243,7 +246,6 @@ func (fakeNavigation) Replace(view *api.View) api.Result {
 func (fakeNavigation) Pop() api.Result { return api.Result{Navigation: api.NavPop} }
 
 // fakeContext is the context a test runs the built-in with. Its parts are pointers, so a test reads what the built-in did.
-
 type fakeContext struct {
 	api.Context
 	dictation  *fakeDictation
@@ -344,7 +346,6 @@ func (c fakeContext) Navigation() api.Navigation { return fakeNavigation{} }
 func (c fakeContext) Settings() api.Settings     { return c.settings }
 
 // run runs one of the built-in's actions with the given args and form.
-
 func run(t *testing.T, ext Extension, ctx api.Context, ref string, args map[string]string, form api.FormValues) api.Result {
 	t.Helper()
 	result, err := ext.RunAction(ctx, api.Invocation{Ref: api.ActionRef{ID: ref, Args: args}, Form: form})
@@ -355,14 +356,12 @@ func run(t *testing.T, ext Extension, ctx api.Context, ref string, args map[stri
 }
 
 // dictate runs the Dictate action, which starts a dictation when none runs and stops the running one.
-
 func dictate(t *testing.T, ext Extension, ctx api.Context) api.Result {
 	t.Helper()
 	return run(t, ext, ctx, DictateCommandID, nil, nil)
 }
 
 // pasted returns the paste action of a result, or fails the test when the result pastes nothing.
-
 func pasted(t *testing.T, result api.Result) api.Action {
 	t.Helper()
 	if result.Next == nil || result.Next.Kind != api.ActionPasteText {

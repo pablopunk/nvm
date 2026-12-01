@@ -49,20 +49,42 @@ func deviceModelNotice(ctx api.Context) string {
 	return "the on-device model is downloading (" + sizeText(model.SizeBytes) + ")"
 }
 
-// installNotice starts the model's download when the settings choose the device and it is not there yet, and returns
-// the toast that says so.
-func installNotice(ctx api.Context, engine api.DictationEngine) *api.Toast {
-	if engine != api.DictationEngineDevice {
-		return nil
-	}
+// startDeviceModelDownload starts the model's download when it is not there yet, and returns the toast that says how
+// that went. A download that did not start, or that failed at once, is an error toast with the reason.
+func startDeviceModelDownload(ctx api.Context) *api.Toast {
 	model, err := ctx.Dictation().DeviceModel()
-	if err != nil || model.Status == api.DictationModelReady || model.Status == api.DictationModelDownloading {
-		return nil
+	if err != nil {
+		return errorToast(err.Error())
+	}
+	switch model.Status {
+	case api.DictationModelReady:
+		return &api.Toast{Message: "The on-device model is downloaded"}
+	case api.DictationModelDownloading:
+		return &api.Toast{Message: fmt.Sprintf("The on-device model is downloading (%d%%)", percentOf(model.Progress))}
 	}
 	if err := ctx.Dictation().InstallDeviceModel(); err != nil {
-		return &api.Toast{Message: err.Error(), Tone: "error"}
+		return errorToast(err.Error())
 	}
-	return &api.Toast{Message: "Downloading the on-device model (" + sizeText(model.SizeBytes) + ")"}
+	return downloadStartedToast(ctx, model.SizeBytes)
+}
+
+// downloadStartedToast says the download runs, after reading the model's state again: a download that failed at once,
+// or never started, says so.
+func downloadStartedToast(ctx api.Context, size int64) *api.Toast {
+	model, err := ctx.Dictation().DeviceModel()
+	switch {
+	case err != nil:
+		return errorToast(err.Error())
+	case model.Status == api.DictationModelFailed:
+		return errorToast("The download failed: " + model.Error)
+	case model.Status != api.DictationModelDownloading && model.Status != api.DictationModelReady:
+		return errorToast("The download did not start. Try again.")
+	}
+	return &api.Toast{Message: "Downloading the on-device model (" + sizeText(size) + ")"}
+}
+
+func errorToast(message string) *api.Toast {
+	return &api.Toast{Message: message, Tone: "error"}
 }
 
 func percentOf(progress float64) int {

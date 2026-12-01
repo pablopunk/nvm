@@ -50,6 +50,9 @@ func TestTheSettingsPageOffersTheModelDownloadUntilItIsReady(t *testing.T) {
 	if ctx.dictation.installs != 1 || result.Toast == nil || !strings.Contains(result.Toast.Message, "670 MB") {
 		t.Fatalf("installs = %d, toast = %+v; want the download started and announced with its size", ctx.dictation.installs, result.Toast)
 	}
+	if result.View == nil || result.Navigation != api.NavReplace || result.View.Refresh == nil || result.View.Refresh.Ref.ID != refRefreshSettings {
+		t.Fatalf("result %+v; want the settings page kept open, refreshing while the model downloads", result)
+	}
 }
 
 // With On This Device chosen and its model not ready, Retry keeps the recording and says where the model stands. The

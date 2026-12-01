@@ -62,7 +62,7 @@ func FailureMessage(err error) string {
 func microphoneFailureMessage(err error) (string, bool) {
 	switch {
 	case errors.Is(err, platform.ErrNotFound):
-		return "No microphone was found. Connect one, or choose another in Dictation settings.", true
+		return "The microphone was not found. Connect it, or set Microphone to System Default in Dictation Settings.", true
 	case errors.Is(err, platform.ErrDenied):
 		return "Microphone access is denied. Enable it in System Settings → Privacy & Security → Microphone.", true
 	case unsupportedSystem(err):
