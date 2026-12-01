@@ -100,7 +100,7 @@ func (p *App) systemPromptFor(c chat.Chat) string {
 	case chat.KindProofread:
 		return commands.FixSystemPrompt
 	}
-	return chat.ConversationSystemPrompt
+	return p.conversationSystemPrompt()
 }
 
 // chatSettled runs after a chat's turn ends on the UI thread. The extension builder reacts to its turns.

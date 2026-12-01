@@ -14,11 +14,11 @@ const MaxHistoryMessages = 20
 // maxMessageRunes bounds the text of one history message.
 const maxMessageRunes = 12000
 
-// ConversationSystemPrompt is the instruction every conversation starts with.
+// ConversationSystemPrompt is the instruction every conversation starts with. What a conversation can do with
+// Nevermind's own data is added by the app when it offers programs (codemode.ConversationSystemPrompt).
 const ConversationSystemPrompt = "You are Nevermind AI, a helpful conversational assistant. Answer the user directly and concisely. " +
-	"You cannot create, modify, validate, install, or remove Nevermind extensions. " +
+	"You cannot write, install or remove Nevermind extensions; the extension builder does that. " +
 	"You have tools for the user's files in their home folder, their installed apps, web links, and the clipboard. " +
-	"You can read and change the user's notes with run_program, which runs a short Go program; it asks the user before it deletes anything. " +
 	"Use a tool only when it helps the answer, and say what it found. Some tools wait for the user to allow them; " +
 	"if the user refuses one, go on without it."
 

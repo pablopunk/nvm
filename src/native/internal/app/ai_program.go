@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/pablopunk/nvm/native/internal/ai/agent"
+	"github.com/pablopunk/nvm/native/internal/ai/chat"
 	"github.com/pablopunk/nvm/native/internal/ai/codemode"
 	"github.com/pablopunk/nvm/native/internal/ext/supervisor"
 	"github.com/pablopunk/nvm/native/internal/logx"
@@ -23,7 +24,7 @@ const (
 )
 
 // conversationProgramTools is run_program, the one tool through which a conversation reads and changes Nevermind's own
-// data. It runs the model's program in a throwaway child of the extension runtime, over the notes the notes extension
+// data, and the capability index that says what run_program reaches. It runs the model's program in a throwaway child of the extension runtime, over the notes the notes extension
 // shows, the user's global shortcuts and aliases, the background jobs, every extension's settings and the AI tools extensions declare. Builder chats do not get it: they keep their own tools. Without an executable to start the child from, the
 // conversation simply goes without it.
 func (p *App) conversationProgramTools() []agent.Tool {
@@ -54,5 +55,14 @@ func (p *App) conversationProgramTools() []agent.Tool {
 		Preferences:    p.extensionPreferenceEditor(),
 		Tools:          p.extensionAITools(),
 	})
-	return []agent.Tool{codemode.Tool(runner)}
+	p.conversationPrompt = codemode.ConversationSystemPrompt(chat.ConversationSystemPrompt)
+	return []agent.Tool{codemode.Tool(runner), codemode.CapabilitiesTool()}
+}
+
+// conversationSystemPrompt is the conversation's instruction: with what programs reach once they are offered.
+func (p *App) conversationSystemPrompt() string {
+	if p.conversationPrompt == "" {
+		return chat.ConversationSystemPrompt
+	}
+	return p.conversationPrompt
 }
