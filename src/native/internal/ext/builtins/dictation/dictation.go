@@ -54,11 +54,13 @@ type Legacy struct {
 	History []history.Entry
 }
 
-// session is the state of the dictation in progress. Actions run on their own goroutines, so it is guarded.
+// session is the state of the dictation in progress: the app it pastes into and the opt-ins it started with. Actions
+// run on their own goroutines, so it is guarded.
 type session struct {
 	mu       sync.Mutex
 	starting bool
 	target   string
+	optIns   privacyOptIns
 }
 
 // New returns the dictation built-in with the legacy state it reads until it saves its own.

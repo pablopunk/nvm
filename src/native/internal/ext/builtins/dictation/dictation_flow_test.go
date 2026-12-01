@@ -108,7 +108,7 @@ func TestACancelledStopClosesTheIndicatorWithoutWords(t *testing.T) {
 func TestAKeyPressedWhileTheMicrophoneOpensDoesNothing(t *testing.T) {
 	ctx := newContext()
 	ext := New(Legacy{})
-	ext.session.beginStart("")
+	ext.session.beginStart("", privacyOptIns{})
 	result := dictate(t, ext, ctx)
 	if result.Next != nil || ctx.dictation.stops != 0 || len(ctx.dictation.starts) != 0 {
 		t.Fatalf("result %+v; a press while starting must do nothing", result)
