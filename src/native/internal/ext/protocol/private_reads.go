@@ -24,6 +24,13 @@ func WithPrivateReads(ctx context.Context, reads *PrivateReads) context.Context 
 	return context.WithValue(ctx, privateReadsKey{}, reads)
 }
 
+// PrivateReadsOf returns the record ctx carries, or nil. Work nested under a dispatch shares its caller's record, so a
+// private read anywhere below the outermost dispatch is seen at once by every later nested admission.
+func PrivateReadsOf(ctx context.Context) *PrivateReads {
+	reads, _ := ctx.Value(privateReadsKey{}).(*PrivateReads)
+	return reads
+}
+
 // MarkPrivateRead records a private read on the record ctx carries, if any. A nested dispatch marks its caller's record
 // too, so the mark reaches the outermost call.
 func MarkPrivateRead(ctx context.Context) {

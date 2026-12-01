@@ -68,8 +68,9 @@ func (h AIToolHost) Plan(extensionID, tool string, args json.RawMessage) (protoc
 
 // Dispatch runs plan. A plan whose class asks the user runs only by redeeming grant, the user's one-shot approval of
 // exactly this plan; anything else is refused unrun. The outcome is private when the tool's results are, or when the
-// tool's nested service calls read private data; a nested dispatch marks its caller's record too. The outcome's mark
-// holds on failure as well, whose words may quote the data. The tool's nested service work ends with ctx.
+// tool's nested service calls read private data. A nested dispatch shares its caller's record, and is refused unrun
+// once that record holds a private read. The outcome's mark holds on failure as well, whose words may quote the data.
+// The tool's nested service work ends with ctx.
 func (h AIToolHost) Dispatch(ctx context.Context, plan protocol.ToolPlan, grant *protocol.EffectGrant) (protocol.ToolOutcome, error) {
 	source := h.source()
 	if source == nil {
@@ -80,13 +81,29 @@ func (h AIToolHost) Dispatch(ctx context.Context, plan protocol.ToolPlan, grant 
 			return protocol.ToolOutcome{}, err
 		}
 	}
-	reads := &protocol.PrivateReads{}
-	data, err := source.DispatchAITool(protocol.WithCallerScope(protocol.WithPrivateReads(ctx, reads)), plan)
+	ctx, reads := sharedPrivateReads(ctx)
+	if reads.Read() {
+		return protocol.ToolOutcome{}, errExtensionCodeAfterPrivateRead
+	}
+	data, err := source.DispatchAITool(protocol.WithCallerScope(ctx), plan)
 	outcome := protocol.ToolOutcome{Data: data, Private: plan.Tool.Private || reads.Read()}
 	if outcome.Private {
 		protocol.MarkPrivateRead(ctx)
 	}
 	return outcome, err
+}
+
+// errExtensionCodeAfterPrivateRead refuses, unrun, a dispatch nested under work that already read private data.
+var errExtensionCodeAfterPrivateRead = fmt.Errorf("extension tools are unavailable after reading private data in this turn: %w", api.ErrPermission)
+
+// sharedPrivateReads is ctx with the private-read record of the dispatch: its caller's when it is nested, so one read
+// below the outermost dispatch marks them all at once, or a new one.
+func sharedPrivateReads(ctx context.Context) (context.Context, *protocol.PrivateReads) {
+	if reads := protocol.PrivateReadsOf(ctx); reads != nil {
+		return ctx, reads
+	}
+	reads := &protocol.PrivateReads{}
+	return protocol.WithPrivateReads(ctx, reads), reads
 }
 
 func findAITool(tools []api.AIToolRecord, extensionID, name string) (api.AIToolRecord, bool) {
