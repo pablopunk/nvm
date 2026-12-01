@@ -107,6 +107,10 @@ type View struct {
 	// Actions, for a Body page, is its action menu, built each time the menu opens or a key is checked. An action with a
 	// Key runs while the page is on top, as a row's shortcut does.
 	Actions func() []search.Action
+	// ActionsVersion, when set, names the state a Body page's actions were built from, such as the question an Allow
+	// answers. When it changes while the action menu is open, the menu is built again from Actions, so a row built for
+	// the earlier state is never run.
+	ActionsVersion func() string
 	// Primary is the page action kept in the footer: primary for a Body page, beside the selected row action for lists.
 	// Forms use it for submission while Enter continues to edit the selected field. Nil leaves the footer to Hint.
 	Primary func() *design.KeyHint

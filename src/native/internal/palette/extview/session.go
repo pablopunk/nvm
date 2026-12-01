@@ -29,7 +29,6 @@ type Session struct {
 	chatRenderer *aichat.ExtensionChat
 	chatCopies   *chatCopyState
 	chatRevision uint64
-	chatApproval *shownApproval
 	// chatSideSession and chatSidePage are the side page of a chat view, kept between renders.
 	chatSideSession       *Session
 	chatSidePage          *palette.View

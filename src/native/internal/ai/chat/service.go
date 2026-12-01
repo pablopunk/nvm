@@ -71,8 +71,10 @@ type Service struct {
 	cache cache
 	runs  map[string]*run
 	// turns counts the turns the service started, so each run has a number no earlier turn had.
-	turns  uint64
-	models map[Tier]backend.ModelDescriptor
+	turns uint64
+	// approvals counts the questions the service asked, so each question's token differs from every earlier one.
+	approvals uint64
+	models    map[Tier]backend.ModelDescriptor
 	// doomed holds the chats removed as soon as their turn settles.
 	doomed map[string]bool
 	// steps holds what each chat is doing outside its reply, such as a builder's check of the extension it wrote.

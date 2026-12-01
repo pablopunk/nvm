@@ -238,6 +238,9 @@ func apiChatTool(message chat.Message) *api.ChatTool {
 	tool := &api.ChatTool{Status: toolStatusWord(message.Status)}
 	if run := message.Tool; run != nil {
 		tool.Name, tool.Result, tool.CallID, tool.Label, tool.Detail = run.Name, run.Outcome, run.CallID, run.Label, run.Input
+		if message.Status == chat.StatusAwaiting {
+			tool.ApprovalToken = run.ApprovalToken
+		}
 	}
 	return tool
 }

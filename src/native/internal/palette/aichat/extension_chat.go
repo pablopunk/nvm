@@ -15,8 +15,8 @@ import (
 )
 
 // ExtensionChatSpec is what an extension's chat view shows. Messages are the transcript; Send receives the typed text
-// and the pictures attached to it on the UI thread; Allow, which only the host sets, allows the waiting call the
-// transcript shows, by its ID; Stop is nil when the view offers no stop; ChooseTier is nil when the view has no tier
+// and the pictures attached to it on the UI thread; Allow, which only the host sets, allows the waiting question the
+// transcript shows, by the host-issued token its row carries; Stop is nil when the view offers no stop; ChooseTier is nil when the view has no tier
 // picker. Attach with PickImages shows the picture control. Side returns the page drawn beside the
 // transcript, or nil for none. Actions are the view's action panel rows. Placeholder is the composer's prompt.
 type ExtensionChatSpec struct {
@@ -27,7 +27,7 @@ type ExtensionChatSpec struct {
 	Attach       bool
 	PickImages   func(done func([]chat.Image))
 	Send         func(h search.Host, text string, images []chat.Image)
-	Allow        func(h search.Host, callID string)
+	Allow        func(h search.Host, token string)
 	Stop         func(h search.Host)
 	ChooseTier   func(h search.Host, tier chat.Tier)
 	Actions      func() []search.Action
@@ -83,6 +83,7 @@ func (x *ExtensionChat) View() *palette.View {
 		Body:                 x.body,
 		Input:                &x.input,
 		Actions:              x.actions,
+		ActionsVersion:       x.actionsVersion,
 		Primary:              x.primaryKey,
 		FooterControl:        x.tierPicker,
 		FooterControlVisible: x.hasTierPicker,
@@ -110,15 +111,22 @@ func (x *ExtensionChat) body(c *ui.Context, h search.Host) {
 	})
 }
 
-// refocusWhenAReplyEnds gives the keyboard back to the composer when a reply finishes, so the user can answer at once, as
-// 1.x does. Something else may have taken it while the reply ran: a tool that opened the browser, a menu, a click. The
-// side page keeps it when the user gave it there.
+// refocusWhenAReplyEnds gives the keyboard back to the composer when a reply finishes or stops to ask, so the user can
+// answer at once, as 1.x does. Something else may have taken it while the reply ran: a tool that opened the browser, a
+// click. The side page keeps it when the user gave it there, and an open action menu keeps it: closing the menu gives
+// the keyboard back to the composer.
 func (x *ExtensionChat) refocusWhenAReplyEnds() {
 	busy := x.streaming()
-	if x.wasBusy && !busy && !x.side.Focused() {
+	if x.wasBusy && !busy && !x.side.Focused() && !x.actionMenuOwnsKeyboard() {
 		x.input.Focus()
 	}
 	x.wasBusy = busy
+}
+
+// actionMenuOwnsKeyboard reports whether the palette's action menu is open over the chat.
+func (x *ExtensionChat) actionMenuOwnsKeyboard() bool {
+	menu, ok := x.host.(search.ActionMenuHost)
+	return ok && menu.ActionMenuOpen()
 }
 
 // composerLabel names the composer for assistive technology.
@@ -167,7 +175,8 @@ func (x *ExtensionChat) removeImage(index int) {
 	x.images = append(x.images[:index:index], x.images[index+1:]...)
 }
 
-// composerKey answers the composer's text: Enter sends what is typed, Shift+Enter breaks the line.
+// composerKey answers the composer's text: Enter sends what is typed, Shift+Enter breaks the line. Enter never allows a
+// waiting question, so a stray or queued Enter cannot approve anything.
 func (x *ExtensionChat) composerKey(key ui.TextKey) bool {
 	if key.Key != ui.KeyEnter || key.Mods != 0 {
 		return false
@@ -178,12 +187,12 @@ func (x *ExtensionChat) composerKey(key ui.TextKey) bool {
 	return true
 }
 
-// send hands the typed text and the attached pictures to the view. A message needs text or a picture; an empty Enter
-// allows the tool call the transcript shows waiting, through the host's own Allow and never through the view.
+// send hands the typed text and the attached pictures to the view. A message needs text or a picture: an empty or blank
+// composer sends nothing and answers nothing.
 func (x *ExtensionChat) send(text string) bool {
 	text = strings.TrimSpace(text)
 	if text == "" && len(x.images) == 0 {
-		return x.allowWaitingCall()
+		return false
 	}
 	if x.spec.Send == nil || (x.streaming() && !x.awaitingAnswer()) {
 		return false
@@ -195,7 +204,7 @@ func (x *ExtensionChat) send(text string) bool {
 }
 
 func (x *ExtensionChat) canSend(text string) bool {
-	return text != "" || len(x.images) > 0 || x.canAllow()
+	return text != "" || len(x.images) > 0
 }
 
 func (x *ExtensionChat) awaitingAnswer() bool {
@@ -209,11 +218,15 @@ func (x *ExtensionChat) streaming() bool {
 
 func (x *ExtensionChat) hasTierPicker() bool { return x.spec.ChooseTier != nil }
 
+// footerPrimary runs the footer's primary button: the action primaryKey names this frame.
 func (x *ExtensionChat) footerPrimary() {
-	if x.streaming() && x.spec.Stop != nil {
+	switch {
+	case x.streaming() && x.spec.Stop != nil:
 		x.spec.Stop(x.host)
-	} else {
+	case x.canSend(strings.TrimSpace(x.draft)):
 		x.send(x.draft)
+	case x.canAllow():
+		x.allowQuestion(x.host, x.waitingQuestionToken())
 	}
 }
 
@@ -298,14 +311,18 @@ func (x *ExtensionChat) sideFor() *palette.Side {
 	return x.side
 }
 
-// primaryKey is the footer's primary action: Stop while a reply streams, Send while there is something to send, and
-// none otherwise, because the footer shows only actions that can run.
+// primaryKey is the footer's primary action: Stop while a reply streams, Send while there is something to send, Allow
+// with its own shortcut while a question waits and the composer is empty, and none otherwise, because the footer shows
+// only actions that can run. It never says Send for an action that allows.
 func (x *ExtensionChat) primaryKey() *design.KeyHint {
-	if x.streaming() && x.spec.Stop != nil {
+	switch {
+	case x.streaming() && x.spec.Stop != nil:
 		return &design.KeyHint{Title: "Stop", Emphasized: true}
+	case x.canSend(strings.TrimSpace(x.draft)):
+		return &design.KeyHint{Title: "Send", Key: palette.KeyLabel("↵"), Emphasized: true}
+	case x.canAllow():
+		hint := allowHint()
+		return &hint
 	}
-	if !x.canSend(strings.TrimSpace(x.draft)) {
-		return nil
-	}
-	return &design.KeyHint{Title: "Send", Key: palette.KeyLabel("↵"), Emphasized: true}
+	return nil
 }

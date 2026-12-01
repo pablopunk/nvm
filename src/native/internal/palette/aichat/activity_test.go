@@ -37,7 +37,7 @@ func TestCurrentToolReplacesEarlierActivityAndApprovalRemainsActionable(t *testi
 	}
 	messages[2].Status = chat.StatusAwaiting
 	x.SetSpec(ExtensionChatSpec{Messages: messages, Allow: allowNothing})
-	if x.streaming() || !x.awaitingAnswer() || !x.canSend("") {
+	if x.streaming() || !x.awaitingAnswer() || x.canSend("") {
 		t.Fatalf("approval state = %+v", x.presentation)
 	}
 	messages = append(messages, chat.Message{Author: chat.AuthorNotice, Notice: &chat.Notice{Title: "Stopped", Message: "The request stopped"}})
@@ -87,6 +87,7 @@ func TestLiveActivityChatGoldens(t *testing.T) {
 			if state == "approval" {
 				messages[3].Status = chat.StatusAwaiting
 				messages[3].Tool.Outcome = "Allow creating the Tailscale toggle?"
+				messages[3].Tool.ApprovalToken = "q1"
 			}
 			if state == "settled" {
 				messages[3].Status = chat.StatusComplete
@@ -99,13 +100,20 @@ func TestLiveActivityChatGoldens(t *testing.T) {
 	}
 }
 
-func TestApprovalWinsOverConcurrentActivityAndAcceptsEnter(t *testing.T) {
+// A waiting question wins the activity row over a call that still runs, and its Allow answers that question's token.
+func TestApprovalWinsOverConcurrentActivity(t *testing.T) {
 	allowed := ""
 	x := NewExtensionChat(nil, func() time.Time { return goldenNow })
-	x.SetSpec(ExtensionChatSpec{Messages: []chat.Message{activityTool("read_clipboard", chat.StatusAwaiting), activityTool("search_files", chat.StatusRunning)},
-		Allow: func(_ search.Host, callID string) { allowed = callID }})
-	if x.presentation.activity != 0 || !x.send("") || allowed != "read_clipboard" {
-		t.Fatal("concurrent activity hid or blocked the approval")
+	waiting := activityTool("read_clipboard", chat.StatusAwaiting)
+	waiting.Tool.ApprovalToken = "q1"
+	x.SetSpec(ExtensionChatSpec{Messages: []chat.Message{waiting, activityTool("search_files", chat.StatusRunning)},
+		Allow: func(_ search.Host, token string) { allowed = token }})
+	if x.presentation.activity != 0 {
+		t.Fatal("concurrent activity hid the approval")
+	}
+	findAction(t, x.actions(), allowTitle).Run(nil)
+	if allowed != "q1" {
+		t.Fatalf("Allow answered %q; want the waiting question q1", allowed)
 	}
 }
 

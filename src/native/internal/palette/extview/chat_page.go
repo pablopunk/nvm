@@ -94,8 +94,7 @@ func (s *Session) chatSpec() aichat.ExtensionChatSpec {
 		}
 	}
 	if s.allowsShownCalls() {
-		s.approvalOfShownTranscript()
-		out.Allow = s.allowShownCall
+		out.Allow = s.allowShownQuestion
 	}
 	if spec.Stop != nil {
 		stop := *spec.Stop
@@ -164,6 +163,7 @@ func chatMessage(m api.ChatMessage, now time.Time) chat.Message {
 	case m.Tool != nil:
 		return chat.Message{Author: chat.AuthorTool, Status: toolStatus(m.Tool.Status), At: now, Tool: &chat.ToolRun{
 			CallID: m.Tool.CallID, Name: m.Tool.Name, Label: cmp.Or(m.Tool.Label, m.Tool.Name), Input: m.Tool.Detail, Outcome: m.Tool.Result,
+			ApprovalToken: m.Tool.ApprovalToken,
 		}}
 	case m.Role == "user":
 		return chat.Message{Author: chat.AuthorUser, Text: m.Content, Images: chatImages(m.Images), At: now, Status: chat.StatusComplete}

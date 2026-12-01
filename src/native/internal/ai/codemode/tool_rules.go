@@ -67,15 +67,14 @@ func describeToolQuery(_ *gate, call protocol.ServiceCall) string {
 }
 
 // describeToolCall is the question of a tool call: the extension's title from the host, and what the call does in the
-// extension's own words, from its data, whole and with every hidden character written out, so what the user reads is
-// what the call acts on.
+// extension's own words, or its whole arguments when it says nothing. The assembled question is whole, with every hidden
+// character written out, titles included, so what the user reads is what the call acts on.
 func describeToolCall(g *gate, _ protocol.ServiceCall) string {
 	plan := keptPlan[protocol.ToolPlan](g)
 	if plan.Tool.ExtensionTitle == "" {
-		return fmt.Sprintf("Use tool %s of %s, which no enabled extension has", clip(plan.Tool.Name, 40), clip(plan.Tool.ExtensionID, 40))
+		return agent.VisiblePayload(fmt.Sprintf("Use tool %s of %s, which no enabled extension has", clip(plan.Tool.Name, 40), clip(plan.Tool.ExtensionID, 40)))
 	}
-	plan.Description = agent.VisiblePayload(plan.Description)
-	return plan.Question()
+	return agent.VisiblePayload(plan.Question())
 }
 
 // toolCallSubject names a tool call for the model by its tool and extension only. The extension's description can hold

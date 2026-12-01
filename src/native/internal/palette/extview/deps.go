@@ -145,7 +145,7 @@ type Deps struct {
 // extension when it is not empty, and sends prompt first when it is not empty; it returns the chat's ID. The built-in shows
 // the chat, so the store never builds a page. Send with an empty text and no pictures sends nothing. Refuse refuses the
 // waiting call callID. Only the host allows a call: PendingApproval and Approve serve the Allow of the built-in chat page,
-// bound to the call its transcript shows, and no extension action reaches them.
+// bound to the question token its transcript row shows, and no extension action reaches them.
 type ChatPages interface {
 	Start(kind, prompt, extension string) (chatID string, err error)
 	Send(chatID, text string, images []chat.Image) error

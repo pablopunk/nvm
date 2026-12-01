@@ -29,7 +29,7 @@ func extensionChatFixture(t *testing.T) (ExtensionChatSpec, *palette.View) {
 		Messages: []chat.Message{
 			user("What changed in the palette this week?"),
 			{Author: chat.AuthorAssistant, Reasoning: "Checking the release notes.", Text: "Search ranks apps first, and Escape stops a reply.", At: goldenNow, Status: chat.StatusComplete},
-			{Author: chat.AuthorTool, Status: chat.StatusAwaiting, At: goldenNow, Tool: &chat.ToolRun{Name: "read_file", Label: "read_file", Outcome: "Allow reading notes.md?"}},
+			{Author: chat.AuthorTool, Status: chat.StatusAwaiting, At: goldenNow, Tool: &chat.ToolRun{Name: "read_file", Label: "read_file", Outcome: "Allow reading notes.md?", ApprovalToken: "q1"}},
 		},
 		Side: func() *palette.View { return side },
 	}

@@ -10,20 +10,22 @@ import (
 	"github.com/pablopunk/nvm/native/internal/search"
 )
 
-// pushHost records the pages an action pushes.
+// pushHost records the pages an action pushes and the toasts it shows.
 type pushHost struct {
 	search.Host
 	pushed []*palette.View
+	toasts []string
 }
 
-func (h *pushHost) Push(view any) { h.pushed = append(h.pushed, view.(*palette.View)) }
+func (h *pushHost) Push(view any)    { h.pushed = append(h.pushed, view.(*palette.View)) }
+func (h *pushHost) Toast(msg string) { h.toasts = append(h.toasts, msg) }
 
 // waitingOn is a chat whose newest tool call, of the named tool, waits for the user with request.
 func waitingOn(name, request string) *ExtensionChat {
 	x := NewExtensionChat(nil, func() time.Time { return goldenNow })
 	x.SetSpec(ExtensionChatSpec{Messages: []chat.Message{
 		user("do it"),
-		{Author: chat.AuthorTool, Status: chat.StatusAwaiting, Tool: &chat.ToolRun{Name: name, Label: name, Input: request}},
+		{Author: chat.AuthorTool, Status: chat.StatusAwaiting, Tool: &chat.ToolRun{CallID: "c1", Name: name, Label: name, Input: request, ApprovalToken: "q1"}},
 	}})
 	return x
 }
@@ -67,5 +69,21 @@ func TestAShortOrSettledRequestNeedsNoReader(t *testing.T) {
 	}})
 	if x.showFullRequestAction() != nil {
 		t.Fatal("a running call offered the reader")
+	}
+}
+
+// Show Full Request built for one question is refused once another question waits, even one of the same call ID with
+// the same request, so the user never reads one request and answers another.
+func TestShowFullRequestForAnEarlierQuestionIsRefused(t *testing.T) {
+	x := waitingOn("open_url", "https://github.com/")
+	earlier := findAction(t, x.actions(), "Show Full Request")
+	x.SetSpec(ExtensionChatSpec{Messages: []chat.Message{
+		user("do it again"),
+		{Author: chat.AuthorTool, Status: chat.StatusAwaiting, Tool: &chat.ToolRun{CallID: "c1", Name: "open_url", Label: "open_url", Input: "https://github.com/", ApprovalToken: "q2"}},
+	}})
+	host := &pushHost{}
+	earlier.Run(host)
+	if len(host.pushed) != 0 || len(host.toasts) != 1 || host.toasts[0] != errRequestNoLongerWaits {
+		t.Fatalf("pushed %d pages with toasts %q; want the stale reader refused", len(host.pushed), host.toasts)
 	}
 }

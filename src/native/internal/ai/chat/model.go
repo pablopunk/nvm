@@ -72,6 +72,9 @@ type ToolRun struct {
 	Label    string `json:"label"`
 	Input    string `json:"input,omitempty"`
 	Outcome  string `json:"outcome,omitempty"`
+	// ApprovalToken is the host-issued token of the question this row waits on, unique to that question. Only the
+	// host's Allow presents it back, and it is never saved: a question does not outlive the app.
+	ApprovalToken string `json:"-"`
 }
 
 // Message is one entry of a transcript. Notice is set for AuthorNotice messages only. Calls are the tool calls an

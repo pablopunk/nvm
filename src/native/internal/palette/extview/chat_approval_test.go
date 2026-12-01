@@ -44,7 +44,7 @@ func waitingChatView() api.View {
 	view := aichats.LoadingChatView("c1")
 	view.Chat.Messages = []api.ChatMessage{
 		{Role: "user", Content: "open github.com"},
-		{Role: "assistant", Tool: &api.ChatTool{CallID: "d1", Name: "open_url", Status: "waiting", Detail: "https://github.com/"}},
+		{Role: "assistant", Tool: &api.ChatTool{CallID: "d1", Name: "open_url", Status: "waiting", Detail: "https://github.com/", ApprovalToken: "q1"}},
 	}
 	return view
 }
@@ -54,27 +54,27 @@ func builtInChatSession(chats ChatPages) *Session {
 	return NewSession(Deps{Chats: chats, Invoke: invoke}, aichats.ID, waitingChatView())
 }
 
-// The page's Allow answers exactly the call its transcript showed, in the turn that asked.
+// The page's Allow answers exactly the question whose token its transcript row showed.
 func TestTheChatPageAllowsTheCallItShows(t *testing.T) {
-	chats := &approvalChats{pending: chat.Approval{ChatID: "c1", Turn: 1, CallID: "d1"}, waiting: true}
+	chats := &approvalChats{pending: chat.Approval{ChatID: "c1", Turn: 1, CallID: "d1", Token: "q1"}, waiting: true}
 	s := builtInChatSession(chats)
 	spec := s.chatSpec()
-	spec.Allow(&fakeHost{}, "d1")
+	spec.Allow(&fakeHost{}, "q1")
 	if len(chats.approved) != 1 || chats.approved[0] != chats.pending {
 		t.Fatalf("approved %+v; want the shown call", chats.approved)
 	}
 }
 
-// An Allow for a call the transcript did not show, or for the shown call after the store moved on to another turn's
-// call with the same ID, is refused and nothing is allowed.
-func TestAStaleOrMismatchedCallIDIsRefused(t *testing.T) {
-	chats := &approvalChats{pending: chat.Approval{ChatID: "c1", Turn: 1, CallID: "d1"}, waiting: true}
+// An Allow with a token the store never issued for its question, or with the shown question's token after the store
+// moved on to another question of the same call ID, is refused and nothing is allowed.
+func TestAStaleOrMismatchedApprovalTokenIsRefused(t *testing.T) {
+	chats := &approvalChats{pending: chat.Approval{ChatID: "c1", Turn: 1, CallID: "d1", Token: "q1"}, waiting: true}
 	s := builtInChatSession(chats)
 	spec := s.chatSpec()
 	host := &fakeHost{}
-	spec.Allow(host, "d2")
-	chats.pending = chat.Approval{ChatID: "c1", Turn: 2, CallID: "d1"}
-	spec.Allow(host, "d1")
+	spec.Allow(host, "q0")
+	chats.pending = chat.Approval{ChatID: "c1", Turn: 2, CallID: "d1", Token: "q2"}
+	spec.Allow(host, "q1")
 	if len(chats.approved) != 0 {
 		t.Fatalf("approved %+v; want nothing", chats.approved)
 	}
@@ -83,11 +83,11 @@ func TestAStaleOrMismatchedCallIDIsRefused(t *testing.T) {
 	}
 }
 
-// A store that waits on another call than the transcript shows offers no binding, so the page allows nothing.
+// A store that waits on another question than the transcript shows allows nothing with the shown row's token.
 func TestATranscriptBehindTheStoreAllowsNothing(t *testing.T) {
-	chats := &approvalChats{pending: chat.Approval{ChatID: "c1", Turn: 1, CallID: "d9"}, waiting: true}
+	chats := &approvalChats{pending: chat.Approval{ChatID: "c1", Turn: 1, CallID: "d9", Token: "q9"}, waiting: true}
 	s := builtInChatSession(chats)
-	s.chatSpec().Allow(&fakeHost{}, "d1")
+	s.chatSpec().Allow(&fakeHost{}, "q1")
 	if len(chats.approved) != 0 {
 		t.Fatalf("approved %+v while the store waited on another call", chats.approved)
 	}
@@ -97,7 +97,7 @@ func TestATranscriptBehindTheStoreAllowsNothing(t *testing.T) {
 // empty continue reaches nothing in the store. A refusal still reaches it.
 func TestExtensionsCannotAllowAToolCall(t *testing.T) {
 	for _, extension := range []string{"acme.chat", aichats.ID} {
-		chats := &approvalChats{pending: chat.Approval{ChatID: "c1", Turn: 1, CallID: "d1"}, waiting: true}
+		chats := &approvalChats{pending: chat.Approval{ChatID: "c1", Turn: 1, CallID: "d1", Token: "q1"}, waiting: true}
 		s := NewSession(Deps{Chats: chats, Invoke: func(string, api.Invocation, func(api.Result, *api.Failure)) {}}, extension, chatFixtureView())
 		host := &fakeHost{}
 		s.chatOperation(api.Action{Kind: api.ActionChat, Op: api.ChatAllow, Chat: &api.ChatAction{ChatID: "c1", CallID: "d1"}}, "Allow").Run(host)
@@ -114,7 +114,7 @@ func TestExtensionsCannotAllowAToolCall(t *testing.T) {
 
 // An extension's own chat view gets no host Allow, whatever its transcript shows.
 func TestAnExtensionsChatViewOffersNoHostAllow(t *testing.T) {
-	chats := &approvalChats{pending: chat.Approval{ChatID: "c1", Turn: 1, CallID: "d1"}, waiting: true}
+	chats := &approvalChats{pending: chat.Approval{ChatID: "c1", Turn: 1, CallID: "d1", Token: "q1"}, waiting: true}
 	s := NewSession(Deps{Chats: chats, Invoke: func(string, api.Invocation, func(api.Result, *api.Failure)) {}}, "acme.chat", waitingChatView())
 	if s.chatSpec().Allow != nil {
 		t.Fatal("an extension's chat view offered the host's Allow")

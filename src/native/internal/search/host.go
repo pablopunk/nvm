@@ -23,6 +23,12 @@ type Host interface {
 	SetQuery(q string)
 }
 
+// ActionMenuHost reports whether the palette's action menu is open and holds the keyboard, so a page does not take the
+// keyboard from it.
+type ActionMenuHost interface {
+	ActionMenuOpen() bool
+}
+
 // ActionLoadingHost acknowledges asynchronous actions without re-running providers. The returned completion clears
 // feedback and reports whether the action still belongs to the visible navigation/query; obsolete results are ignored.
 type ActionLoadingHost interface {
