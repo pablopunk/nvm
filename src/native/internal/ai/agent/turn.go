@@ -99,7 +99,7 @@ type turnRun struct {
 	setup    Setup
 	messages []backend.Message
 	usage    Usage
-	declined declinedCalls
+	answers  Answers
 	finished bool
 	started  time.Time
 	// waited is the time the turn spent waiting for the user's answers, in nanoseconds. A running tool adds to it from

@@ -37,7 +37,10 @@ type Tool struct {
 	PathArgs []string
 	// Summarize returns the one-line summary of a call's arguments shown in the transcript. Nil shows nothing.
 	Summarize func(args json.RawMessage) string
-	Run       RunFunc
+	// Resource names the target a call acts on, in the form its run acts on, such as a normalized web address. Every
+	// spelling of one target shares the user's refusal of it. Nil, or false, names a call by its canonical arguments.
+	Resource func(args json.RawMessage) (string, bool)
+	Run      RunFunc
 }
 
 // Registry is the set of tools a turn may offer and run. Names are unique and keep their registration order.

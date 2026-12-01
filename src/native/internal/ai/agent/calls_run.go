@@ -75,9 +75,11 @@ func (r *turnRun) decideAndRun(call backend.ToolCall, tool Tool, known bool, inf
 		return callResult{status: CallRefused, result: "tool call refused: " + decision.Reason, outcome: "Refused: " + decision.Reason}
 	}
 	if tool.Confirm {
-		if refusal, allowed := r.confirm(call, tool, info); !allowed {
+		refusal, confirmed, allowed := r.confirm(call, tool, info)
+		if !allowed {
 			return refusal
 		}
+		tool = confirmed
 	}
 	return r.run(tool, json.RawMessage(arguments), info)
 }

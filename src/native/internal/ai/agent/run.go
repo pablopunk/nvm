@@ -18,8 +18,13 @@ func (r *turnRun) run(tool Tool, arguments json.RawMessage, info CallInfo) callR
 		output, err := tool.Run(ctx, arguments)
 		result = output
 		return err
-	}, safego.WithContext(WithSubCalls(r.ctx, &callScope{run: r, parent: info})), safego.WithClock(r.setup.Clock), safego.WithTimeout(r.toolTimeout(tool)))
+	}, safego.WithContext(r.toolContext(info)), safego.WithClock(r.setup.Clock), safego.WithTimeout(r.toolTimeout(tool)))
 	return r.classify(result, err)
+}
+
+// toolContext is what a tool runs under: the turn's context, the port for its nested calls and the turn's answers.
+func (r *turnRun) toolContext(info CallInfo) context.Context {
+	return WithAnswers(WithSubCalls(r.ctx, &callScope{run: r, parent: info}), &r.answers)
 }
 
 // toolTimeout is the wall-clock limit of a tool's run: its own, the turn's default, or none for a tool that bounds its

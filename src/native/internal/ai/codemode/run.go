@@ -87,7 +87,7 @@ func (r *Runner) Run(ctx context.Context, body string) (agent.Result, error) {
 	defer staged.remove()
 	g := newGate(gateConfig{
 		rules: programRules(), notes: r.opts.Notes, shortcuts: r.opts.ShortcutEditor, aliases: r.opts.AliasEditor, jobs: r.opts.Jobs, extensions: r.opts.Extensions,
-		clock: r.opts.Supervisor.Clock, runCtx: ctx, steps: agent.SubCallsFrom(ctx),
+		clock: r.opts.Supervisor.Clock, runCtx: ctx, steps: agent.SubCallsFrom(ctx), answers: agent.AnswersFrom(ctx),
 		maxCalls: r.opts.MaxServiceCalls, approvalWait: r.opts.ApprovalWait,
 		preferences: r.opts.Preferences, tools: r.opts.Tools,
 	})

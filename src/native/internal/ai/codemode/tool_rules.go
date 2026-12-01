@@ -48,7 +48,9 @@ func prepareToolCall(g *gate, call protocol.ServiceCall) (protocol.ServiceCall, 
 	return call, nil
 }
 
-// classifyToolCall is the class the host enforces for the planned tool. A sensitive read asks once per extension.
+// classifyToolCall is the class the host enforces for the planned tool. The scope names the tool's extension; with the
+// call's canonical arguments it is one answer's reach, so a sensitive read asks once per exact call in the turn and an
+// external, destructive or setting call asks every time.
 func classifyToolCall(g *gate) (Class, string) {
 	tool := keptPlan[protocol.ToolPlan](g).Tool
 	return Class(tool.Class), protocol.ServiceTools + "/" + tool.ExtensionID

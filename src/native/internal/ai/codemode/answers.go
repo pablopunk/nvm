@@ -12,23 +12,24 @@ func answerScope(k key, scope string, call protocol.ServiceCall) string {
 	return k.service + "." + k.op + "|" + scope + "|" + agent.CanonicalArguments(call.Args)
 }
 
-// earlierAnswer is the user's answer to the same question earlier in this run, when there was one the gate keeps.
+// earlierAnswer is the user's answer to the same question earlier in this turn, when there was one the gate keeps. Every
+// program of the turn shares the answers, so a refusal in one program holds in the next.
 func (g *gate) earlierAnswer(scope string) (allowed, answered bool) {
-	g.mu.Lock()
-	defer g.mu.Unlock()
-	allowed, answered = g.answers[scope]
-	return allowed, answered
+	return g.answers.Earlier(answerKey(scope))
 }
 
-// keepAnswer remembers a decline of any class, so the run never asks the same question twice after a no, and an allow
+// answerKey keeps a program call's answers apart from the turn's own tool calls in the answers they share.
+func answerKey(scope string) string {
+	return "program|" + scope
+}
+
+// keepAnswer remembers a decline of any class, so the turn never asks the same question twice after a no, and an allow
 // only for a class whose one allow covers the repeats of the exact call.
 func (g *gate) keepAnswer(class Class, scope string, answer outcome) {
-	g.mu.Lock()
-	defer g.mu.Unlock()
 	switch {
 	case answer == outcomeDeclined:
-		g.answers[scope] = false
+		g.answers.Keep(answerKey(scope), false)
 	case answer == outcomeRan && class.allowCoversRepeats():
-		g.answers[scope] = true
+		g.answers.Keep(answerKey(scope), true)
 	}
 }

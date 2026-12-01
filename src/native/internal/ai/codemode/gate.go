@@ -48,8 +48,9 @@ type gate struct {
 	inner   serviceHandler
 	count   int
 	allowed *key
-	// answers are the user's answers this run, by answerScope: a decline of any class and an allow of a sensitive read.
-	answers map[string]bool
+	// answers are the user's answers this turn, by answerScope: a decline of any class and an allow of a sensitive read.
+	// The turn owns them, so they outlive this run.
+	answers *agent.Answers
 	entries []entry
 	// titles are the note titles the gate read from the store to describe a call, kept so the journal can name a note
 	// the call then removed.
@@ -70,6 +71,7 @@ type gateConfig struct {
 	clock        platform.Clock
 	runCtx       context.Context
 	steps        agent.SubCalls
+	answers      *agent.Answers
 	maxCalls     int
 	approvalWait time.Duration
 }
@@ -81,8 +83,11 @@ func newGate(cfg gateConfig) *gate {
 	if cfg.approvalWait <= 0 {
 		cfg.approvalWait = DefaultApprovalWait
 	}
+	if cfg.answers == nil {
+		cfg.answers = &agent.Answers{}
+	}
 	return &gate{rules: cfg.rules, notes: cfg.notes, shortcuts: cfg.shortcuts, aliases: cfg.aliases, jobs: cfg.jobs, extensions: cfg.extensions, clock: cfg.clock, runCtx: cfg.runCtx, steps: cfg.steps,
-		maxCalls: cfg.maxCalls, approvalWait: cfg.approvalWait, answers: map[string]bool{}, titles: map[string]string{}, preferences: cfg.preferences, tools: cfg.tools}
+		maxCalls: cfg.maxCalls, approvalWait: cfg.approvalWait, answers: cfg.answers, titles: map[string]string{}, preferences: cfg.preferences, tools: cfg.tools}
 }
 
 // Serve is the supervisor's service handler for the program.
