@@ -6,7 +6,8 @@
 //
 // App -> host, one JSON object per line:
 //   {type:"prompt", id, baseUrl, token, headers, role, system, text, images, history, tools, workspaceDir, agentDir}
-//   {type:"tool_result", callId, text, status}   status: ran | failed | refused | cancelled
+//   {type:"tool_result", callId, text, status, turnPrivate}   status: ran | failed | refused | cancelled
+//     turnPrivate: the turn has read private data; the web tools are refused from then to the turn's end
 //   {type:"abort"}
 //   {type:"shutdown"}
 // Host -> app:
@@ -42,8 +43,13 @@ let pi = null;
 let piAi = null;
 let session = null;
 let sessionKey = '';
-let turn = null; // the prompt in flight: { id, aborted }
+let turn = null; // the prompt in flight: { id, aborted, private }
 const pendingCalls = new Map(); // callId -> resolve
+const streamingArguments = new Map(); // contentIndex -> the arguments text the model has streamed so far
+const argumentTexts = new Map(); // toolCallId -> the whole arguments text the model sent
+
+const PRIVATE_TURN_WEB_REFUSAL =
+  'This chat read private data in this turn, so web search and page fetches are off until the turn ends.';
 
 async function libraries() {
   if (!pi) pi = await import('@earendil-works/pi-coding-agent');
@@ -171,6 +177,89 @@ function hostTools(definitions) {
   );
 }
 
+// ambiguousArgumentKeys reads the arguments text the model sent and returns why it reads two ways: an object, at any
+// depth, with a key twice or two keys that differ only by case, which a parser resolves by keeping one. It returns
+// null for unambiguous text, and leaves text that is not JSON to the parser.
+function ambiguousArgumentKeys(text) {
+  let at = 0;
+  const skipSpace = () => {
+    while (at < text.length && ' \t\n\r'.includes(text[at])) at++;
+  };
+  const readString = () => {
+    if (text[at] !== '"') throw new Error('not a string');
+    const start = at++;
+    while (at < text.length && text[at] !== '"') at += text[at] === '\\' ? 2 : 1;
+    at++;
+    return JSON.parse(text.slice(start, at));
+  };
+  const readObject = () => {
+    at++;
+    const seen = new Map();
+    for (;;) {
+      skipSpace();
+      if (at >= text.length) return null;
+      if (text[at] === '}') return (at++, null);
+      const key = readString();
+      const folded = key.toUpperCase().toLowerCase();
+      if (seen.has(folded)) return `the keys "${seen.get(folded)}" and "${key}" name one field`;
+      seen.set(folded, key);
+      skipSpace();
+      at++;
+      const problem = readValue();
+      if (problem) return problem;
+      skipSpace();
+      if (text[at] === ',') at++;
+    }
+  };
+  const readArray = () => {
+    at++;
+    for (;;) {
+      skipSpace();
+      if (at >= text.length) return null;
+      if (text[at] === ']') return (at++, null);
+      const problem = readValue();
+      if (problem) return problem;
+      skipSpace();
+      if (text[at] === ',') at++;
+    }
+  };
+  const readValue = () => {
+    skipSpace();
+    if (text[at] === '{') return readObject();
+    if (text[at] === '[') return readArray();
+    if (text[at] === '"') return (readString(), null);
+    while (at < text.length && !',]} \t\n\r'.includes(text[at])) at++;
+    return null;
+  };
+  try {
+    return readValue();
+  } catch {
+    return null;
+  }
+}
+
+// guardToolCalls is the host's own pi extension. Before any tool runs it refuses arguments that read two ways, and,
+// once the app said the turn read private data, the web tools, which would send what the model read off the device.
+function guardToolCalls(api) {
+  api.on('tool_call', (event) => {
+    const ambiguity = ambiguousArgumentKeys(argumentTexts.get(event.toolCallId) ?? '');
+    if (ambiguity) return { block: true, reason: `Tool arguments must be one unambiguous JSON object: ${ambiguity}.` };
+    if (turn?.private && WEB_TOOLS.includes(event.toolName)) return { block: true, reason: PRIVATE_TURN_WEB_REFUSAL };
+    return undefined;
+  });
+}
+
+// recordArgumentsText keeps the arguments text of each tool call as the model streamed it, before pi parses it.
+function recordArgumentsText(update) {
+  if (update.type === 'toolcall_start') streamingArguments.set(update.contentIndex, '');
+  else if (update.type === 'toolcall_delta') {
+    streamingArguments.set(update.contentIndex, (streamingArguments.get(update.contentIndex) ?? '') + update.delta);
+  } else if (update.type === 'toolcall_end') {
+    argumentTexts.set(update.toolCall.id, streamingArguments.get(update.contentIndex) ?? '');
+    streamingArguments.delete(update.contentIndex);
+  }
+}
+
 async function resourceLoader({ agentDir, workspaceDir, settingsManager, system }) {
   const webAccess = path.dirname(require.resolve('pi-web-access/package.json'));
   const loader = new pi.DefaultResourceLoader({
@@ -178,6 +267,7 @@ async function resourceLoader({ agentDir, workspaceDir, settingsManager, system 
     cwd: workspaceDir,
     settingsManager,
     additionalExtensionPaths: [webAccess],
+    extensionFactories: [{ name: 'nevermind-tool-guard', factory: guardToolCalls, hidden: true }],
     disabledBuiltinExtensions: ['codemode', 'mcp', 'tool-search'],
     noExtensions: true,
     noSkills: true,
@@ -239,6 +329,7 @@ let runtime = null;
 
 function onSessionEvent(event) {
   if (!turn) return;
+  if (event.type === 'message_update' && event.assistantMessageEvent) recordArgumentsText(event.assistantMessageEvent);
   if (event.type === 'message_update' && event.assistantMessageEvent?.type === 'text_delta') {
     send({ type: 'delta', text: event.assistantMessageEvent.delta });
   } else if (event.type === 'message_update' && event.assistantMessageEvent?.type === 'thinking_delta') {
@@ -292,7 +383,7 @@ async function handlePrepare(request) {
 
 async function handlePrompt(prompt) {
   if (turn) return fail('busy', 'A reply is already running.');
-  turn = { id: prompt.id, aborted: false };
+  turn = { id: prompt.id, aborted: false, private: false };
   try {
     await ensureSession(prompt);
     const text = prompt.history ? `${prompt.history}\n\n${prompt.text}` : prompt.text;
@@ -304,6 +395,8 @@ async function handlePrompt(prompt) {
     else fail(error?.code || 'failed', error);
   } finally {
     turn = null;
+    streamingArguments.clear();
+    argumentTexts.clear();
   }
 }
 
@@ -323,6 +416,12 @@ async function abort() {
   await session?.abort?.();
 }
 
+// answerToolCall hands the app's answer to the waiting tool. A turn the answer marks private stays private to its end.
+function answerToolCall(message) {
+  if (message.turnPrivate && turn) turn.private = true;
+  pendingCalls.get(message.callId)?.({ text: message.text, status: message.status });
+}
+
 const lines = readline.createInterface({ input: process.stdin });
 lines.on('line', (line) => {
   let message;
@@ -333,7 +432,7 @@ lines.on('line', (line) => {
   }
   if (message.type === 'prompt') void handlePrompt(message);
   else if (message.type === 'prepare') void handlePrepare(message);
-  else if (message.type === 'tool_result') pendingCalls.get(message.callId)?.({ text: message.text, status: message.status });
+  else if (message.type === 'tool_result') answerToolCall(message);
   else if (message.type === 'abort') void abort();
   else if (message.type === 'shutdown') {
     session?.dispose?.();

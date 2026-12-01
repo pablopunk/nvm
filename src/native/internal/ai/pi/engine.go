@@ -286,12 +286,13 @@ func (e *Engine) handle(line []byte, run agent.ExternalRun, step *int) (bool, er
 	return false, nil
 }
 
-// answer has the agent package judge and run a tool call of the host, and sends the host what the model reads.
+// answer has the agent package judge and run a tool call of the host, and sends the host what the model reads, with
+// whether the turn is now private: the host then refuses its web tools until the turn ends.
 func (e *Engine) answer(run agent.ExternalRun, event hostEvent) {
 	call := backend.ToolCall{ID: event.CallID, Type: "function", Function: backend.ToolFunction{Name: event.Name, Arguments: string(event.Arguments)}}
 	text, status := run.RunCall(call)
 	e.held = boundChars(e.held + len(text))
-	_ = e.send(toolResultMessage{Type: "tool_result", CallID: event.CallID, Text: text, Status: string(status)})
+	_ = e.send(toolResultMessage{Type: "tool_result", CallID: event.CallID, Text: text, Status: string(status), TurnPrivate: run.TurnIsPrivate()})
 }
 
 // nativeCall describes a tool the host runs itself, with the words the transcript shows.

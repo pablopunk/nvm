@@ -19,6 +19,7 @@ type scriptedWorker struct {
 	mu      sync.Mutex
 	respond func(kind string) []string
 	sent    []promptMessage
+	lines   [][]byte
 	starts  int
 }
 
@@ -49,6 +50,7 @@ func (p *scriptedProcess) WriteLine(line []byte) error {
 	_ = json.Unmarshal(line, &message)
 	p.worker.mu.Lock()
 	p.worker.sent = append(p.worker.sent, message)
+	p.worker.lines = append(p.worker.lines, append([]byte(nil), line...))
 	respond := p.worker.respond
 	p.worker.mu.Unlock()
 	for _, reply := range respond(message.Type) {
