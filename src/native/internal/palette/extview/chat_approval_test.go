@@ -93,6 +93,25 @@ func TestATranscriptBehindTheStoreAllowsNothing(t *testing.T) {
 	}
 }
 
+// Show Full Request and Allow are checked against the store: once the question timed out there, the page's stale
+// transcript opens no reader and allows nothing.
+func TestAQuestionThatTimedOutInTheStoreOpensNoReader(t *testing.T) {
+	chats := &approvalChats{pending: chat.Approval{ChatID: "c1", Turn: 1, CallID: "d1", Token: "q1"}, waiting: true}
+	s := builtInChatSession(chats)
+	spec := s.chatSpec()
+	if !spec.QuestionWaits("q1") || spec.QuestionWaits("q0") {
+		t.Fatal("the page does not read the store's waiting question")
+	}
+	chats.waiting = false
+	if spec.QuestionWaits("q1") {
+		t.Fatal("a question that timed out in the store still waits for the page")
+	}
+	spec.Allow(&fakeHost{}, "q1")
+	if len(chats.approved) != 0 {
+		t.Fatalf("approved %+v after the question timed out", chats.approved)
+	}
+}
+
 // No extension can allow a tool call: an allow action is refused for every extension, the built-in included, and an
 // empty continue reaches nothing in the store. A refusal still reaches it.
 func TestExtensionsCannotAllowAToolCall(t *testing.T) {

@@ -1,6 +1,8 @@
 package aichat
 
 import (
+	"strings"
+
 	"github.com/egoist/mygo/ui"
 
 	"github.com/pablopunk/nvm/native/internal/ai/chat"
@@ -12,7 +14,7 @@ import (
 // allowKeyLabel is the dedicated shortcut of Allow. Enter alone never allows: it only sends what is typed.
 const allowKeyLabel = "⌃↵"
 
-// allowTitle names the host's Allow wherever it shows: the activity row, the footer and the action panel.
+// allowTitle names the host's Allow wherever it shows: the activity row and the footer. The action menu has no Allow.
 const allowTitle = "Allow"
 
 // waitingQuestionToken is the host-issued token of the question the transcript row shows waiting, or empty when none
@@ -33,40 +35,50 @@ func (x *ExtensionChat) canAllow() bool {
 	return x.spec.Allow != nil && x.waitingQuestionToken() != ""
 }
 
-// allowQuestion presents token, captured when the control that allows was built, to the host's Allow, which refuses it
-// when that question no longer waits.
+// allowQuestion presents token, captured when the control that allows was drawn, to the host's Allow, which checks it
+// against the question the chat store has waiting and refuses it when they differ.
 func (x *ExtensionChat) allowQuestion(h search.Host, token string) {
 	x.page.list.ScrollToEnd()
 	x.spec.Allow(h, token)
 }
 
-// allowAction is the action panel's Allow and its shortcut, bound to the question the transcript shows when the panel
-// builds it. The panel builds it again when the waiting question changes.
-func (x *ExtensionChat) allowAction() *search.Action {
-	if !x.canAllow() {
-		return nil
-	}
-	token := x.waitingQuestionToken()
-	return &search.Action{Title: allowTitle, Label: palette.KeyLabel(allowKeyLabel), Key: ui.KeyEnter, Mods: palette.Mod,
-		Dismiss: search.DismissNever, Run: func(h search.Host) { x.allowQuestion(h, token) }}
+// allowHint is Allow as a key hint for the question token, keyed by it, so a press on the Allow of one question never
+// clicks the Allow drawn for the next.
+func allowHint(token string) design.KeyHint {
+	return design.KeyHint{Title: allowTitle, Key: palette.KeyLabel(allowKeyLabel), Emphasized: true, Identity: "allow:" + token}
 }
 
-// allowHint is Allow as a key hint, for the activity row and the footer.
-func allowHint() design.KeyHint {
-	return design.KeyHint{Title: allowTitle, Key: palette.KeyLabel(allowKeyLabel), Emphasized: true}
-}
-
-// allowButton is the activity row's Allow, bound to the question the row shows this frame.
+// allowButton is the activity row's Allow, bound to the question the row shows this frame. ⌘Enter answers the question
+// this button was last drawn for.
 func (x *ExtensionChat) allowButton(c *ui.Context) {
 	if !x.canAllow() {
 		return
 	}
 	token := x.waitingQuestionToken()
-	design.HintButton(c, allowHint(), func() { x.allowQuestion(x.host, token) })
+	x.drawnAllowToken = token
+	design.HintButton(c, allowHint(token), func() { x.allowQuestion(x.host, token) })
 }
 
-// actionsVersion names the question the action panel's Allow and Show Full Request were built for, so the palette
-// rebuilds an open panel when another question starts to wait.
+// composerIsEmpty reports whether nothing is typed or attached, the only state in which ⌘Enter allows.
+func (x *ExtensionChat) composerIsEmpty() bool {
+	return !x.canSend(strings.TrimSpace(x.draft))
+}
+
+// allowShortcut answers ⌘Enter: it allows the question whose Allow the row drew last, only while the composer is empty,
+// and does nothing while something is typed or attached, when the footer offers Send. It runs only while the action
+// menu is closed.
+func (x *ExtensionChat) allowShortcut(c *ui.Context, h search.Host) bool {
+	if !c.Shortcut(palette.Mod, ui.KeyEnter) {
+		return false
+	}
+	if token := x.drawnAllowToken; token != "" && x.spec.Allow != nil && x.composerIsEmpty() {
+		x.allowQuestion(h, token)
+	}
+	return true
+}
+
+// actionsVersion names the question the action panel's Show Full Request was built for, so the palette rebuilds an open
+// panel when another question starts to wait.
 func (x *ExtensionChat) actionsVersion() string {
 	if x.specFrom != nil {
 		x.SetSpec(x.specFrom())

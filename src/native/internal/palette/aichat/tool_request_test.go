@@ -87,3 +87,20 @@ func TestShowFullRequestForAnEarlierQuestionIsRefused(t *testing.T) {
 		t.Fatalf("pushed %d pages with toasts %q; want the stale reader refused", len(host.pushed), host.toasts)
 	}
 }
+
+// Show Full Request is refused once the chat store no longer waits on the question, as after the question timed out,
+// even while the transcript the page shows still says it waits.
+func TestShowFullRequestAfterTheQuestionTimedOutIsRefused(t *testing.T) {
+	x := waitingOn("open_url", "https://github.com/")
+	storeWaits := true
+	spec := x.spec
+	spec.QuestionWaits = func(token string) bool { return storeWaits && token == "q1" }
+	x.SetSpec(spec)
+	open := findAction(t, x.actions(), showFullRequestTitle)
+	storeWaits = false
+	host := &pushHost{}
+	open.Run(host)
+	if len(host.pushed) != 0 || len(host.toasts) != 1 || host.toasts[0] != errRequestNoLongerWaits {
+		t.Fatalf("pushed %d pages with toasts %q; want the timed-out reader refused", len(host.pushed), host.toasts)
+	}
+}

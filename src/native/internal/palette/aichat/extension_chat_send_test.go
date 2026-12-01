@@ -66,24 +66,3 @@ func TestEmptyEnterSendsNothingWithoutAWaitingToolCall(t *testing.T) {
 		t.Fatalf("an empty composer sent %q and allowed %q with no tool call waiting", sent, allowed)
 	}
 }
-
-// An Allow built for one question presents that question's token, even after another question of the same call ID
-// starts to wait, so the host refuses it; the panel's version moves with the question, so it builds Allow again.
-func TestAnAllowBuiltForAnEarlierQuestionKeepsItsToken(t *testing.T) {
-	var sent, allowed []string
-	spec := awaitingToolSpec(&sent, &allowed)
-	x := NewExtensionChat(nil, func() time.Time { return goldenNow })
-	x.SetSpec(spec)
-	earlier, version := findAction(t, x.actions(), allowTitle), x.actionsVersion()
-	next := awaitingToolSpec(&sent, &allowed)
-	next.Messages[1].Tool.ApprovalToken = "q2"
-	x.SetSpec(next)
-	earlier.Run(nil)
-	findAction(t, x.actions(), allowTitle).Run(nil)
-	if len(allowed) != 2 || allowed[0] != "q1" || allowed[1] != "q2" {
-		t.Fatalf("allowed %q; want the earlier Allow to keep q1 and the rebuilt one to name q2", allowed)
-	}
-	if x.actionsVersion() == version {
-		t.Fatal("the panel's version did not move with the waiting question")
-	}
-}

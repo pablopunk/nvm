@@ -57,18 +57,25 @@ func (x *ExtensionChat) showFullRequestAction() *search.Action {
 		Dismiss: search.DismissNever, Run: func(h search.Host) { x.openRequestReader(h, reader) }}
 }
 
-// openRequestReader pushes the reader of the question shown only while that same question still waits, so the request
-// the user reads is always the one their answer goes to.
+// openRequestReader pushes the reader of the question shown only while that same question still waits, in the
+// transcript and in the chat store when the host has one, so the request the user reads is always the one their answer
+// goes to.
 func (x *ExtensionChat) openRequestReader(h search.Host, shown requestReader) {
 	if x.specFrom != nil {
 		x.SetSpec(x.specFrom())
 	}
 	current, ok := x.waitingRequest()
-	if !ok || !current.sameQuestion(shown) {
+	if !ok || !current.sameQuestion(shown) || !x.storeStillWaitsOn(shown.token) {
 		h.Toast(errRequestNoLongerWaits)
 		return
 	}
 	h.Push(current.view())
+}
+
+// storeStillWaitsOn reports whether the chat store still waits on the question of token. A view whose host keeps no
+// store has only its transcript to go by.
+func (x *ExtensionChat) storeStillWaitsOn(token string) bool {
+	return x.spec.QuestionWaits == nil || x.spec.QuestionWaits(token)
 }
 
 // view is a read-only editor holding the whole request, as the palette shows long text. The editor is the page's

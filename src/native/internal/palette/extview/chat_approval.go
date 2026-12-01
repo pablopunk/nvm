@@ -1,6 +1,7 @@
 package extview
 
 import (
+	"github.com/pablopunk/nvm/native/internal/ai/chat"
 	"github.com/pablopunk/nvm/native/internal/ext/builtins/aichats"
 	"github.com/pablopunk/nvm/native/internal/search"
 )
@@ -20,18 +21,33 @@ func (s *Session) allowsShownCalls() bool {
 // and refreshes the transcript. A token that is not the store's current question's is refused with a toast and nothing
 // runs, so an Allow built for an earlier question, in this turn or another, never answers a later one.
 func (s *Session) allowShownQuestion(h search.Host, token string) {
-	if !s.allowsShownCalls() {
-		h.Toast(errCallNoLongerWaits)
-		return
-	}
-	chatID, ok := aichats.SubmitChatID(s.view.Chat.Submit)
-	pending, waiting := s.deps.Chats.PendingApproval(chatID)
-	if !ok || !waiting || token == "" || pending.Token != token {
+	pending, waiting := s.storePendingQuestion(token)
+	if !waiting {
 		h.Toast(errCallNoLongerWaits)
 		return
 	}
 	if err := s.deps.Chats.Approve(pending); err != nil {
 		h.Toast(errCallNoLongerWaits)
 	}
-	s.refreshChat(h, chatID)
+	s.refreshChat(h, pending.ChatID)
+}
+
+// storeWaitsOnQuestion reports whether the chat store's current question is the one of token.
+func (s *Session) storeWaitsOnQuestion(token string) bool {
+	_, waiting := s.storePendingQuestion(token)
+	return waiting
+}
+
+// storePendingQuestion is the question the chat store has waiting, when it is the one of token. The store is the source
+// of truth: the transcript the page shows may still say a question waits after it timed out.
+func (s *Session) storePendingQuestion(token string) (chat.Approval, bool) {
+	if !s.allowsShownCalls() || token == "" {
+		return chat.Approval{}, false
+	}
+	chatID, ok := aichats.SubmitChatID(s.view.Chat.Submit)
+	if !ok {
+		return chat.Approval{}, false
+	}
+	pending, waiting := s.deps.Chats.PendingApproval(chatID)
+	return pending, waiting && pending.Token == token
 }

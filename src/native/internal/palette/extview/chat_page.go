@@ -95,6 +95,7 @@ func (s *Session) chatSpec() aichat.ExtensionChatSpec {
 	}
 	if s.allowsShownCalls() {
 		out.Allow = s.allowShownQuestion
+		out.QuestionWaits = s.storeWaitsOnQuestion
 	}
 	if spec.Stop != nil {
 		stop := *spec.Stop

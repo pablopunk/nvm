@@ -16,7 +16,8 @@ import (
 
 // ExtensionChatSpec is what an extension's chat view shows. Messages are the transcript; Send receives the typed text
 // and the pictures attached to it on the UI thread; Allow, which only the host sets, allows the waiting question the
-// transcript shows, by the host-issued token its row carries; Stop is nil when the view offers no stop; ChooseTier is nil when the view has no tier
+// transcript shows, by the host-issued token its row carries; QuestionWaits, set with Allow, reports whether the chat store
+// still waits on the question of a token, the truth a stale transcript may lag behind; Stop is nil when the view offers no stop; ChooseTier is nil when the view has no tier
 // picker. Attach with PickImages shows the picture control. Side returns the page drawn beside the
 // transcript, or nil for none. Actions are the view's action panel rows. Placeholder is the composer's prompt.
 type ExtensionChatSpec struct {
@@ -28,6 +29,7 @@ type ExtensionChatSpec struct {
 	PickImages   func(done func([]chat.Image))
 	Send         func(h search.Host, text string, images []chat.Image)
 	Allow        func(h search.Host, token string)
+	QuestionWaits func(token string) bool
 	Stop         func(h search.Host)
 	ChooseTier   func(h search.Host, tier chat.Tier)
 	Actions      func() []search.Action
@@ -55,6 +57,10 @@ type ExtensionChat struct {
 	wasBusy       bool
 	copyRevision  *byte
 	copyActions   []search.Action
+	// drawnAllowToken is the question whose Allow the activity row drew in the last frame, the one ⌘Enter answers.
+	drawnAllowToken string
+	// footerRun is the footer's primary action as primaryKey drew it this frame, bound to what the footer showed.
+	footerRun func()
 }
 
 // NewExtensionChat returns the renderer. reply draws a reply's Markdown and now reads the clock for the progress rows.
@@ -83,6 +89,7 @@ func (x *ExtensionChat) View() *palette.View {
 		Body:                 x.body,
 		Input:                &x.input,
 		Actions:              x.actions,
+		OnKey:                x.allowShortcut,
 		ActionsVersion:       x.actionsVersion,
 		Primary:              x.primaryKey,
 		FooterControl:        x.tierPicker,
@@ -104,6 +111,7 @@ func (x *ExtensionChat) body(c *ui.Context, h search.Host) {
 	}
 	k := design.Tokens(c)
 	x.refocusWhenAReplyEnds()
+	x.drawnAllowToken = ""
 	ui.Column(c).Grow(1).FillHeight().MinHeight(0).Padding(design.Inset, design.Inset, 0, design.Inset).Children(func() {
 		x.transcript(c)
 		x.activity(c)
@@ -218,15 +226,11 @@ func (x *ExtensionChat) streaming() bool {
 
 func (x *ExtensionChat) hasTierPicker() bool { return x.spec.ChooseTier != nil }
 
-// footerPrimary runs the footer's primary button: the action primaryKey names this frame.
+// footerPrimary runs the footer's primary button: the action primaryKey bound when it drew the button, so a click on
+// Allow answers the question the footer showed, never one that started to wait since.
 func (x *ExtensionChat) footerPrimary() {
-	switch {
-	case x.streaming() && x.spec.Stop != nil:
-		x.spec.Stop(x.host)
-	case x.canSend(strings.TrimSpace(x.draft)):
-		x.send(x.draft)
-	case x.canAllow():
-		x.allowQuestion(x.host, x.waitingQuestionToken())
+	if x.footerRun != nil {
+		x.footerRun()
 	}
 }
 
@@ -250,9 +254,6 @@ func (x *ExtensionChat) tierPicker(c *ui.Context) {
 // when the view has a side page.
 func (x *ExtensionChat) actions() []search.Action {
 	var out []search.Action
-	if allow := x.allowAction(); allow != nil {
-		out = append(out, *allow)
-	}
 	if x.spec.Actions != nil {
 		out = append(out, x.spec.Actions()...)
 	}
@@ -311,17 +312,22 @@ func (x *ExtensionChat) sideFor() *palette.Side {
 	return x.side
 }
 
-// primaryKey is the footer's primary action: Stop while a reply streams, Send while there is something to send, Allow
-// with its own shortcut while a question waits and the composer is empty, and none otherwise, because the footer shows
-// only actions that can run. It never says Send for an action that allows.
+// primaryKey is the footer's primary action, bound to what it shows: Stop while a reply streams, Send while there is
+// something to send, Allow with its own shortcut while a question waits and the composer is empty, and none otherwise,
+// because the footer shows only actions that can run. It never says Send for an action that allows.
 func (x *ExtensionChat) primaryKey() *design.KeyHint {
+	x.footerRun = nil
 	switch {
 	case x.streaming() && x.spec.Stop != nil:
+		x.footerRun = func() { x.spec.Stop(x.host) }
 		return &design.KeyHint{Title: "Stop", Emphasized: true}
 	case x.canSend(strings.TrimSpace(x.draft)):
+		x.footerRun = func() { x.send(x.draft) }
 		return &design.KeyHint{Title: "Send", Key: palette.KeyLabel("↵"), Emphasized: true}
 	case x.canAllow():
-		hint := allowHint()
+		token := x.waitingQuestionToken()
+		x.footerRun = func() { x.allowQuestion(x.host, token) }
+		hint := allowHint(token)
 		return &hint
 	}
 	return nil

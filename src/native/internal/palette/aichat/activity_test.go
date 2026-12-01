@@ -111,7 +111,8 @@ func TestApprovalWinsOverConcurrentActivity(t *testing.T) {
 	if x.presentation.activity != 0 {
 		t.Fatal("concurrent activity hid the approval")
 	}
-	findAction(t, x.actions(), allowTitle).Run(nil)
+	x.primaryKey()
+	x.footerPrimary()
 	if allowed != "q1" {
 		t.Fatalf("Allow answered %q; want the waiting question q1", allowed)
 	}
