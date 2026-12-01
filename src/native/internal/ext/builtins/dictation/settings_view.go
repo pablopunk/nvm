@@ -11,6 +11,7 @@ const (
 	refInstallModel        = "install-device-model"
 	refRefreshSettings     = "refresh-settings"
 	refCleanupNeedsAccount = "cleanup-needs-account"
+	refToggleCleanup       = "toggle-cleanup"
 	refUseSystemMicrophone = "use-system-microphone"
 	dictionaryHint         = "One preferred term per line"
 	settingsSearchHint     = "Search Dictation Settings"
@@ -33,7 +34,7 @@ func settingsView(ctx api.Context) api.View {
 	rows := microphoneRows(devicesOf(ctx), readSettings(ctx).DeviceID)
 	rows = append(rows,
 		engineRow(model),
-		cleanupRow(cleanupAvailable(ctx)),
+		cleanupRow(aiAvailable(ctx), readSettings(ctx).CleanupWithAI),
 		dictionaryRow(),
 		toggleRow(SettingClipboard, "Copy Transcription to Clipboard", "clipboard", "Keep the transcription on the clipboard after pasting."),
 		toggleRow(SettingScreen, "Use Screen Text", "scan-text", "Read words from the screen to fix names and terms. Off unless you turn it on."),
@@ -114,37 +115,6 @@ func downloadTitle(model api.DictationDeviceModel) string {
 		return "Retry Download"
 	}
 	return "Download On-Device Model"
-}
-
-// cleanupRow is the AI cleaning switch. Without an account that can use AI it is shown off and cannot be turned on:
-// its action only says to sign in.
-func cleanupRow(available bool) api.SettingRow {
-	if !available {
-		signIn := api.Run(refCleanupNeedsAccount, "Sign In Required", nil)
-		return api.SettingRow{ID: SettingCleanup, Kind: api.SettingRowAction, Title: "Clean with AI",
-			Subtitle: cleanupNeedsAccount, Icon: "sparkles", Accessory: "Off", Action: &signIn}
-	}
-	return toggleRow(SettingCleanup, "Clean with AI", "sparkles",
-		"Send the transcript to Fast AI to correct punctuation, grammar, and transcription errors before pasting.")
-}
-
-// cleanupAvailable reports whether the account can use AI, and saves AI cleaning off when it cannot, as the settings
-// form did before the settings were declared.
-func cleanupAvailable(ctx api.Context) bool {
-	if aiAvailable(ctx) {
-		return true
-	}
-	if readSettings(ctx).CleanupWithAI {
-		_ = ctx.Settings().Set(SettingCleanup, false)
-	}
-	return false
-}
-
-// sayCleanupNeedsAccount keeps the settings page open and says why AI cleaning cannot be turned on.
-func sayCleanupNeedsAccount(ctx api.Context) (api.Result, error) {
-	result := replaceView(ctx, settingsView(ctx))
-	result.Toast = &api.Toast{Message: cleanupNeedsAccount, Tone: "error"}
-	return result, nil
 }
 
 // dictionaryRow opens the dictionary in an editor, since it is long-form text with one term per line.

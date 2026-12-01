@@ -30,7 +30,7 @@ func TestEveryRowOfTheSettingsPageStoresADeclaredSetting(t *testing.T) {
 		}
 		stored[row.Setting] = true
 	}
-	for _, id := range []string{SettingDeviceID, SettingEngine, SettingCleanup, SettingClipboard, SettingScreen} {
+	for _, id := range []string{SettingDeviceID, SettingEngine, SettingClipboard, SettingScreen} {
 		if !stored[id] {
 			t.Errorf("no row stores %q", id)
 		}

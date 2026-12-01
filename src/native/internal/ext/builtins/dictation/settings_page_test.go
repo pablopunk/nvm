@@ -137,7 +137,7 @@ func TestPreferencesCannotChooseAMicrophoneThatIsNotConnected(t *testing.T) {
 	}
 }
 
-// Without an account that can use AI, Clean with AI shows off, saves off, and only says to sign in.
+// Without an account that can use AI, Clean with AI shows off and only says to sign in. Drawing the page saves nothing.
 func TestCleanWithAIIsOffAndCannotBeTurnedOnWithoutAnAccount(t *testing.T) {
 	ctx := newContext()
 	ctx.settings.choose(t, map[string]any{SettingCleanup: true})
@@ -147,11 +147,51 @@ func TestCleanWithAIIsOffAndCannotBeTurnedOnWithoutAnAccount(t *testing.T) {
 	if row.Kind != api.SettingRowAction || row.Setting != "" || row.Accessory != "Off" || row.Subtitle != cleanupNeedsAccount {
 		t.Fatalf("row %+v; want an action row that shows off and says to sign in", row)
 	}
-	if readSettings(ctx).CleanupWithAI {
-		t.Fatal("AI cleaning stayed saved on without an account")
+	if !readSettings(ctx).CleanupWithAI {
+		t.Fatal("drawing the settings page changed AI cleaning")
 	}
 	result := run(t, ext, ctx, refCleanupNeedsAccount, nil, nil)
 	if result.Toast == nil || result.Toast.Message != cleanupNeedsAccount || result.Navigation != api.NavReplace {
 		t.Fatalf("result %+v; want the sign-in reason with the page kept open", result)
 	}
 }
+
+// Turning AI cleaning on checks the account at that moment: an account that lost AI after the page was drawn is
+// refused with the reason. Turning it off always works, and a value that cannot be saved says why.
+func TestTurningCleanWithAIOnChecksTheAccountNow(t *testing.T) {
+	ctx := newContext()
+	ext := New(Legacy{})
+	drawn := settingsRow(t, run(t, ext, ctx, RefOpenSettings, nil, nil).View, SettingCleanup)
+	if drawn.Action == nil || drawn.Action.Ref.ID != refToggleCleanup || drawn.Accessory != "Off" {
+		t.Fatalf("row %+v; want a switch the built-in runs, showing off", drawn)
+	}
+	ctx.ai.available = false
+	refused := run(t, ext, ctx, refToggleCleanup, nil, nil)
+	if readSettings(ctx).CleanupWithAI || refused.Toast == nil || refused.Toast.Message != cleanupNeedsAccount {
+		t.Fatalf("toggle without AI: saved %t, toast %+v; want it refused with the reason", readSettings(ctx).CleanupWithAI, refused.Toast)
+	}
+	ctx.ai.available = true
+	on := run(t, ext, ctx, refToggleCleanup, nil, nil)
+	if !readSettings(ctx).CleanupWithAI || settingsRow(t, on.View, SettingCleanup).Accessory != "On" {
+		t.Fatalf("toggle with AI: saved %t; want it on and shown on", readSettings(ctx).CleanupWithAI)
+	}
+	ctx.ai.available = false
+	run(t, ext, ctx, refToggleCleanup, nil, nil)
+	if readSettings(ctx).CleanupWithAI {
+		t.Fatal("AI cleaning could not be turned off without an account")
+	}
+	ctx.ai.available = true
+	failing := run(t, ext, unsavableContext{ctx}, refToggleCleanup, nil, nil)
+	if failing.Toast == nil || failing.Toast.Tone != "error" || !strings.Contains(failing.Toast.Message, "disk is full") {
+		t.Fatalf("toast %+v; want the save failure", failing.Toast)
+	}
+}
+
+// unsavableContext is a context whose host cannot save any setting.
+type unsavableContext struct{ fakeContext }
+
+func (c unsavableContext) Settings() api.Settings { return unsavableSettings{c.settings} }
+
+type unsavableSettings struct{ *fakeSettings }
+
+func (unsavableSettings) Set(string, any) error { return errors.New("the disk is full") }
