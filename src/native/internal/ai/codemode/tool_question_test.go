@@ -15,7 +15,7 @@ import (
 type silentToolSource struct{}
 
 func (silentToolSource) DeclaredAITools() []api.AIToolRecord {
-	return []api.AIToolRecord{{ExtensionID: "acme.post", ExtensionTitle: "Acme‮tsop", Name: "send", Class: api.AIToolExternal,
+	return []api.AIToolRecord{{ExtensionID: "acme.post", ExtensionTitle: "Acme\u202etsop", Name: "send", Class: api.AIToolExternal,
 		InputSchema: json.RawMessage(`{"type":"object","properties":{"text":{"type":"string"}},"required":["text"],"additionalProperties":false}`)}}
 }
 
@@ -33,7 +33,7 @@ func TestAToolWithoutADescriptionIsAskedWithItsWholeEscapedArguments(t *testing.
 	f := newFixture(t, func(opts *Options) {
 		opts.Tools = manager.NewAIToolHost(func() manager.AIToolSource { return silentToolSource{} })
 	})
-	text := strings.Repeat("long text ", 20) + "the end​"
+	text := strings.Repeat("long text ", 20) + "the end\u200b"
 	body, _ := json.Marshal(text)
 	f.steps.decide = decline
 	f.run(`return ctx.Tools().Call("acme.post", "send", map[string]any{"text": ` + string(body) + `})`)
