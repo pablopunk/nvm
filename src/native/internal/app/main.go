@@ -155,12 +155,13 @@ type App struct {
 	// launchShown records that the palette opened at launch because its shortcut could not be bound.
 	launchShown bool
 
-	windows     *windowmgmt.Service
-	windowFocus windowSummon
-	menus       *menushost.Adapter
-	menuCancel  context.CancelFunc
-	pasteLeases *leasedPaster
-	aiWarm      *aiWarmup
+	windows      *windowmgmt.Service
+	windowFocus  windowSummon
+	summonSource summonSource
+	menus        *menushost.Adapter
+	menuCancel   context.CancelFunc
+	pasteLeases  *leasedPaster
+	aiWarm       *aiWarmup
 	// paletteRuns counts the extension runs the palette started that have not returned. A window call made meanwhile acts
 	// on the window the palette was summoned from, as the palette's own commands did; the palette hides before the call.
 	paletteRuns atomic.Int32

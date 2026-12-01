@@ -74,7 +74,8 @@ func capabilityIndex(service string) (string, error) {
 		index.WriteString(serviceIndex(guide))
 	}
 	if !found {
-		return "", fmt.Errorf("no service %q; use one of %s", service, strings.Join(guidedAccessors(), ", "))
+		return "", fmt.Errorf("no service %q; use one of %s, or the read_selection and replace_selection tools for the selected text",
+			service, strings.Join(guidedAccessors(), ", "))
 	}
 	return index.String(), nil
 }

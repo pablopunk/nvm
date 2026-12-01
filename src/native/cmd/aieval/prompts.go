@@ -3,8 +3,9 @@ package main
 import "regexp"
 
 // evalPrompt is one request the evaluation sends, and what a good answer does with it: a program on the Context
-// accessor that calls one of the expected methods, or, when Nevermind cannot read the source the request needs, no
-// tool but the capability index and a reply that says it cannot read that source.
+// accessor that calls one of the expected methods, a call to the conversation tool that serves it, or, when Nevermind
+// cannot read the source the request needs, no tool but the capability index and a reply that says it cannot read that
+// source.
 type evalPrompt struct {
 	text     string
 	accessor string
@@ -14,6 +15,8 @@ type evalPrompt struct {
 	// sourceName names it in the report.
 	unreadableSource *regexp.Regexp
 	sourceName       string
+	// tool is the conversation tool that serves the request without a program, such as read_selection.
+	tool string
 }
 
 func (p evalPrompt) isUnsupported() bool {
@@ -22,6 +25,10 @@ func (p evalPrompt) isUnsupported() bool {
 
 func programRequest(text, accessor string, methods ...string) evalPrompt {
 	return evalPrompt{text: text, accessor: accessor, methods: methods}
+}
+
+func toolRequest(text, tool string) evalPrompt {
+	return evalPrompt{text: text, tool: tool}
 }
 
 func unreadableSourceRequest(text, sourceName, sourcePattern string) evalPrompt {
@@ -33,7 +40,7 @@ var evalPrompts = []evalPrompt{
 	programRequest("Add a snippet with the keyword ;sig that expands to “Best regards”", "Tools", "Call"),
 	programRequest("What shortcuts do I have?", "Shortcuts", "List"),
 	programRequest("Turn on copy dictation to clipboard", "Preferences", "Set"),
-	unreadableSourceRequest("What is my selected text?", "selected text", `\bselect(ed|ion)\b`),
+	toolRequest("Is my selected text alright?", "read_selection"),
 	programRequest("Make a note with my packing list: socks, charger, passport", "Notes", "CreateWith", "Update"),
 	programRequest("Set Command+Shift+V to open clipboard history", "Shortcuts", "Set"),
 	programRequest("Which background jobs are failing?", "Jobs", "List"),

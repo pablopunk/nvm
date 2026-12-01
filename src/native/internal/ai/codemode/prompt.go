@@ -16,5 +16,6 @@ func ConversationPrompt() string {
 		"extension, runs a job, or uses a tool whose class asks; if the user declines, stop and say so. " +
 		"After a turn reads private data, note edits and sends ask each time; extension code, " +
 		"web_search and fetch_content are refused for the turn; opening a link still asks. " +
-		"No tool reads the selected text, screen or keyboard: say you cannot do that yet."
+		"read_selection reads the text selected in the app the palette opened over, replace_selection replaces it; both ask. " +
+		"No tool reads the screen or keyboard: say you cannot do that yet."
 }

@@ -47,6 +47,12 @@ func (r *Reader) Read(source platform.FocusTarget) (text string, err error) {
 	if text := r.readAccessible(); text != "" {
 		return text, nil
 	}
+	return r.copyFocusedSelection()
+}
+
+// copyFocusedSelection reads the selection of the app that has the keyboard through the copy gesture, and puts the
+// clipboard back as it was. The caller holds r.mu and has given the keyboard to the source.
+func (r *Reader) copyFocusedSelection() (text string, err error) {
 	snapshot, err := r.snapshot()
 	if err != nil {
 		return "", err

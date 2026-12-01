@@ -22,6 +22,7 @@ func (p *App) chatToolset() chat.Toolset {
 		FS:           p.ports.FS,
 		Shell:        p.ports.Shell,
 		Clipboard:    p.ports.Clipboard,
+		Selection:    p.aiSelection(),
 		Canonicalize: filepath.EvalSymlinks,
 		Extra:        p.conversationProgramTools(),
 	})

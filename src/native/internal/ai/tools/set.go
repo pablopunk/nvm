@@ -9,10 +9,12 @@ import (
 // Deps is what the tools run on. Home bounds every path: the tools see the home folder and nothing outside it, and
 // the guard refuses credential locations inside it. Canonicalize resolves symbolic links, as the guard needs.
 type Deps struct {
-	Home         string
-	FS           platform.FS
-	Shell        platform.Shell
-	Clipboard    platform.Clipboard
+	Home      string
+	FS        platform.FS
+	Shell     platform.Shell
+	Clipboard platform.Clipboard
+	// Selection is the selected text of the app the palette was opened over, or nil where this computer cannot read it.
+	Selection    Selection
 	Canonicalize func(path string) (string, error)
 	// Extra are tools built elsewhere that the conversation offers after the standard ones, such as run_program.
 	Extra []agent.Tool
@@ -46,6 +48,8 @@ func allTools(deps Deps, pathGuard *guard.Guard) []agent.Tool {
 		linkTools{deps: deps}.open(),
 		clipboardTools{deps: deps}.read(),
 		clipboardTools{deps: deps}.copy(),
+		selectionTools{deps: deps}.read(),
+		selectionTools{deps: deps}.replace(),
 		files.trash(),
 	}
 	return append(standard, deps.Extra...)
