@@ -20,6 +20,7 @@ type clipboardSource struct {
 	mu          sync.Mutex
 	copies      []string
 	description string
+	failure     error
 }
 
 func (s *clipboardSource) DeclaredAITools() []api.AIToolRecord {
@@ -36,6 +37,9 @@ func (s *clipboardSource) DescribeAITool(context.Context, string, api.AIToolCall
 func (s *clipboardSource) CallAITool(_ context.Context, _ string, call api.AIToolCall) (json.RawMessage, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	if s.failure != nil {
+		return nil, s.failure
+	}
 	s.copies = append(s.copies, string(call.Args))
 	return json.RawMessage("null"), nil
 }

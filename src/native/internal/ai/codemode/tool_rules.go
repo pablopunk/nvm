@@ -19,7 +19,7 @@ func toolRules() map[key]rule {
 	return map[key]rule{
 		op(protocol.OpList): {class: ClassRead, label: "Listing extension tools", describe: describeToolQuery, journal: journalNone},
 		op(protocol.OpCall): {class: ClassDestructive, label: "Using an extension tool", prepare: prepareToolCall,
-			classify: classifyToolCall, describe: describeToolCall, journal: journalToolCall},
+			classify: classifyToolCall, describe: describeToolCall, subject: toolCallSubject, journal: journalToolCall},
 	}
 }
 
@@ -78,12 +78,23 @@ func describeToolCall(g *gate, _ protocol.ServiceCall) string {
 	return plan.Question()
 }
 
+// toolCallSubject names a tool call for the model by its tool and extension only. The extension's description can hold
+// the private data the call acts on, such as a clipboard item's text, so it stays in the user's question.
+func toolCallSubject(g *gate, _ protocol.ServiceCall) string {
+	return "Use " + toolAndExtensionName(keptPlan[protocol.ToolPlan](g).Tool)
+}
+
+func toolAndExtensionName(tool api.AIToolRecord) string {
+	extension := tool.ExtensionTitle
+	if extension == "" {
+		extension = tool.ExtensionID
+	}
+	return fmt.Sprintf("“%s” of %s", clip(tool.Name, 40), clip(extension, 40))
+}
+
 func journalToolCall(g *gate, _ protocol.ServiceCall, _ protocol.ServiceReply) string {
 	plan := keptPlan[protocol.ToolPlan](g)
-	line := fmt.Sprintf("used “%s” of %s", plan.Tool.Name, plan.Tool.ExtensionTitle)
-	if plan.Description != "" {
-		line += ": " + lowerFirst(plan.Description)
-	}
+	line := "used " + toolAndExtensionName(plan.Tool)
 	if Class(plan.Tool.Class).asksEachTime() {
 		line += " (the user allowed it)"
 	}

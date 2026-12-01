@@ -231,7 +231,7 @@ func (g *gate) refuseOverLimit(r rule, call protocol.ServiceCall) protocol.Servi
 
 // finishWithoutRunning closes the row of a call that did not run and tells the program why.
 func (g *gate) finishWithoutRunning(r rule, call protocol.ServiceCall, step agent.SubCall, why outcome) protocol.ServiceReply {
-	what := r.describe(g, call)
+	what := r.journalSubject(g, call)
 	var e entry
 	var reply protocol.ServiceReply
 	switch why {
@@ -263,7 +263,7 @@ func (g *gate) finishWithoutRunning(r rule, call protocol.ServiceCall, step agen
 // finishRan closes the row of a call the services answered.
 func (g *gate) finishRan(r rule, call protocol.ServiceCall, step agent.SubCall, reply protocol.ServiceReply) protocol.ServiceReply {
 	if reply.Failure != nil {
-		line := fmt.Sprintf("%s failed: %s", lowerFirst(r.describe(g, call)), reply.Failure.Message)
+		line := fmt.Sprintf("%s failed: %s", lowerFirst(r.journalSubject(g, call)), reply.Failure.Message)
 		step.End(agent.CallFailed, "Failed: "+reply.Failure.Message, line)
 		g.record(entry{r.class, outcomeFailed, line})
 		return reply
