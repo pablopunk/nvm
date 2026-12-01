@@ -196,7 +196,7 @@ func TestAToolCallTheHostRefusesFailsWithoutAsking(t *testing.T) {
 		"missing argument": {`return ctx.Tools().Call("nevermind.snippets", "delete-snippet", nil)`, `"id" is required`},
 		"wrong type":       {`return ctx.Tools().Call("nevermind.snippets", "delete-snippet", map[string]any{"id": 3})`, "must be of type string"},
 		"unknown argument": {`return ctx.Tools().Call("nevermind.snippets", "delete-snippet", map[string]any{"id": "snip-1", "all": true})`, "takes no argument"},
-		"gone snippet":     {`return ctx.Tools().Call("nevermind.snippets", "delete-snippet", map[string]any{"id": "snip-9"})`, "no longer exists"},
+		"gone snippet":     {`return ctx.Tools().Call("nevermind.snippets", "delete-snippet", map[string]any{"id": "snip-9"})`, "could not describe this call (error code invalid-input)"},
 		"disabled":         {`return ctx.Tools().Call("acme.off", "forecast", nil)`, "no enabled extension"},
 	}
 	for name, c := range cases {

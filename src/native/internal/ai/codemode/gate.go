@@ -106,12 +106,16 @@ func (g *gate) Serve(ctx context.Context, call protocol.ServiceCall) protocol.Se
 	r, scope := r.classified(g, k)
 	step := g.begin(r.label, r.describe(g, call))
 	if unprepared != nil {
-		return g.finishRan(r, call, step, protocol.ServiceReply{Failure: &api.Failure{Code: api.CodeInvalid, Message: unprepared.Error()}})
+		failure := api.Failure{Code: api.CodeInvalid, Message: unprepared.Error()}
+		return g.finishFailed(r, call, step, failure, modelFailureOfUnprepared(unprepared, failure))
 	}
 	if verdict := g.verdict(r, answerScope(k, scope, call), step); verdict != outcomeRan {
 		return g.finishWithoutRunning(r, call, step, verdict)
 	}
 	reply := g.execute(ctx, k, call)
+	if reply.Failure != nil {
+		return g.finishFailed(r, call, step, *reply.Failure, r.modelFailureOfRun(*reply.Failure))
+	}
 	return g.finishRan(r, call, step, reply)
 }
 
@@ -260,14 +264,17 @@ func (g *gate) finishWithoutRunning(r rule, call protocol.ServiceCall, step agen
 	return reply
 }
 
+// finishFailed closes the row of a call that failed. The user's row shows failure as it came; the model's journal and the
+// program read toldModel, which differs when the failure's words are an extension's.
+func (g *gate) finishFailed(r rule, call protocol.ServiceCall, step agent.SubCall, failure, toldModel api.Failure) protocol.ServiceReply {
+	subject := lowerFirst(r.journalSubject(g, call))
+	step.End(agent.CallFailed, "Failed: "+failure.Message, fmt.Sprintf("%s failed: %s", subject, failure.Message))
+	g.record(entry{r.class, outcomeFailed, fmt.Sprintf("%s failed: %s", subject, toldModel.Message)})
+	return protocol.ServiceReply{Failure: &toldModel}
+}
+
 // finishRan closes the row of a call the services answered.
 func (g *gate) finishRan(r rule, call protocol.ServiceCall, step agent.SubCall, reply protocol.ServiceReply) protocol.ServiceReply {
-	if reply.Failure != nil {
-		line := fmt.Sprintf("%s failed: %s", lowerFirst(r.journalSubject(g, call)), reply.Failure.Message)
-		step.End(agent.CallFailed, "Failed: "+reply.Failure.Message, line)
-		g.record(entry{r.class, outcomeFailed, line})
-		return reply
-	}
 	line := r.journal(g, call, reply)
 	if line == "" {
 		line = lowerFirst(r.label)

@@ -67,3 +67,11 @@ func (p ToolPlan) Question() string {
 	}
 	return p.Tool.ExtensionTitle + ": " + what
 }
+
+// ExtensionToolError is a failure an extension's own code returned for a tool call, such as describing it. Its text is
+// the extension's: the host shows it to the user and never to the model.
+type ExtensionToolError struct{ Err error }
+
+func (e ExtensionToolError) Error() string { return e.Err.Error() }
+
+func (e ExtensionToolError) Unwrap() error { return e.Err }

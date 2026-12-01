@@ -26,7 +26,7 @@ func TestARefusalReachesTheModelWithItsCauseNamedOnce(t *testing.T) {
 		"extension already on (#328)": {func(t *testing.T) *fixture { f, _ := extensionsFixture(t); return f },
 			`return nil, ctx.Extensions().OpenReview("acme.clock")`, "is already on"},
 		"tool call the extension refuses (#330)": {func(t *testing.T) *fixture { f, _ := toolsFixture(t); return f },
-			`return ctx.Tools().Call("nevermind.snippets", "delete-snippet", map[string]any{"id": "gone"})`, "no longer exists"},
+			`return ctx.Tools().Call("nevermind.snippets", "delete-snippet", map[string]any{"id": "gone"})`, "could not describe this call (error code invalid-input)"},
 	}
 	doubled := api.ErrInvalidInput.Error() + ": " + api.ErrInvalidInput.Error()
 	for name, c := range cases {

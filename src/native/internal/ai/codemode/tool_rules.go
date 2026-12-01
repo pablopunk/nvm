@@ -19,7 +19,8 @@ func toolRules() map[key]rule {
 	return map[key]rule{
 		op(protocol.OpList): {class: ClassRead, label: "Listing extension tools", describe: describeToolQuery, journal: journalNone},
 		op(protocol.OpCall): {class: ClassDestructive, label: "Using an extension tool", prepare: prepareToolCall,
-			classify: classifyToolCall, describe: describeToolCall, subject: toolCallSubject, journal: journalToolCall},
+			classify: classifyToolCall, describe: describeToolCall, subject: toolCallSubject, journal: journalToolCall,
+			runsExtensionCode: true},
 	}
 }
 

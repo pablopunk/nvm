@@ -36,6 +36,9 @@ type rule struct {
 	// classify, when set, replaces class with the class of the call prepare planned, and names the scope a question
 	// asked once covers. The host decides both, as for an extension's AI tool; an unplanned call keeps class.
 	classify func(g *gate) (Class, string)
+	// runsExtensionCode marks a call an extension's own code answers, such as an AI tool's. Its failure's words are the
+	// extension's, so the model reads a reason the host wrote, with the error code.
+	runsExtensionCode bool
 }
 
 // programRules are every operation a program may use, the allowlist of the gate.
