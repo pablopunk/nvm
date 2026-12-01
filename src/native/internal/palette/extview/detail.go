@@ -36,10 +36,11 @@ func (s *Session) drawDetail(c *ui.Context, detail api.Detail, image *ui.Bitmap,
 	}
 }
 
-// drawDetailBody is the scrolling part of a detail pane. Its metadata rows follow the body unless they are pinned.
+// drawDetailBody is the scrolling part of a detail pane. Its metadata rows follow the body unless they are pinned. Its
+// text is selectable, so part of a clipboard entry or any other detail can be copied.
 func (s *Session) drawDetailBody(c *ui.Context, detail api.Detail, image *ui.Bitmap, withMetadata bool) {
 	t := design.Tokens(c)
-	ui.Column(c).Gap(8).Children(func() {
+	ui.Column(c).Gap(8).Selectable().Children(func() {
 		if image != nil {
 			ui.Image(c, image).Height(120)
 		}
@@ -68,7 +69,7 @@ func drawMetadataFooter(c *ui.Context, rows []api.Metadata) {
 	if len(rows) == 0 {
 		return
 	}
-	ui.Column(c).Gap(8).Padding(8, 0, 0, 0).Children(func() {
+	ui.Column(c).Gap(8).Padding(8, 0, 0, 0).Selectable().Children(func() {
 		drawMetadataRows(c, rows)
 	})
 }

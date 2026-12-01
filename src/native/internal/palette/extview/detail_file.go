@@ -50,7 +50,7 @@ func (s *Session) drawFilePreview(c *ui.Context, file api.FileRef, t *design.Tok
 func (s *Session) drawLeadingText(c *ui.Context, preview filePreviewText, t *design.TokenSet) {
 	if preview.text != "" {
 		ui.Scroll(c).Grow(1).Children(func() {
-			ui.Text(c, preview.text).FontSize(13).TextColor(t.Primary)
+			ui.Text(c, preview.text).FontSize(13).TextColor(t.Primary).Selectable()
 		})
 	}
 	if preview.note != "" {

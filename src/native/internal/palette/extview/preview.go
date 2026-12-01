@@ -38,10 +38,11 @@ func (s *Session) drawPreview(c *ui.Context) {
 	})
 }
 
-// drawReadingBody scrolls the content of a page that is read, inset from the pane like the text of a control.
+// drawReadingBody scrolls the content of a page that is read, inset from the pane like the text of a control. Its text
+// is selectable, so part of it can be copied.
 func drawReadingBody(c *ui.Context, content func()) {
 	ui.Scroll(c).Grow(1).Children(func() {
-		ui.Column(c).Gap(design.Inset).Padding(design.Inset, design.ReadingInset).Children(content)
+		ui.Column(c).Gap(design.Inset).Padding(design.Inset, design.ReadingInset).Selectable().Children(content)
 	})
 }
 
