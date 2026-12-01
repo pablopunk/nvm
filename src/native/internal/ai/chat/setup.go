@@ -2,8 +2,9 @@ package chat
 
 import "github.com/pablopunk/nvm/native/internal/ai/agent"
 
-// setupFor is the loop setup of a chat: its model tier and, for conversations, the tools.
-func (s *Service) setupFor(chat Chat) (agent.Setup, *BuilderTurn) {
+// setupFor is the loop setup of a chat: its model tier and, for conversations, the tools and the launch grant of the
+// message the user typed for this turn.
+func (s *Service) setupFor(chat Chat, typed typedMessage) (agent.Setup, *BuilderTurn) {
 	var builderTurn *BuilderTurn
 	setup := agent.Setup{
 		Model: &routeModel{
@@ -19,7 +20,7 @@ func (s *Service) setupFor(chat Chat) (agent.Setup, *BuilderTurn) {
 	case chat.Kind == KindConversation:
 		setup.Tools = s.opts.Tools.Registry
 		setup.Policy = s.opts.Tools.Policy
-		setup.Waiver = currentMessageWaiver(s.opts.Tools, chat)
+		setup.Waiver = typedMessageWaiver(s.opts.Tools, typed)
 	case chat.Kind == KindBuilder && s.opts.BuilderTools != nil:
 		tools := s.opts.BuilderTools(chat.ID)
 		builderTurn = tools.BuilderTurn
@@ -31,20 +32,11 @@ func (s *Service) setupFor(chat Chat) (agent.Setup, *BuilderTurn) {
 	return setup, builderTurn
 }
 
-// currentMessageWaiver is the toolset's waiver for the user's message this turn answers. Older messages grant nothing.
-func currentMessageWaiver(tools Toolset, chat Chat) agent.Waiver {
-	if tools.Waiver == nil {
+// typedMessageWaiver is the toolset's waiver for the message the user typed for this turn. A turn without one, such as
+// Ask Again, a retry in a new chat or a message an extension sent, gets no waiver, so every launch asks.
+func typedMessageWaiver(tools Toolset, typed typedMessage) agent.Waiver {
+	if tools.Waiver == nil || typed == "" {
 		return nil
 	}
-	return tools.Waiver(currentUserText(chat))
-}
-
-// currentUserText is the text of the chat's last user message, the one the turn answers.
-func currentUserText(chat Chat) string {
-	for i := len(chat.Messages) - 1; i >= 0; i-- {
-		if chat.Messages[i].Author == AuthorUser {
-			return chat.Messages[i].Text
-		}
-	}
-	return ""
+	return tools.Waiver(string(typed))
 }

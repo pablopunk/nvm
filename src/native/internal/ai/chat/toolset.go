@@ -6,7 +6,8 @@ import "github.com/pablopunk/nvm/native/internal/ai/agent"
 type Toolset struct {
 	Registry *agent.Registry
 	Policy   agent.Policy
-	// Waiver, when set, is the waiver of a turn whose current user message is message, such as the launch grant.
+	// Waiver, when set, is the waiver of a turn that answers message, a message the user typed into the composer for this
+	// turn, such as the launch grant. The service calls it only for such a turn.
 	Waiver func(message string) agent.Waiver
 	// BuilderTurn binds builder callbacks to this toolset's turn, never a later turn of the same chat.
 	BuilderTurn *BuilderTurn

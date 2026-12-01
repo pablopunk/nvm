@@ -80,7 +80,7 @@ func TestDelayedReservationCannotClaimForReplacementTurn(t *testing.T) {
 		}
 		return Toolset{BuilderTurn: newTurn}
 	}
-	_, identity := f.svc.setupFor(c)
+	_, identity := f.svc.setupFor(c, "")
 	if identity != newTurn {
 		t.Fatal("setup discarded builder identity")
 	}

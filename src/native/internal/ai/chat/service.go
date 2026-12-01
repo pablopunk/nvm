@@ -209,8 +209,20 @@ func (s *Service) Send(id, text string) error {
 	return s.SendWithImages(id, text, nil)
 }
 
-// SendWithImages is Send with pictures the message carries. A message may be pictures alone.
+// SendWithImages is Send with pictures the message carries. A message may be pictures alone. The message grants no
+// launch: it may come from an extension, so only SendTyped hands the turn's launch grant its input.
 func (s *Service) SendWithImages(id, text string, images []Image) error {
+	return s.send(id, text, images, false)
+}
+
+// SendTyped adds text the user typed into the composer for this turn, with no pictures and nothing pasted, and lets the
+// turn's launch grant read it. It is the only way a message reaches the grant: a message an extension sends, Ask Again
+// and a retry in a new chat all start their turn without one.
+func (s *Service) SendTyped(id, text string) error {
+	return s.send(id, text, nil, true)
+}
+
+func (s *Service) send(id, text string, images []Image, typed bool) error {
 	text = strings.TrimSpace(text)
 	switch {
 	case text == "" && len(images) == 0:
@@ -229,7 +241,10 @@ func (s *Service) SendWithImages(id, text string, images []Image) error {
 	if err != nil {
 		return err
 	}
-	return s.startTurn(id)
+	if typed && len(images) == 0 {
+		return s.startTurn(id, typedMessage(text))
+	}
+	return s.startTurn(id, "")
 }
 
 // Retitle names the chat id. A chat an extension action opens is named before its first message, so the list and the
@@ -258,7 +273,7 @@ func (s *Service) Regenerate(id string) error {
 	if !asked {
 		return ErrNothingToAsk
 	}
-	return s.startTurn(id)
+	return s.startTurn(id, "")
 }
 
 // Stop cancels the turn of the chat. The reply keeps the text it has; the turn settles on the UI thread.
@@ -319,8 +334,12 @@ func (s *Service) resolveTiers(client *backend.Client) {
 	}
 }
 
+// typedMessage is the message the user typed into the composer for the turn about to start: the one input a launch
+// grant reads. It is empty for a turn that replays, forks or was seeded with a message.
+type typedMessage string
+
 // startTurn starts a reply to the chat's last message. Without a connected account it writes the sign-in notice.
-func (s *Service) startTurn(id string) error {
+func (s *Service) startTurn(id string, typed typedMessage) error {
 	chat, ok := s.Chat(id)
 	if !ok {
 		return ErrNotFound
@@ -337,7 +356,7 @@ func (s *Service) startTurn(id string) error {
 	if err != nil {
 		return err
 	}
-	setup, builderTurn := s.setupFor(chat)
+	setup, builderTurn := s.setupFor(chat, typed)
 	r := newRun(s.startAgent(chat, history, setup), chat.Kind, chat.Tier, s.opts.Clock.Now())
 	r.builderTurn = builderTurn
 	s.runs[id] = r
