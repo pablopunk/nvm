@@ -53,7 +53,7 @@ func (c clipboardTools) copy() agent.Tool {
 		Summarize: func(args json.RawMessage) string {
 			var in copyArgs
 			_ = json.Unmarshal(args, &in)
-			return visiblePayload(in.Text)
+			return agent.VisiblePayload(in.Text)
 		},
 		Run: c.runCopy,
 	}

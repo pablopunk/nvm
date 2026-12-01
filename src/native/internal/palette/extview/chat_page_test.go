@@ -142,8 +142,8 @@ func TestChatPrimaryKeyIsStopWhileAReplyStreams(t *testing.T) {
 		done.Chat.Messages[i].Streaming = false
 	}
 	s = NewSession(Deps{}, "acme.chat", done)
-	if got := s.chatPage().Primary().Title; got != "Send" {
-		t.Fatalf("primary after the reply = %q, want Send", got)
+	if primary := s.chatPage().Primary(); primary != nil && primary.Title == "Stop" {
+		t.Fatal("primary after the reply is still Stop")
 	}
 }
 

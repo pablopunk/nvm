@@ -73,7 +73,7 @@ func (a appTools) open() agent.Tool {
 		Summarize: func(args json.RawMessage) string {
 			var in appName
 			_ = json.Unmarshal(args, &in)
-			return visiblePayload(in.Name)
+			return agent.VisiblePayload(in.Name)
 		},
 		Prepare: a.prepareOpen,
 		Run:     a.runOpen,
@@ -92,7 +92,7 @@ func (a appTools) prepareOpen(args json.RawMessage) (agent.Prepared, error) {
 		return agent.Prepared{}, err
 	}
 	return agent.Prepared{
-		Input:  visiblePayload(app.Name) + " (" + visiblePayload(app.Path) + ")",
+		Input:  agent.VisiblePayload(app.Name) + " (" + agent.VisiblePayload(app.Path) + ")",
 		Target: "app|" + app.Path,
 		Run:    launchResolvedApp(a.deps.Shell, app),
 	}, nil

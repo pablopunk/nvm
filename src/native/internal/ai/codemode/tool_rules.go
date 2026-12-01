@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 
+	"github.com/pablopunk/nvm/native/internal/ai/agent"
 	"github.com/pablopunk/nvm/native/internal/ext/api"
 	"github.com/pablopunk/nvm/native/internal/ext/protocol"
 )
@@ -66,12 +67,14 @@ func describeToolQuery(_ *gate, call protocol.ServiceCall) string {
 }
 
 // describeToolCall is the question of a tool call: the extension's title from the host, and what the call does in the
-// extension's own words, from its data.
+// extension's own words, from its data, whole and with every hidden character written out, so what the user reads is
+// what the call acts on.
 func describeToolCall(g *gate, _ protocol.ServiceCall) string {
 	plan := keptPlan[protocol.ToolPlan](g)
 	if plan.Tool.ExtensionTitle == "" {
 		return fmt.Sprintf("Use tool %s of %s, which no enabled extension has", clip(plan.Tool.Name, 40), clip(plan.Tool.ExtensionID, 40))
 	}
+	plan.Description = agent.VisiblePayload(plan.Description)
 	return plan.Question()
 }
 

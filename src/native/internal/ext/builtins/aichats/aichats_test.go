@@ -3,6 +3,7 @@ package aichats
 import (
 	"errors"
 	"reflect"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -310,13 +311,14 @@ func TestBusyTranscriptMenuOffersStopAndNoAskAgain(t *testing.T) {
 	}
 }
 
-func TestWaitingToolCallMenuLeadsWithAllowAndRefuse(t *testing.T) {
+// The built-in offers Refuse first while a call waits and never an Allow: allowing a call is the host's alone.
+func TestWaitingToolCallMenuLeadsWithRefuseAndOffersNoAllow(t *testing.T) {
 	waiting := api.ChatMessage{Role: "assistant", Tool: &api.ChatTool{Name: "read_file", Status: "waiting"}}
 	detail := chat("3", "conversation", "Notes", user("Read notes."), waiting)
 	detail.Tier = api.ModelSmart
 	titles := actionTitles(chatActions(detail))
-	if len(titles) < 2 || titles[0] != "Allow" || titles[1] != "Refuse" {
-		t.Fatalf("menu = %v, want Allow and Refuse first", titles)
+	if len(titles) < 1 || titles[0] != "Refuse" || slices.Contains(titles, "Allow") {
+		t.Fatalf("menu = %v, want Refuse first and no Allow", titles)
 	}
 	refuse, _ := actionNamed(chatActions(detail), "Refuse")
 	if refuse.Op != api.ChatRefuse || refuse.Chat == nil || refuse.Chat.ChatID != "3" {

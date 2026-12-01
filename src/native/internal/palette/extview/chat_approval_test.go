@@ -1,0 +1,122 @@
+package extview
+
+import (
+	"testing"
+
+	"github.com/pablopunk/nvm/native/internal/ai/chat"
+	"github.com/pablopunk/nvm/native/internal/ext/api"
+	"github.com/pablopunk/nvm/native/internal/ext/builtins/aichats"
+)
+
+// approvalChats is the chat store as the chat page sees it: one waiting call, and a record of every send, refusal and
+// allow that reaches it.
+type approvalChats struct {
+	ChatPages
+	pending  chat.Approval
+	waiting  bool
+	sent     []string
+	refused  []string
+	approved []chat.Approval
+}
+
+func (c *approvalChats) Send(_, text string, _ []chat.Image) error {
+	c.sent = append(c.sent, text)
+	return nil
+}
+
+func (c *approvalChats) Refuse(_, callID string) error {
+	c.refused = append(c.refused, callID)
+	return nil
+}
+
+func (c *approvalChats) PendingApproval(string) (chat.Approval, bool) { return c.pending, c.waiting }
+
+func (c *approvalChats) Approve(approval chat.Approval) error {
+	if !c.waiting || approval != c.pending {
+		return chat.ErrNothingToDecide
+	}
+	c.approved = append(c.approved, approval)
+	return nil
+}
+
+// waitingChatView is the built-in's transcript of chat c1 with call d1 waiting for the user.
+func waitingChatView() api.View {
+	view := aichats.LoadingChatView("c1")
+	view.Chat.Messages = []api.ChatMessage{
+		{Role: "user", Content: "open github.com"},
+		{Role: "assistant", Tool: &api.ChatTool{CallID: "d1", Name: "open_url", Status: "waiting", Detail: "https://github.com/"}},
+	}
+	return view
+}
+
+func builtInChatSession(chats ChatPages) *Session {
+	invoke := func(string, api.Invocation, func(api.Result, *api.Failure)) {}
+	return NewSession(Deps{Chats: chats, Invoke: invoke}, aichats.ID, waitingChatView())
+}
+
+// The page's Allow answers exactly the call its transcript showed, in the turn that asked.
+func TestTheChatPageAllowsTheCallItShows(t *testing.T) {
+	chats := &approvalChats{pending: chat.Approval{ChatID: "c1", Turn: 1, CallID: "d1"}, waiting: true}
+	s := builtInChatSession(chats)
+	spec := s.chatSpec()
+	spec.Allow(&fakeHost{}, "d1")
+	if len(chats.approved) != 1 || chats.approved[0] != chats.pending {
+		t.Fatalf("approved %+v; want the shown call", chats.approved)
+	}
+}
+
+// An Allow for a call the transcript did not show, or for the shown call after the store moved on to another turn's
+// call with the same ID, is refused and nothing is allowed.
+func TestAStaleOrMismatchedCallIDIsRefused(t *testing.T) {
+	chats := &approvalChats{pending: chat.Approval{ChatID: "c1", Turn: 1, CallID: "d1"}, waiting: true}
+	s := builtInChatSession(chats)
+	spec := s.chatSpec()
+	host := &fakeHost{}
+	spec.Allow(host, "d2")
+	chats.pending = chat.Approval{ChatID: "c1", Turn: 2, CallID: "d1"}
+	spec.Allow(host, "d1")
+	if len(chats.approved) != 0 {
+		t.Fatalf("approved %+v; want nothing", chats.approved)
+	}
+	if len(host.toasts) != 2 || host.toasts[0] != errCallNoLongerWaits {
+		t.Fatalf("toasts = %q; want each refused Allow told", host.toasts)
+	}
+}
+
+// A store that waits on another call than the transcript shows offers no binding, so the page allows nothing.
+func TestATranscriptBehindTheStoreAllowsNothing(t *testing.T) {
+	chats := &approvalChats{pending: chat.Approval{ChatID: "c1", Turn: 1, CallID: "d9"}, waiting: true}
+	s := builtInChatSession(chats)
+	s.chatSpec().Allow(&fakeHost{}, "d1")
+	if len(chats.approved) != 0 {
+		t.Fatalf("approved %+v while the store waited on another call", chats.approved)
+	}
+}
+
+// No extension can allow a tool call: an allow action is refused for every extension, the built-in included, and an
+// empty continue reaches nothing in the store. A refusal still reaches it.
+func TestExtensionsCannotAllowAToolCall(t *testing.T) {
+	for _, extension := range []string{"acme.chat", aichats.ID} {
+		chats := &approvalChats{pending: chat.Approval{ChatID: "c1", Turn: 1, CallID: "d1"}, waiting: true}
+		s := NewSession(Deps{Chats: chats, Invoke: func(string, api.Invocation, func(api.Result, *api.Failure)) {}}, extension, chatFixtureView())
+		host := &fakeHost{}
+		s.chatOperation(api.Action{Kind: api.ActionChat, Op: api.ChatAllow, Chat: &api.ChatAction{ChatID: "c1", CallID: "d1"}}, "Allow").Run(host)
+		s.chatOperation(api.Action{Kind: api.ActionChat, Op: api.ChatContinue, Chat: &api.ChatAction{ChatID: "c1"}}, "Continue").Run(host)
+		s.chatOperation(api.Action{Kind: api.ActionChat, Op: api.ChatRefuse, Chat: &api.ChatAction{ChatID: "c1", CallID: "d1"}}, "Refuse").Run(host)
+		if len(chats.approved) != 0 || len(chats.sent) != 0 {
+			t.Fatalf("%s: approved %+v and sent %q; want neither", extension, chats.approved, chats.sent)
+		}
+		if len(chats.refused) != 1 || len(host.toasts) != 1 || host.toasts[0] != errExtensionsCannotAllow {
+			t.Fatalf("%s: refused %q with toasts %q", extension, chats.refused, host.toasts)
+		}
+	}
+}
+
+// An extension's own chat view gets no host Allow, whatever its transcript shows.
+func TestAnExtensionsChatViewOffersNoHostAllow(t *testing.T) {
+	chats := &approvalChats{pending: chat.Approval{ChatID: "c1", Turn: 1, CallID: "d1"}, waiting: true}
+	s := NewSession(Deps{Chats: chats, Invoke: func(string, api.Invocation, func(api.Result, *api.Failure)) {}}, "acme.chat", waitingChatView())
+	if s.chatSpec().Allow != nil {
+		t.Fatal("an extension's chat view offered the host's Allow")
+	}
+}

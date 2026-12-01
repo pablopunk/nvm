@@ -70,8 +70,8 @@ func TestNestedApprovalRowIsAnsweredThroughDecide(t *testing.T) {
 	if nested := rows[1]; nested.Status != StatusAwaiting || nested.Tool.ParentID != "p1" || nested.Tool.Label != "Deleting a note" || nested.Tool.Input != "Delete note “Old”" {
 		t.Fatalf("the nested row = %+v, %+v", nested, nested.Tool)
 	}
-	if err := f.svc.Decide(chat.ID, true); err != nil {
-		t.Fatalf("Decide: %v", err)
+	if err := f.answerWaiting(chat.ID, true); err != nil {
+		t.Fatalf("answer: %v", err)
 	}
 	f.awaitTurn(chat.ID)
 	rows = toolRows(f.messages(chat.ID))
@@ -88,7 +88,7 @@ func TestNestedRowsSurviveAReloadWithTheirParent(t *testing.T) {
 	var effects atomic.Int32
 	f, _, chat := newProgramFixture(t, &effects)
 	f.awaitState(func(messages []Message) bool { return hasToolWith(messages, StatusAwaiting) })
-	if err := f.svc.Decide(chat.ID, true); err != nil {
+	if err := f.answerWaiting(chat.ID, true); err != nil {
 		t.Fatal(err)
 	}
 	f.awaitTurn(chat.ID)

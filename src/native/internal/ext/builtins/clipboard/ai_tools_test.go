@@ -82,3 +82,29 @@ func TestCopyClipboardItemPutsItBackOnTheClipboard(t *testing.T) {
 		t.Fatalf("copying a missing item: err = %v", err)
 	}
 }
+
+// A copy's question shows the whole item it puts on the clipboard: every line of its text, its HTML and every file path,
+// never the shortened title the list shows.
+func TestACopysQuestionShowsTheWholeItem(t *testing.T) {
+	long := "first line\nsecond line\n" + strings.Repeat("secret ", 40) + "\nlast line"
+	ctx := newFakeContext(
+		text("t", long, 1),
+		api.ClipboardEntry{ID: "h", Type: kindHTML, Text: "bold\nnext", HTML: "<b>bold</b><br>next"},
+		api.ClipboardEntry{ID: "f", Type: kindFiles, FilePath: "/a/one.txt", FilePaths: []string{"/a/one.txt", "/b/two.txt", "/c/three.txt"}},
+	)
+	for id, want := range map[string][]string{
+		"t": {long},
+		"h": {"bold\nnext", "<b>bold</b><br>next"},
+		"f": {"/a/one.txt", "/b/two.txt", "/c/three.txt"},
+	} {
+		described, err := New(nil).DescribeAITool(ctx, clipboardToolCall(toolCopy, `{"id":"`+id+`"}`))
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, part := range want {
+			if !strings.Contains(described, part) {
+				t.Fatalf("the question for %s is %q; it misses %q", id, described, part)
+			}
+		}
+	}
+}

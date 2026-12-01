@@ -12,7 +12,7 @@ import (
 )
 
 func activityTool(name string, status chat.Status) chat.Message {
-	return chat.Message{Author: chat.AuthorTool, Status: status, Tool: &chat.ToolRun{Name: name, Label: name, Outcome: "Private tool result"}}
+	return chat.Message{Author: chat.AuthorTool, Status: status, Tool: &chat.ToolRun{CallID: name, Name: name, Label: name, Outcome: "Private tool result"}}
 }
 
 func TestToolProtocolHistoryIsNeverConversationContent(t *testing.T) {
@@ -36,7 +36,7 @@ func TestCurrentToolReplacesEarlierActivityAndApprovalRemainsActionable(t *testi
 		t.Fatalf("running state = %+v", x.presentation)
 	}
 	messages[2].Status = chat.StatusAwaiting
-	x.SetSpec(ExtensionChatSpec{Messages: messages})
+	x.SetSpec(ExtensionChatSpec{Messages: messages, Allow: allowNothing})
 	if x.streaming() || !x.awaitingAnswer() || !x.canSend("") {
 		t.Fatalf("approval state = %+v", x.presentation)
 	}
@@ -92,7 +92,7 @@ func TestLiveActivityChatGoldens(t *testing.T) {
 				messages[3].Status = chat.StatusComplete
 				messages = append(messages, chat.Message{Author: chat.AuthorAssistant, Text: "The Tailscale toggle is ready.", Status: chat.StatusComplete})
 			}
-			x.SetSpec(ExtensionChatSpec{Title: "Tailscale toggle", Messages: messages})
+			x.SetSpec(ExtensionChatSpec{Title: "Tailscale toggle", Messages: messages, Allow: allowNothing})
 			r.open(x.View())
 			golden.AssertMatrix(t, "tool-activity-"+state, r.palette.View, pageGoldens)
 		})
@@ -100,10 +100,14 @@ func TestLiveActivityChatGoldens(t *testing.T) {
 }
 
 func TestApprovalWinsOverConcurrentActivityAndAcceptsEnter(t *testing.T) {
-	sent := false
+	allowed := ""
 	x := NewExtensionChat(nil, func() time.Time { return goldenNow })
-	x.SetSpec(ExtensionChatSpec{Messages: []chat.Message{activityTool("read_clipboard", chat.StatusAwaiting), activityTool("search_files", chat.StatusRunning)}, Send: func(search.Host, string, []chat.Image, bool) { sent = true }})
-	if x.presentation.activity != 0 || !x.send("") || !sent {
+	x.SetSpec(ExtensionChatSpec{Messages: []chat.Message{activityTool("read_clipboard", chat.StatusAwaiting), activityTool("search_files", chat.StatusRunning)},
+		Allow: func(_ search.Host, callID string) { allowed = callID }})
+	if x.presentation.activity != 0 || !x.send("") || allowed != "read_clipboard" {
 		t.Fatal("concurrent activity hid or blocked the approval")
 	}
 }
+
+// allowNothing stands in for the host's Allow of the built-in chat page, which these tests never press.
+func allowNothing(search.Host, string) {}

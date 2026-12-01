@@ -23,7 +23,7 @@ func (l linkTools) open() agent.Tool {
 		Summarize: func(args json.RawMessage) string {
 			var in linkArgs
 			_ = json.Unmarshal(args, &in)
-			return visiblePayload(in.URL)
+			return agent.VisiblePayload(in.URL)
 		},
 		Prepare: prepareLink,
 		Run:     l.run,

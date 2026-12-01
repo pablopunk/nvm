@@ -93,6 +93,10 @@ func (s *Session) chatSpec() aichat.ExtensionChatSpec {
 			s.submit(h, api.Invocation{Ref: submit, Form: api.FormValues{"message": {Kind: api.FormText, Text: text}}, Images: apiChatImages(images)}, nil)
 		}
 	}
+	if s.allowsShownCalls() {
+		s.approvalOfShownTranscript()
+		out.Allow = s.allowShownCall
+	}
 	if spec.Stop != nil {
 		stop := *spec.Stop
 		out.Stop = func(h search.Host) { s.submit(h, api.Invocation{Ref: stop}, nil) }

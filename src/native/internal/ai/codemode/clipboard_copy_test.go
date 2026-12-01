@@ -3,6 +3,7 @@ package codemode
 import (
 	"context"
 	"encoding/json"
+	"strings"
 	"sync"
 	"testing"
 
@@ -16,8 +17,9 @@ const clipboardCopyTool = "copy-clipboard-item"
 
 // clipboardSource declares the clipboard built-in's real tools and records each copy that reached the clipboard.
 type clipboardSource struct {
-	mu     sync.Mutex
-	copies []string
+	mu          sync.Mutex
+	copies      []string
+	description string
 }
 
 func (s *clipboardSource) DeclaredAITools() []api.AIToolRecord {
@@ -25,6 +27,9 @@ func (s *clipboardSource) DeclaredAITools() []api.AIToolRecord {
 }
 
 func (s *clipboardSource) DescribeAITool(context.Context, string, api.AIToolCall) (string, error) {
+	if s.description != "" {
+		return s.description, nil
+	}
 	return "Put the item “meeting notes” on the clipboard", nil
 }
 
@@ -73,5 +78,18 @@ func TestAProgramsClipboardCopyAsksBeforeItWrites(t *testing.T) {
 	}
 	if row := lastRow(t, f, "Using an extension tool"); !row.asked {
 		t.Fatalf("the allowed copy did not ask first: %+v", row)
+	}
+}
+
+// The question shows the extension's description whole, with its hidden characters written out and a spelled-out code
+// point kept apart from the character it names.
+func TestAToolCallsQuestionWritesOutHiddenCharacters(t *testing.T) {
+	f, source := clipboardFixture(t)
+	source.description = "Copy this text to the clipboard:\nsafe\u202Etxt.exe and a\\u{202E}b"
+	f.steps.decide = decline
+	f.run(copyHistoryItem)
+	row := lastRow(t, f, "Using an extension tool")
+	if want := `Copy this text to the clipboard:` + "\n" + `safe\u{202E}txt.exe and a\\u{202E}b`; !strings.HasSuffix(row.detail, want) {
+		t.Fatalf("the question is %q; want it to end %q", row.detail, want)
 	}
 }

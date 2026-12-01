@@ -14,10 +14,10 @@ import (
 	"github.com/pablopunk/nvm/native/internal/search"
 )
 
-// ExtensionChatSpec is what an extension's chat view shows. Messages are the transcript; Send receives the composer's
-// text and the pictures attached to it on the UI thread, and typed reports that the user typed every character of the
-// text, with nothing pasted and no pictures; Stop is nil when the view offers no stop; ChooseTier is nil when the
-// view has no tier picker. Attach with PickImages shows the picture control. Side returns the page drawn beside the
+// ExtensionChatSpec is what an extension's chat view shows. Messages are the transcript; Send receives the typed text
+// and the pictures attached to it on the UI thread; Allow, which only the host sets, allows the waiting call the
+// transcript shows, by its ID; Stop is nil when the view offers no stop; ChooseTier is nil when the view has no tier
+// picker. Attach with PickImages shows the picture control. Side returns the page drawn beside the
 // transcript, or nil for none. Actions are the view's action panel rows. Placeholder is the composer's prompt.
 type ExtensionChatSpec struct {
 	Title        string
@@ -26,7 +26,8 @@ type ExtensionChatSpec struct {
 	Tier         chat.Tier
 	Attach       bool
 	PickImages   func(done func([]chat.Image))
-	Send         func(h search.Host, text string, images []chat.Image, typed bool)
+	Send         func(h search.Host, text string, images []chat.Image)
+	Allow        func(h search.Host, callID string)
 	Stop         func(h search.Host)
 	ChooseTier   func(h search.Host, tier chat.Tier)
 	Actions      func() []search.Action
@@ -44,7 +45,6 @@ type ExtensionChat struct {
 	presentation  chatPresentation
 	page          *page
 	draft         string
-	draftPasted   bool
 	images        []chat.Image
 	input         ui.Handle
 	host          search.Host
@@ -121,6 +121,9 @@ func (x *ExtensionChat) refocusWhenAReplyEnds() {
 	x.wasBusy = busy
 }
 
+// composerLabel names the composer for assistive technology.
+const composerLabel = "Message"
+
 // composer is the lens under the transcript: pictures, the input, and its attachment control.
 func (x *ExtensionChat) composer(c *ui.Context, k *design.TokenSet) {
 	placeholder := x.spec.Placeholder
@@ -134,7 +137,7 @@ func (x *ExtensionChat) composer(c *ui.Context, k *design.TokenSet) {
 		}
 		ui.TextAreaBase(c, &x.draft).Bind(&x.input).Lines(1, 6).Placeholder(placeholder).
 			PlaceholderColor(k.Tertiary).FontSize(13).TextColor(k.Strong).Padding(8, design.ControlPad).
-			OnTextKey(x.composerKey).OnPaste(x.notePaste)
+			OnTextKey(x.composerKey).Label(composerLabel)
 		if x.attaches() {
 			ui.Row(c).Padding(0, 6, 6, 6).AlignItems(ui.Center).Gap(4).Children(func() {
 				attachButton(c, x.spec.PickImages, x.addImages)
@@ -164,18 +167,6 @@ func (x *ExtensionChat) removeImage(index int) {
 	x.images = append(x.images[:index:index], x.images[index+1:]...)
 }
 
-// notePaste marks the draft as holding pasted text, so the message it becomes is not one the user typed. The paste
-// itself goes in as usual.
-func (x *ExtensionChat) notePaste(string) bool {
-	x.draftPasted = true
-	return false
-}
-
-// typedByUser reports whether the user typed the whole message: nothing pasted into the draft and no pictures.
-func (x *ExtensionChat) typedByUser() bool {
-	return !x.draftPasted && len(x.images) == 0
-}
-
 // composerKey answers the composer's text: Enter sends what is typed, Shift+Enter breaks the line.
 func (x *ExtensionChat) composerKey(key ui.TextKey) bool {
 	if key.Key != ui.KeyEnter || key.Mods != 0 {
@@ -187,21 +178,24 @@ func (x *ExtensionChat) composerKey(key ui.TextKey) bool {
 	return true
 }
 
-// send hands the typed text and the attached pictures to the view. A message needs text or a picture, or an empty Enter
-// that allows the tool call waiting for the user.
+// send hands the typed text and the attached pictures to the view. A message needs text or a picture; an empty Enter
+// allows the tool call the transcript shows waiting, through the host's own Allow and never through the view.
 func (x *ExtensionChat) send(text string) bool {
 	text = strings.TrimSpace(text)
-	if !x.canSend(text) || x.spec.Send == nil || (x.streaming() && !x.awaitingAnswer()) {
+	if text == "" && len(x.images) == 0 {
+		return x.allowWaitingCall()
+	}
+	if x.spec.Send == nil || (x.streaming() && !x.awaitingAnswer()) {
 		return false
 	}
 	x.page.list.ScrollToEnd()
-	x.spec.Send(x.host, text, x.images, x.typedByUser())
-	x.draft, x.images, x.draftPasted = "", nil, false
+	x.spec.Send(x.host, text, x.images)
+	x.draft, x.images = "", nil
 	return true
 }
 
 func (x *ExtensionChat) canSend(text string) bool {
-	return text != "" || len(x.images) > 0 || x.awaitingAnswer()
+	return text != "" || len(x.images) > 0 || x.canAllow()
 }
 
 func (x *ExtensionChat) awaitingAnswer() bool {
@@ -243,8 +237,11 @@ func (x *ExtensionChat) tierPicker(c *ui.Context) {
 // when the view has a side page.
 func (x *ExtensionChat) actions() []search.Action {
 	var out []search.Action
+	if allow := x.allowAction(); allow != nil {
+		out = append(out, *allow)
+	}
 	if x.spec.Actions != nil {
-		out = x.spec.Actions()
+		out = append(out, x.spec.Actions()...)
 	}
 	if request := x.showFullRequestAction(); request != nil {
 		out = append(out, *request)

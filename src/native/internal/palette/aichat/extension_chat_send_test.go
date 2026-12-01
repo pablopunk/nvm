@@ -8,69 +8,58 @@ import (
 	"github.com/pablopunk/nvm/native/internal/search"
 )
 
-// awaitingToolSpec is a transcript whose newest tool call waits for the user's answer, and a Send that records each
-// message the composer hands it.
-func awaitingToolSpec(sent *[]string) ExtensionChatSpec {
+// awaitingToolSpec is a transcript whose newest tool call, c1, waits for the user's answer, with a Send that records each
+// message the composer hands the view and a host Allow that records each call it allows.
+func awaitingToolSpec(sent, allowed *[]string) ExtensionChatSpec {
 	return ExtensionChatSpec{
 		Messages: []chat.Message{
 			{Author: chat.AuthorUser, Text: "Read my clipboard"},
-			{Author: chat.AuthorTool, Status: chat.StatusAwaiting, Tool: &chat.ToolRun{Name: "read_clipboard", Label: "read_clipboard"}},
+			{Author: chat.AuthorTool, Status: chat.StatusAwaiting, Tool: &chat.ToolRun{CallID: "c1", Name: "read_clipboard", Label: "read_clipboard"}},
 		},
-		Send: func(_ search.Host, text string, _ []chat.Image, _ bool) { *sent = append(*sent, text) },
+		Send:  func(_ search.Host, text string, _ []chat.Image) { *sent = append(*sent, text) },
+		Allow: func(_ search.Host, callID string) { *allowed = append(*allowed, callID) },
 	}
 }
 
-// TestEmptyEnterSendsAnEmptyMessageWhileAToolCallWaits checks that Enter on an empty composer reaches the view's Send,
-// which allows the waiting tool call, instead of being dropped by the composer.
-func TestEmptyEnterSendsAnEmptyMessageWhileAToolCallWaits(t *testing.T) {
-	var sent []string
+// Enter on an empty composer allows the waiting call the transcript shows, by its ID, through the host's Allow, and never
+// hands the view an empty message it could turn into an allow of another call.
+func TestEmptyEnterAllowsTheShownCallThroughTheHost(t *testing.T) {
+	var sent, allowed []string
 	x := NewExtensionChat(nil, func() time.Time { return goldenNow })
-	x.SetSpec(awaitingToolSpec(&sent))
+	x.SetSpec(awaitingToolSpec(&sent, &allowed))
 	if !x.send("") {
-		t.Fatal("Enter on an empty composer did not send while a tool call waits")
+		t.Fatal("Enter on an empty composer did nothing while a tool call waits")
 	}
-	if len(sent) != 1 || sent[0] != "" {
-		t.Fatalf("sent = %q, want one empty message for the view to allow the call", sent)
+	if len(sent) != 0 || len(allowed) != 1 || allowed[0] != "c1" {
+		t.Fatalf("sent %q and allowed %q; want only the shown call allowed", sent, allowed)
+	}
+}
+
+// Without the host's Allow, as in an extension's own chat view, an empty Enter answers nothing.
+func TestEmptyEnterAllowsNothingWithoutTheHostsAllow(t *testing.T) {
+	var sent, allowed []string
+	spec := awaitingToolSpec(&sent, &allowed)
+	spec.Allow = nil
+	x := NewExtensionChat(nil, func() time.Time { return goldenNow })
+	x.SetSpec(spec)
+	if x.send("") || len(sent) != 0 {
+		t.Fatalf("an empty composer sent %q", sent)
+	}
+	for _, action := range x.actions() {
+		if action.Title == "Allow" {
+			t.Fatal("the panel offered Allow without the host's")
+		}
 	}
 }
 
 // TestEmptyEnterSendsNothingWithoutAWaitingToolCall keeps an empty composer inert when no tool call waits.
 func TestEmptyEnterSendsNothingWithoutAWaitingToolCall(t *testing.T) {
-	var sent []string
-	spec := awaitingToolSpec(&sent)
+	var sent, allowed []string
+	spec := awaitingToolSpec(&sent, &allowed)
 	spec.Messages = spec.Messages[:1]
 	x := NewExtensionChat(nil, func() time.Time { return goldenNow })
 	x.SetSpec(spec)
-	if x.send("") || len(sent) != 0 {
-		t.Fatalf("an empty composer sent %q with no tool call waiting", sent)
-	}
-}
-
-// typedSends is a composer whose Send records whether each message was typed.
-func typedSends(typed *[]bool) *ExtensionChat {
-	x := NewExtensionChat(nil, func() time.Time { return goldenNow })
-	x.SetSpec(ExtensionChatSpec{Send: func(_ search.Host, _ string, _ []chat.Image, isTyped bool) { *typed = append(*typed, isTyped) }})
-	return x
-}
-
-// Only a message the user typed whole counts as typed: a paste into the draft, or a picture, makes it not typed, and the
-// next draft starts typed again.
-func TestOnlyAWhollyTypedMessageIsSentAsTyped(t *testing.T) {
-	var typed []bool
-	x := typedSends(&typed)
-	x.send("open github.com")
-	x.notePaste("github.com")
-	x.send("open github.com")
-	x.images = []chat.Image{{Name: "shot.png", MimeType: "image/png", Data: "AA=="}}
-	x.send("open github.com")
-	x.send("open github.com")
-	want := []bool{true, false, false, true}
-	if len(typed) != len(want) {
-		t.Fatalf("typed = %v, want %v", typed, want)
-	}
-	for i := range want {
-		if typed[i] != want[i] {
-			t.Fatalf("typed = %v, want %v", typed, want)
-		}
+	if x.send("") || len(sent)+len(allowed) != 0 {
+		t.Fatalf("an empty composer sent %q and allowed %q with no tool call waiting", sent, allowed)
 	}
 }
