@@ -71,7 +71,7 @@ func (h *Handler) callTool(ctx context.Context, call protocol.ServiceCall) (json
 // approvedEffect asks the user about a call whose class asks, and for a class that asks every time mints the one-shot
 // grant of the exact call the user allowed. A sensitive read is asked about and gets no grant: it changes nothing.
 func (h *Handler) approvedEffect(ctx context.Context, plan protocol.ToolPlan) (*protocol.EffectGrant, error) {
-	asksEachTime := api.AIToolAsksEachTime(plan.Tool.Class)
+	asksEachTime := protocol.AIToolAsksEachTime(plan.Tool.Class)
 	if !asksEachTime && plan.Tool.Class != api.AIToolSensitiveRead {
 		return nil, nil
 	}

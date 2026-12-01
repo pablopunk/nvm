@@ -10,11 +10,13 @@ import (
 // abandonedResult is what the model reads for a call the turn stopped before it ran, so the transcript stays valid.
 const abandonedResult = "Tool call was not run because the turn was cancelled."
 
-// callResult is how one call ended: its status, the text the model reads and the line the transcript shows.
+// callResult is how one call ended: its status, the text the model reads and the line the transcript shows. private
+// marks a result or failure that holds private data, which the model reads in this turn only.
 type callResult struct {
 	status  CallStatus
 	result  string
 	outcome string
+	private bool
 }
 
 // runCalls executes calls in order, one tool message each. It reports false when the turn was cancelled; the calls
@@ -59,7 +61,7 @@ func (r *turnRun) runCall(call backend.ToolCall) callResult {
 		decided := r.decideAndRun(call, tool, prepared, info)
 		outcome = &decided
 	}
-	r.emit(Event{Kind: EventToolEnd, Call: info, Status: outcome.status, Result: outcome.result, Outcome: outcome.outcome})
+	r.emit(Event{Kind: EventToolEnd, Call: info, Status: outcome.status, Result: outcome.result, Outcome: outcome.outcome, Private: outcome.private})
 	return *outcome
 }
 

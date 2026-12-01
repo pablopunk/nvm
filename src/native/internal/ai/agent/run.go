@@ -19,12 +19,18 @@ func (r *turnRun) run(tool Tool, arguments json.RawMessage, info CallInfo) callR
 		result = output
 		return err
 	}, safego.WithContext(r.toolContext(info)), safego.WithClock(r.setup.Clock), safego.WithTimeout(r.toolTimeout(tool)))
-	return r.classify(result, err)
+	outcome := r.classify(result, err)
+	if outcome.status != CallCancelled && (tool.ReadsPrivateData || result.Private) {
+		r.private.MarkRead()
+		outcome.private = true
+	}
+	return outcome
 }
 
-// toolContext is what a tool runs under: the turn's context, the port for its nested calls and the turn's answers.
+// toolContext is what a tool runs under: the turn's context, the port for its nested calls, the turn's answers and its
+// record of private data read.
 func (r *turnRun) toolContext(info CallInfo) context.Context {
-	return WithAnswers(WithSubCalls(r.ctx, &callScope{run: r, parent: info}), &r.answers)
+	return WithPrivateData(WithAnswers(WithSubCalls(r.ctx, &callScope{run: r, parent: info}), &r.answers), &r.private)
 }
 
 // toolTimeout is the wall-clock limit of a tool's run: its own, the turn's default, or none for a tool that bounds its

@@ -25,11 +25,6 @@ const (
 	AIToolSetting AIToolClass = "setting"
 )
 
-// AIToolAsksEachTime reports whether every call of class waits for the user's answer, and runs only once per answer.
-func AIToolAsksEachTime(class AIToolClass) bool {
-	return class == AIToolDestructive || class == AIToolExternal || class == AIToolSetting
-}
-
 // AITool declares one tool Nevermind's AI may call: Manifest.AITools lists them, CallAITool runs them. Name is lowercase
 // words joined by "-", unique in the extension. InputSchema is the JSON Schema of the arguments, an object; none takes none.
 type AITool struct {

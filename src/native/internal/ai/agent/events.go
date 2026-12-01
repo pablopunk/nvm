@@ -65,6 +65,9 @@ type Event struct {
 	Result string
 	// Outcome is the one-line result the transcript shows for the call.
 	Outcome string
+	// Private marks an EventToolEnd whose Result holds private data: the model reads it in this turn only, and what is
+	// kept of the call holds a stub in its place.
+	Private bool
 	// Err is the failure of EventError; its type says which failure it is.
 	Err error
 	// Usage is the token count of all model turns, set on EventDone.

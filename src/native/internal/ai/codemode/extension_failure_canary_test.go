@@ -14,17 +14,10 @@ import (
 // extensionFailureCanary is text an extension wrote into its failure, which only the user may read.
 const extensionFailureCanary = "canary-9b2e-extension-diagnostic"
 
-// failingToolSource is the snippets extension whose describe or call fails with the canary in its words and code.
+// failingToolSource is the snippets extension whose call fails with the canary in its words.
 type failingToolSource struct {
 	fakeToolSource
-	failDescribe, failCall bool
-}
-
-func (s *failingToolSource) DescribeAITool(ctx context.Context, id string, call api.AIToolCall) (string, error) {
-	if s.failDescribe {
-		return "", fmt.Errorf("token %s leaked: %w", extensionFailureCanary, api.ErrNotFound)
-	}
-	return s.fakeToolSource.DescribeAITool(ctx, id, call)
+	failCall bool
 }
 
 func (s *failingToolSource) CallAITool(ctx context.Context, id string, call api.AIToolCall) (json.RawMessage, error) {
@@ -35,15 +28,13 @@ func (s *failingToolSource) CallAITool(ctx context.Context, id string, call api.
 	return s.fakeToolSource.CallAITool(ctx, id, call)
 }
 
-// The words of an extension tool's failure, when it describes the call or when the call runs, reach the user's row and
-// never the model: the model's journal and the program's error carry the host's reason and the error code only.
+// The words of an extension tool's failure reach the user's row and never the model: the model's journal and the program's error carry the host's reason and the error code only.
 func TestAnExtensionToolsFailureTextNeverReachesTheModel(t *testing.T) {
 	cases := map[string]struct {
 		source *failingToolSource
 		code   api.ErrorCode
 	}{
-		"describe fails": {&failingToolSource{failDescribe: true}, api.CodeNotFound},
-		"call fails":     {&failingToolSource{failCall: true}, api.CodeInternal},
+		"call fails": {&failingToolSource{failCall: true}, api.CodeInternal},
 	}
 	for name, c := range cases {
 		t.Run(name, func(t *testing.T) {

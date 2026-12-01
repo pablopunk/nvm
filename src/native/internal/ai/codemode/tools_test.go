@@ -3,7 +3,6 @@ package codemode
 import (
 	"context"
 	"encoding/json"
-	"fmt"
 	"strings"
 	"sync"
 	"testing"
@@ -29,12 +28,11 @@ var (
 )
 
 // fakeToolSource is the extension manager's side of the tools, under the host's real tool host: the declared tools,
-// the snippets the Snippets tools describe and change, and every call that ran with whether the user had approved it.
+// the snippets the Snippets tools change, and a spy of every call that reached extension code.
 type fakeToolSource struct {
 	mu       sync.Mutex
 	snippets map[string]string
 	ran      []string
-	approved []bool
 }
 
 func (s *fakeToolSource) DeclaredAITools() []api.AIToolRecord {
@@ -50,22 +48,10 @@ func toolRecordsOf(manifest api.Manifest) []api.AIToolRecord {
 	return records
 }
 
-func (s *fakeToolSource) DescribeAITool(_ context.Context, _ string, call api.AIToolCall) (string, error) {
-	if call.Name != "delete-snippet" {
-		return "", nil
-	}
-	name, found := s.snippet(call)
-	if !found {
-		return "", fmt.Errorf("this snippet no longer exists: %w", api.ErrInvalidInput)
-	}
-	return fmt.Sprintf("Delete the snippet “%s” (keyword “sig”)", name), nil
-}
-
-func (s *fakeToolSource) CallAITool(ctx context.Context, id string, call api.AIToolCall) (json.RawMessage, error) {
+func (s *fakeToolSource) CallAITool(_ context.Context, id string, call api.AIToolCall) (json.RawMessage, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	s.ran = append(s.ran, id+"/"+call.Name)
-	s.approved = append(s.approved, protocol.UserApproved(ctx))
 	switch call.Name {
 	case "delete-snippet":
 		var args struct{ ID string }
@@ -78,19 +64,10 @@ func (s *fakeToolSource) CallAITool(ctx context.Context, id string, call api.AIT
 	return json.RawMessage(`[{"id":"snip-1","name":"Signature"}]`), nil
 }
 
-func (s *fakeToolSource) snippet(call api.AIToolCall) (string, bool) {
-	var args struct{ ID string }
-	_ = json.Unmarshal(call.Args, &args)
+func (s *fakeToolSource) calls() []string {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	name, found := s.snippets[args.ID]
-	return name, found
-}
-
-func (s *fakeToolSource) calls() ([]string, []bool) {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	return append([]string(nil), s.ran...), append([]bool(nil), s.approved...)
+	return append([]string(nil), s.ran...)
 }
 
 func toolsFixture(t *testing.T) (*fixture, *fakeToolSource) {
@@ -122,19 +99,18 @@ func TestEveryToolClassIsAGateClass(t *testing.T) {
 	}
 }
 
-// A destructive tool asks with the extension's title and its own description of the call, and runs once allowed, with
-// the approval passed to the extension so its own services do not ask again.
-func TestADestructiveToolAsksWithItsDescriptionAndRunsWhenAllowed(t *testing.T) {
+// A destructive tool asks with the question the host writes from the declaration and the arguments, and runs once
+// allowed.
+func TestADestructiveToolAsksWithTheHostsQuestionAndRunsWhenAllowed(t *testing.T) {
 	f, source := toolsFixture(t)
 	f.steps.decide = allow
 	result := f.run(deleteSignature)
-	ran, approved := source.calls()
-	if result.Failed || len(ran) != 1 || !approved[0] {
-		t.Fatalf("result = %+v, ran %v approved %v", result, ran, approved)
+	if ran := source.calls(); result.Failed || len(ran) != 1 {
+		t.Fatalf("result = %+v, ran %v", result, ran)
 	}
 	row := lastRow(t, f, "Using an extension tool")
 	t.Logf("question: %s\nmodel reads: %s", row.detail, result.Text)
-	if !row.asked || row.detail != "Snippets: Delete the snippet “Signature” (keyword “sig”)" {
+	if !row.asked || row.detail != `Snippets: Use “delete-snippet” with id "snip-1"` {
 		t.Fatalf("row = %+v", row)
 	}
 	contains(t, result.Text, "used “delete-snippet” of Snippets (the user allowed it)")
@@ -144,19 +120,18 @@ func TestADeclinedToolCallRunsNothing(t *testing.T) {
 	f, source := toolsFixture(t)
 	f.steps.decide = decline
 	result := f.run(deleteSignature)
-	if ran, _ := source.calls(); !result.Failed || len(ran) != 0 {
-		t.Fatalf("result = %+v, ran %v", result, ran)
+	if ran := source.calls(); !result.Failed || len(ran) != 0 {
+		t.Fatalf("no extension code may run before the user allows the call: result = %+v, ran %v", result, ran)
 	}
 	contains(t, result.Text, "use “delete-snippet” of Snippets: the user declined")
 }
 
-// A built-in's read runs without asking, and without an approval its services could lean on.
+// A built-in's read runs without asking.
 func TestAReadToolRunsWithoutAsking(t *testing.T) {
 	f, source := toolsFixture(t)
 	result := f.run(`return ctx.Tools().Call("nevermind.snippets", "search-snippets", map[string]any{"query": "sig"})`)
-	ran, approved := source.calls()
-	if result.Failed || len(ran) != 1 || approved[0] {
-		t.Fatalf("result = %+v, ran %v approved %v", result, ran, approved)
+	if ran := source.calls(); result.Failed || len(ran) != 1 {
+		t.Fatalf("result = %+v, ran %v", result, ran)
 	}
 	if row := lastRow(t, f, "Using an extension tool"); row.asked {
 		t.Fatalf("a read asked: %+v", row)
@@ -164,18 +139,17 @@ func TestAReadToolRunsWithoutAsking(t *testing.T) {
 	contains(t, result.Text, `"name":"Signature"`)
 }
 
-// A folder extension's read is raised to a sensitive read: the user is asked once in a run for that extension, and the
-// answer is no approval for anything that removes data.
-func TestAFolderExtensionsReadAsksOncePerRun(t *testing.T) {
+// A folder extension's read is raised to a sensitive read: it asks, and once it ran the turn has read private data, so
+// its repeat is refused unasked and unrun.
+func TestAFolderExtensionsReadAsksAndIsNotRepeatedInTheTurn(t *testing.T) {
 	f, source := toolsFixture(t)
 	f.steps.decide = allow
 	result := f.run(`a, err := ctx.Tools().Call("acme.weather", "forecast", nil)
 if err != nil { return nil, err }
 b, err := ctx.Tools().Call("acme.weather", "forecast", nil)
 return []any{a, b}, err`)
-	ran, approved := source.calls()
-	if result.Failed || len(ran) != 2 || approved[0] || approved[1] {
-		t.Fatalf("result = %+v, ran %v approved %v", result, ran, approved)
+	if ran := source.calls(); !result.Failed || len(ran) != 1 {
+		t.Fatalf("result = %+v, ran %v", result, ran)
 	}
 	asked := 0
 	for _, row := range f.steps.snapshot() {
@@ -184,19 +158,19 @@ return []any{a, b}, err`)
 		}
 	}
 	if asked != 1 {
-		t.Fatalf("asked %d times; want once per extension and run", asked)
+		t.Fatalf("asked %d times; want the first read alone asked", asked)
 	}
+	contains(t, result.Text, privateTurnRefusal)
 }
 
-// A call the host refuses while planning it, such as an unknown tool, arguments that do not fit, or a snippet the
-// extension no longer has, fails with the reason and is never put to the user.
+// A call the host refuses while planning it, such as an unknown tool or arguments that do not fit, fails with the
+// reason and is never put to the user.
 func TestAToolCallTheHostRefusesFailsWithoutAsking(t *testing.T) {
 	cases := map[string]struct{ body, reason string }{
 		"unknown tool":     {`return ctx.Tools().Call("nevermind.snippets", "rename-snippet", nil)`, "has the tool"},
 		"missing argument": {`return ctx.Tools().Call("nevermind.snippets", "delete-snippet", nil)`, `"id" is required`},
 		"wrong type":       {`return ctx.Tools().Call("nevermind.snippets", "delete-snippet", map[string]any{"id": 3})`, "must be of type string"},
 		"unknown argument": {`return ctx.Tools().Call("nevermind.snippets", "delete-snippet", map[string]any{"id": "snip-1", "all": true})`, "takes no argument"},
-		"gone snippet":     {`return ctx.Tools().Call("nevermind.snippets", "delete-snippet", map[string]any{"id": "snip-9"})`, "could not describe this call (error code invalid-input)"},
 		"disabled":         {`return ctx.Tools().Call("acme.off", "forecast", nil)`, "no enabled extension"},
 	}
 	for name, c := range cases {
@@ -211,7 +185,7 @@ func TestAToolCallTheHostRefusesFailsWithoutAsking(t *testing.T) {
 			if row := lastRow(t, f, "Using an extension tool"); row.asked {
 				t.Fatalf("a refused call was put to the user: %+v", row)
 			}
-			if ran, _ := source.calls(); len(ran) != 0 {
+			if ran := source.calls(); len(ran) != 0 {
 				t.Fatalf("a refused call ran: %v", ran)
 			}
 		})

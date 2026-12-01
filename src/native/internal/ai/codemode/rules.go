@@ -39,6 +39,9 @@ type rule struct {
 	// runsExtensionCode marks a call an extension's own code answers, such as an AI tool's. Its failure's words are the
 	// extension's, so the model reads a reason the host wrote, with the error code.
 	runsExtensionCode bool
+	// startsExtensionCode, when set, reports whether the call runs or starts an extension's own code, whose effects the
+	// host cannot see. Such a call is refused once the turn has read private data.
+	startsExtensionCode func(g *gate) bool
 }
 
 // programRules are every operation a program may use, the allowlist of the gate.

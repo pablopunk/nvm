@@ -62,7 +62,7 @@ func (h AIToolHost) Call(ctx context.Context, extensionID, tool string, args jso
 		return nil, err
 	}
 	plan := protocol.ToolPlan{Tool: record, Args: args}
-	if api.AIToolAsksEachTime(record.Class) {
+	if protocol.AIToolAsksEachTime(record.Class) {
 		if err := grant.Redeem(plan.EffectBinding()); err != nil {
 			return nil, err
 		}

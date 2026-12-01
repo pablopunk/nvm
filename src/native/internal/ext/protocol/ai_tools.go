@@ -28,6 +28,11 @@ type ToolPlan struct {
 	Args json.RawMessage
 }
 
+// AIToolAsksEachTime reports whether every call of class waits for the user's answer, and runs only once per answer.
+func AIToolAsksEachTime(class api.AIToolClass) bool {
+	return class == api.AIToolDestructive || class == api.AIToolExternal || class == api.AIToolSetting
+}
+
 // AIToolInvocation carries a tool call to the extension: the tool's name in Ref.ID and its JSON arguments in Value.
 func AIToolInvocation(call api.AIToolCall) *api.Invocation {
 	return &api.Invocation{Ref: api.ActionRef{ID: call.Name}, Value: string(call.Args)}

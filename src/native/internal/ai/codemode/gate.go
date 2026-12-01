@@ -57,6 +57,10 @@ type gate struct {
 	titles map[string]string
 	// plan is what the rule's prepare step learned from the host for the call being asked about or run; see keepPlan.
 	plan any
+	// privateData is the turn's record of private data read, which every run of the turn shares.
+	privateData *agent.PrivateData
+	// readPrivateData is set once a call of this run read private data, so the run's result is private.
+	readPrivateData bool
 }
 
 type gateConfig struct {
@@ -72,6 +76,7 @@ type gateConfig struct {
 	runCtx       context.Context
 	steps        agent.SubCalls
 	answers      *agent.Answers
+	privateData  *agent.PrivateData
 	maxCalls     int
 	approvalWait time.Duration
 }
@@ -86,8 +91,12 @@ func newGate(cfg gateConfig) *gate {
 	if cfg.answers == nil {
 		cfg.answers = &agent.Answers{}
 	}
+	if cfg.privateData == nil {
+		cfg.privateData = &agent.PrivateData{}
+	}
 	return &gate{rules: cfg.rules, notes: cfg.notes, shortcuts: cfg.shortcuts, aliases: cfg.aliases, jobs: cfg.jobs, extensions: cfg.extensions, clock: cfg.clock, runCtx: cfg.runCtx, steps: cfg.steps,
-		maxCalls: cfg.maxCalls, approvalWait: cfg.approvalWait, answers: cfg.answers, titles: map[string]string{}, preferences: cfg.preferences, tools: cfg.tools}
+		maxCalls: cfg.maxCalls, approvalWait: cfg.approvalWait, answers: cfg.answers, titles: map[string]string{}, preferences: cfg.preferences, tools: cfg.tools,
+		privateData: cfg.privateData}
 }
 
 // Serve is the supervisor's service handler for the program.
@@ -107,12 +116,16 @@ func (g *gate) Serve(ctx context.Context, call protocol.ServiceCall) protocol.Se
 	step := g.begin(r.label, r.describe(g, call))
 	if unprepared != nil {
 		failure := api.Failure{Code: api.CodeInvalid, Message: unprepared.Error()}
-		return g.finishFailed(r, call, step, failure, modelFailureOfUnprepared(unprepared, failure))
+		return g.finishFailed(r, call, step, failure, failure)
+	}
+	if g.startsExtensionCodeAfterPrivateRead(r) {
+		return g.refuseAfterPrivateRead(r, call, step)
 	}
 	if verdict := g.verdict(r, answerScope(k, scope, call), step); verdict != outcomeRan {
 		return g.finishWithoutRunning(r, call, step, verdict)
 	}
 	reply := g.execute(ctx, k, call)
+	g.noteWhatTheCallRead(r)
 	if reply.Failure != nil {
 		return g.finishFailed(r, call, step, *reply.Failure, r.modelFailureOfRun(*reply.Failure))
 	}

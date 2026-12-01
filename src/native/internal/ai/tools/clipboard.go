@@ -20,12 +20,13 @@ type clipboardTools struct {
 // read returns the clipboard text. The clipboard may hold a password or a token, so the user must allow each read.
 func (c clipboardTools) read() agent.Tool {
 	return agent.Tool{
-		Name:        "read_clipboard",
-		Description: "Read the plain text on the clipboard. The user must allow each read, because the text is sent to the model.",
-		Label:       "Reading the clipboard",
-		Schema:      json.RawMessage(`{"type":"object","properties":{},"additionalProperties":false}`),
-		Confirm:     true,
-		Run:         c.runRead,
+		Name:             "read_clipboard",
+		Description:      "Read the plain text on the clipboard. The user must allow each read, because the text is sent to the model.",
+		Label:            "Reading the clipboard",
+		Schema:           json.RawMessage(`{"type":"object","properties":{},"additionalProperties":false}`),
+		Confirm:          true,
+		ReadsPrivateData: true,
+		Run:              c.runRead,
 	}
 }
 
