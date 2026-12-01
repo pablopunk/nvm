@@ -9,6 +9,7 @@ package extview
 import (
 	"context"
 	"sync"
+	"time"
 
 	"github.com/egoist/mygo/ui"
 	"github.com/egoist/mygo/ui/markdown"
@@ -74,6 +75,8 @@ type Session struct {
 	itemsRevision         uint64
 	stopInterval          chan struct{}
 	intervalGeneration    uint64
+	runningInterval       time.Duration
+	settingSaves          map[string]uint64
 	inactive              bool
 	refreshGeneration     uint64
 	cancelRefresh         context.CancelFunc

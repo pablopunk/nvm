@@ -14,12 +14,17 @@ import (
 func (s *Session) saveSetting(h search.Host, row api.SettingRow, value json.RawMessage) {
 	check := s.settingValueCheck(row)
 	if check == nil {
+		s.nextSettingSave(row.Setting)
 		s.writeSettingAndRedraw(h, row, value)
 		return
 	}
+	generation := s.nextSettingSave(row.Setting)
 	safego.Go("extview.check-setting", func(context.Context) {
 		err := check(value)
 		s.onUI(func() {
+			if s.settingSaves[row.Setting] != generation {
+				return
+			}
 			if err != nil {
 				s.reportSettingFailure(h, err)
 				return
@@ -27,6 +32,15 @@ func (s *Session) saveSetting(h search.Host, row api.SettingRow, value json.RawM
 			s.writeSettingAndRedraw(h, row, value)
 		})
 	})
+}
+
+// nextSettingSave marks a newer choice for setting, so a slower check of an earlier choice is discarded when it ends.
+func (s *Session) nextSettingSave(setting string) uint64 {
+	if s.settingSaves == nil {
+		s.settingSaves = map[string]uint64{}
+	}
+	s.settingSaves[setting]++
+	return s.settingSaves[setting]
 }
 
 func (s *Session) settingValueCheck(row api.SettingRow) func(json.RawMessage) error {

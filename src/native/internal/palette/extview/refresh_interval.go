@@ -17,6 +17,7 @@ func (s *Session) startInterval() {
 	}
 	stop := make(chan struct{})
 	s.stopInterval = stop
+	s.runningInterval = interval
 	s.intervalGeneration++
 	generation := s.intervalGeneration
 	ticker := s.deps.Clock.NewTicker(interval)
@@ -95,10 +96,14 @@ func (s *Session) cancelInFlightRefresh() {
 }
 
 // followRefreshInterval starts or stops the ticks after the view was replaced: a view with no refresh any more, such as
-// a settings page whose download ended, stops polling.
+// a settings page whose download ended, stops polling, and a view with a new period restarts the ticker so the old
+// period's queued ticks are dropped.
 func (s *Session) followRefreshInterval() {
-	if s.refreshInterval() <= 0 {
+	interval := s.refreshInterval()
+	if interval <= 0 || interval != s.runningInterval {
 		s.stopIntervalTicker()
+	}
+	if interval <= 0 {
 		return
 	}
 	s.startInterval()

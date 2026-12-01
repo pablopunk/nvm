@@ -189,16 +189,16 @@ func TestCleanWithAIKeepsItsStoredValueWithoutAnAccount(t *testing.T) {
 	if row.Kind != api.SettingRowToggle || row.Setting != SettingCleanup || row.Action != nil {
 		t.Fatalf("row %+v; want the host's toggle over the stored setting", row)
 	}
-	if !strings.HasPrefix(row.Subtitle, "Takes effect after you sign in") {
-		t.Fatalf("subtitle %q; want it to say it takes effect after sign-in", row.Subtitle)
+	if row.Subtitle != cleanupDescription {
+		t.Fatalf("subtitle %q; want the account-independent description", row.Subtitle)
 	}
 	if !readSettings(ctx).CleanupWithAI {
 		t.Fatal("drawing the settings page changed AI cleaning")
 	}
 	ctx.ai.available = true
 	signedIn := settingsRow(t, run(t, ext, ctx, RefOpenSettings, nil, nil).View, SettingCleanup)
-	if signedIn.Subtitle != cleanupDescription {
-		t.Fatalf("subtitle %q; want the plain description once AI is available", signedIn.Subtitle)
+	if signedIn.Subtitle != row.Subtitle {
+		t.Fatalf("subtitle %q; want the same text whatever the account", signedIn.Subtitle)
 	}
 }
 

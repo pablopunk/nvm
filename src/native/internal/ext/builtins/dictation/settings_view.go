@@ -39,7 +39,7 @@ func (e Extension) settingsView(ctx api.Context) api.View {
 	rows := microphoneRows(e.session.lastListedMicrophones(), settings.DeviceID)
 	rows = append(rows,
 		engineRow(model),
-		cleanupRow(aiAvailable(ctx)),
+		cleanupRow(),
 		dictionaryRow(),
 		toggleRow(SettingClipboard, "Copy Transcription to Clipboard", "clipboard", "Keep the transcription on the clipboard after pasting."),
 		toggleRow(SettingScreen, "Use Screen Text", "scan-text", "Read words from the screen to fix names and terms. Off unless you turn it on."),

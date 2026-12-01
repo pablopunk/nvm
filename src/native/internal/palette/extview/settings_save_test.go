@@ -61,3 +61,20 @@ func TestAChoiceActionChangesWhenItsChoicesChange(t *testing.T) {
 		t.Fatalf("payload %q both times; want the choices in the action's payload", first.Payload)
 	}
 }
+
+// A newer choice supersedes a check still running for an older one: when the older check ends, its value is dropped, so
+// it can never overwrite what the user chose after it.
+func TestASlowCheckOfAnOlderChoiceIsDropped(t *testing.T) {
+	st := &settingStore{values: map[string]json.RawMessage{"mic": json.RawMessage(`"default"`)}}
+	choices := []api.SettingChoice{{Value: "default", Title: "System Default"}, {Value: "usb", Title: "USB Mic"}}
+	session, ui := checkedChoiceSession(st, choices, func(json.RawMessage) error { return nil })
+	page := session.Palette()
+	next := settingsRow(t, page, "", "Microphone").Actions[0]
+	next.Run(&fakeHost{})
+	next.Run(&fakeHost{})
+	(<-ui)()
+	(<-ui)()
+	if len(st.writes) != 1 {
+		t.Fatalf("writes %v; want only the newest choice saved", st.writes)
+	}
+}
