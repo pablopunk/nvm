@@ -107,8 +107,8 @@ func (s selectionTools) prepareReplace(args json.RawMessage) (agent.Prepared, er
 		return agent.Prepared{}, err
 	}
 	return agent.Prepared{
-		Input: "Replace the text selected in " + agent.VisiblePayload(source.DisplayName()) + " with:" +
-			checkedTarget(source) + "\n" + agent.VisiblePayload(in.Text),
+		Input: "Replace the text selected in " + agent.VisiblePayload(source.DisplayName()) + "?" + checkedTarget(source) +
+			" New text:\n" + agent.VisiblePayload(in.Text),
 		Target: "selection|" + sourceKey(source) + "|" + selection.DigestOf(in.Text),
 		Run:    s.replaceWith(in.Text),
 	}, nil

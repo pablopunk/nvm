@@ -37,7 +37,7 @@ func TestThePromptAndTheGuidanceNameEveryGuidedService(t *testing.T) {
 		contains(t, ConversationPrompt(), guide.reach)
 		contains(t, guidance(), guide.reach, "ctx."+guide.accessor+"() "+guide.accessor)
 	}
-	contains(t, ConversationPrompt(), ToolName, CapabilitiesToolName, "read_selection", "replace_selection", "screen or keyboard",
+	contains(t, ConversationPrompt(), ToolName, CapabilitiesToolName, "the clipboard and selected text", "screen or keyboard",
 		"asks the user before a call deletes", "declines", "web_search and fetch_content are refused", "opening a link still asks")
 	contains(t, guidance(), CapabilitiesToolName)
 }

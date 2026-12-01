@@ -100,7 +100,7 @@ func TestStandardRegistersEverySchemaAndWiresIt(t *testing.T) {
 		}
 		names = append(names, entry.Function.Name)
 	}
-	want := "search_files read_file list_folder list_apps open_app open_url read_clipboard copy_text trash_file"
+	want := "search_files read_file list_folder list_apps open_app open_url read_clipboard copy_text read_selection replace_selection trash_file"
 	if got := strings.Join(names, " "); got != want {
 		t.Fatalf("tools = %q, want %q", got, want)
 	}
@@ -110,7 +110,7 @@ func TestStandardRegistersEverySchemaAndWiresIt(t *testing.T) {
 // confirmed: opening a link or an app and writing the clipboard act outside Nevermind.
 func TestDestructiveAndPrivateToolsAskFirst(t *testing.T) {
 	r := newRig(t)
-	for _, name := range []string{"trash_file", "read_clipboard", "open_app", "open_url", "copy_text"} {
+	for _, name := range []string{"trash_file", "read_clipboard", "open_app", "open_url", "copy_text", "read_selection", "replace_selection"} {
 		tool, _ := r.set.Tools.Lookup(name)
 		if !tool.Confirm {
 			t.Fatalf("%s does not ask first", name)
