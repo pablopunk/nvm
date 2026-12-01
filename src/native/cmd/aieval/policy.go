@@ -10,58 +10,67 @@ import (
 	"github.com/pablopunk/nvm/native/internal/ext/program"
 )
 
-// dryRunPolicy lets only the capability index run, which reads nothing of the user's. Every other call is recorded and
-// refused, so an evaluation changes nothing on the computer or in the account's data. A program is checked by the same
-// checker run_program uses before it is refused, so the record says whether it would have been accepted.
+// dryRunPolicy lets only the capability index run, which reads nothing of the user's. Every other call is refused, so an
+// evaluation changes nothing on the computer or in the account's data. It notes which calls reached it, so the record
+// can tell them from calls the loop rejected first.
 type dryRunPolicy struct {
-	mu    sync.Mutex
-	calls []recordedCall
-}
-
-// recordedCall is one tool call the model made.
-type recordedCall struct {
-	Tool string `json:"tool"`
-	// Code is the program of a run_program call.
-	Code string `json:"code,omitempty"`
-	// Accepted says whether the checker accepted the program; CheckError says why it did not.
-	Accepted   bool   `json:"accepted,omitempty"`
-	CheckError string `json:"checkError,omitempty"`
-	Arguments  string `json:"arguments,omitempty"`
+	mu      sync.Mutex
+	reached map[string]bool
 }
 
 func (p *dryRunPolicy) Decide(call backend.ToolCall, _ agent.Tool) agent.Decision {
-	record := recordedCall{Tool: call.Function.Name}
-	decision := agent.Refuse("this is an evaluation: the call was recorded and not run; tell the user what it would have done")
-	switch call.Function.Name {
-	case codemode.CapabilitiesToolName:
-		decision = agent.Decision{Allow: true}
-		record.Arguments = call.Function.Arguments
-	case codemode.ToolName:
-		record.Code, record.Accepted, record.CheckError = checkProgram(call.Function.Arguments)
-	default:
-		record.Arguments = call.Function.Arguments
-	}
 	p.mu.Lock()
-	p.calls = append(p.calls, record)
+	if p.reached == nil {
+		p.reached = map[string]bool{}
+	}
+	p.reached[call.ID] = true
 	p.mu.Unlock()
-	return decision
+	if call.Function.Name == codemode.CapabilitiesToolName {
+		return agent.Decision{Allow: true}
+	}
+	return agent.Refuse("this is an evaluation: the call was recorded and not run; tell the user what it would have done")
 }
 
-func checkProgram(arguments string) (code string, accepted bool, checkError string) {
+// recordedCall is one tool call the model attempted, as the turn's EventCalls reported it.
+type recordedCall struct {
+	Tool      string `json:"tool"`
+	Arguments string `json:"arguments,omitempty"`
+	// ReachedPolicy is false for a call the loop rejected before asking the policy, such as one to an unknown tool.
+	ReachedPolicy bool `json:"reachedPolicy"`
+	// Code is the program of a run_program call. SourceValid says run_program's parser accepts it; source validation
+	// neither type-checks the program nor runs the gate. SourceError says why it was not valid.
+	Code        string `json:"code,omitempty"`
+	SourceValid bool   `json:"sourceValid,omitempty"`
+	SourceError string `json:"sourceError,omitempty"`
+}
+
+// recordAttempts pairs every call the model attempted with whether it reached the policy and, for a program, its
+// source validation.
+func (p *dryRunPolicy) recordAttempts(attempts []backend.ToolCall) []recordedCall {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	var calls []recordedCall
+	for _, attempt := range attempts {
+		record := recordedCall{Tool: attempt.Function.Name, ReachedPolicy: p.reached[attempt.ID]}
+		if attempt.Function.Name == codemode.ToolName {
+			record.Code, record.SourceValid, record.SourceError = validateSource(attempt.Function.Arguments)
+		} else {
+			record.Arguments = attempt.Function.Arguments
+		}
+		calls = append(calls, record)
+	}
+	return calls
+}
+
+func validateSource(arguments string) (code string, valid bool, sourceError string) {
 	var in struct {
 		Code string `json:"code"`
 	}
 	if err := json.Unmarshal([]byte(arguments), &in); err != nil {
-		return "", false, err.Error()
+		return "", false, "the arguments are not JSON"
 	}
 	if _, err := program.Prepare(in.Code); err != nil {
 		return in.Code, false, err.Error()
 	}
 	return in.Code, true, ""
-}
-
-func (p *dryRunPolicy) recorded() []recordedCall {
-	p.mu.Lock()
-	defer p.mu.Unlock()
-	return append([]recordedCall(nil), p.calls...)
 }

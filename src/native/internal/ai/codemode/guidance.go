@@ -25,7 +25,7 @@ A call the user declines returns an error: stop and say so. ` +
 	`Call an extension's tool found in Tools().List(words) with Tools().Call(t.ExtensionID, t.Name, args), args a map[string]any that fits t.InputSchema. ` +
 	`Only the user enables an extension, in the review OpenReview shows. Shortcuts().Set takes the canonical form, such as Command+Alt+K; Preferences().Set takes a choice's value, or a bool, number or string. ` +
 	`The interpreter cannot return a computed bool directly: write ok := a < b, then return ok, nil. ` +
-	`CAPABILITIES gives each method's class and a working example.
+	`CAPABILITIES gives each method's class and an example.
 
 API:
 `

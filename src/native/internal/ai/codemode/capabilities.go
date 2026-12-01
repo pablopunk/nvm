@@ -14,8 +14,10 @@ import (
 const CapabilitiesToolName = "describe_capabilities"
 
 // capabilityClassesLegend says what each class means for the user, once, above the services.
-const capabilityClassesLegend = "Classes: read and write run without asking; sensitive-read asks once per resource; " +
-	"setting, external and destructive ask the user every time; " + classDecidedByTheTool + " is the class the extension declares. " +
+const capabilityClassesLegend = "Classes: read and write run without asking; sensitive-read asks, and the answer covers " +
+	"that exact call for the turn; setting, external and destructive ask the user every time; " + classDecidedByTheTool +
+	" is the class Tools().List reports, which the host enforces and may set above the extension's declared one. " +
+	"After a private read, note edits and sends ask every time and extension code is refused. " +
 	"A declined call returns an error: stop and say so.\n"
 
 // CapabilitiesTool is the capability index as a tool. It reads only the gate's own table, so it never asks the user.

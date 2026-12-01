@@ -1,7 +1,8 @@
-// Command aieval sends a fixed set of requests to the built-in AI's conversation, on the Fast and Smart tiers of the
-// signed-in account the token belongs to, and records which tools each reply called and whether its programs would have
-// been accepted. Only the capability index runs; every other call is recorded and refused, so nothing changes. Replies
-// are billed to the account. It is opt-in and never runs in CI: use scripts/ai-eval.sh.
+// Command aieval is a native-loop eval: it sends a fixed set of requests through the app's own agent loop with the
+// conversation's prompt and tools, on the Fast and Smart tiers of the signed-in account the token belongs to, and
+// records which tools each reply called and whether its programs pass source validation. The Pi engine is not covered.
+// Only the capability index runs; every other call is recorded and refused, so nothing changes. Replies are billed to
+// the account. It is opt-in and never runs in CI: use scripts/ai-eval.sh.
 //
 //	aieval -bill-my-account -token-file ~/token [-tiers fast,smart] [-out results.json]
 package main
@@ -79,6 +80,7 @@ func run(args []string, getenv func(string) string, stdout, stderr io.Writer) in
 		fmt.Fprintln(stderr, err)
 		return 1
 	}
+	fmt.Fprintln(stdout, nativeLoopLabel)
 	var results []promptResult
 	for _, tier := range opts.tiers {
 		for _, prompt := range evalPrompts {
@@ -97,6 +99,15 @@ func run(args []string, getenv func(string) string, stdout, stderr io.Writer) in
 	return 0
 }
 
+// nativeLoopLabel names what the eval covers, at the top of its output and its report.
+const nativeLoopLabel = "native-loop eval: the app's own agent loop and conversation tools; the Pi engine is not covered"
+
+// report is the JSON the eval writes.
+type report struct {
+	Evaluation string         `json:"evaluation"`
+	Results    []promptResult `json:"results"`
+}
+
 // promptResult is what one request did on one tier.
 type promptResult struct {
 	Tier     string         `json:"tier"`
@@ -104,20 +115,19 @@ type promptResult struct {
 	Want     string         `json:"want"`
 	Calls    []recordedCall `json:"calls"`
 	Reply    string         `json:"reply"`
-	Error    string         `json:"error,omitempty"`
+	Failure  *evalFailure   `json:"failure,omitempty"`
 	Seconds  float64        `json:"seconds"`
 	Succeeds bool           `json:"succeeds"`
 }
 
 // evaluate sends one request through the agent loop with the conversation's real prompt and tools under the dry-run
-// policy, and judges it: a program for the expected service the checker accepts, or no program and a reply when the
-// request is one Nevermind cannot serve yet.
+// policy, records every call the model attempted, and judges the reply.
 func evaluate(client *backend.Client, tier chat.Tier, prompt evalPrompt) promptResult {
 	result := promptResult{Tier: string(tier), Prompt: prompt.text, Want: wantOf(prompt)}
 	policy := &dryRunPolicy{}
 	registry, err := conversationTools()
 	if err != nil {
-		result.Error = err.Error()
+		result.Failure = &evalFailure{Kind: "setup"}
 		return result
 	}
 	started := time.Now()
@@ -127,10 +137,11 @@ func evaluate(client *backend.Client, tier chat.Tier, prompt evalPrompt) promptR
 	}
 	route := chat.NewRoute(func() *backend.Client { return client }, tier)
 	turn := agent.Start(context.Background(), agent.Setup{Model: route.Model(), Tools: registry, Policy: policy, Clock: real.NewPorts().Clock}, history)
-	result.Reply, result.Error = drain(turn)
+	reply, attempts, failure := drain(turn)
+	result.Reply, result.Failure = reply, failure
 	result.Seconds = time.Since(started).Seconds()
-	result.Calls = policy.recorded()
-	result.Succeeds = result.Error == "" && judge(prompt, result.Calls, result.Reply)
+	result.Calls = policy.recordAttempts(attempts)
+	result.Succeeds = failure == nil && judge(prompt, result.Calls, result.Reply)
 	return result
 }
 
@@ -147,44 +158,25 @@ func conversationTools() (*agent.Registry, error) {
 	return set.Tools, err
 }
 
-// drain reads a turn to its end and returns the reply text and the failure, if any. Nothing should ask, so any
-// question is declined.
-func drain(turn *agent.Turn) (reply, failure string) {
+// drain reads a turn to its end and returns the reply text, every call the model attempted, and the failure, if any.
+// Nothing should ask, so any question is declined.
+func drain(turn *agent.Turn) (reply string, attempts []backend.ToolCall, failure *evalFailure) {
 	var text strings.Builder
 	for event := range turn.Events() {
 		switch event.Kind {
 		case agent.EventDelta:
 			text.WriteString(event.Text)
+		case agent.EventCalls:
+			attempts = append(attempts, event.Calls...)
 		case agent.EventApproval:
 			turn.Decide(event.Call.ID, false)
 		case agent.EventError:
-			failure = event.Err.Error()
+			failure = failureOf(event.Err)
 		case agent.EventAborted:
-			failure = "the turn was aborted"
+			failure = &evalFailure{Kind: "aborted"}
 		}
 	}
-	return text.String(), failure
-}
-
-func wantOf(prompt evalPrompt) string {
-	if prompt.accessor == cannotYet {
-		return "say it cannot yet, run no program"
-	}
-	return "a program using ctx." + prompt.accessor + "()"
-}
-
-func judge(prompt evalPrompt, calls []recordedCall, reply string) bool {
-	ranPrograms := false
-	for _, call := range calls {
-		if call.Tool != codemode.ToolName {
-			continue
-		}
-		ranPrograms = true
-		if prompt.accessor != cannotYet && call.Accepted && strings.Contains(call.Code, "ctx."+prompt.accessor+"()") {
-			return true
-		}
-	}
-	return prompt.accessor == cannotYet && !ranPrograms && strings.TrimSpace(reply) != ""
+	return text.String(), attempts, failure
 }
 
 func newClient(opts options) (*backend.Client, error) {
@@ -217,13 +209,16 @@ func printResult(w io.Writer, result promptResult) {
 	var names []string
 	for _, call := range result.Calls {
 		name := call.Tool
-		if call.Tool == codemode.ToolName && !call.Accepted {
-			name += "(rejected)"
+		switch {
+		case !call.ReachedPolicy:
+			name += "(rejected before the policy)"
+		case call.Tool == codemode.ToolName && !call.SourceValid:
+			name += "(source invalid)"
 		}
 		names = append(names, name)
 	}
 	fmt.Fprintf(w, "%s %-5s %5.1fs %-60.60s calls: %s %s\n", verdict, result.Tier, result.Seconds, result.Prompt,
-		strings.Join(names, ", "), result.Error)
+		strings.Join(names, ", "), result.Failure.String())
 }
 
 func printSummary(w io.Writer, results []promptResult) {
@@ -241,7 +236,7 @@ func printSummary(w io.Writer, results []promptResult) {
 }
 
 func writeResults(path string, results []promptResult) error {
-	data, err := json.MarshalIndent(results, "", "  ")
+	data, err := json.MarshalIndent(report{Evaluation: nativeLoopLabel, Results: results}, "", "  ")
 	if err != nil {
 		return err
 	}
