@@ -29,10 +29,18 @@ func TestClipboardToolsNeverRunUnasked(t *testing.T) {
 // A copy puts history on the clipboard, where any app can read it, so the user is asked every time.
 func TestCopyingAClipboardItemAsksEveryTime(t *testing.T) {
 	manifest := New(nil).Manifest()
+	found := false
 	for _, tool := range manifest.AITools {
-		if tool.Name == toolCopy && manifest.EnforcedAIToolClass(tool) != api.AIToolExternal {
-			t.Fatalf("%s runs as %s; want external", tool.Name, manifest.EnforcedAIToolClass(tool))
+		if tool.Name != toolCopy {
+			continue
 		}
+		found = true
+		if class := manifest.EnforcedAIToolClass(tool); class != api.AIToolExternal {
+			t.Fatalf("%s runs as %s; want external", tool.Name, class)
+		}
+	}
+	if !found {
+		t.Fatalf("the clipboard built-in gives no %s tool", toolCopy)
 	}
 }
 
