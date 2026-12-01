@@ -9,7 +9,7 @@ const (
 	aiSnippetKeyword = "rgreet"
 	// aiSnippetQuestion is the start of the question the host writes for deleteGreeting: the tool and its id argument,
 	// from the declaration and the arguments, with no extension code run before the answer.
-	aiSnippetQuestion = `Snippets: Use “delete-snippet” with id "`
+	aiSnippetQuestion = `Snippets: Use “delete-snippet” with {"id":"`
 	aiQuicklinkName   = "Rig Docs"
 	aiQuicklinkKey    = "rdocs"
 	aiToolsListed     = "TOOLS-LISTED-MARK"

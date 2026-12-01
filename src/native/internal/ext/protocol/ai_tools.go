@@ -2,7 +2,6 @@ package protocol
 
 import (
 	"encoding/json"
-	"strings"
 
 	"github.com/pablopunk/nvm/native/internal/ext/api"
 )
@@ -62,23 +61,20 @@ func AIToolCallOf(invocation *api.Invocation) api.AIToolCall {
 }
 
 // Question is the approval question of the call, which the host writes from the declaration and the checked arguments:
-// the extension's title, the tool's name and every argument by name with its whole JSON value. The host's compact row
-// clips it; the full request shows all of it.
+// the extension's title, the tool's name and the whole argument object as canonical JSON, with quoted keys and sorted
+// names, so no argument value can read as another argument. The host's compact row clips it; the full request shows
+// all of it.
 func (p ToolPlan) Question() string {
-	return p.Tool.ExtensionTitle + ": Use “" + p.Tool.Name + "” " + argumentsInWords(p.Args)
+	return p.Tool.ExtensionTitle + ": Use “" + p.Tool.Name + "” " + argumentsAsJSON(p.Args)
 }
 
-// argumentsInWords is each argument as name and JSON value, in name order, or "with no arguments".
-func argumentsInWords(args json.RawMessage) string {
+// argumentsAsJSON is "with" and the canonical JSON of a non-empty argument object, or "with no arguments".
+func argumentsAsJSON(args json.RawMessage) string {
 	var values map[string]json.RawMessage
 	if json.Unmarshal(args, &values) != nil || len(values) == 0 {
 		return "with no arguments"
 	}
-	parts := make([]string, 0, len(values))
-	for _, name := range sortedNames(values) {
-		parts = append(parts, name+" "+CanonicalJSON(values[name]))
-	}
-	return "with " + strings.Join(parts, ", ")
+	return "with " + CanonicalJSON(args)
 }
 
 // EffectBinding is what the user allowed when they allowed a tool call: the extension at its source revision and load,

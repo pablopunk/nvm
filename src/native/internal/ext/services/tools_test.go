@@ -73,7 +73,7 @@ func TestADestructiveToolAsksAndRunsWithAGrantForThatCall(t *testing.T) {
 	tools := &recordingTools{}
 	var questions []Question
 	mustOK(t, serveTool(toolCaller(tools, &questions, true), protocol.MethodRun, "forget"))
-	if len(questions) != 1 || questions[0].Action != `Weather: Use “forget” with city "Oslo"` || tools.grants[0] == nil {
+	if len(questions) != 1 || questions[0].Action != `Weather: Use “forget” with {"city":"Oslo"}` || tools.grants[0] == nil {
 		t.Fatalf("questions %+v, grants %v", questions, tools.grants)
 	}
 	if len(tools.planned) != 1 || len(tools.run) != 1 || string(tools.run[0].Args) != string(tools.planned[0].Args) {

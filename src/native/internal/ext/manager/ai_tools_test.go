@@ -64,7 +64,7 @@ func TestPlanningAToolCallRunsNoExtensionCode(t *testing.T) {
 	ctx, cancel := context.WithTimeout(context.Background(), waitTimeout)
 	defer cancel()
 	for args, want := range map[string]string{
-		`{"text":"line one\nline <two>"}`: `Tools fixture: Use “echo” with text "line one\nline <two>"`,
+		`{"text":"line one\nline <two>"}`: `Tools fixture: Use “echo” with {"text":"line one\nline <two>"}`,
 		``:                                `Tools fixture: Use “reset-count” with no arguments`,
 	} {
 		tool := "echo"

@@ -112,7 +112,7 @@ func TestADestructiveToolAsksWithTheHostsQuestionAndRunsWhenAllowed(t *testing.T
 	}
 	row := lastRow(t, f, "Using an extension tool")
 	t.Logf("question: %s\nmodel reads: %s", row.detail, result.Text)
-	if !row.asked || row.detail != `Snippets: Use “delete-snippet” with id "snip-1"` {
+	if !row.asked || row.detail != `Snippets: Use “delete-snippet” with {"id":"snip-1"}` {
 		t.Fatalf("row = %+v", row)
 	}
 	contains(t, result.Text, "used “delete-snippet” of Snippets (the user allowed it)")

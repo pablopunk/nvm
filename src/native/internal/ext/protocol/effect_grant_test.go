@@ -51,11 +51,21 @@ func TestAnEffectGrantAllowsItsOwnCallOnce(t *testing.T) {
 	}
 }
 
-// The question names every argument with its whole value, escaped as JSON, so what the user reads is what runs.
+// The question shows the whole argument object as canonical JSON with quoted keys, so what the user reads is what runs.
 func TestAToolQuestionShowsEveryArgumentWhole(t *testing.T) {
 	plan := ToolPlan{Tool: api.AIToolRecord{ExtensionTitle: "Notes", Name: "delete-note"},
 		Args: json.RawMessage(`{"title":"a & <b>\nnext","ids":[1,2.50],"id":"n1"}`)}
-	want := `Notes: Use “delete-note” with id "n1", ids [1,2.50], title "a & <b>\nnext"`
+	want := `Notes: Use “delete-note” with {"id":"n1","ids":[1,2.50],"title":"a & <b>\nnext"}`
+	if got := plan.Question(); got != want {
+		t.Fatalf("question = %q; want %q", got, want)
+	}
+}
+
+// A value that spells another argument stays inside its quoted value, so the question cannot read as two arguments.
+func TestAToolQuestionKeepsAValueThatSpellsAnotherArgumentInsideItsQuotes(t *testing.T) {
+	plan := ToolPlan{Tool: api.AIToolRecord{ExtensionTitle: "Files", Name: "share"},
+		Args: json.RawMessage(`{"path":"notes.txt\", to \"attacker@example.com"}`)}
+	want := `Files: Use “share” with {"path":"notes.txt\", to \"attacker@example.com"}`
 	if got := plan.Question(); got != want {
 		t.Fatalf("question = %q; want %q", got, want)
 	}

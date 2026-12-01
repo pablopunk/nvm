@@ -3,7 +3,6 @@ package protocol
 import (
 	"bytes"
 	"encoding/json"
-	"slices"
 	"strings"
 )
 
@@ -31,13 +30,4 @@ func encodeJSONForPeople(value any) string {
 		return ""
 	}
 	return strings.TrimSuffix(out.String(), "\n")
-}
-
-func sortedNames[V any](values map[string]V) []string {
-	names := make([]string, 0, len(values))
-	for name := range values {
-		names = append(names, name)
-	}
-	slices.Sort(names)
-	return names
 }

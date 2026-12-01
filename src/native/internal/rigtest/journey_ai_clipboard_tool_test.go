@@ -23,7 +23,7 @@ func searchClipboard(query string) string {
 
 // clipboardSearchQuestion is the question the host writes for searchClipboard from the declaration and the arguments.
 func clipboardSearchQuestion(query string) string {
-	return `Clipboard History: Use “search-clipboard” with query "` + query + `"`
+	return `Clipboard History: Use “search-clipboard” with {"query":"` + query + `"}`
 }
 
 // TestJourneyAIProgramReadsClipboardHistoryAfterOneQuestion (#330): clipboard search is a SensitiveRead tool, asked with
