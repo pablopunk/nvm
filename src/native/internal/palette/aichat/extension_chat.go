@@ -246,6 +246,9 @@ func (x *ExtensionChat) actions() []search.Action {
 	if x.spec.Actions != nil {
 		out = x.spec.Actions()
 	}
+	if request := x.showFullRequestAction(); request != nil {
+		out = append(out, *request)
+	}
 	out = append(out, x.messageCopyActions()...)
 	out = withThinkingRow(out, x.thinkingAction())
 	if x.spec.Side == nil || x.spec.Side() == nil {
