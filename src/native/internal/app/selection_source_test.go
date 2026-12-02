@@ -28,7 +28,7 @@ func TestASummonRecordsTheAppAndReadsNothing(t *testing.T) {
 	p.windowFocus.store(summonRecord{target: windowmgmt.Target{PID: summonedEditor.PID, BundleID: summonedEditor.BundleID}, known: true})
 
 	p.beginSummon()
-	summon, err := p.aiSelection().Current()
+	summon, err := p.aiSelection().Current(context.Background())
 
 	if err != nil || summon.App.PID != summonedEditor.PID || summon.App.BundleID != summonedEditor.BundleID {
 		t.Fatalf("recorded %+v, %v; want the editor", summon, err)
@@ -43,11 +43,11 @@ func TestTheEndOfASummonForgetsTheSelectionSource(t *testing.T) {
 	set := fake.NewSet()
 	p := &App{ports: set.Ports()}
 	p.beginSelectionSummon(summonedEditor)
-	if _, err := p.aiSelection().Current(); err != nil {
+	if _, err := p.aiSelection().Current(context.Background()); err != nil {
 		t.Fatal(err)
 	}
 	p.endSelectionSummon()
-	if _, err := p.aiSelection().Current(); !errors.Is(err, selection.ErrNoRecordedSource) {
+	if _, err := p.aiSelection().Current(context.Background()); !errors.Is(err, selection.ErrNoRecordedSource) {
 		t.Fatalf("Current after the hide = %v", err)
 	}
 }
@@ -89,7 +89,7 @@ func presentedChat(t *testing.T) (*App, *queuedWindow) {
 func TestTheHandoffLendsTheKeyboardAndPresentsTheChatAgain(t *testing.T) {
 	p, win := presentedChat(t)
 	p.summons().Begin(summonedEditor, summonedEditorWindow)
-	summon, _ := p.summons().Current()
+	summon, _ := p.summons().Current(context.Background())
 	shownDuringRead := true
 	err := selectionHandoff{p: p}.WhileAway(context.Background(), summon, func() error {
 		shownDuringRead = win.visible
@@ -101,7 +101,7 @@ func TestTheHandoffLendsTheKeyboardAndPresentsTheChatAgain(t *testing.T) {
 	if !win.visible || p.Top().Title != "Chat" || p.Query() != "draft" {
 		t.Fatalf("after the read: shown %v, page %q, query %q", win.visible, p.Top().Title, p.Query())
 	}
-	if _, err := p.summons().Current(); err != nil {
+	if _, err := p.summons().Current(context.Background()); err != nil {
 		t.Fatalf("the handoff ended the summon: %v", err)
 	}
 }
@@ -117,7 +117,7 @@ func TestAnAllowedReadCopiesFromTheSummonedWindowAndComesBack(t *testing.T) {
 		t.Fatal(err)
 	}
 	p.summons().Begin(summonedEditor, summonedEditorWindow)
-	summon, _ := p.summons().Current()
+	summon, _ := p.summons().Current(context.Background())
 
 	text, err := p.summons().Read(context.Background(), summon)
 
@@ -142,7 +142,7 @@ func TestAnAllowedReadCopiesFromTheSummonedWindowAndComesBack(t *testing.T) {
 func TestAHiddenPaletteReadsNothing(t *testing.T) {
 	p, win := presentedChat(t)
 	p.summons().Begin(summonedEditor, summonedEditorWindow)
-	summon, _ := p.summons().Current()
+	summon, _ := p.summons().Current(context.Background())
 	win.visible = false
 	ran := false
 	err := selectionHandoff{p: p}.WhileAway(context.Background(), summon, func() error { ran = true; return nil })
@@ -183,7 +183,7 @@ type counterlessClipboard struct{ platform.Clipboard }
 func TestAReadForAReplacedSummonNeverHidesThePalette(t *testing.T) {
 	p, win := presentedChat(t)
 	p.summons().Begin(summonedEditor, summonedEditorWindow)
-	stale, _ := p.summons().Current()
+	stale, _ := p.summons().Current(context.Background())
 	p.summons().Begin(summonedEditor, summonedEditorWindow)
 	ran := false
 	err := selectionHandoff{p: p}.WhileAway(context.Background(), stale, func() error { ran = true; return nil })
@@ -196,7 +196,7 @@ func TestAReadForAReplacedSummonNeverHidesThePalette(t *testing.T) {
 func TestACancelledReadNeverHidesThePalette(t *testing.T) {
 	p, win := presentedChat(t)
 	p.summons().Begin(summonedEditor, summonedEditorWindow)
-	summon, _ := p.summons().Current()
+	summon, _ := p.summons().Current(context.Background())
 	ctx, cancel := context.WithCancel(context.Background())
 	cancel()
 	ran := false
@@ -217,7 +217,7 @@ func TestTheSelectionQuestionNamesTheAppByItsDisplayName(t *testing.T) {
 
 	p.captureWindowFocus()
 	p.beginSummon()
-	summon, err := p.aiSelection().Current()
+	summon, err := p.aiSelection().Current(context.Background())
 
 	if err != nil || summon.DisplayName() != "Ardia" {
 		t.Fatalf("the question names %q (%v); want Ardia", summon.DisplayName(), err)

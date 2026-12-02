@@ -67,7 +67,7 @@ func newSummonsRig(t *testing.T) summonsRig {
 
 func (r summonsRig) read(t *testing.T) (string, error) {
 	t.Helper()
-	summon, err := r.summons.Current()
+	summon, err := r.summons.Current(context.Background())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -78,7 +78,7 @@ func (r summonsRig) read(t *testing.T) (string, error) {
 func TestASummonRecordsTheAppAndReadsNothing(t *testing.T) {
 	r := newSummonsRig(t)
 	_ = r.set.Clipboard.WriteText("keep me")
-	summon, err := r.summons.Current()
+	summon, err := r.summons.Current(context.Background())
 	if err != nil || summon.App != editorApp || summon.Source != editorWindow || summon.DisplayName() != "Editor" {
 		t.Fatalf("Current = %+v, %v", summon, err)
 	}
@@ -156,7 +156,7 @@ func TestAnEndedOrChangedSummonReadsNothing(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			r := newSummonsRig(t)
 			r.set.SelectedText.Select("from summon A")
-			summon, err := r.summons.Current()
+			summon, err := r.summons.Current(context.Background())
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -200,11 +200,11 @@ func TestARefusedHandoffReadsNothing(t *testing.T) {
 // Without a recorded app there is no summon to ask about.
 func TestASummonWithoutAnAppIsNotOffered(t *testing.T) {
 	summons := NewSummons(nil, nil, nil)
-	if _, err := summons.Current(); !errors.Is(err, ErrNoRecordedSource) {
+	if _, err := summons.Current(context.Background()); !errors.Is(err, ErrNoRecordedSource) {
 		t.Fatalf("Current without a summon = %v", err)
 	}
 	summons.Begin(platform.WindowApp{}, platform.FocusTarget{})
-	if _, err := summons.Current(); !errors.Is(err, ErrNoRecordedSource) {
+	if _, err := summons.Current(context.Background()); !errors.Is(err, ErrNoRecordedSource) {
 		t.Fatalf("Current over no app = %v", err)
 	}
 }
@@ -216,7 +216,7 @@ func TestTheNamerNamesTheWindow(t *testing.T) {
 		return s
 	})
 	summons.Begin(editorApp, editorWindow)
-	if summon, err := summons.Current(); err != nil || summon.WindowTitle != "Draft.txt" {
+	if summon, err := summons.Current(context.Background()); err != nil || summon.WindowTitle != "Draft.txt" {
 		t.Fatalf("Current = %+v, %v", summon, err)
 	}
 }
@@ -225,7 +225,7 @@ func TestTheNamerNamesTheWindow(t *testing.T) {
 func TestAReadNeedsTheWindowAndAppTheQuestionNamed(t *testing.T) {
 	r := newSummonsRig(t)
 	r.set.SelectedText.SelectAccessible("private words")
-	summon, err := r.summons.Current()
+	summon, err := r.summons.Current(context.Background())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -254,7 +254,7 @@ func TestAReadNeedsTheWindowAndAppTheQuestionNamed(t *testing.T) {
 // Finding 5: IsCurrent is what the handoff asks before it hides the palette.
 func TestIsCurrentFollowsTheRunningSummon(t *testing.T) {
 	r := newSummonsRig(t)
-	summon, _ := r.summons.Current()
+	summon, _ := r.summons.Current(context.Background())
 	if !r.summons.IsCurrent(summon.Generation) {
 		t.Fatal("the running summon is not current")
 	}

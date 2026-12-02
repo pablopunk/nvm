@@ -25,11 +25,13 @@ type ExtensionChatSpec struct {
 	Messages    []chat.Message
 	Placeholder string
 	Draft       string
-	Tier        chat.Tier
-	Attach      bool
-	PickImages  func(done func([]chat.Image))
-	Send        func(h search.Host, text string, images []chat.Image)
-	Allow       func(h search.Host, token string)
+	// Answering marks a turn that still runs where the transcript shows nothing running, such as while a call prepares.
+	Answering  bool
+	Tier       chat.Tier
+	Attach     bool
+	PickImages func(done func([]chat.Image))
+	Send       func(h search.Host, text string, images []chat.Image)
+	Allow      func(h search.Host, token string)
 	// KeyboardAllow offers Allow on its own shortcut too. Without it Allow is a click, and its button shows no key.
 	KeyboardAllow bool
 	QuestionWaits func(token string) bool
@@ -239,9 +241,10 @@ func (x *ExtensionChat) awaitingAnswer() bool {
 	return x.presentation.awaiting
 }
 
-// streaming reports whether the newest message is still arriving, which is when the view offers Stop.
+// streaming reports whether the turn still runs and no question waits, which is when the view offers Stop and sends
+// nothing: the newest message is arriving, a tool runs, or the turn answers between a call and its row.
 func (x *ExtensionChat) streaming() bool {
-	return x.presentation.busy
+	return x.presentation.busy || (x.spec.Answering && !x.presentation.awaiting)
 }
 
 func (x *ExtensionChat) hasTierPicker() bool { return x.spec.ChooseTier != nil }

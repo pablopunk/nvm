@@ -1,6 +1,7 @@
 package chat
 
 import (
+	"context"
 	"encoding/json"
 	"sync"
 	"sync/atomic"
@@ -21,7 +22,7 @@ func slowlyPreparedTool(t *testing.T, runs *atomic.Int32) (agent.Tool, func()) {
 	t.Cleanup(releaseOnce)
 	tool := deleteTool(runs)
 	tool.Name, tool.Label = "read_selection", "Reading the selected text"
-	tool.Prepare = func(json.RawMessage) (agent.Prepared, error) {
+	tool.Prepare = func(context.Context, json.RawMessage) (agent.Prepared, error) {
 		<-release
 		return agent.Prepared{Input: selectionQuestion}, nil
 	}

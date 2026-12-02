@@ -174,19 +174,20 @@ func TestReadSelectionIsOfferedOnlyWhereTheSelectionCanBeRead(t *testing.T) {
 // The question names a window, whose title is private: what is kept of the call holds a stub.
 func TestTheSelectionQuestionIsPrivateInput(t *testing.T) {
 	world := summonsOver("words")
-	prepared, err := selectionTools{selection: world.summons}.prepareRead(nil)
+	prepared, err := selectionTools{selection: world.summons}.prepareRead(context.Background(), nil)
 	if err != nil || !prepared.PrivateInput {
 		t.Fatalf("prepared = %+v, %v; want a private input", prepared, err)
 	}
 }
 
-// A summon whose window lookup never answers fails the call with a tool error, unasked and unread, and the turn ends.
+// A summon whose window lookup never answers fails the call with a tool error, unasked and unread, the lookup itself is
+// cancelled, and the turn ends.
 func TestABlockedSelectionNamingTimesOutAndTheTurnEnds(t *testing.T) {
-	stuck := make(chan struct{})
-	t.Cleanup(func() { close(stuck) })
 	away := &paletteAway{}
-	summons := selection.NewSummons(nil, away, func(_ context.Context, summon selection.Summon) selection.Summon {
-		<-stuck
+	namingReturned := make(chan struct{})
+	summons := selection.NewSummons(nil, away, func(ctx context.Context, summon selection.Summon) selection.Summon {
+		defer close(namingReturned)
+		<-ctx.Done()
 		return summon
 	})
 	summons.Begin(editorApp, editorWindow)
@@ -222,5 +223,10 @@ func TestABlockedSelectionNamingTimesOutAndTheTurnEnds(t *testing.T) {
 	}
 	if last.Kind != agent.EventDone {
 		t.Fatalf("the turn ended with %+v; want done", last)
+	}
+	select {
+	case <-namingReturned:
+	default:
+		t.Fatal("the window lookup still runs after its call failed")
 	}
 }

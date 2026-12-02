@@ -75,6 +75,7 @@ func (s *Session) chatSpec() aichat.ExtensionChatSpec {
 		Messages:    chatMessages(spec.Messages, s.now()),
 		Placeholder: spec.Placeholder,
 		Draft:       spec.Draft,
+		Answering:   spec.Answering,
 		Tier:        chatTier(spec.Tier),
 		Actions:     s.pageActions,
 		Attach:      spec.Attach,

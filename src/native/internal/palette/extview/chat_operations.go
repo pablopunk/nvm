@@ -61,12 +61,12 @@ func (s *Session) chatStep(title, id string, step func() error) search.Action {
 }
 
 // refreshChat asks the built-in for the transcript of the chat with id as it is now, and shows it in place of the one
-// the palette holds, so the messages, the tier and the actions follow the store.
+// the palette holds, so the messages, the tier and the actions follow the store. A chat that starts answering, such as an
+// idle one the user just sent to, starts its refresh ticks here.
 func (s *Session) refreshChat(h search.Host, id string) {
 	s.deps.Invoke(aichats.ID, api.Invocation{Ref: aichats.RefreshChatRef(id)}, func(result api.Result, failure *api.Failure) {
 		if failure == nil && result.View != nil && result.View.Kind == api.ViewChat {
-			s.chatRevision++
-			s.view = *result.View
+			s.takeRefreshedViewWhole(result.View)
 		}
 		h.Refresh()
 	})

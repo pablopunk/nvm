@@ -1,6 +1,7 @@
 package tools
 
 import (
+	"context"
 	"strings"
 	"testing"
 
@@ -138,7 +139,7 @@ func TestAWindowRetitledAfterTheQuestionIsNotReadAndTheUserIsAskedAgain(t *testi
 
 func TestTheScreenQuestionNamesTheWindowAsPrivateInput(t *testing.T) {
 	summons, _ := screenOver(terminalWindow, "")
-	prepared, err := screenTools{screen: summons}.prepareRead(nil)
+	prepared, err := screenTools{screen: summons}.prepareRead(context.Background(), nil)
 	if err != nil || !prepared.PrivateInput {
 		t.Fatalf("prepared = %+v, %v; want a private input", prepared, err)
 	}

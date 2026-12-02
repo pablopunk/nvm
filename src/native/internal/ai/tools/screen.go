@@ -47,12 +47,12 @@ func (s screenTools) read() agent.Tool {
 
 // prepareRead binds the call to the running summon and resolves its app's frontmost window before the user is asked,
 // on the turn's goroutine, and names the app and the window.
-func (s screenTools) prepareRead(json.RawMessage) (agent.Prepared, error) {
+func (s screenTools) prepareRead(ctx context.Context, _ json.RawMessage) (agent.Prepared, error) {
 	current, err := s.screen.Current()
 	if err != nil {
 		return agent.Prepared{}, err
 	}
-	summon, err := s.screen.Resolve(context.Background(), current)
+	summon, err := s.screen.Resolve(ctx, current)
 	if err != nil {
 		return agent.Prepared{}, err
 	}
@@ -74,7 +74,7 @@ func windowLabel(summon screentext.Summon) string {
 }
 
 func (s screenTools) runRead(ctx context.Context, args json.RawMessage) (agent.Result, error) {
-	prepared, err := s.prepareRead(args)
+	prepared, err := s.prepareRead(ctx, args)
 	if err != nil {
 		return agent.Result{}, err
 	}
