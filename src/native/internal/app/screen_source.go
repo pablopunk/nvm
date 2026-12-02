@@ -33,7 +33,7 @@ func (p *App) screenReadable() bool {
 	return p.ports.ScreenWindows != nil && p.screenWindowReader().Availability(p.ports.Capabilities).Window
 }
 
-// screenSummons is the window each summon opened over, made on first use.
+// screenSummons is the app each summon opened over, made on first use.
 func (p *App) screenSummons() *screentext.Summons {
 	p.screenSummonsOnce.Do(func() {
 		p.screenTextSummons = screentext.NewSummons(p.ports.ScreenWindows, p.screenWindowReader())
@@ -41,8 +41,9 @@ func (p *App) screenSummons() *screentext.Summons {
 	return p.screenTextSummons
 }
 
-// beginScreenSummon samples the exact window front had in front as the palette opened, and no pixels. A palette shown
-// again over itself keeps the summon it has.
+// beginScreenSummon records front, the app the palette already found in front, and does nothing else: no process
+// starts and nothing waits on the window system, so the palette's first paint never does. A palette shown again over
+// itself keeps the summon it has.
 func (p *App) beginScreenSummon(front platform.WindowApp) {
 	if !p.screenReadable() || (p.Palette != nil && p.Presented()) {
 		return

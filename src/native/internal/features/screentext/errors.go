@@ -2,11 +2,17 @@ package screentext
 
 import "errors"
 
-// ErrNoRecordedWindow is returned when the palette recorded no window to read: it was not opened over another app's
-// window, or the summon that recorded one ended.
+// ErrNoRecordedApp is returned when the palette recorded no app to read: it was not opened over another app, or the
+// summon that recorded one ended.
 //
 //lint:ignore ST1005 user-facing copy, shown as written
-var ErrNoRecordedWindow = errors.New("Nevermind did not record a window when the palette opened. Open the palette over the window and try again")
+var ErrNoRecordedApp = errors.New("Nevermind did not record an app when the palette opened. Open the palette over the window and ask again")
+
+// ErrBringWindowToFront is returned when the app's frontmost window is not one window Nevermind can name with
+// certainty, such as a floating panel or a sheet, or the app shows no window.
+//
+//lint:ignore ST1005 user-facing copy, shown as written
+var ErrBringWindowToFront = errors.New("Nevermind could not tell which window to read, so nothing was read. Bring the window to the front, open the palette over it again and ask again")
 
 // ErrSummonChanged is returned when the question about a read outlived the summon it was asked in.
 //
@@ -16,12 +22,13 @@ var ErrSummonChanged = errors.New("The palette closed or opened again after this
 // ErrWindowGone is returned when the window the palette opened over closed, or another app owns it now.
 //
 //lint:ignore ST1005 user-facing copy, shown as written
-var ErrWindowGone = errors.New("The window the palette opened over is gone, so nothing was read")
+var ErrWindowGone = errors.New("The window you were asked about closed or moved off screen, so nothing was read. Open the palette over the window again and ask again")
 
-// ErrWindowChanged is returned when the window's title is no longer the one the user was asked about.
+// ErrWindowChanged is returned when the window's title is no longer the one the user was asked about, before or just
+// after the capture; the picture is discarded.
 //
 //lint:ignore ST1005 user-facing copy, shown as written
-var ErrWindowChanged = errors.New("The window shows another title than the one you were asked about, so nothing was read. Ask again")
+var ErrWindowChanged = errors.New("The window changed after you were asked, so nothing was read. Open the palette over the window again and ask again")
 
 // ErrScreenDenied is returned when the system refused Nevermind the screen capture.
 //

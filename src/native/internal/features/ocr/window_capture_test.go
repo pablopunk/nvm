@@ -25,7 +25,7 @@ type inspectingWindows struct {
 	err        error
 }
 
-func (w *inspectingWindows) Front(context.Context, platform.WindowApp) (platform.ScreenWindow, error) {
+func (w *inspectingWindows) ResolveFront(context.Context, platform.WindowApp) (platform.ScreenWindow, error) {
 	return platform.ScreenWindow{}, platform.ErrNotFound
 }
 

@@ -143,3 +143,57 @@ func TestTheScreenQuestionNamesTheWindowAsPrivateInput(t *testing.T) {
 		t.Fatalf("prepared = %+v, %v; want a private input", prepared, err)
 	}
 }
+
+func TestTheQuestionResolvesTheWindowOnTheTurnBeforeAskingAndCapturesNothing(t *testing.T) {
+	summons, windows := screenOver(terminalWindow, "text")
+	if resolves := len(windows.Resolves()); resolves != 0 {
+		t.Fatalf("the summon resolved the window %d times", resolves)
+	}
+	r := newScreenRig(t, summons)
+	r.turnEvents(func() bool {
+		if resolves, captures := len(windows.Resolves()), len(windows.Captures()); resolves != 1 || captures != 0 {
+			t.Errorf("at the question: %d resolves, %d captures; want the window resolved once and not captured", resolves, captures)
+		}
+		return false
+	}, readScreenCall())
+}
+
+func TestAFloatingPanelInFrontIsRefusedWithoutAQuestion(t *testing.T) {
+	summons, windows := screenOver(terminalWindow, "secret")
+	windows.ShowPanelInFront()
+	r := newScreenRig(t, summons)
+	asked, ends := r.turnEvents(answer(true), readScreenCall())
+	if len(asked) != 0 {
+		t.Fatalf("asked %q about an ambiguous window", asked)
+	}
+	if len(ends) != 1 || ends[0].Status != agent.CallFailed || !strings.Contains(ends[0].Result, screentext.ErrBringWindowToFront.Error()) {
+		t.Fatalf("ends = %+v; want the bring-to-front refusal", ends)
+	}
+	if len(windows.Captures()) != 0 {
+		t.Fatal("an ambiguous window was captured")
+	}
+}
+
+func TestAWindowWithNoTitleIsAskedAboutByItsAppAlone(t *testing.T) {
+	untitled := terminalWindow
+	untitled.Title = ""
+	summons, _ := screenOver(untitled, "text")
+	r := newScreenRig(t, summons)
+	asked, _ := r.turnEvents(answer(false), readScreenCall())
+	if want := "Read the text on screen in Terminal?"; len(asked) != 1 || asked[0] != want {
+		t.Fatalf("asked %q; want %q", asked, want)
+	}
+}
+
+func TestAWindowChangedDuringItsCaptureIsDiscardedAndTheUserToldToReopen(t *testing.T) {
+	summons, windows := screenOver(terminalWindow, "secret")
+	windows.ChangeDuringCapture(func() { windows.Retitle("passwords.txt — zsh") })
+	r := newScreenRig(t, summons)
+	_, ends := r.turnEvents(answer(true), readScreenCall())
+	if len(ends) != 1 || ends[0].Status != agent.CallFailed || !strings.Contains(ends[0].Result, "Open the palette over the window again and ask again") {
+		t.Fatalf("ends = %+v; want the reopen guidance", ends)
+	}
+	if windows.Discarded() != 1 || len(windows.Captures()) != 0 || strings.Contains(ends[0].Result, "secret") {
+		t.Fatal("a window that changed during its capture was kept or read")
+	}
+}

@@ -11,10 +11,11 @@ import (
 	"github.com/pablopunk/nvm/native/internal/features/screentext"
 )
 
-// Screen is the text of the window the palette opened over. A call binds to the summon it was asked in, and a read for
-// a summon that ended reads nothing.
+// Screen is the text of the window the palette opened over. A call binds to the summon it was asked in, resolves that
+// app's window before the user is asked, and a read for a summon that ended reads nothing.
 type Screen interface {
 	Current() (screentext.Summon, error)
+	Resolve(ctx context.Context, summon screentext.Summon) (screentext.Summon, error)
 	Read(ctx context.Context, summon screentext.Summon) (string, error)
 }
 
@@ -24,7 +25,7 @@ const maxScreenRunes = 100000
 // ReadScreenToolName is the tool that reads the text on screen, offered only where the computer can read one window.
 const ReadScreenToolName = "read_screen"
 
-// screenTools is read_screen over the summon's recorded window.
+// screenTools is read_screen over the frontmost window of the summon's app.
 type screenTools struct {
 	screen Screen
 }
@@ -44,9 +45,14 @@ func (s screenTools) read() agent.Tool {
 	}
 }
 
-// prepareRead binds the call to the running summon before the user is asked, and names its app and window.
+// prepareRead binds the call to the running summon and resolves its app's frontmost window before the user is asked,
+// on the turn's goroutine, and names the app and the window.
 func (s screenTools) prepareRead(json.RawMessage) (agent.Prepared, error) {
-	summon, err := s.screen.Current()
+	current, err := s.screen.Current()
+	if err != nil {
+		return agent.Prepared{}, err
+	}
+	summon, err := s.screen.Resolve(context.Background(), current)
 	if err != nil {
 		return agent.Prepared{}, err
 	}

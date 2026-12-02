@@ -8,7 +8,7 @@ import (
 	"github.com/pablopunk/nvm/native/internal/platform"
 )
 
-// newScreenWindows names windows from the helper's window list and captures them with the system screenshot tool.
+// newScreenWindows names and captures windows in the helper, from the system window list.
 func newScreenWindows(helper platform.Helper) platform.ScreenWindows {
 	return macScreenWindows{helper: newMacHelper(helper), ownPID: os.Getpid()}
 }

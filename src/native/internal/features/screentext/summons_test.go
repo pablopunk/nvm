@@ -3,6 +3,7 @@ package screentext
 import (
 	"context"
 	"errors"
+	"strings"
 	"testing"
 
 	"github.com/pablopunk/nvm/native/internal/features/ocr"
@@ -15,7 +16,7 @@ var editorWindow = platform.ScreenWindow{AppName: "Editor", AppID: "editor", PID
 
 var editorApp = platform.WindowApp{PID: 7, BundleID: "editor"}
 
-// summonsOverEditor is a summon over the editor's window, whose text recognition reads text.
+// summonsOverEditor is a summon over the editor, whose window's text recognition reads text.
 func summonsOverEditor(text string) (*Summons, *fake.ScreenWindows, *fake.TextRecognizer) {
 	windows := fake.NewScreenWindows()
 	windows.Show(editorWindow)
@@ -27,25 +28,39 @@ func summonsOverEditor(text string) (*Summons, *fake.ScreenWindows, *fake.TextRe
 	return summons, windows, recognizer
 }
 
-func TestASummonSamplesTheExactWindowAtOnceAndCapturesNothing(t *testing.T) {
-	summons, windows, recognizer := summonsOverEditor("hello")
-	if apps := windows.Apps(); len(apps) != 1 || apps[0] != editorApp {
-		t.Fatalf("the summon sampled %+v; want the editor once, before Begin returned", apps)
-	}
-	summon, err := summons.Current()
-	if err != nil || summon.Window != editorWindow {
-		t.Fatalf("Current = %+v, %v; want the editor's window", summon, err)
-	}
-	if len(windows.Captures()) != 0 || len(recognizer.Calls()) != 0 {
-		t.Fatal("the summon captured or read the window")
-	}
-}
-
-func TestAReadCapturesOnlyTheRecordedWindowAndReturnsItsText(t *testing.T) {
-	summons, windows, _ := summonsOverEditor("panic: index out of range")
+// resolvedEditor is the running summon with the editor's window resolved, as a question names it.
+func resolvedEditor(t *testing.T, summons *Summons) Summon {
+	t.Helper()
 	summon, err := summons.Current()
 	if err != nil {
 		t.Fatal(err)
+	}
+	resolved, err := summons.Resolve(context.Background(), summon)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return resolved
+}
+
+func TestASummonRecordsOnlyTheAppAndAsksTheWindowSystemNothing(t *testing.T) {
+	summons, windows, recognizer := summonsOverEditor("hello")
+	summon, err := summons.Current()
+	if err != nil || summon.App != editorApp || summon.Window != (platform.ScreenWindow{}) {
+		t.Fatalf("Current = %+v, %v; want the editor app and no window", summon, err)
+	}
+	if len(windows.Resolves()) != 0 || len(windows.Captures()) != 0 || len(recognizer.Calls()) != 0 {
+		t.Fatal("the summon asked the window system, captured or read")
+	}
+}
+
+func TestAQuestionResolvesTheFrontWindowAndTheReadCapturesOnlyThatWindow(t *testing.T) {
+	summons, windows, _ := summonsOverEditor("panic: index out of range")
+	summon := resolvedEditor(t, summons)
+	if summon.Window != editorWindow {
+		t.Fatalf("resolved %+v; want the editor's window", summon.Window)
+	}
+	if len(windows.Captures()) != 0 {
+		t.Fatal("resolving the window captured it")
 	}
 	text, err := summons.Read(context.Background(), summon)
 	if err != nil || text != "panic: index out of range" {
@@ -56,15 +71,33 @@ func TestAReadCapturesOnlyTheRecordedWindowAndReturnsItsText(t *testing.T) {
 	}
 }
 
-func TestAReadForAnEndedSummonCapturesNothing(t *testing.T) {
+func TestAFloatingPanelOrSheetInFrontIsRefusedWithGuidance(t *testing.T) {
 	summons, windows, _ := summonsOverEditor("secret")
+	windows.ShowPanelInFront()
 	summon, err := summons.Current()
 	if err != nil {
 		t.Fatal(err)
 	}
+	if _, err := summons.Resolve(context.Background(), summon); !errors.Is(err, ErrBringWindowToFront) {
+		t.Fatalf("Resolve = %v; want bring the window to the front", err)
+	}
+	if !strings.Contains(ErrBringWindowToFront.Error(), "Bring the window to the front") {
+		t.Fatalf("the refusal does not say what to do: %q", ErrBringWindowToFront)
+	}
+	if len(windows.Captures()) != 0 {
+		t.Fatal("an ambiguous window was captured")
+	}
+}
+
+func TestAReadForAnEndedSummonCapturesNothing(t *testing.T) {
+	summons, windows, _ := summonsOverEditor("secret")
+	summon := resolvedEditor(t, summons)
 	summons.End()
 	if _, err := summons.Read(context.Background(), summon); !errors.Is(err, ErrSummonChanged) {
 		t.Fatalf("Read after the end = %v", err)
+	}
+	if _, err := summons.Resolve(context.Background(), summon); !errors.Is(err, ErrSummonChanged) {
+		t.Fatalf("Resolve after the end = %v", err)
 	}
 	summons.Begin(editorApp)
 	if _, err := summons.Read(context.Background(), summon); !errors.Is(err, ErrSummonChanged) {
@@ -78,10 +111,7 @@ func TestAReadForAnEndedSummonCapturesNothing(t *testing.T) {
 // An End that returns while a read waits at its capture's admission has cancelled that read: the capture never starts.
 func TestEndingTheSummonCancelsAReadAtItsCaptureAdmission(t *testing.T) {
 	summons, windows, _ := summonsOverEditor("secret")
-	summon, err := summons.Current()
-	if err != nil {
-		t.Fatal(err)
-	}
+	summon := resolvedEditor(t, summons)
 	reached, release := windows.HoldCaptureAdmission()
 	result := make(chan error, 1)
 	go func() {
@@ -99,7 +129,8 @@ func TestEndingTheSummonCancelsAReadAtItsCaptureAdmission(t *testing.T) {
 	}
 }
 
-func TestReadFailuresSayWhyInTheUsersWords(t *testing.T) {
+// A window that changes between the approval and the capture is refused before anything is drawn.
+func TestReadFailuresBeforeTheCaptureSayWhyInTheUsersWords(t *testing.T) {
 	for _, tt := range []struct {
 		name  string
 		setup func(*fake.ScreenWindows)
@@ -107,38 +138,70 @@ func TestReadFailuresSayWhyInTheUsersWords(t *testing.T) {
 	}{
 		{"screen recording refused", func(w *fake.ScreenWindows) { w.FailCapture(platform.ErrDenied) }, ErrScreenDenied},
 		{"window closed, hidden or relaunched", func(w *fake.ScreenWindows) { w.Close() }, ErrWindowGone},
-		{"window title changed", func(w *fake.ScreenWindows) { w.Retitle("Passwords.txt") }, ErrWindowChanged},
+		{"window title changed after the approval", func(w *fake.ScreenWindows) { w.Retitle("Passwords.txt") }, ErrWindowChanged},
 		{"tool failed", func(w *fake.ScreenWindows) { w.FailCapture(errors.New("window 41 shows: hunter2")) }, ErrScreenReadFailed},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
 			summons, windows, _ := summonsOverEditor("text")
-			summon, err := summons.Current()
-			if err != nil {
-				t.Fatal(err)
-			}
+			summon := resolvedEditor(t, summons)
 			tt.setup(windows)
 			if _, err := summons.Read(context.Background(), summon); !errors.Is(err, tt.want) {
 				t.Fatalf("Read = %v; want %v", err, tt.want)
 			}
-			if len(windows.Captures()) != 0 {
+			if len(windows.Captures()) != 0 || windows.Discarded() != 0 {
 				t.Fatal("a failed check still captured")
 			}
 		})
 	}
 }
 
-func TestASummonWithNoExactWindowRefuses(t *testing.T) {
+// A window that changes while it is captured is refused after the capture, and its picture is discarded.
+func TestAChangeDuringTheCaptureDiscardsThePicture(t *testing.T) {
+	for _, tt := range []struct {
+		name   string
+		change func(*fake.ScreenWindows)
+		want   error
+	}{
+		{"title changed", func(w *fake.ScreenWindows) { w.Retitle("Passwords.txt") }, ErrWindowChanged},
+		{"window closed", func(w *fake.ScreenWindows) { w.Close() }, ErrWindowGone},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			summons, windows, recognizer := summonsOverEditor("secret")
+			summon := resolvedEditor(t, summons)
+			windows.ChangeDuringCapture(func() { tt.change(windows) })
+			if _, err := summons.Read(context.Background(), summon); !errors.Is(err, tt.want) {
+				t.Fatalf("Read = %v; want %v", err, tt.want)
+			}
+			if windows.Discarded() != 1 || len(windows.Captures()) != 0 || len(recognizer.Calls()) != 0 {
+				t.Fatalf("discarded %d, written %d, recognized %d; want the picture discarded unread",
+					windows.Discarded(), len(windows.Captures()), len(recognizer.Calls()))
+			}
+		})
+	}
+}
+
+func TestAWindowMismatchTellsTheUserToReopenThePaletteAndAskAgain(t *testing.T) {
+	for _, err := range []error{ErrWindowChanged, ErrWindowGone} {
+		if !strings.Contains(err.Error(), "Open the palette over the window again and ask again") {
+			t.Fatalf("%q does not say to reopen the palette over the window and ask again", err)
+		}
+	}
+}
+
+func TestASummonWithNoAppRefuses(t *testing.T) {
 	windows := fake.NewScreenWindows()
-	windows.FailFront(platform.ErrNotFound)
 	summons := NewSummons(windows, ocr.New(ocr.Deps{}))
-	summons.Begin(editorApp)
-	if _, err := summons.Current(); !errors.Is(err, ErrNoRecordedWindow) {
+	if _, err := summons.Current(); !errors.Is(err, ErrNoRecordedApp) {
+		t.Fatalf("Current before any summon = %v", err)
+	}
+	summons.Begin(platform.WindowApp{})
+	if _, err := summons.Current(); !errors.Is(err, ErrNoRecordedApp) {
 		t.Fatalf("Current = %v", err)
 	}
-	if _, err := summons.Read(context.Background(), Summon{Generation: 1}); !errors.Is(err, ErrNoRecordedWindow) {
+	if _, err := summons.Read(context.Background(), Summon{Generation: 1}); !errors.Is(err, ErrNoRecordedApp) {
 		t.Fatalf("Read = %v", err)
 	}
-	if _, err := NewSummons(windows, nil).Current(); !errors.Is(err, ErrNoRecordedWindow) {
-		t.Fatalf("Current before any summon = %v", err)
+	if len(windows.Resolves()) != 0 {
+		t.Fatal("a summon with no app asked the window system")
 	}
 }

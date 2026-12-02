@@ -11,26 +11,17 @@ import (
 )
 
 // scriptedScreenHelper answers the screen helper's commands with envelopes and records every program it was asked to
-// run, so a test sees whether the screenshot tool started.
+// run and the input it was given.
 type scriptedScreenHelper struct {
 	answers map[string]string
 	ran     []string
-	cancel  context.CancelFunc
+	inputs  []string
 }
 
-func (h *scriptedScreenHelper) Run(_ context.Context, binary string, args []string, _ []byte) (platform.HelperResult, error) {
+func (h *scriptedScreenHelper) Run(_ context.Context, binary string, args []string, stdin []byte) (platform.HelperResult, error) {
 	h.ran = append(h.ran, binary+" "+strings.Join(args, " "))
-	if binary == macWindowScreenshotTool {
-		return platform.HelperResult{}, nil
-	}
-	if args[1] == "check" && h.cancel != nil {
-		h.cancel()
-	}
+	h.inputs = append(h.inputs, string(stdin))
 	return platform.HelperResult{Stdout: []byte(h.answers[args[1]])}, nil
-}
-
-func (h *scriptedScreenHelper) screenshots() int {
-	return len(slices.DeleteFunc(slices.Clone(h.ran), func(run string) bool { return !strings.HasPrefix(run, macWindowScreenshotTool) }))
 }
 
 func macScreenWindowsOver(answers map[string]string) (macScreenWindows, *scriptedScreenHelper) {
@@ -40,46 +31,74 @@ func macScreenWindowsOver(answers map[string]string) (macScreenWindows, *scripte
 
 var terminalWindow = platform.ScreenWindow{AppName: "Terminal", AppID: "com.apple.Terminal", PID: 9, Launch: 1700, Number: 4242, Title: "build"}
 
+var terminalApp = platform.WindowApp{PID: 9, BundleID: "com.apple.Terminal"}
+
 func TestTheFrontWindowIsTheExactWindowTheListNames(t *testing.T) {
 	windows, scripted := macScreenWindowsOver(map[string]string{
-		"front": `{"ok":true,"code":"ok","data":{"window":4242,"pid":9,"launch":1700,"app":"Terminal","title":"build"}}`,
+		"resolve": `{"ok":true,"code":"ok","data":{"window":4242,"pid":9,"launch":1700,"app":"Terminal","title":"build","normal":true}}`,
 	})
-	got, err := windows.Front(context.Background(), platform.WindowApp{PID: 9, BundleID: "com.apple.Terminal"})
+	got, err := windows.ResolveFront(context.Background(), terminalApp)
 	if err != nil || got != terminalWindow {
-		t.Fatalf("Front = %+v, %v", got, err)
+		t.Fatalf("ResolveFront = %+v, %v", got, err)
 	}
-	if want := "helper screen front 9"; scripted.ran[0] != want {
+	if want := "helper screen resolve 9 com.apple.Terminal"; scripted.ran[0] != want {
 		t.Fatalf("ran %q, want %q", scripted.ran[0], want)
 	}
 }
 
-func TestTheFrontWindowRefusesNevermindNoAppAndAnotherProcess(t *testing.T) {
+func TestAFrontWindowThatIsNotANormalWindowIsAmbiguous(t *testing.T) {
 	windows, _ := macScreenWindowsOver(map[string]string{
-		"front": `{"ok":true,"code":"ok","data":{"window":4242,"pid":10,"launch":1700}}`,
+		"resolve": `{"ok":true,"code":"ok","data":{"window":4243,"pid":9,"launch":1700,"app":"Terminal","title":"","normal":false}}`,
 	})
-	for _, app := range []platform.WindowApp{{PID: 77}, {}} {
-		if _, err := windows.Front(context.Background(), app); !errors.Is(err, platform.ErrConflict) {
-			t.Fatalf("Front(%+v) = %v", app, err)
-		}
-	}
-	if _, err := windows.Front(context.Background(), platform.WindowApp{PID: 9}); err == nil {
-		t.Fatal("a window of another process was taken")
+	if _, err := windows.ResolveFront(context.Background(), terminalApp); !errors.Is(err, platform.ErrTargetAmbiguous) {
+		t.Fatalf("ResolveFront = %v; want ambiguous", err)
 	}
 }
 
-func TestACaptureChecksTheWindowBeforeTheScreenshotStarts(t *testing.T) {
+func TestTheFrontWindowRefusesNevermindNoAppAnotherProcessAndAnotherApp(t *testing.T) {
+	windows, _ := macScreenWindowsOver(map[string]string{
+		"resolve": `{"ok":true,"code":"ok","data":{"window":4242,"pid":10,"launch":1700,"normal":true}}`,
+	})
+	for _, app := range []platform.WindowApp{{PID: 77}, {}} {
+		if _, err := windows.ResolveFront(context.Background(), app); !errors.Is(err, platform.ErrConflict) {
+			t.Fatalf("ResolveFront(%+v) = %v", app, err)
+		}
+	}
+	if _, err := windows.ResolveFront(context.Background(), terminalApp); err == nil {
+		t.Fatal("a window of another process was taken")
+	}
+	gone, _ := macScreenWindowsOver(map[string]string{"resolve": `{"ok":false,"code":"target-lost"}`})
+	if _, err := gone.ResolveFront(context.Background(), terminalApp); !errors.Is(err, platform.ErrTargetGone) {
+		t.Fatalf("ResolveFront of a quit or replaced app = %v", err)
+	}
+}
+
+func TestACaptureIsOneHelperCallGivenTheAskedTitleOnItsInput(t *testing.T) {
+	windows, scripted := macScreenWindowsOver(map[string]string{"capture": `{"ok":true,"code":"ok","data":{"outcome":"written"}}`})
+	if err := windows.CaptureWindow(context.Background(), terminalWindow, "/private/x.png"); err != nil {
+		t.Fatal(err)
+	}
+	if want := []string{"helper screen capture 9 1700 4242 /private/x.png"}; !slices.Equal(scripted.ran, want) {
+		t.Fatalf("ran %q, want %q", scripted.ran, want)
+	}
+	if scripted.inputs[0] != "build" || strings.Contains(scripted.ran[0], "build") {
+		t.Fatalf("the title went in as %q with arguments %q; want it on the input only", scripted.inputs[0], scripted.ran[0])
+	}
+}
+
+func TestACaptureRefusalSaysWhyAndNeverReadsAsWritten(t *testing.T) {
 	for _, tt := range []struct {
-		name  string
-		check string
-		want  error
+		name   string
+		answer string
+		want   error
 	}{
 		{"screen recording refused", `{"ok":false,"code":"denied"}`, platform.ErrDenied},
-		{"window gone, hidden or relaunched", `{"ok":false,"code":"target-lost"}`, platform.ErrTargetGone},
-		{"title changed", `{"ok":true,"code":"ok","data":{"title":"secrets.txt"}}`, platform.ErrTargetChanged},
+		{"window gone, hidden or relaunched before or after", `{"ok":false,"code":"target-lost"}`, platform.ErrTargetGone},
+		{"title changed before or after", `{"ok":true,"code":"ok","data":{"outcome":"title-changed"}}`, platform.ErrTargetChanged},
 		{"helper failed", `{"ok":false,"code":"error"}`, nil},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
-			windows, scripted := macScreenWindowsOver(map[string]string{"check": tt.check})
+			windows, _ := macScreenWindowsOver(map[string]string{"capture": tt.answer})
 			err := windows.CaptureWindow(context.Background(), terminalWindow, "/private/x.png")
 			if err == nil || (tt.want != nil && !errors.Is(err, tt.want)) {
 				t.Fatalf("CaptureWindow = %v; want %v", err, tt.want)
@@ -87,31 +106,18 @@ func TestACaptureChecksTheWindowBeforeTheScreenshotStarts(t *testing.T) {
 			if tt.want == nil && (errors.Is(err, platform.ErrDenied) || errors.Is(err, platform.ErrTargetGone)) {
 				t.Fatalf("an unknown failure read as %v", err)
 			}
-			if scripted.screenshots() != 0 {
-				t.Fatal("the screenshot started after a failed check")
-			}
 		})
 	}
 }
 
-func TestACaptureOfTheAskedWindowSavesThatWindowAlone(t *testing.T) {
-	windows, scripted := macScreenWindowsOver(map[string]string{"check": `{"ok":true,"code":"ok","data":{"title":"build"}}`})
-	if err := windows.CaptureWindow(context.Background(), terminalWindow, "/private/x.png"); err != nil {
-		t.Fatal(err)
-	}
-	if want := []string{"helper screen check 9 4242 1700", macWindowScreenshotTool + " -x -o -l 4242 /private/x.png"}; !slices.Equal(scripted.ran, want) {
-		t.Fatalf("ran %q, want %q", scripted.ran, want)
-	}
-}
-
-func TestACaptureCancelledDuringItsCheckNeverStartsTheScreenshot(t *testing.T) {
-	windows, scripted := macScreenWindowsOver(map[string]string{"check": `{"ok":true,"code":"ok","data":{"title":"build"}}`})
+func TestACaptureCancelledBeforeItStartsRunsNoHelper(t *testing.T) {
+	windows, scripted := macScreenWindowsOver(map[string]string{"capture": `{"ok":true,"code":"ok","data":{"outcome":"written"}}`})
 	ctx, cancel := context.WithCancel(context.Background())
-	scripted.cancel = cancel
+	cancel()
 	if err := windows.CaptureWindow(ctx, terminalWindow, "/private/x.png"); !errors.Is(err, context.Canceled) {
 		t.Fatalf("CaptureWindow = %v", err)
 	}
-	if scripted.screenshots() != 0 {
-		t.Fatal("the screenshot started after the read was cancelled")
+	if len(scripted.ran) != 0 {
+		t.Fatalf("ran %q after the read was cancelled", scripted.ran)
 	}
 }

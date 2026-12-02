@@ -8,19 +8,22 @@ import (
 	"github.com/pablopunk/nvm/native/internal/platform"
 )
 
-// ScreenWindows names the window shown with Show and records every capture. A capture writes nothing: the text
-// recognizer answers for the capture's path.
+// ScreenWindows names the window shown with Show and records every resolve and every written capture. A capture writes
+// nothing: the text recognizer answers for the capture's path.
 type ScreenWindows struct {
-	mu         sync.Mutex
-	window     platform.ScreenWindow
-	shown      bool
-	title      string
-	frontErr   error
-	captureErr error
-	gone       bool
-	apps       []platform.WindowApp
-	captures   []ScreenWindowCapture
-	admission  *captureAdmission
+	mu            sync.Mutex
+	window        platform.ScreenWindow
+	shown         bool
+	panelInFront  bool
+	title         string
+	resolveErr    error
+	captureErr    error
+	gone          bool
+	duringCapture func()
+	resolves      []platform.WindowApp
+	captures      []ScreenWindowCapture
+	discarded     int
+	admission     *captureAdmission
 }
 
 // captureAdmission holds a capture after its checks and before it is admitted, until released.
@@ -29,7 +32,7 @@ type captureAdmission struct {
 	release chan struct{}
 }
 
-// ScreenWindowCapture is one recorded capture of a window.
+// ScreenWindowCapture is one written capture of a window.
 type ScreenWindowCapture struct {
 	Window platform.ScreenWindow
 	Dst    string
@@ -42,11 +45,19 @@ func NewScreenWindows() *ScreenWindows {
 	return &ScreenWindows{}
 }
 
-// Show makes window the one a summon over its app names.
+// Show makes window the one a resolve over its app names.
 func (s *ScreenWindows) Show(window platform.ScreenWindow) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	s.window, s.shown, s.gone, s.title = window, true, false, window.Title
+	s.window, s.shown, s.gone, s.title, s.panelInFront = window, true, false, window.Title, false
+}
+
+// ShowPanelInFront puts a floating panel or a sheet of the shown window's app in front of it, so a resolve is
+// ambiguous.
+func (s *ScreenWindows) ShowPanelInFront() {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.panelInFront = true
 }
 
 // Close makes later captures of the shown window fail with ErrTargetGone.
@@ -63,11 +74,19 @@ func (s *ScreenWindows) Retitle(title string) {
 	s.title = title
 }
 
-// FailFront makes Front return err.
-func (s *ScreenWindows) FailFront(err error) {
+// ChangeDuringCapture runs change after the next capture's first check and before its second, as a window that
+// changes while it is drawn.
+func (s *ScreenWindows) ChangeDuringCapture(change func()) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	s.frontErr = err
+	s.duringCapture = change
+}
+
+// FailResolve makes ResolveFront return err.
+func (s *ScreenWindows) FailResolve(err error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.resolveErr = err
 }
 
 // FailCapture makes captures return err, as a refused Screen Recording access does.
@@ -87,52 +106,69 @@ func (s *ScreenWindows) HoldCaptureAdmission() (reached <-chan struct{}, release
 	return admission.reached, func() { close(admission.release) }
 }
 
-// Apps returns what each Front was asked, in order.
-func (s *ScreenWindows) Apps() []platform.WindowApp {
+// Resolves returns what each ResolveFront was asked, in order.
+func (s *ScreenWindows) Resolves() []platform.WindowApp {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	return slices.Clone(s.apps)
+	return slices.Clone(s.resolves)
 }
 
-// Captures returns the recorded captures in order.
+// Captures returns the written captures in order.
 func (s *ScreenWindows) Captures() []ScreenWindowCapture {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	return slices.Clone(s.captures)
 }
 
-// Front names the shown window when app is its app.
-func (s *ScreenWindows) Front(ctx context.Context, app platform.WindowApp) (platform.ScreenWindow, error) {
+// Discarded counts the captures drawn and then thrown away because the window changed meanwhile.
+func (s *ScreenWindows) Discarded() int {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	s.apps = append(s.apps, app)
+	return s.discarded
+}
+
+// ResolveFront names the shown window when app is its app.
+func (s *ScreenWindows) ResolveFront(ctx context.Context, app platform.WindowApp) (platform.ScreenWindow, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.resolves = append(s.resolves, app)
 	if err := ctx.Err(); err != nil {
 		return platform.ScreenWindow{}, err
 	}
-	if s.frontErr != nil {
-		return platform.ScreenWindow{}, s.frontErr
-	}
-	if app.PID == 0 {
+	switch {
+	case s.resolveErr != nil:
+		return platform.ScreenWindow{}, s.resolveErr
+	case app.PID == 0:
 		return platform.ScreenWindow{}, platform.ErrConflict
-	}
-	if !s.shown || s.window.PID != app.PID {
+	case !s.shown || s.window.PID != app.PID:
 		return platform.ScreenWindow{}, platform.ErrNotFound
+	case s.panelInFront:
+		return platform.ScreenWindow{}, platform.ErrTargetAmbiguous
 	}
-	return s.window, nil
+	window := s.window
+	window.Title = s.title
+	return window, nil
 }
 
-// CaptureWindow checks window as the real port does, waits at a held admission, then records the capture unless ctx
-// ended meanwhile.
+// CaptureWindow checks window as the real port does, waits at a held admission, draws it, checks it again and records
+// the capture unless the window changed or ctx ended meanwhile.
 func (s *ScreenWindows) CaptureWindow(ctx context.Context, window platform.ScreenWindow, dst string) error {
 	if err := s.check(window); err != nil {
 		return err
 	}
 	s.waitAtAdmission()
-	s.mu.Lock()
-	defer s.mu.Unlock()
 	if err := ctx.Err(); err != nil {
 		return err
 	}
+	s.runChangeDuringCapture()
+	if err := s.check(window); err != nil {
+		s.mu.Lock()
+		s.discarded++
+		s.mu.Unlock()
+		return err
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
 	s.captures = append(s.captures, ScreenWindowCapture{Window: window, Dst: dst})
 	return nil
 }
@@ -149,6 +185,16 @@ func (s *ScreenWindows) check(window platform.ScreenWindow) error {
 		return platform.ErrTargetChanged
 	}
 	return nil
+}
+
+func (s *ScreenWindows) runChangeDuringCapture() {
+	s.mu.Lock()
+	change := s.duringCapture
+	s.duringCapture = nil
+	s.mu.Unlock()
+	if change != nil {
+		change()
+	}
 }
 
 func (s *ScreenWindows) waitAtAdmission() {
