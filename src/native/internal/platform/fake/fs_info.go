@@ -1,6 +1,7 @@
 package fake
 
 import (
+	"fmt"
 	"io/fs"
 	"time"
 )
@@ -41,3 +42,6 @@ func (i fileInfo) IsDir() bool { return i.node.dir }
 
 // Sys returns nil; the fake has no underlying system data.
 func (i fileInfo) Sys() any { return nil }
+
+// FileObjectID names the node, as an inode names a file: a file written in place keeps it, one renamed over it does not.
+func (i fileInfo) FileObjectID() string { return fmt.Sprintf("%p", i.node) }

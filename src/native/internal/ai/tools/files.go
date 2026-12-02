@@ -177,31 +177,6 @@ func (f fileTools) runList(_ context.Context, args json.RawMessage) (agent.Resul
 	return agent.Result{Text: text, Outcome: fmt.Sprintf("%d %s", len(lines), plural(len(lines), "item", "items"))}, nil
 }
 
-func (f fileTools) trash() agent.Tool {
-	return agent.Tool{
-		Name:        "trash_file",
-		Description: "Move one file or folder in the user's home folder to the Trash. The user must allow each call.",
-		Label:       "Moving to the Trash",
-		Schema:      json.RawMessage(schemaRequiredString("path", 1, maxPathRunes)),
-		Confirm:     true,
-		PathArgs:    []string{"path"},
-		Summarize:   pathSummary,
-		Run:         f.runTrash,
-	}
-}
-
-func (f fileTools) runTrash(_ context.Context, args json.RawMessage) (agent.Result, error) {
-	var in pathArgs
-	if err := decodeArgs(args, &in); err != nil {
-		return agent.Result{}, err
-	}
-	path := f.guard.Resolve(in.Path, f.guard.Home())
-	if err := files.Trash(f.deps.Shell, f.guard.Home(), path); err != nil {
-		return agent.Result{}, err
-	}
-	return agent.Result{Text: "Moved " + path + " to the Trash.", Outcome: "Moved " + filepath.Base(path) + " to the Trash"}, nil
-}
-
 // pathSummary is the one-line summary of a call whose argument is a path.
 func pathSummary(args json.RawMessage) string {
 	var in pathArgs

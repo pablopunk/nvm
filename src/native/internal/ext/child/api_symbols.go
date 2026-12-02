@@ -1505,6 +1505,7 @@ type _github_com_pablopunk_nvm_native_internal_ext_api_Files struct {
 	WIndexStatus   func() api.IndexStatus
 	WIndexedRoots  func() []string
 	WMetadata      func(path string) (api.FileRef, error)
+	WMove          func(from string, to string) (api.FileRef, error)
 	WOpen          func(path string) error
 	WOpenWithApps  func(path string) ([]api.App, error)
 	WQuickLook     func(path string) error
@@ -1514,6 +1515,7 @@ type _github_com_pablopunk_nvm_native_internal_ext_api_Files struct {
 	WReveal        func(path string) error
 	WSearchIndex   func(query string, options api.IndexOptions) []api.IndexedFile
 	WThumbnail     func(path string) (url string, found bool)
+	WTrash         func(path string) error
 	WWriteBytes    func(path string, data []byte, overwrite bool) (api.FileRef, error)
 	WWriteText     func(path string, text string, overwrite bool) (api.FileRef, error)
 }
@@ -1548,6 +1550,9 @@ func (W _github_com_pablopunk_nvm_native_internal_ext_api_Files) IndexedRoots() 
 func (W _github_com_pablopunk_nvm_native_internal_ext_api_Files) Metadata(path string) (api.FileRef, error) {
 	return W.WMetadata(path)
 }
+func (W _github_com_pablopunk_nvm_native_internal_ext_api_Files) Move(from string, to string) (api.FileRef, error) {
+	return W.WMove(from, to)
+}
 func (W _github_com_pablopunk_nvm_native_internal_ext_api_Files) Open(path string) error {
 	return W.WOpen(path)
 }
@@ -1574,6 +1579,9 @@ func (W _github_com_pablopunk_nvm_native_internal_ext_api_Files) SearchIndex(que
 }
 func (W _github_com_pablopunk_nvm_native_internal_ext_api_Files) Thumbnail(path string) (url string, found bool) {
 	return W.WThumbnail(path)
+}
+func (W _github_com_pablopunk_nvm_native_internal_ext_api_Files) Trash(path string) error {
+	return W.WTrash(path)
 }
 func (W _github_com_pablopunk_nvm_native_internal_ext_api_Files) WriteBytes(path string, data []byte, overwrite bool) (api.FileRef, error) {
 	return W.WWriteBytes(path, data, overwrite)

@@ -68,6 +68,7 @@ func programRules() map[key]rule {
 	maps.Copy(rules, toolRules())
 	maps.Copy(rules, clipboardRules())
 	maps.Copy(rules, paletteRules())
+	maps.Copy(rules, filesRules())
 	return rules
 }
 

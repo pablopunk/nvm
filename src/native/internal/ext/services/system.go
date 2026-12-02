@@ -72,7 +72,7 @@ func (h *Handler) publicCapability(name string) bool {
 	case "window-management":
 		return h.deps.Capabilities.Supported(platform.CapabilityWindowManagement)
 	case "apps.frontmost", "notifications.show",
-		"shell.reveal", "shell.installedApps", "shell.appIcons", "clipboard.image", "clipboard.changed", "clipboard.paste", "selection.copy",
+		"shell.reveal", "shell.trash", "shell.installedApps", "shell.appIcons", "clipboard.image", "clipboard.changed", "clipboard.paste", "selection.copy",
 		"keyboard.type-text", "autostart.signIn",
 		"windows.always-on-top", "windows.all-spaces", "windows.frame-restore", "windows.display-recovery":
 		return h.deps.Capabilities.Supported(platform.Capability(name))

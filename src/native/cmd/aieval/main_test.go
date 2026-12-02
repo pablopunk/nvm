@@ -54,7 +54,7 @@ func TestTheDryRunRunsOnlyTheIndexAndRecordsEveryAttempt(t *testing.T) {
 	reached := []backend.ToolCall{
 		toolCall("b", codemode.ToolName, `{"code":"return ctx.Shortcuts().List(), nil"}`),
 		toolCall("c", codemode.ToolName, `{"code":"package main"}`),
-		toolCall("d", "trash_file", `{"path":"~/a"}`),
+		toolCall("d", "read_file", `{"path":"~/a"}`),
 	}
 	for _, call := range reached {
 		if policy.Decide(call, agent.Tool{}).Allow {

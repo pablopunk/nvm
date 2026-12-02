@@ -12,13 +12,17 @@ type indexedAPI struct {
 	reference string
 	// readableFields are, per struct type, the json fields the gate hands a program. Fields it strips are left out.
 	readableFields map[string][]string
+	// sections, when set, are the only types shown: the ones the gate's allowed methods use, for a service whose other
+	// methods reach many types a program never sees.
+	sections []string
 }
 
 // indexedAPIs are the services, by accessor, whose api reference the index carries.
 func indexedAPIs() map[string]indexedAPI {
 	return map[string]indexedAPI{
-		"Clipboard": {reference: clipboardAPI, readableFields: map[string][]string{"ClipboardEntry": clipboardEntryFieldsAProgramReads}},
-		"Palette":   {reference: paletteSubset},
+		"Clipboard":   {reference: clipboardAPI, readableFields: map[string][]string{"ClipboardEntry": clipboardEntryFieldsAProgramReads}},
+		"Palette":     {reference: paletteSubset},
+		filesAccessor: {reference: filesAPI, sections: []string{"Files", "FileRef"}},
 	}
 }
 
@@ -56,6 +60,9 @@ func gatedAPI(guide serviceGuide) string {
 			section = name
 		}
 		if section == returned && !gateAllowsMethodLine(line, allowed) {
+			continue
+		}
+		if section != "" && api.sections != nil && !slices.Contains(api.sections, section) {
 			continue
 		}
 		if fields, limited := api.readableFields[section]; limited && !fieldLineIsReadable(line, fields) {

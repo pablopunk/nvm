@@ -25,13 +25,14 @@ import (
 var Identity = api.Identity{ID: "nevermind.assistant.program", Title: "Assistant program"}
 
 // capabilities are the areas of the extension api a program may reach. Everything else, including secrets, network,
-// files, apps, the shell and system settings, is absent: the services refuse it, and the gate has no rule for it either.
+// apps, the shell and system settings, is absent: the services refuse it, and the gate has no rule for it either.
 // The clipboard history and the clipboard write are declared as for any extension that copies history items back, and
 // a program reaches them only through the gate's own clipboard rules: the gate has no rule for the system clipboard.
+// The files service is declared for the file changes the gate's files rules allow, and for nothing else of it.
 var capabilities = []api.Capability{api.CapabilityNotes, api.CapabilityShortcuts, api.CapabilityShortcutsWrite, api.CapabilityJobs,
 	api.CapabilityExtensions, api.CapabilityExtensionsWrite,
 	api.CapabilityPreferences, api.CapabilityPreferencesWrite, api.CapabilityTools, api.CapabilityClipboardHistory,
-	api.CapabilityDesktopClipboard}
+	api.CapabilityDesktopClipboard, api.CapabilityDesktopFiles}
 
 // Options is what a Runner runs on.
 type Options struct {
@@ -64,6 +65,12 @@ type Options struct {
 	// Palette finds and opens the palette's commands and views, which only this gate reaches. Nil leaves them
 	// unavailable.
 	Palette PaletteHost
+	// Home is the user's home folder, the only place a file change may act, and Shell moves items to the Trash.
+	// Canonicalize resolves symbolic links for the path guard. An empty Home or a nil Canonicalize leaves file changes
+	// unavailable; Files is the file system they act on.
+	Home         string
+	Shell        platform.Shell
+	Canonicalize func(path string) (string, error)
 	// MaxServiceCalls and ApprovalWait bound a run; zero selects DefaultMaxServiceCalls and DefaultApprovalWait.
 	MaxServiceCalls int
 	ApprovalWait    time.Duration
@@ -102,11 +109,13 @@ func (r *Runner) Run(ctx context.Context, body string) (agent.Result, error) {
 		maxCalls: r.opts.MaxServiceCalls, approvalWait: r.opts.ApprovalWait,
 		preferences: r.opts.Preferences, tools: r.opts.Tools,
 		history: r.opts.History, palette: r.opts.Palette, handles: agent.HandlesFrom(ctx),
+		files: newFileHost(r.opts.Home, r.opts.Files, r.opts.Canonicalize),
 	})
 	handler := services.New(services.Deps{Clock: r.opts.Supervisor.Clock, Notes: r.opts.Notes, Confirm: g.confirm,
 		Shortcuts: r.opts.Shortcuts, ShortcutEditor: r.opts.ShortcutEditor, AliasEditor: r.opts.AliasEditor, Jobs: r.opts.Jobs, Extensions: r.opts.Extensions,
 		Preferences: r.opts.Preferences, Tools: r.opts.Tools,
-		History: r.opts.History, Clipboard: r.opts.Clipboard, ClipboardImages: r.opts.ClipboardImages},
+		History: r.opts.History, Clipboard: r.opts.Clipboard, ClipboardImages: r.opts.ClipboardImages,
+		Files: r.opts.Files, Shell: r.opts.Shell, Home: r.opts.Home},
 		api.Manifest{Identity: Identity, Capabilities: capabilities})
 	defer func() { _ = handler.Close() }()
 	g.inner = handler

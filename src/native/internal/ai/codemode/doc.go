@@ -5,9 +5,10 @@
 // whether the user must allow it first, and what the model is told about it. Nothing the program or the model says
 // changes that decision.
 //
-// Layer: ai. It imports the agent package, the extension runtime (supervisor, services, protocol) and the notes store. Shortcuts, jobs, extensions, preferences, extension tools and the clipboard history reach it through the services' ports; the palette through PaletteHost, which only the gate serves.
+// Layer: ai. It imports the agent package, the extension runtime (supervisor, services, protocol) and the notes store. Shortcuts, jobs, extensions, preferences, extension tools and the clipboard history reach it through the services' ports; the palette through PaletteHost, which only the gate serves; file changes through the files service, after the ai guard and the gate's own checks of the disk.
 package codemode
 
 //go:generate go run ../builder/apiref/gen -api ../../ext/api -subset Notes,Shortcuts,Jobs,Extensions,Preferences,Tools -package codemode -var apiSubset -out reference_gen.go
 //go:generate go run ../builder/apiref/gen -api ../../ext/api -subset Clipboard -package codemode -var clipboardAPI -out reference_clipboard_gen.go
 //go:generate go run ../builder/apiref/gen -api ../../ext/api -subset Palette -package codemode -var paletteSubset -out palette_reference_gen.go
+//go:generate go run ../builder/apiref/gen -api ../../ext/api -subset Desktop().Files -package codemode -var filesAPI -out files_reference_gen.go

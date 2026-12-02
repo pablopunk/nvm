@@ -9,6 +9,7 @@ import (
 
 	"github.com/pablopunk/nvm/native/internal/ext/api"
 	"github.com/pablopunk/nvm/native/internal/ext/protocol"
+	"github.com/pablopunk/nvm/native/internal/platform"
 )
 
 // maxWriteBytes is the largest binary file one call writes. The data travels base64-encoded in one protocol line,
@@ -22,7 +23,7 @@ func (h *Handler) writeBytes(raw json.RawMessage) (api.FileRef, error) {
 	if err := decodeArgs(raw, &args); err != nil {
 		return api.FileRef{}, err
 	}
-	return h.writeContent(args.Path, args.Data, args.Overwrite)
+	return h.writeContent(args.Path, args.Data, args.Overwrite, nil)
 }
 
 // writeText saves UTF-8 text the same way writeBytes saves bytes.
@@ -31,11 +32,13 @@ func (h *Handler) writeText(raw json.RawMessage) (api.FileRef, error) {
 	if err := decodeArgs(raw, &args); err != nil {
 		return api.FileRef{}, err
 	}
-	return h.writeContent(args.Path, []byte(args.Text), args.Overwrite)
+	return h.writeContent(args.Path, []byte(args.Text), args.Overwrite, args.Expect)
 }
 
-// writeContent is the shared write of writeBytes and writeText: the path must be absolute and its folder must exist.
-func (h *Handler) writeContent(rawPath string, data []byte, overwrite bool) (api.FileRef, error) {
+// writeContent is the shared write of writeBytes and writeText: the path must be absolute and its folder must exist. A
+// new file claims its name atomically, so a file that appears meanwhile is never replaced; an overwrite with expect set
+// replaces only the file expect names.
+func (h *Handler) writeContent(rawPath string, data []byte, overwrite bool, expect *platform.FileIdentity) (api.FileRef, error) {
 	if !filepath.IsAbs(rawPath) {
 		return api.FileRef{}, invalid("a file path must be absolute")
 	}
@@ -52,7 +55,7 @@ func (h *Handler) writeContent(rawPath string, data []byte, overwrite bool) (api
 	if !h.actions.allow() {
 		return api.FileRef{}, rateExceeded("file writes")
 	}
-	if err := h.replaceFile(path, data); err != nil {
+	if err := h.storeContent(path, data, overwrite, expect); err != nil {
 		return api.FileRef{}, fmt.Errorf("write %s: %w", filepath.Base(path), err)
 	}
 	info, err := h.deps.Files.Stat(path)
@@ -76,6 +79,18 @@ func (h *Handler) checkWritableTarget(path string, overwrite bool) error {
 		}
 	}
 	return nil
+}
+
+// storeContent writes a new file under a name it claims, or replaces the file expect names, or any file when expect is
+// nil.
+func (h *Handler) storeContent(path string, data []byte, overwrite bool, expect *platform.FileIdentity) error {
+	if !overwrite {
+		return h.deps.Files.CreateExclusive(path, data, fs.FileMode(0o644))
+	}
+	if err := h.checkStillExpected(path, expect); err != nil {
+		return err
+	}
+	return h.replaceFile(path, data)
 }
 
 // replaceFile writes data to a temporary file beside path, flushes it and renames it over path.

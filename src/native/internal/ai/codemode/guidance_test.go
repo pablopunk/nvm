@@ -40,7 +40,7 @@ func TestGuidanceStaysWithinItsBudget(t *testing.T) {
 
 // A service whose reference rides in the index leaves only its accessor and its rules in every request.
 func TestGuidanceLeavesAnIndexedServiceTypesToTheIndex(t *testing.T) {
-	contains(t, guidance(), "ctx.Clipboard() ClipboardHistory", "List IDs and ctx.Palette() Palette Search refs are this turn's handles", CapabilitiesToolName+" gives each method's class, an example and the Clipboard and Palette APIs")
+	contains(t, guidance(), "ctx.Clipboard() ClipboardHistory", "List IDs and ctx.Palette() Palette Search refs are this turn's handles", CapabilitiesToolName+" gives each method's class, an example and the Clipboard, Palette and Files APIs")
 	for _, typeName := range []string{"### ClipboardHistory", "### ClipboardEntry", "### ClipboardQuery"} {
 		if strings.Contains(guidance(), typeName) {
 			t.Fatalf("the guidance of every request carries %s", typeName)
@@ -50,7 +50,7 @@ func TestGuidanceLeavesAnIndexedServiceTypesToTheIndex(t *testing.T) {
 
 func TestGuidanceNamesWhatAProgramMayUseAndWhatItCannot(t *testing.T) {
 	contains(t, guidance(), "ctx.Notes() Notes", "Search(query string, limit int)", "CreateWith(markdown string)", "strings", "json",
-		"no files, network, os, goroutines, channels or generics", "declines returns an error", "ctx.Jobs() Jobs",
+		"no os, network, goroutines, channels or generics", "declines returns an error", "ctx.Jobs() Jobs",
 		"ctx.Shortcuts() Shortcuts", "ctx.Extensions() Extensions", "OpenReview(id string) error", "Bindable() []ShortcutRecord", "Command+Alt+K",
 		"ctx.Tools() Tools", "Call(extensionID, tool string, args any) (any, error)")
 }

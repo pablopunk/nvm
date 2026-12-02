@@ -1,0 +1,70 @@
+package guard
+
+import (
+	"path/filepath"
+	"strings"
+)
+
+// Reasons of a refused change.
+const (
+	HomeItselfReason = "the home folder itself cannot be changed"
+	ProtectedReason  = "changing hidden folders, system folders or apps is blocked"
+)
+
+// systemHomeFolders are the home folders the system and apps own, which hold settings, caches and app data: the macOS
+// Library, the Windows AppData and the user's own Applications.
+var systemHomeFolders = []string{"library", "appdata", "applications"}
+
+// CheckChange decides whether a change may write, move or trash raw, and returns the path it acts on: raw with every
+// symbolic link resolved. The change must stay where a read may go and below the home folder, and both raw as spelled
+// and where it resolves must stay outside hidden files and folders, the system's own home folders and app bundles.
+func (g *Guard) CheckChange(raw, cwd string) (string, Decision) {
+	if decision := g.Check(raw, cwd); !decision.Allow {
+		return "", decision
+	}
+	home := g.state().home
+	spelled := lexicalPath(raw, cwd, home)
+	resolved := g.Resolve(raw, cwd)
+	for _, candidate := range []string{spelled, resolved} {
+		if decision := changeableInHome(candidate, home); !decision.Allow {
+			return "", decision
+		}
+	}
+	return resolved, Decision{Allow: true}
+}
+
+// changeableInHome refuses a path that is not strictly below home, or that passes through a hidden item, a system home
+// folder or an app bundle.
+func changeableInHome(path, home string) Decision {
+	relative, err := filepath.Rel(fold(home), fold(path))
+	if err != nil || relative == ".." || strings.HasPrefix(relative, ".."+string(filepath.Separator)) || filepath.IsAbs(relative) {
+		return Decision{Reason: OutsideReason}
+	}
+	if relative == "." {
+		return Decision{Reason: HomeItselfReason}
+	}
+	parts := strings.Split(relative, string(filepath.Separator))
+	if isSystemHomeFolder(parts[0]) {
+		return Decision{Reason: ProtectedReason}
+	}
+	for _, part := range parts {
+		if strings.HasPrefix(part, ".") || isAppBundle(part) {
+			return Decision{Reason: ProtectedReason}
+		}
+	}
+	return Decision{Allow: true}
+}
+
+func isSystemHomeFolder(name string) bool {
+	for _, folder := range systemHomeFolders {
+		if name == folder {
+			return true
+		}
+	}
+	return false
+}
+
+// isAppBundle reports whether a folder name is an app: a macOS bundle, which the system treats as one file.
+func isAppBundle(name string) bool {
+	return strings.HasSuffix(name, ".app")
+}

@@ -58,6 +58,12 @@ type Files interface {
 	// WriteBytes saves raw bytes, such as a downloaded image. It fails when the file exists unless overwrite is set,
 	// never creates folders and replaces the file atomically. The host accepts at most 512 KiB per call.
 	WriteBytes(path string, data []byte, overwrite bool) (FileRef, error)
+	// Move moves or renames a file or folder. It fails when something is already at to, so it never replaces anything,
+	// and it never creates folders.
+	Move(from, to string) (FileRef, error)
+	// Trash moves a file or folder to the Trash or Recycle Bin, after the user confirms in the palette. It never deletes
+	// permanently: a system without a Trash refuses. Check System().HasCapability("shell.trash").
+	Trash(path string) error
 	DisplayPath(path string) string
 	FileURL(path string) string
 	Thumbnail(path string) (url string, found bool)

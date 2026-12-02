@@ -102,3 +102,15 @@ func (f remoteFiles) SearchIndex(query string, options api.IndexOptions) []api.I
 	}
 	return files
 }
+
+// Move moves or renames a file or folder to a free path; see the api contract.
+func (f remoteFiles) Move(from, to string) (api.FileRef, error) {
+	var ref api.FileRef
+	err := f.link.Call(protocol.ServiceDesktopFiles, protocol.OpMove, protocol.MoveFileArgs{From: from, To: to}, &ref)
+	return ref, err
+}
+
+// Trash moves a file or folder to the Trash after the user confirms.
+func (f remoteFiles) Trash(path string) error {
+	return f.link.Call(protocol.ServiceDesktopFiles, protocol.OpTrash, protocol.TrashFileArgs{Path: path}, nil)
+}
