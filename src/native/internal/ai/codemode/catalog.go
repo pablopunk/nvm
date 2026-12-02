@@ -34,7 +34,7 @@ func serviceGuides() []serviceGuide {
 	}
 }
 
-// guidedAccessors are the accessors of every guided service, the subset go generate renders into apiSubset.
+// guidedAccessors are the accessors of every guided service.
 func guidedAccessors() []string {
 	var accessors []string
 	for _, guide := range serviceGuides() {

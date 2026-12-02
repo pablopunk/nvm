@@ -96,6 +96,10 @@ func dispatchClipboardList(g *gate, _ context.Context, call protocol.ServiceCall
 	return protocol.ServiceReply{Data: data}
 }
 
+// clipboardEntryFieldsAProgramReads are the json fields of api.ClipboardEntry a list hands a program, which the capability
+// index shows. Markup, pictures and thumbnails never reach a program.
+var clipboardEntryFieldsAProgramReads = []string{"id", "type", "text", "filePath", "filePaths", "createdAtMs"}
+
 func (g *gate) handledClipboardEntry(entry clipboard.Entry) api.ClipboardEntry {
 	handled := api.ClipboardEntry{ID: g.handles.Issue(clipboardHandleKind, entry.ID, entry.Version()), Type: string(entry.Kind),
 		CreatedAtMs: entry.CreatedAt.UnixMilli()}

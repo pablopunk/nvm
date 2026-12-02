@@ -109,9 +109,13 @@ func indexedMethodClasses(t *testing.T, guide serviceGuide) []string {
 // ClipboardHistory for ctx.Clipboard().
 func apiSectionOf(t *testing.T, accessor string) string {
 	t.Helper()
-	_, afterAccessor, found := strings.Cut(apiSubset, "ctx."+accessor+"() ")
+	reference := apiSubset
+	if api, indexed := indexedAPIs()[accessor]; indexed {
+		reference = api.reference
+	}
+	_, afterAccessor, found := strings.Cut(reference, "ctx."+accessor+"() ")
 	returned, _, _ := strings.Cut(afterAccessor, "\n")
-	_, section, declared := strings.Cut(apiSubset, "\n### "+returned+"\n")
+	_, section, declared := strings.Cut(reference, "\n### "+returned+"\n")
 	if !found || !declared {
 		t.Fatalf("the api reference has no section for %s", accessor)
 	}

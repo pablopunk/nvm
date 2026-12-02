@@ -25,7 +25,7 @@ A call the user declines returns an error: stop and say so. ` +
 	`The result lists what the host really did; report that, not what you meant to do. Update returns true when the note changed since you read it, and then saves nothing. ` +
 	`Find ids by title in Shortcuts().Bindable(), Jobs().List(), Extensions().List() and Preferences().List(words). ` +
 	`Tools().Call(t.ExtensionID, t.Name, args) takes args as a map[string]any fitting t.InputSchema. ` +
-	`Clipboard().List gives each item's ID as a handle that Copy and Remove take, in this turn only. ` +
+	`ctx.Clipboard() ClipboardHistory is the clipboard history; CAPABILITIES gives its API. Its List gives each item's ID as a handle that Copy and Remove take, in this turn only. ` +
 	`Only the user enables an extension, in the review OpenReview shows. Shortcuts().Set takes the canonical form, such as Command+Alt+K; Preferences().Set takes a choice's value, or a bool, number or string. ` +
 	`The interpreter cannot return a computed bool directly: write ok := a < b, then return ok, nil. ` +
 	`CAPABILITIES gives each method's class and an example.

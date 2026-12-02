@@ -8,4 +8,5 @@
 // Layer: ai. It imports the agent package, the extension runtime (supervisor, services, protocol) and the notes store. Shortcuts, jobs, extensions, preferences, extension tools and the clipboard history reach it through the services' ports.
 package codemode
 
-//go:generate go run ../builder/apiref/gen -api ../../ext/api -subset Notes,Shortcuts,Jobs,Extensions,Preferences,Clipboard,Tools -package codemode -var apiSubset -out reference_gen.go
+//go:generate go run ../builder/apiref/gen -api ../../ext/api -subset Notes,Shortcuts,Jobs,Extensions,Preferences,Tools -package codemode -var apiSubset -out reference_gen.go
+//go:generate go run ../builder/apiref/gen -api ../../ext/api -subset Clipboard -package codemode -var clipboardAPI -out reference_clipboard_gen.go
