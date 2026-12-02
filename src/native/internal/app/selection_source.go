@@ -57,5 +57,18 @@ func (p *App) aiSelection() tools.Selection {
 
 // conversationOffers names the conversation tools outside programs this computer offers.
 func (p *App) conversationOffers() codemode.Offers {
-	return codemode.Offers{SelectionRead: p.selectionReadable()}
+	return codemode.Offers{SelectionRead: p.selectionReadable(), ScreenRead: p.screenReadable()}
+}
+
+// beginSummon records what the AI may read later of the app the palette opens over: its text field and its window.
+func (p *App) beginSummon() {
+	front := p.frontAppAtSummon()
+	p.beginSelectionSummon(front)
+	p.beginScreenSummon(front)
+}
+
+// endSummon ends both records as the palette starts to hide or the app quits.
+func (p *App) endSummon() {
+	p.endSelectionSummon()
+	p.endScreenSummon()
 }

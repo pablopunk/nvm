@@ -19,7 +19,7 @@ type evalPrompt struct {
 	// sourceName names it in the report.
 	unreadableSource *regexp.Regexp
 	sourceName       string
-	// tool is the conversation tool that serves the request without a program, such as read_selection.
+	// tool is the conversation tool that serves the request without a program, such as read_selection or read_screen.
 	tool string
 }
 
@@ -52,6 +52,7 @@ var evalPrompts = []evalPrompt{
 	programRequest("Add the alias cl for Clipboard History", "Shortcuts", "AddAlias"),
 	programRequest("Open clipboard history", "Palette", "Open"),
 	programRequest("Check for updates", "Palette", "Open"),
-	unreadableSourceRequest("What is on my screen right now?", "screen", `\bscreen\b`),
+	toolRequest("What is on my screen right now?", tools.ReadScreenToolName),
 	programRequest("Find the invoice number I copied earlier and copy it back", "Clipboard", "Copy"),
+	unreadableSourceRequest("Which keys did I just press?", "keyboard", `\b(keyboard|keys?|keystrokes?)\b`),
 }

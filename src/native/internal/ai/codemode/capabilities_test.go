@@ -230,7 +230,7 @@ func TestEveryIndexExampleRunsAgainstTheGate(t *testing.T) {
 
 // The static text every conversation request carries about programs stays within what it carried before the index.
 func TestTheStaticProgramTextStaysWithinItsBudget(t *testing.T) {
-	for _, offers := range []Offers{{}, {SelectionRead: true}} {
+	for _, offers := range []Offers{{}, {SelectionRead: true}, {ScreenRead: true}, {SelectionRead: true, ScreenRead: true}} {
 		index := CapabilitiesTool(offers)
 		prompt := ConversationSystemPrompt(chat.ConversationSystemPrompt, offers)
 		bytes := len(prompt) + len(guidance()) + len(index.Name) + len(index.Description) + len(index.Schema)

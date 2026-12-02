@@ -15,6 +15,7 @@ type TextRecognizer struct {
 	mu      sync.Mutex
 	results map[string]platform.TextResult
 	errs    map[string]error
+	every   *platform.TextResult
 	calls   []TextCall
 }
 
@@ -38,6 +39,14 @@ func (r *TextRecognizer) Script(path string, result platform.TextResult) {
 	r.results[path] = result
 }
 
+// ScriptEvery answers recognition of any path nothing else is scripted for with result, as a capture to a file name
+// the caller draws at random needs.
+func (r *TextRecognizer) ScriptEvery(result platform.TextResult) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	r.every = &result
+}
+
 // Fail makes recognition of path return err.
 func (r *TextRecognizer) Fail(path string, err error) {
 	r.mu.Lock()
@@ -57,6 +66,9 @@ func (r *TextRecognizer) Recognize(ctx context.Context, path string, languages [
 	r.mu.Lock()
 	r.calls = append(r.calls, TextCall{Path: path, Languages: slices.Clone(languages)})
 	result, ok := r.results[path]
+	if !ok && r.every != nil {
+		result, ok = *r.every, true
+	}
 	err := r.errs[path]
 	r.mu.Unlock()
 	if ctxErr := ctx.Err(); ctxErr != nil {

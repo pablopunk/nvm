@@ -30,6 +30,7 @@ import (
 	appfeat "github.com/pablopunk/nvm/native/internal/features/apps"
 	"github.com/pablopunk/nvm/native/internal/features/calc"
 	"github.com/pablopunk/nvm/native/internal/features/notes"
+	"github.com/pablopunk/nvm/native/internal/features/screentext"
 	"github.com/pablopunk/nvm/native/internal/features/selection"
 	settingsfeat "github.com/pablopunk/nvm/native/internal/features/settings"
 	systemfeat "github.com/pablopunk/nvm/native/internal/features/system"
@@ -165,6 +166,9 @@ type App struct {
 	// selectionSummons holds the text field each summon opened over (selection_source.go).
 	selectionSummons     *selection.Summons
 	selectionSummonsOnce sync.Once
+	// screenTextSummons records the window each summon opened over (screen_source.go).
+	screenTextSummons *screentext.Summons
+	screenSummonsOnce sync.Once
 	// paletteRuns counts the extension runs the palette started that have not returned. A window call made meanwhile acts
 	// on the window the palette was summoned from, as the palette's own commands did; the palette hides before the call.
 	paletteRuns atomic.Int32
@@ -212,7 +216,7 @@ func (p *App) newPalette(clock platform.Clock, synchronous bool) {
 		OnShow:       p.onPaletteShown,
 		OnPresented:  p.recordPalettePresentation,
 		OnNavigation: p.recordPaletteNavigation,
-		OnHiding:     p.endSelectionSummon,
+		OnHiding:     p.endSummon,
 		OnHide:       p.onPaletteHide,
 		History:      p.history,
 		Learner:      p.learn,

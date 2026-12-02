@@ -39,6 +39,7 @@ type Set struct {
 	FileDialog       *FileDialog
 	Text             *TextRecognizer
 	Capture          *ScreenCapturer
+	ScreenWindows    *ScreenWindows
 	OutputMute       *OutputMute
 	FileDrag         *FileDrag
 	Capabilities     platform.Capabilities
@@ -83,6 +84,7 @@ func NewSet() *Set {
 		FileDialog:       NewFileDialog(),
 		Text:             NewTextRecognizer(),
 		Capture:          NewScreenCapturer(),
+		ScreenWindows:    NewScreenWindows(),
 		OutputMute:       NewOutputMute(),
 		FileDrag:         NewFileDrag(),
 		Capabilities:     platform.NewCapabilities(platform.AllCapabilities()...),
@@ -127,6 +129,7 @@ func (s *Set) Ports() platform.Ports {
 		FileDialog:       s.FileDialog,
 		Text:             s.Text,
 		Capture:          s.Capture,
+		ScreenWindows:    s.ScreenWindows,
 		OutputMute:       s.OutputMute,
 		FileDrag:         s.FileDrag,
 		Capabilities:     s.Capabilities,

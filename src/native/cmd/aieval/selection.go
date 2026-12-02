@@ -5,12 +5,13 @@ import (
 	"errors"
 
 	"github.com/pablopunk/nvm/native/internal/ai/codemode"
+	"github.com/pablopunk/nvm/native/internal/features/screentext"
 	"github.com/pablopunk/nvm/native/internal/features/selection"
 	"github.com/pablopunk/nvm/native/internal/platform"
 )
 
-// evalOffers evaluates the conversation as a computer that can read the selected text offers it.
-var evalOffers = codemode.Offers{SelectionRead: true}
+// evalOffers evaluates the conversation as a computer that can read the selected text and the screen offers it.
+var evalOffers = codemode.Offers{SelectionRead: true, ScreenRead: true}
 
 // evalSelection is a summon over a text field, so read_selection reaches the dry-run policy; it never reads.
 type evalSelection struct{}
@@ -21,4 +22,15 @@ func (evalSelection) Current() (selection.Summon, error) {
 
 func (evalSelection) Read(context.Context, selection.Summon) (string, error) {
 	return "", errors.New("the evaluation reads no selection")
+}
+
+// evalScreen is a summon over a window, so read_screen reaches the dry-run policy; it never captures.
+type evalScreen struct{}
+
+func (evalScreen) Current() (screentext.Summon, error) {
+	return screentext.Summon{Generation: 1, Window: platform.ScreenWindow{AppName: "Terminal", PID: 1, Key: "1:1"}}, nil
+}
+
+func (evalScreen) Read(context.Context, screentext.Summon) (string, error) {
+	return "", errors.New("the evaluation reads no screen")
 }
