@@ -8,16 +8,17 @@ import (
 )
 
 // clipboardBorrow is one guarded borrow of the clipboard, kept by its change counter. last is the latest change the
-// borrow made or took as its own; attributed is false once the clipboard changed in a way the borrow cannot
-// attribute, and then nothing is ever written back.
+// borrow made or took as its own, named to the history lease as soon as it is seen; attributed is false once the
+// clipboard changed in a way the borrow cannot attribute, and then nothing is ever written back.
 type clipboardBorrow struct {
 	ports      guardedPorts
 	clip       platform.Clipboard
 	clock      platform.Clock
+	lease      HistoryLease
 	snapshot   platform.ClipboardSnapshot
 	last       uint64
 	attributed bool
-	owned      []uint64
+	copySeen   bool
 }
 
 // writeMarker puts marker on the clipboard and records its change. The marker's change is the borrow's only when the
@@ -68,6 +69,7 @@ func (b *clipboardBorrow) awaitCopy(ctx context.Context) (string, error) {
 // takeCopy reads the copy's change and takes it as the borrow's own. Formats and text come from that one change: a
 // counter that moved while they were read is refused.
 func (b *clipboardBorrow) takeCopy(count uint64) (string, error) {
+	b.copySeen = true
 	formats, err := b.clip.Formats()
 	if err != nil {
 		return "", err
@@ -98,10 +100,10 @@ func copiedText(formats []platform.ClipboardFormat, text string) (string, error)
 	return "", ErrCopiedNoText
 }
 
-// take records count as the borrow's latest own change.
+// take records count as the borrow's latest own change and names it to the history at once.
 func (b *clipboardBorrow) take(count uint64) {
 	b.last, b.attributed = count, true
-	b.owned = append(b.owned, count)
+	b.lease.Own(count)
 }
 
 // restore writes the snapshot back while the clipboard still shows the borrow's latest own change, and never after a
@@ -112,9 +114,32 @@ func (b *clipboardBorrow) restore() error {
 	}
 	after, restored, err := b.ports.counter.RestoreIfChangeCount(b.snapshot, b.last)
 	if restored {
-		b.owned = append(b.owned, after)
+		b.take(after)
 	}
 	return err
+}
+
+// settleLateCopy waits up to lateCopyGrace for a copy that was sent but not seen before the read ended. The first
+// change after the borrow's own is taken as that copy and put back while the clipboard still shows it; it cannot be
+// told apart from a copy of the user's made in the same moment, which is an accepted risk.
+func (b *clipboardBorrow) settleLateCopy() error {
+	if !b.attributed {
+		return nil
+	}
+	for range lateCopyPolls {
+		<-b.clock.After(pollInterval)
+		count, err := b.ports.counter.ChangeCount()
+		switch {
+		case err != nil:
+			return err
+		case count == b.last+1:
+			b.take(count)
+			return b.restore()
+		case count != b.last:
+			return nil
+		}
+	}
+	return nil
 }
 
 // orClipboardChanged is err, or ErrClipboardChanged when the clipboard changed without an error.

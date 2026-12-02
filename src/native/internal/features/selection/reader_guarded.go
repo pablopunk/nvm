@@ -27,10 +27,16 @@ func (read GuardedRead) stillAllowed(ctx context.Context) error {
 	return nil
 }
 
-// HistoryHold pauses Nevermind's own clipboard history while a guarded read borrows the clipboard. release resumes
-// it and names the clipboard change counts the read made or took as its own, which history never records.
+// HistoryHold pauses Nevermind's own clipboard history while a guarded read borrows the clipboard.
 type HistoryHold interface {
-	Hold() (release func(owned ...uint64))
+	Hold() HistoryLease
+}
+
+// HistoryLease is one pause of the history. Own names a clipboard change count the read made or took as its own, as
+// soon as the read sees it, and history never records it; Release resumes the history.
+type HistoryLease interface {
+	Own(count uint64)
+	Release()
 }
 
 // guardedPorts are the ports a guarded read needs: a selection that checks its target natively, and a clipboard with
@@ -70,16 +76,35 @@ func (r *Reader) ReadGuarded(ctx context.Context, read GuardedRead) (string, err
 	if err := r.mu.LockUntil(ctx); err != nil {
 		return "", err
 	}
+	text, late, err := r.readGuardedLocked(ctx, ports, read)
+	if late == nil {
+		r.mu.Unlock()
+		return text, err
+	}
+	go r.settleLateCopy(late)
+	return text, err
+}
+
+// settleLateCopy keeps the clipboard lock and the history hold while a copy that may still land is put back, then
+// releases both.
+func (r *Reader) settleLateCopy(late *clipboardBorrow) {
 	defer r.mu.Unlock()
+	defer late.lease.Release()
+	_ = late.settleLateCopy()
+}
+
+// readGuardedLocked is ReadGuarded with the clipboard lock held. late is the borrow whose copy was sent but not seen
+// before the read ended; the caller settles it.
+func (r *Reader) readGuardedLocked(ctx context.Context, ports guardedPorts, read GuardedRead) (string, *clipboardBorrow, error) {
 	if err := restoreSourceUntil(ctx, r.clock, r.focus, read.Source); err != nil {
-		return "", err
+		return "", nil, err
 	}
 	text, err := readGuardedAccessible(ctx, ports.selection, read.Target)
 	if text != "" || err != nil {
-		return text, err
+		return text, nil, err
 	}
 	if err := read.stillAllowed(ctx); err != nil {
-		return "", err
+		return "", nil, err
 	}
 	return r.copyGuarded(ctx, ports, read)
 }
@@ -99,33 +124,57 @@ func readGuardedAccessible(ctx context.Context, selection platform.GuardedSelect
 	return "", nil
 }
 
-// copyGuarded runs the copy fallback as one transaction with clipboard history held.
-func (r *Reader) copyGuarded(ctx context.Context, ports guardedPorts, read GuardedRead) (text string, err error) {
-	release := r.holdHistory()
-	borrow := &clipboardBorrow{ports: ports, clip: r.clip, clock: r.clock}
-	defer func() { release(borrow.owned...) }()
+// copyGuarded runs the copy fallback as one transaction with clipboard history held. A copy that was sent but not
+// seen in time, or before the read was cancelled, may still land: its borrow is returned as late, with the history
+// still held, for the caller to settle.
+func (r *Reader) copyGuarded(ctx context.Context, ports guardedPorts, read GuardedRead) (text string, late *clipboardBorrow, err error) {
+	borrow := &clipboardBorrow{ports: ports, clip: r.clip, clock: r.clock, lease: r.holdHistory()}
+	defer func() {
+		err = errors.Join(err, borrow.restore())
+		if late == nil {
+			borrow.lease.Release()
+		}
+	}()
 	pending, err := r.snapshot()
 	if err != nil {
-		return "", err
+		return "", nil, err
 	}
 	borrow.snapshot = pending.full
-	defer func() { err = errors.Join(err, borrow.restore()) }()
 	if err := borrow.writeMarker(r.marker()); err != nil {
-		return "", err
+		return "", nil, err
 	}
 	if err := read.stillAllowed(ctx); err != nil {
-		return "", err
+		return "", nil, err
 	}
 	if err := ports.selection.CopySelectionOf(ctx, read.Target); err != nil {
-		return "", protectedFieldError(err)
+		if ctx.Err() == nil {
+			return "", nil, protectedFieldError(err)
+		}
+		return "", copyMayStillLand(borrow), err
 	}
-	return borrow.awaitCopy(ctx)
+	text, err = borrow.awaitCopy(ctx)
+	return text, copyMayStillLand(borrow), err
+}
+
+// copyMayStillLand is borrow when the copy it sent may land after the read stops waiting: the read ended, or nothing
+// came in time, before the copy's change was seen.
+func copyMayStillLand(borrow *clipboardBorrow) *clipboardBorrow {
+	if !borrow.attributed || borrow.copySeen {
+		return nil
+	}
+	return borrow
 }
 
 // holdHistory pauses clipboard history, where the engine has one to pause.
-func (r *Reader) holdHistory() func(owned ...uint64) {
+func (r *Reader) holdHistory() HistoryLease {
 	if r.history == nil {
-		return func(...uint64) {}
+		return noHistoryLease{}
 	}
 	return r.history.Hold()
 }
+
+// noHistoryLease is the lease of an engine without clipboard history.
+type noHistoryLease struct{}
+
+func (noHistoryLease) Own(uint64) {}
+func (noHistoryLease) Release()   {}

@@ -4,7 +4,9 @@ import (
 	"context"
 	"errors"
 	"slices"
+	"sync"
 	"testing"
+	"time"
 
 	"github.com/pablopunk/nvm/native/internal/platform"
 	"github.com/pablopunk/nvm/native/internal/platform/fake"
@@ -14,16 +16,37 @@ var approvedEditor = platform.SelectionTarget{PID: 7, Window: "7:700"}
 
 // recordingHold stands in for clipboard history: it records whether a borrow held it and the changes it owned.
 type recordingHold struct {
+	mu              sync.Mutex
 	holds, releases int
 	owned           []uint64
 }
 
-func (h *recordingHold) Hold() func(owned ...uint64) {
+func (h *recordingHold) Hold() HistoryLease {
+	h.mu.Lock()
+	defer h.mu.Unlock()
 	h.holds++
-	return func(owned ...uint64) {
-		h.releases++
-		h.owned = append(h.owned, owned...)
-	}
+	return recordingLease{h}
+}
+
+// state reads the counts under the lock, as a late copy settles on another goroutine.
+func (h *recordingHold) state() (holds, releases int, owned []uint64) {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	return h.holds, h.releases, slices.Clone(h.owned)
+}
+
+type recordingLease struct{ h *recordingHold }
+
+func (l recordingLease) Own(count uint64) {
+	l.h.mu.Lock()
+	defer l.h.mu.Unlock()
+	l.h.owned = append(l.h.owned, count)
+}
+
+func (l recordingLease) Release() {
+	l.h.mu.Lock()
+	defer l.h.mu.Unlock()
+	l.h.releases++
 }
 
 // guardedRig is a reader over fakes with the user's text on the clipboard and the approved editor in front.
@@ -73,9 +96,9 @@ func TestAGuardedReadCopiesFromTheApprovedWindowAndRestoresTheClipboard(t *testi
 	if targets := r.set.SelectedText.GuardedTargets(); len(targets) != 2 || targets[0] != approvedEditor || targets[1] != approvedEditor {
 		t.Fatalf("guarded targets = %v; want the approved window for the read and the copy", targets)
 	}
-	if r.history.holds != 1 || r.history.releases != 1 || len(r.history.owned) != 3 {
+	if holds, releases, owned := r.history.state(); holds != 1 || releases != 1 || len(owned) != 3 {
 		t.Fatalf("history held %d, released %d, owned %v; want one hold owning the marker, the copy and the restore",
-			r.history.holds, r.history.releases, r.history.owned)
+			holds, releases, owned)
 	}
 }
 
@@ -232,5 +255,68 @@ func TestACancelledReadStopsWaitingForTheCopy(t *testing.T) {
 	}
 	if !slices.Contains(r.set.SelectedText.Requests(), "") {
 		t.Fatal("the copy was not sent before the cancel")
+	}
+	r.awaitSettled(t)
+}
+
+// awaitSettled advances the clock until the late-copy settle releases the clipboard lock, then takes and frees it.
+func (r guardedRig) awaitSettled(t *testing.T) {
+	t.Helper()
+	for range 10 * lateCopyPolls {
+		select {
+		case r.reader.mu <- struct{}{}:
+			r.reader.mu.Unlock()
+			return
+		default:
+		}
+		r.set.Clock.Advance(pollInterval)
+		time.Sleep(time.Millisecond)
+	}
+	t.Fatal("the late copy never settled")
+}
+
+// A copy sent before the read was cancelled can land after it: the history stays held, that change is owned, and the
+// clipboard is put back while it still shows it.
+func TestALateCopyAfterACancelledReadIsKeptOutOfHistoryAndPutBack(t *testing.T) {
+	r := newGuardedRig(t)
+	ctx, cancel := context.WithCancel(context.Background())
+	r.set.SelectedText.AfterCopy(cancel)
+
+	if _, err := r.read(ctx, nil); !errors.Is(err, context.Canceled) {
+		t.Fatalf("ReadGuarded = %v; want context.Canceled", err)
+	}
+	if _, releases, _ := r.history.state(); releases != 0 {
+		t.Fatal("the history was released while the sent copy could still land")
+	}
+	if err := r.set.Clipboard.WriteText("the selection, late"); err != nil {
+		t.Fatal(err)
+	}
+	late, err := r.set.Clipboard.ChangeCount()
+	if err != nil {
+		t.Fatal(err)
+	}
+	r.awaitSettled(t)
+
+	if got := r.clipboard(t); got != "keep me" {
+		t.Fatalf("clipboard = %q; want the user's text back over the late copy", got)
+	}
+	holds, releases, owned := r.history.state()
+	if holds != 1 || releases != 1 || !slices.Contains(owned, late) {
+		t.Fatalf("history held %d, released %d, owned %v; want the late copy %d owned before one release",
+			holds, releases, owned, late)
+	}
+}
+
+// A read whose copy was seen settles nothing: the history is released when the read returns.
+func TestASeenCopyReleasesTheHistoryAtOnce(t *testing.T) {
+	r := newGuardedRig(t)
+	r.set.SelectedText.Select("selected words")
+
+	if _, err := r.read(context.Background(), nil); err != nil {
+		t.Fatal(err)
+	}
+
+	if _, releases, _ := r.history.state(); releases != 1 {
+		t.Fatalf("releases = %d; want the history released with the read", releases)
 	}
 }

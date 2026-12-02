@@ -296,7 +296,9 @@ func copySelection(pid: pid_t) -> Never {
   postCopyShortcut()
 }
 
-private func postCopyShortcut() -> Never {
+/// Posts Command+C, to the one process pid when it is given and to the
+/// focused app otherwise.
+private func postCopyShortcut(toPid pid: pid_t? = nil) -> Never {
   guard let source = CGEventSource(stateID: .hidSystemState) else {
     fail("Could not create keyboard event source")
   }
@@ -311,7 +313,11 @@ private func postCopyShortcut() -> Never {
       fail("Could not create keyboard event")
     }
     event.flags = .maskCommand
-    event.post(tap: .cghidEventTap)
+    if let pid {
+      event.postToPid(pid)
+    } else {
+      event.post(tap: .cghidEventTap)
+    }
   }
   exit(0)
 }
@@ -338,26 +344,42 @@ func replaceSelection(pid: pid_t) -> Never {
   exit(0)
 }
 
-/// The key ("<pid>:<window id>") of the app's focused window, as the window
-/// helper names it, or nil when the app has none it can name.
-private func focusedWindowKey(_ app: AXUIElement, pid: pid_t) -> String? {
-  guard
-    let window = element(attribute(app, kAXFocusedWindowAttribute as CFString)),
-    let accessible = accessibleWindow(window, pid: pid)
-  else {
+/// The app's focused window when the window helper can name it.
+private func focusedWindow(_ app: AXUIElement, pid: pid_t) -> AccessibleWindow? {
+  guard let window = element(attribute(app, kAXFocusedWindowAttribute as CFString)) else {
     return nil
   }
-  return accessible.key
+  return accessibleWindow(window, pid: pid)
 }
 
 /// Refuses unless the approved app is in front with the approved window
-/// focused, checked immediately before the caller acts.
-private func requireApprovedTarget(_ app: AXUIElement, pid: pid_t, windowKey: String) {
+/// focused, and returns that window. The caller checks it immediately before
+/// it acts.
+@discardableResult
+private func requireApprovedTarget(_ app: AXUIElement, pid: pid_t, windowKey: String) -> AXUIElement {
   guard NSWorkspace.shared.frontmostApplication?.processIdentifier == pid else {
     fail("Selection target is not frontmost", code: 4)
   }
-  guard focusedWindowKey(app, pid: pid) == windowKey else {
+  guard let window = focusedWindow(app, pid: pid), window.key == windowKey else {
     fail("The approved window is not focused", code: windowChangedExitCode)
+  }
+  return window.element
+}
+
+/// The value of an attribute that must answer. An element that reports it has
+/// no such attribute or no value answers nil; any other Accessibility error
+/// refuses, as a focus that cannot be checked is never treated as safe.
+private func checkedAttribute(_ element: AXUIElement, _ name: CFString) -> AnyObject? {
+  var value: AnyObject?
+  switch AXUIElementCopyAttributeValue(element, name, &value) {
+  case .success:
+    return value
+  case .noValue, .attributeUnsupported:
+    return nil
+  case .apiDisabled:
+    fail("Accessibility access is blocked", code: 2)
+  default:
+    fail("The focused element could not be checked", code: unverifiedFocusExitCode)
   }
 }
 
@@ -368,27 +390,75 @@ private func namesSecureField(_ value: String?) -> Bool {
   return value == (kAXSecureTextFieldSubrole as String) || value.localizedCaseInsensitiveContains("secure")
 }
 
-/// Refuses unless the focused element exists, every element it delegates
-/// focus to reports a role, and none of them is a secure field. A focus that
-/// cannot be checked is refused like a password field: no copy reaches it.
-private func requireVerifiedSafeFocus(_ app: AXUIElement) {
-  guard var current = element(attribute(app, kAXFocusedUIElementAttribute as CFString)) else {
+private let copySafeRoles: Set<String> = [
+  kAXTextFieldRole as String,
+  kAXTextAreaRole as String,
+  kAXComboBoxRole as String,
+  "AXWebArea",
+]
+
+private let copySafeSubroles: Set<String> = ["AXSearchField"]
+
+/// One focused element's role and subrole, read fail closed: a missing role,
+/// a role that is not a string or a secure role or subrole refuses.
+private func requireCheckedRole(_ current: AXUIElement) -> (role: String, subrole: String?) {
+  guard let role = checkedAttribute(current, kAXRoleAttribute as CFString) as? String else {
+    fail("The focused element reports no role", code: unverifiedFocusExitCode)
+  }
+  let subroleValue = checkedAttribute(current, kAXSubroleAttribute as CFString)
+  let subrole = subroleValue as? String
+  guard subroleValue == nil || subrole != nil else {
+    fail("The focused element reports an unreadable subrole", code: unverifiedFocusExitCode)
+  }
+  if namesSecureField(role) || namesSecureField(subrole) {
+    fail("The focused field is a password field", code: protectedFieldExitCode)
+  }
+  return (role, subrole)
+}
+
+/// The element that finally holds focus, after every element the app
+/// delegates focus to has been checked: none may be a secure field, and any
+/// Accessibility error on the way refuses.
+private func requireCheckedFocus(_ app: AXUIElement) -> (element: AXUIElement, role: String, subrole: String?) {
+  guard var current = element(checkedAttribute(app, kAXFocusedUIElementAttribute as CFString)) else {
     fail("No focused element to check", code: unverifiedFocusExitCode)
   }
   for _ in 0..<8 {
-    guard let role = attribute(current, kAXRoleAttribute as CFString) as? String else {
-      fail("The focused element reports no role", code: unverifiedFocusExitCode)
-    }
-    let subrole = attribute(current, kAXSubroleAttribute as CFString) as? String
-    if namesSecureField(role) || namesSecureField(subrole) {
-      fail("The focused field is a password field", code: protectedFieldExitCode)
-    }
-    guard let focused = element(attribute(current, kAXFocusedUIElementAttribute as CFString)) else {
-      return
+    let (role, subrole) = requireCheckedRole(current)
+    guard let focused = element(checkedAttribute(current, kAXFocusedUIElementAttribute as CFString)),
+      !CFEqual(focused, current)
+    else {
+      return (current, role, subrole)
     }
     current = focused
   }
   fail("The focused element is nested too deep to check", code: unverifiedFocusExitCode)
+}
+
+/// Refuses unless the focused element is a known kind of plain text input:
+/// a text field, text area, combo box or web area, with no subrole or a known
+/// safe one. Returns that element.
+private func requireCopySafeFocus(_ app: AXUIElement) -> AXUIElement {
+  let focus = requireCheckedFocus(app)
+  guard copySafeRoles.contains(focus.role),
+    focus.subrole.map(copySafeSubroles.contains) ?? true
+  else {
+    fail("The focused element is not a known text input: \(focus.role)", code: unverifiedFocusExitCode)
+  }
+  return focus.element
+}
+
+/// The window an element belongs to, or nil when it does not say.
+private func windowOf(_ focused: AXUIElement) -> AXUIElement? {
+  element(checkedAttribute(focused, kAXWindowAttribute as CFString))
+    ?? element(checkedAttribute(focused, kAXTopLevelUIElementAttribute as CFString))
+}
+
+/// Refuses unless focused belongs to window.
+private func requireInWindow(_ focused: AXUIElement, _ window: AXUIElement) {
+  guard let owner = windowOf(focused), CFEqual(owner, window) else {
+    fail("The focused element is not in the approved window", code: windowChangedExitCode)
+  }
 }
 
 func readSelectionGuarded(pid: pid_t, windowKey: String) -> Never {
@@ -398,16 +468,15 @@ func readSelectionGuarded(pid: pid_t, windowKey: String) -> Never {
     "AXManualAccessibility" as CFString,
     kCFBooleanTrue
   )
-  requireApprovedTarget(app, pid: pid, windowKey: windowKey)
-  refuseSecureField(app)
-  if
-    let focused = element(attribute(app, kAXFocusedUIElementAttribute as CFString)),
-    let result = selectedTextFromFocusedHierarchy(focused)
-  {
-    FileHandle.standardOutput.write(Data(result.utf8))
-    exit(0)
+  let window = requireApprovedTarget(app, pid: pid, windowKey: windowKey)
+  let focused = requireCheckedFocus(app).element
+  requireInWindow(focused, window)
+  guard let result = selectedTextFromFocusedHierarchy(focused) else {
+    exit(noSelectionExitCode)
   }
-  exit(noSelectionExitCode)
+  requireApprovedTarget(app, pid: pid, windowKey: windowKey)
+  FileHandle.standardOutput.write(Data(result.utf8))
+  exit(0)
 }
 
 func copySelectionGuarded(pid: pid_t, windowKey: String) -> Never {
@@ -418,7 +487,37 @@ func copySelectionGuarded(pid: pid_t, windowKey: String) -> Never {
     fail("Shortcut modifier keys are still held", code: 5)
   }
   let app = AXUIElementCreateApplication(pid)
+  let window = requireApprovedTarget(app, pid: pid, windowKey: windowKey)
+  let focused = requireCopySafeFocus(app)
+  requireInWindow(focused, window)
+  requireUnchangedTarget(app, pid: pid, windowKey: windowKey, focused: focused)
+  postCopyShortcut(toPid: pid)
+}
+
+/// The last check before the copy is posted: the approved app is still in
+/// front, its approved window is still focused and the checked element still
+/// holds focus.
+private func requireUnchangedTarget(_ app: AXUIElement, pid: pid_t, windowKey: String, focused: AXUIElement) {
   requireApprovedTarget(app, pid: pid, windowKey: windowKey)
-  requireVerifiedSafeFocus(app)
-  postCopyShortcut()
+  guard
+    let now = element(checkedAttribute(app, kAXFocusedUIElementAttribute as CFString)),
+    CFEqual(now, focused) || focusDelegates(from: now, to: focused)
+  else {
+    fail("The focused element changed", code: windowChangedExitCode)
+  }
+}
+
+/// Whether focus delegated from start reaches target.
+private func focusDelegates(from start: AXUIElement, to target: AXUIElement) -> Bool {
+  var current = start
+  for _ in 0..<8 {
+    guard let next = element(checkedAttribute(current, kAXFocusedUIElementAttribute as CFString)),
+      !CFEqual(next, current)
+    else {
+      return false
+    }
+    if CFEqual(next, target) { return true }
+    current = next
+  }
+  return false
 }

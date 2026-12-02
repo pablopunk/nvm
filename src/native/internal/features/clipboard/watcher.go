@@ -49,8 +49,10 @@ type Watcher struct {
 	mu         sync.Mutex
 	suppressed map[string]time.Time
 	// holds counts the borrows holding the clipboard (watcher_hold.go); ownedCounts are the change counts they made.
-	holds       int
-	ownedCounts map[uint64]struct{}
+	// holdGeneration moves at every hold and release, so a read that a borrow overlapped is never saved.
+	holds          int
+	holdGeneration uint64
+	ownedCounts    map[uint64]struct{}
 	// wake asks the change loop to read once a borrow ends, as the notifications it held back were dropped.
 	wake chan struct{}
 
@@ -205,8 +207,10 @@ func drainNotifications(ch <-chan struct{}) {
 // differs from the previous observation, which drives the poll backoff. notified tells whether a change
 // notification triggered the read, so image reads are not throttled. Nothing is read while a borrow holds the
 // clipboard, or when the change is one a borrow made; a change that moves on while it is read is read again later.
+// A borrow that starts or ends during the read drops it; the next poll reads again.
 func (w *Watcher) pollOnce(notified bool) bool {
-	if w.held() {
+	generation, unheld := w.unheldGeneration()
+	if !unheld {
 		return false
 	}
 	version, versioned := w.changeCount()
@@ -223,7 +227,7 @@ func (w *Watcher) pollOnce(notified bool) bool {
 		w.imageCheckedAt = w.deps.Clock.Now()
 	}
 	candidate := w.readCandidate(state, readImage)
-	if !w.sameChange(version, versioned) {
+	if !w.sameChange(version, versioned) || !w.mayStillSave(generation, version, versioned) {
 		return true
 	}
 	id := candidateID(candidate)

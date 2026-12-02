@@ -11,9 +11,12 @@ import (
 )
 
 // Reading the selection polls the clipboard for the copy's result: pollAttempts reads, pollInterval apart.
+// A copy sent to a read that then ended may still land: lateCopyPolls more reads keep it out of history and put the
+// clipboard back.
 const (
-	pollAttempts = 40
-	pollInterval = 25 * time.Millisecond
+	pollAttempts  = 40
+	pollInterval  = 25 * time.Millisecond
+	lateCopyPolls = 40
 )
 
 // Reader copies the selection of the source app through the copy gesture and restores the clipboard. Before the

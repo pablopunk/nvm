@@ -47,9 +47,15 @@ type clipboardHistoryHold struct {
 }
 
 // Hold pauses the watcher of the open clipboard history, where one runs.
-func (h clipboardHistoryHold) Hold() func(owned ...uint64) {
+func (h clipboardHistoryHold) Hold() selection.HistoryLease {
 	if clip := h.p.clip; clip != nil && clip.watcher != nil {
 		return clip.watcher.Hold()
 	}
-	return func(...uint64) {}
+	return noClipboardHistory{}
 }
+
+// noClipboardHistory is the lease while no clipboard history runs: there is nothing to pause.
+type noClipboardHistory struct{}
+
+func (noClipboardHistory) Own(uint64) {}
+func (noClipboardHistory) Release()   {}
