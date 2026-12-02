@@ -9,7 +9,60 @@ import (
 	"github.com/pablopunk/nvm/native/internal/platform/fake"
 )
 
+// useInProcessFrontmost replaces the NSWorkspace reader for one test.
+func useInProcessFrontmost(t *testing.T, reader inProcessFrontmostReader) {
+	t.Helper()
+	previous := frontmostInProcess
+	frontmostInProcess = reader
+	t.Cleanup(func() { frontmostInProcess = previous })
+}
+
+// withoutInProcessFrontmost makes NSWorkspace unavailable, so Launch Services answers as it does where AppKit cannot.
+func withoutInProcessFrontmost(t *testing.T) {
+	useInProcessFrontmost(t, func() (platform.WindowApp, bool, bool) { return platform.WindowApp{}, false, false })
+}
+
+func TestFrontmostAppAsksNSWorkspaceWithoutASubprocess(t *testing.T) {
+	useInProcessFrontmost(t, func() (platform.WindowApp, bool, bool) {
+		return platform.WindowApp{PID: 412, BundleID: "com.apple.finder"}, true, true
+	})
+	helper := fake.NewHelper()
+
+	app, found, err := frontmostApp(context.Background(), helper)
+	if err != nil || !found || app.PID != 412 || app.BundleID != "com.apple.finder" {
+		t.Fatalf("frontmostApp() = %+v found=%v err=%v, want Finder (pid 412)", app, found, err)
+	}
+	if calls := helper.Calls(); len(calls) != 0 {
+		t.Fatalf("calls = %+v, want no subprocess", calls)
+	}
+}
+
+func TestFrontmostAppTrustsNSWorkspaceWhenItNamesNoApp(t *testing.T) {
+	useInProcessFrontmost(t, func() (platform.WindowApp, bool, bool) { return platform.WindowApp{}, false, true })
+	helper := fake.NewHelper()
+
+	if _, found, err := frontmostApp(context.Background(), helper); found || err != nil {
+		t.Fatalf("frontmostApp() found=%v err=%v, want no app and no error", found, err)
+	}
+	if calls := helper.Calls(); len(calls) != 0 {
+		t.Fatalf("calls = %+v, want no Launch Services fallback", calls)
+	}
+}
+
+func TestLaunchedAppNeedsAProcessAndABundle(t *testing.T) {
+	if _, ok := launchedApp(0, "com.apple.finder"); ok {
+		t.Fatal("launchedApp(0, ...) is an app; want none")
+	}
+	if _, ok := launchedApp(412, ""); ok {
+		t.Fatal("launchedApp(412, \"\") is an app; want none")
+	}
+	if app, ok := launchedApp(412, "com.apple.finder"); !ok || app.PID != 412 {
+		t.Fatalf("launchedApp(412, finder) = %+v, %v", app, ok)
+	}
+}
+
 func TestFrontmostAppNamesTheAppLaunchServicesReportsInFront(t *testing.T) {
+	withoutInProcessFrontmost(t)
 	helper := fake.NewHelper()
 	helper.Script(lsappinfoPath,
 		fake.HelperScript{Stdout: []byte("ASN:0x0-0x1d01d:\n")},
@@ -29,6 +82,7 @@ func TestFrontmostAppNamesTheAppLaunchServicesReportsInFront(t *testing.T) {
 }
 
 func TestFrontmostAppIsAbsentWhenLaunchServicesNamesNoApp(t *testing.T) {
+	withoutInProcessFrontmost(t)
 	helper := fake.NewHelper()
 	helper.Script(lsappinfoPath, fake.HelperScript{Stdout: []byte("\n")})
 
@@ -42,6 +96,7 @@ func TestFrontmostAppIsAbsentWhenLaunchServicesNamesNoApp(t *testing.T) {
 }
 
 func TestFrontmostAppIsAFailedWindowCallWhenLsappinfoExitsWithAnError(t *testing.T) {
+	withoutInProcessFrontmost(t)
 	helper := fake.NewHelper()
 	helper.Script(lsappinfoPath, fake.HelperScript{ExitCode: 1})
 
@@ -53,6 +108,7 @@ func TestFrontmostAppIsAFailedWindowCallWhenLsappinfoExitsWithAnError(t *testing
 }
 
 func TestFrontmostAppIsAFailedWindowCallAtTheCaptureDeadline(t *testing.T) {
+	withoutInProcessFrontmost(t)
 	helper := fake.NewHelper()
 	helper.Script(lsappinfoPath, fake.HelperScript{Timeout: true})
 
@@ -64,6 +120,7 @@ func TestFrontmostAppIsAFailedWindowCallAtTheCaptureDeadline(t *testing.T) {
 }
 
 func TestFrontmostAppNeverEnumeratesWindows(t *testing.T) {
+	withoutInProcessFrontmost(t)
 	helper := fake.NewHelper()
 	helper.Script(lsappinfoPath,
 		fake.HelperScript{Stdout: []byte("ASN:0x0-0x2:\n")},

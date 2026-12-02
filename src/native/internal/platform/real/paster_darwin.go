@@ -85,7 +85,7 @@ func keystrokeGesture(ctx context.Context, helper platform.Helper, expectedAppID
 	return nil
 }
 
-// frontmostAppID names the bundle in front through Launch Services, or "" when Nevermind itself has the keyboard.
+// frontmostAppID names the bundle in front, or "" when Nevermind itself has the keyboard.
 func frontmostAppID(ctx context.Context, helper platform.Helper, ownPID int) (string, error) {
 	app, found, err := frontmostApp(ctx, helper)
 	return frontmostIdentityOf(app, found, ownPID), err

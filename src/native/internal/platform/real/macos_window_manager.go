@@ -177,7 +177,7 @@ func (m macWindows) FocusedWindow(ctx context.Context, pid int) (platform.Window
 	return window.PlatformWindow(pid, "", 0), nil
 }
 
-// Frontmost names the app in front from Launch Services, as the Electron app does. The window listing has no
+// Frontmost names the app in front from NSWorkspace, Launch Services where it cannot. The window listing has no
 // usable front app: its first window is often a system window that no listed app owns.
 func (m macWindows) Frontmost(ctx context.Context) (platform.WindowApp, bool, error) {
 	return frontmostApp(ctx, m.helper)

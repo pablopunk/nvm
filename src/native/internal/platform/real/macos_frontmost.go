@@ -17,9 +17,24 @@ var (
 	lsappinfoPID      = regexp.MustCompile(`(?:"pid"|\bpid)\s*=\s*(\d+)`)
 )
 
-// frontmostApp names the application in front, as Launch Services reports it. It lists no windows, so it is quick
-// enough for the palette's summon, and a system window such as the menu bar cannot stand in for the app.
+// inProcessFrontmostReader names the application in front without a subprocess, or reports that it cannot.
+type inProcessFrontmostReader func() (app platform.WindowApp, found, available bool)
+
+// frontmostInProcess is the reader frontmostApp asks first; tests replace it with a fake.
+var frontmostInProcess inProcessFrontmostReader = workspaceFrontmostApp
+
+// frontmostApp names the application in front. NSWorkspace answers in process, so the palette's summon does not wait
+// on a subprocess before it paints; Launch Services answers only where NSWorkspace cannot.
 func frontmostApp(ctx context.Context, helper platform.Helper) (platform.WindowApp, bool, error) {
+	if app, found, available := frontmostInProcess(); available {
+		return app, found, nil
+	}
+	return launchServicesFrontmostApp(ctx, helper)
+}
+
+// launchServicesFrontmostApp names the application in front, as Launch Services reports it. It lists no windows, and
+// a system window such as the menu bar cannot stand in for the app.
+func launchServicesFrontmostApp(ctx context.Context, helper platform.Helper) (platform.WindowApp, bool, error) {
 	asn, err := runLsappinfo(ctx, helper, "front")
 	if err != nil || asn == "" {
 		return platform.WindowApp{}, false, err
@@ -55,7 +70,12 @@ func parseLsappinfoApp(output string) (platform.WindowApp, bool) {
 	if match := lsappinfoPID.FindStringSubmatch(output); match != nil {
 		pid, _ = strconv.Atoi(match[1])
 	}
-	if bundleID == "" || pid == 0 {
+	return launchedApp(pid, bundleID)
+}
+
+// launchedApp is an app the window commands can act on: one with both a process ID and a bundle identifier.
+func launchedApp(pid int, bundleID string) (platform.WindowApp, bool) {
+	if bundleID == "" || pid <= 0 {
 		return platform.WindowApp{}, false
 	}
 	return platform.WindowApp{PID: pid, BundleID: bundleID}, true
