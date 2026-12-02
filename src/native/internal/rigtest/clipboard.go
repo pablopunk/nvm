@@ -12,25 +12,51 @@ import (
 
 const (
 	clipboardSetTimeout = 5 * time.Second
-	// xclip serves the selection from a forked child; -loops bounds how long that child lives.
-	clipboardServeLoops = "200"
+	// xclip serves the selection from a forked child; -loops bounds how long that child lives. Every read is one loop,
+	// and a journey reads every pollInterval for up to clipWait (200 reads), so the child outlives a full wait and a
+	// failed check reports what the clipboard held instead of an empty selection.
+	clipboardServeLoops = "1000"
 )
 
 // concealedTarget is the X11 target a password manager offers with a copy (the KDE hint, which KeePassXC and
 // similar tools advertise). The app treats a clipboard that offers it as concealed and never reads its text.
 const concealedTarget = "x-kde-passwordManagerHint"
 
-// ClipboardSet puts text on the CLIPBOARD selection with xclip. xclip forks a child to keep serving
-// the selection, so the call returns once the parent exits. The child is detached (its own session,
-// no inherited pipes) so this never holds the test's terminal or output.
+// ClipboardSet puts text on the CLIPBOARD selection with xclip and returns once the selection serves it. xclip forks
+// a child to keep serving the selection. The child is detached (its own session, no inherited pipes) so this never
+// holds the test's terminal or output.
 func (a *App) ClipboardSet(text string) error {
-	return a.clipboardServe(text, "-i")
+	if err := a.clipboardServe(text, "-i"); err != nil {
+		return err
+	}
+	return a.awaitClipboardServes(text)
 }
 
 // ClipboardSetConcealed puts text on the CLIPBOARD selection as a password manager copy: the only target the
 // selection offers is the concealed hint, so the text is not plain text to any reader that ignores the hint.
 func (a *App) ClipboardSetConcealed(text string) error {
-	return a.clipboardServe(text, "-t", concealedTarget, "-i")
+	if err := a.clipboardServe(text, "-t", concealedTarget, "-i"); err != nil {
+		return err
+	}
+	return a.awaitClipboardServes(text, "-t", concealedTarget)
+}
+
+// awaitClipboardServes waits until reading the CLIPBOARD selection (with readArgs) returns text. xclip 0.13 asks for
+// the selection and forks before Xlib sends the request, and its parent exits at once, so the child can take the
+// selection only when it first waits for an event, which a loaded machine delays. A late take displaces whatever the
+// app copied in between, and the journey then reads the seeded text instead of the app's copy.
+func (a *App) awaitClipboardServes(text string, readArgs ...string) error {
+	deadline := time.Now().Add(clipboardSetTimeout)
+	for {
+		got, err := a.output("xclip", append([]string{"-selection", "clipboard", "-o"}, readArgs...)...)
+		if err == nil && got == text {
+			return nil
+		}
+		if time.Now().After(deadline) {
+			return fmt.Errorf("xclip never served %q within %s: read %q (err %v)", text, clipboardSetTimeout, got, err)
+		}
+		time.Sleep(pollInterval)
+	}
 }
 
 // clipboardServe runs xclip with args on the CLIPBOARD selection, feeding text on stdin.

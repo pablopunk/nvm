@@ -59,6 +59,7 @@ scripts/boxgo.sh wp03 'RIG_DISPLAY=:95 RIG_ARTIFACTS=/root/wp/wp03-logs NVM_RIG_
 - **The hotkey grab is per display.** Another client holding `Alt+Shift+Space` on the same display receives the key instead of the app. Use a private `RIG_DISPLAY`, or `Options.Hotkey` for a rig that must avoid a shared grab.
 - **The single-instance lock is per user.** MyGo keys it by app name under `XDG_RUNTIME_DIR`, and a second instance would hand over to the first and exit. Each `Launch` uses its own runtime directory.
 - **The tray host must exist before the app starts.** `entrypoint.sh` waits up to 20 seconds for `org.kde.StatusNotifierWatcher` and warns if it never appears.
+- **xclip takes the selection late.** xclip 0.13 forks before Xlib sends its selection request, so the child can take the CLIPBOARD after the parent exits and displace a copy the app made in between. `ClipboardSet` returns only once a read gives back its text, and the child serves more reads than a full `clipWait` of polling, so a failed check shows what the clipboard held.
 - **Software GL.** Xvfb renders with llvmpipe. Frame timings here are not GPU timings, and budgets measured in the rig are not the product's.
 - **Fixed wallpaper and fonts.** The wallpaper is `assets/wall.png`. The image installs DejaVu, Liberation and Noto Color Emoji, the core fonts of the box; text metrics are only checked against those fonts.
 
