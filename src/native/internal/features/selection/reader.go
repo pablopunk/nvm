@@ -1,10 +1,10 @@
 package selection
 
 import (
+	"context"
 	"crypto/rand"
 	"encoding/hex"
 	"errors"
-	"sync"
 	"time"
 
 	"github.com/pablopunk/nvm/native/internal/platform"
@@ -21,7 +21,8 @@ const (
 // landed when the clipboard holds anything else.
 type Reader struct {
 	pending   *clipboardSnapshot
-	mu        sync.Mutex
+	mu        readerLock
+	history   HistoryHold
 	clock     platform.Clock
 	clip      platform.Clipboard
 	selection platform.SelectedText
@@ -31,7 +32,7 @@ type Reader struct {
 
 // NewReader returns a reader over the ports. focus may be nil where the OS has no focus port.
 func NewReader(clock platform.Clock, clip platform.Clipboard, selection platform.SelectedText, focus platform.Focus) *Reader {
-	return &Reader{clock: clock, clip: clip, selection: selection, focus: focus, marker: newMarker}
+	return &Reader{mu: newReaderLock(), clock: clock, clip: clip, selection: selection, focus: focus, marker: newMarker}
 }
 
 // Read returns the text selected in source, or "" when nothing was selected. The OS accessibility API answers first,
@@ -98,17 +99,25 @@ const keyboardWait = time.Second
 // one that never takes the keyboard is ErrKeyboardHeld. An OS without the focus port keeps the keyboard where the
 // palette left it.
 func restoreSource(clock platform.Clock, focus platform.Focus, source platform.FocusTarget) error {
+	return restoreSourceUntil(context.Background(), clock, focus, source)
+}
+
+// restoreSourceUntil is restoreSource that gives up, with ctx's error, once ctx ends.
+func restoreSourceUntil(ctx context.Context, clock platform.Clock, focus platform.Focus, source platform.FocusTarget) error {
 	if source.Window == "" || focus == nil {
-		return nil
+		return ctx.Err()
+	}
+	if err := ctx.Err(); err != nil {
+		return err
 	}
 	if err := focus.Restore(source); errors.Is(err, platform.ErrNotFound) {
 		return ErrSourceGone
 	}
-	return awaitKeyboard(clock, focus, source)
+	return awaitKeyboard(ctx, clock, focus, source)
 }
 
-// awaitKeyboard polls the focus port until source has the keyboard, for at most keyboardWait.
-func awaitKeyboard(clock platform.Clock, focus platform.Focus, source platform.FocusTarget) error {
+// awaitKeyboard polls the focus port until source has the keyboard, for at most keyboardWait or until ctx ends.
+func awaitKeyboard(ctx context.Context, clock platform.Clock, focus platform.Focus, source platform.FocusTarget) error {
 	deadline := clock.Now().Add(keyboardWait)
 	for {
 		if active, err := focus.Active(); err == nil && active.Window == source.Window {
@@ -117,7 +126,19 @@ func awaitKeyboard(clock platform.Clock, focus platform.Focus, source platform.F
 		if !clock.Now().Before(deadline) {
 			return ErrKeyboardHeld
 		}
-		<-clock.After(pollInterval)
+		if err := waitPoll(ctx, clock); err != nil {
+			return err
+		}
+	}
+}
+
+// waitPoll waits one poll interval, or returns ctx's error once ctx ends.
+func waitPoll(ctx context.Context, clock platform.Clock) error {
+	select {
+	case <-clock.After(pollInterval):
+		return nil
+	case <-ctx.Done():
+		return ctx.Err()
 	}
 }
 

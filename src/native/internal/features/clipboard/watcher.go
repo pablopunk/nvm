@@ -48,6 +48,11 @@ type Watcher struct {
 
 	mu         sync.Mutex
 	suppressed map[string]time.Time
+	// holds counts the borrows holding the clipboard (watcher_hold.go); ownedCounts are the change counts they made.
+	holds       int
+	ownedCounts map[uint64]struct{}
+	// wake asks the change loop to read once a borrow ends, as the notifications it held back were dropped.
+	wake chan struct{}
 
 	// lastID is the ID of the last entry captured or suppressed; the same content is never captured twice.
 	lastID string
@@ -63,7 +68,7 @@ type Watcher struct {
 // NewWatcher returns a watcher for deps. It uses change notification when the capability is supported and
 // the clipboard returns a channel, and polling otherwise.
 func NewWatcher(deps WatcherDeps) *Watcher {
-	w := &Watcher{deps: deps, suppressed: map[string]time.Time{}}
+	w := &Watcher{deps: deps, suppressed: map[string]time.Time{}, ownedCounts: map[uint64]struct{}{}, wake: make(chan struct{}, 1)}
 	w.rich, _ = deps.Clipboard.(platform.RichClipboard)
 	if deps.Capabilities.Supported(platform.CapabilityClipboardChanged) {
 		w.notify = deps.Clipboard.Changed()
@@ -142,6 +147,7 @@ func (w *Watcher) runOnChange(ctx context.Context) {
 		case <-ctx.Done():
 			return
 		case <-w.notify:
+		case <-w.wake:
 		}
 		select {
 		case <-ctx.Done():
@@ -197,8 +203,16 @@ func drainNotifications(ch <-chan struct{}) {
 
 // pollOnce reads the clipboard once and captures the content when it is new. It reports whether the content
 // differs from the previous observation, which drives the poll backoff. notified tells whether a change
-// notification triggered the read, so image reads are not throttled.
+// notification triggered the read, so image reads are not throttled. Nothing is read while a borrow holds the
+// clipboard, or when the change is one a borrow made; a change that moves on while it is read is read again later.
 func (w *Watcher) pollOnce(notified bool) bool {
+	if w.held() {
+		return false
+	}
+	version, versioned := w.changeCount()
+	if versioned && w.isOwnedChange(version) {
+		return false
+	}
 	state := w.readFormats()
 	if state.concealed() {
 		w.logDropped("concealed")
@@ -209,6 +223,9 @@ func (w *Watcher) pollOnce(notified bool) bool {
 		w.imageCheckedAt = w.deps.Clock.Now()
 	}
 	candidate := w.readCandidate(state, readImage)
+	if !w.sameChange(version, versioned) {
+		return true
+	}
 	id := candidateID(candidate)
 	changed := w.observe(id)
 	w.capture(candidate)

@@ -39,6 +39,12 @@ func (h *recordingHandoff) WhileAway(_ context.Context, _ Summon, read func() er
 	return err
 }
 
+// nameEditorWindow names the editor's focused window, as the window system does when the question is asked.
+func nameEditorWindow(_ context.Context, summon Summon) Summon {
+	summon.Window, summon.WindowTitle = "7:700", "Draft.txt"
+	return summon
+}
+
 // summonsRig is summons over the engine Fix with AI uses, with the palette holding the keyboard.
 type summonsRig struct {
 	set     *fake.Set
@@ -54,7 +60,7 @@ func newSummonsRig(t *testing.T) summonsRig {
 		Source: func() platform.FocusTarget { return editorWindow }})
 	engine.reader.marker = func() string { return "__MARKER__" }
 	handoff := &recordingHandoff{focus: set.Focus}
-	summons := NewSummons(engine, handoff, nil)
+	summons := NewSummons(engine, handoff, nameEditorWindow)
 	summons.Begin(editorApp, editorWindow)
 	return summonsRig{set: set, handoff: handoff, summons: summons}
 }
@@ -212,5 +218,48 @@ func TestTheNamerNamesTheWindow(t *testing.T) {
 	summons.Begin(editorApp, editorWindow)
 	if summon, err := summons.Current(); err != nil || summon.WindowTitle != "Draft.txt" {
 		t.Fatalf("Current = %+v, %v", summon, err)
+	}
+}
+
+// Finding 1: a question that could not name the window reads nothing, and neither does one for another app.
+func TestAReadNeedsTheWindowAndAppTheQuestionNamed(t *testing.T) {
+	r := newSummonsRig(t)
+	r.set.SelectedText.SelectAccessible("private words")
+	summon, err := r.summons.Current()
+	if err != nil {
+		t.Fatal(err)
+	}
+	unnamed := summon
+	unnamed.Window = ""
+	if _, err := r.summons.Read(context.Background(), unnamed); !errors.Is(err, ErrFieldUnverified) {
+		t.Fatalf("Read without a window = %v; want ErrFieldUnverified", err)
+	}
+	otherApp := summon
+	otherApp.App.PID = 8
+	if _, err := r.summons.Read(context.Background(), otherApp); !errors.Is(err, ErrSummonChanged) {
+		t.Fatalf("Read for another app = %v; want ErrSummonChanged", err)
+	}
+	if r.set.SelectedText.AccessibleReads() != 0 || len(r.handoff.steps) != 0 {
+		t.Fatal("a refused read reached the app")
+	}
+	text, err := r.summons.Read(context.Background(), summon)
+	if err != nil || text != "private words" {
+		t.Fatalf("Read = %q, %v", text, err)
+	}
+	if targets := r.set.SelectedText.GuardedTargets(); len(targets) != 1 || targets[0] != (platform.SelectionTarget{PID: 7, Window: "7:700"}) {
+		t.Fatalf("guarded targets = %v; want the named window", targets)
+	}
+}
+
+// Finding 5: IsCurrent is what the handoff asks before it hides the palette.
+func TestIsCurrentFollowsTheRunningSummon(t *testing.T) {
+	r := newSummonsRig(t)
+	summon, _ := r.summons.Current()
+	if !r.summons.IsCurrent(summon.Generation) {
+		t.Fatal("the running summon is not current")
+	}
+	r.summons.Begin(editorApp, editorWindow)
+	if r.summons.IsCurrent(summon.Generation) {
+		t.Fatal("a summon replaced by a new one is still current")
 	}
 }

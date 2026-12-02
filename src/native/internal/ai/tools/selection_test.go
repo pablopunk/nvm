@@ -39,7 +39,7 @@ func summonsOver(text string) selectionWorld {
 		Focus: set.Focus, Source: func() platform.FocusTarget { return editorWindow }})
 	away := &paletteAway{}
 	summons := selection.NewSummons(engine, away, func(_ context.Context, summon selection.Summon) selection.Summon {
-		summon.WindowTitle = "Draft.txt"
+		summon.Window, summon.WindowTitle = "7:700", "Draft.txt"
 		return summon
 	})
 	summons.Begin(editorApp, editorWindow)

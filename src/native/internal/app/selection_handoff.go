@@ -25,9 +25,9 @@ type selectionHandoff struct {
 }
 
 // WhileAway lends the palette's keyboard for read, and takes it back however read ends. A palette that is no longer
-// presented has no summon to read for.
+// presented over summon has no keyboard to lend for it.
 func (h selectionHandoff) WhileAway(ctx context.Context, summon selection.Summon, read func() error) error {
-	lease, lent := h.p.lendPaletteKeyboard(ctx)
+	lease, lent := h.p.lendPaletteKeyboard(ctx, summon.Generation)
 	if !lent {
 		return selection.ErrSummonChanged
 	}
@@ -45,13 +45,18 @@ type lentKeyboard struct {
 }
 
 // lendPaletteKeyboard hides the palette on the UI thread without ending its summon, and waits for it, or until ctx
-// ends.
-func (p *App) lendPaletteKeyboard(ctx context.Context) (palette.Lease, bool) {
+// ends. The UI thread checks, right before it hides the palette, that ctx still lasts and that generation is still
+// the running summon, so a read that was cancelled or outlived never hides a palette opened since.
+func (p *App) lendPaletteKeyboard(ctx context.Context, generation uint64) (palette.Lease, bool) {
 	if p.Palette == nil {
 		return palette.Lease{}, false
 	}
 	done := make(chan lentKeyboard, 1)
 	p.onUI(func() {
+		if ctx.Err() != nil || !p.summons().IsCurrent(generation) {
+			done <- lentKeyboard{}
+			return
+		}
 		lease, ok := p.LendKeyboard()
 		done <- lentKeyboard{lease: lease, ok: ok}
 	})

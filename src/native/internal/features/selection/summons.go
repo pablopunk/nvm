@@ -18,7 +18,10 @@ type Summon struct {
 	App        platform.WindowApp
 	// Source is the window the keyboard goes back to before the read, where the OS has a focus port; elsewhere the
 	// app in front keeps the keyboard once the palette hides.
-	Source      platform.FocusTarget
+	Source platform.FocusTarget
+	// Window is the key of the app's focused window when the question was asked, and WindowTitle its title. The read
+	// the user allows reads that window alone: the native read and copy check it immediately before they act.
+	Window      string
 	WindowTitle string
 }
 
@@ -33,10 +36,10 @@ func (s Summon) DisplayName() string {
 	return "the app in front"
 }
 
-// SourceReader reads the text selected in a window: the engine Fix with AI and the extension API read through, so
-// every selection read shares one reader and one clipboard save-and-restore.
+// SourceReader reads the text selected in an approved app and window: the engine Fix with AI and the extension API
+// read through, so every selection read shares one reader and one clipboard lock.
 type SourceReader interface {
-	TextFrom(source platform.FocusTarget) (string, error)
+	GuardedText(ctx context.Context, read GuardedRead) (string, error)
 }
 
 // Handoff hides the palette without ending its summon while read runs, so the summon's app has the keyboard, then
@@ -99,6 +102,14 @@ func (s *Summons) endLocked() {
 	s.current.cancel()
 }
 
+// IsCurrent reports whether generation is the running summon's. The handoff asks it on the UI thread right before it
+// hides the palette, so a read outlived by its summon never hides a palette opened since.
+func (s *Summons) IsCurrent(generation uint64) bool {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.current != nil && !s.current.ended && s.current.summon.Generation == generation
+}
+
 // Current returns the running summon, with its app and window named for the question.
 func (s *Summons) Current() (Summon, error) {
 	s.mu.Lock()
@@ -113,22 +124,31 @@ func (s *Summons) Current() (Summon, error) {
 	return s.namer(record.ctx, record.summon), nil
 }
 
-// Read gives the keyboard to the app of summon, once summon is still the running one, reads its selection through
-// the shared reader and gives the keyboard back to the palette. Text read after the summon ended is dropped.
+// Read gives the keyboard to the app of summon, once summon is still the running one, reads the selection of the
+// window the question named through the shared reader and gives the keyboard back to the palette. Text read after
+// the summon ended is dropped.
 func (s *Summons) Read(ctx context.Context, summon Summon) (string, error) {
 	record, err := s.admit(summon)
 	if err != nil {
 		return "", err
 	}
+	if summon.Window == "" {
+		return "", ErrFieldUnverified
+	}
 	readCtx, cancel := boundToSummon(ctx, record.ctx)
 	defer cancel()
+	read := GuardedRead{
+		Source:       record.summon.Source,
+		Target:       platform.SelectionTarget{PID: record.summon.App.PID, Window: summon.Window},
+		StillCurrent: func() error { return s.stillRunning(record) },
+	}
 	var text string
 	err = s.handoff.WhileAway(readCtx, record.summon, func() error {
-		if s.hasEnded(record) {
-			return ErrSummonChanged
+		if err := s.stillRunning(record); err != nil {
+			return err
 		}
 		var readErr error
-		text, readErr = s.reader.TextFrom(record.summon.Source)
+		text, readErr = s.reader.GuardedText(readCtx, read)
 		return readErr
 	})
 	if s.hasEnded(record) {
@@ -140,11 +160,12 @@ func (s *Summons) Read(ctx context.Context, summon Summon) (string, error) {
 	return text, nil
 }
 
-// admit returns the record of summon when it is still the running one.
+// admit returns the record of summon when it is still the running one, over the same app.
 func (s *Summons) admit(summon Summon) (*summonRecord, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	if s.current == nil || s.current.ended || s.current.summon.Generation != summon.Generation {
+	if s.current == nil || s.current.ended || s.current.summon.Generation != summon.Generation ||
+		s.current.summon.App.PID != summon.App.PID {
 		return nil, ErrSummonChanged
 	}
 	return s.current, nil
@@ -158,6 +179,14 @@ func boundToSummon(ctx, summon context.Context) (context.Context, context.Cancel
 		stopFollowing()
 		cancel()
 	}
+}
+
+// stillRunning is ErrSummonChanged once record's summon ended.
+func (s *Summons) stillRunning(record *summonRecord) error {
+	if s.hasEnded(record) {
+		return ErrSummonChanged
+	}
+	return nil
 }
 
 func (s *Summons) hasEnded(record *summonRecord) bool {
@@ -175,6 +204,8 @@ func readError(err error) error {
 		return ErrSelectionDenied
 	case errors.Is(err, platform.ErrConflict):
 		return ErrSourceNotInFront
+	case errors.Is(err, platform.ErrUnverifiedTarget):
+		return ErrFieldUnverified
 	}
 	return err
 }

@@ -20,6 +20,7 @@ func (p *App) extensionSelection() *selection.Engine {
 			Paster:        p.ports.Paster,
 			Focus:         p.focusOption(),
 			Source:        p.summonedSource,
+			History:       clipboardHistoryHold{p: p},
 		})
 	})
 	return p.selectionEngine
@@ -37,4 +38,18 @@ func (p *App) summonedSource() platform.FocusTarget {
 		return platform.FocusTarget{PID: record.target.PID}
 	}
 	return platform.FocusTarget{}
+}
+
+// clipboardHistoryHold pauses the app's clipboard history while a guarded selection read borrows the clipboard. It
+// looks the history up at each hold, as the history opens after the engine is made.
+type clipboardHistoryHold struct {
+	p *App
+}
+
+// Hold pauses the watcher of the open clipboard history, where one runs.
+func (h clipboardHistoryHold) Hold() func(owned ...uint64) {
+	if clip := h.p.clip; clip != nil && clip.watcher != nil {
+		return clip.watcher.Hold()
+	}
+	return func(...uint64) {}
 }

@@ -26,6 +26,8 @@ type Deps struct {
 	Focus         platform.Focus
 	Source        func() platform.FocusTarget
 	RestoreDelay  time.Duration
+	// History pauses Nevermind's own clipboard history while a guarded read borrows the clipboard. It may be nil.
+	History HistoryHold
 }
 
 // Engine reads, replaces and undoes the selection of the source window. It remembers the window the last replacement
@@ -43,7 +45,9 @@ func New(deps Deps) *Engine {
 	if deps.RestoreDelay == 0 {
 		deps.RestoreDelay = DefaultRestoreDelay
 	}
-	return &Engine{deps: deps, reader: NewReader(deps.Clock, deps.Clipboard, deps.SelectedText, deps.Focus)}
+	reader := NewReader(deps.Clock, deps.Clipboard, deps.SelectedText, deps.Focus)
+	reader.history = deps.History
+	return &Engine{deps: deps, reader: reader}
 }
 
 // Text returns the text selected in the source window and whether there was any. The clipboard is put back as it was.
@@ -55,10 +59,10 @@ func (e *Engine) Text() (string, bool, error) {
 	return text, text != "", nil
 }
 
-// TextFrom returns the text selected in source, read like Text. The built-in AI's read_selection names the window of
-// the summon its question was asked in.
-func (e *Engine) TextFrom(source platform.FocusTarget) (string, error) {
-	return e.reader.Read(source)
+// GuardedText returns the text selected in the app and window the user approved a read of, by the stricter rules of
+// ReadGuarded. The built-in AI's read_selection reads through it.
+func (e *Engine) GuardedText(ctx context.Context, read GuardedRead) (string, error) {
+	return e.reader.ReadGuarded(ctx, read)
 }
 
 // Files reads paths from the captured source without changing focus or the clipboard.

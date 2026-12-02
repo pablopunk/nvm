@@ -13,11 +13,15 @@ import (
 // selectionNameTimeout bounds the naming of the summon's window for the question about a read.
 const selectionNameTimeout = 500 * time.Millisecond
 
-// selectionReadable reports whether this computer can read the selection of the app a summon opened over: where the
-// copy gesture Fix with AI reads through can run.
+// selectionReadable reports whether the built-in AI may read the selection of the app a summon opened over: only
+// where the copy gesture runs with the guarded checks, the approved app and window checked natively before the read
+// and the copy, a positive check that the focused field is not a password field, and a clipboard change counter.
+// Today that is macOS alone; X11 has no check of the focused field. Fix with AI keeps its own gate.
 func (p *App) selectionReadable() bool {
 	return p.ports.SelectedText != nil && p.ports.Clipboard != nil &&
-		p.ports.Capabilities.Supported(platform.CapabilitySelectionCopy)
+		p.ports.Capabilities.Supported(platform.CapabilitySelectionCopy) &&
+		p.ports.Capabilities.Supported(platform.CapabilitySelectionGuardedRead) &&
+		selection.SupportsGuardedRead(p.ports.SelectedText, p.ports.Clipboard)
 }
 
 // summons is the app each summon opened over, read through the shared selection engine, made on first use.
@@ -55,7 +59,7 @@ func (p *App) nameSelectionSummon(ctx context.Context, summon selection.Summon) 
 	if summon.App.Name == "" {
 		summon.App.Name = window.AppName
 	}
-	summon.WindowTitle = window.Title
+	summon.Window, summon.WindowTitle = window.Key, window.Title
 	return summon
 }
 
