@@ -152,7 +152,7 @@ func (g *gate) verdict(r rule, scope string, step agent.SubCall, disclosure bool
 		return outcomeCancelled
 	}
 	if disclosure {
-		return g.ask(step)
+		return g.askDisclosure(r, scope, step)
 	}
 	if !r.asks() {
 		return outcomeRan
@@ -165,6 +165,19 @@ func (g *gate) verdict(r rule, scope string, step agent.SubCall, disclosure bool
 	}
 	answer := g.ask(step)
 	g.keepAnswer(r.class, scope, answer)
+	return answer
+}
+
+// askDisclosure asks about a call that may disclose the turn's private data. Every call asks, as an earlier allow
+// covered a turn that had not read it yet, but a decline holds: the same question is not put again after a no.
+func (g *gate) askDisclosure(r rule, scope string, step agent.SubCall) outcome {
+	if allowed, answered := g.earlierAnswer(scope); answered && !allowed {
+		return outcomeDeclinedEarlier
+	}
+	answer := g.ask(step)
+	if answer == outcomeDeclined {
+		g.keepAnswer(r.class, scope, answer)
+	}
 	return answer
 }
 

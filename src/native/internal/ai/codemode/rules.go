@@ -53,8 +53,8 @@ type rule struct {
 	asksEveryTime bool
 	// indexClass, when set, is the class the capability index shows for a call the host classifies.
 	indexClass string
-	// scopeIgnoresArguments has an answer cover the scope classify names alone, such as a palette item's stable target,
-	// so a decline holds through a new ref of the same item.
+	// scopeIgnoresArguments has an answer cover the scope classify names alone, whatever the operation and arguments,
+	// such as a palette item's stable target, so a decline holds through a new ref and another way to open the same item.
 	scopeIgnoresArguments bool
 }
 
@@ -91,7 +91,7 @@ func notesRules() map[key]rule {
 // ignores them, the call's arguments.
 func (r rule) answerScope(k key, scope string, call protocol.ServiceCall) string {
 	if r.scopeIgnoresArguments {
-		return answerScope(k, scope, protocol.ServiceCall{})
+		return answerScope(key{service: k.service}, scope, protocol.ServiceCall{})
 	}
 	return answerScope(k, scope, call)
 }

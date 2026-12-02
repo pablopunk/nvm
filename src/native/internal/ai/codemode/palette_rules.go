@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"strings"
 
 	"github.com/pablopunk/nvm/native/internal/ai/agent"
 	"github.com/pablopunk/nvm/native/internal/ext/api"
@@ -143,8 +144,10 @@ func classifyPaletteOpen(g *gate) (Class, string) {
 		class, promptFingerprint(plan.prompt))
 }
 
-// promptFingerprint names a prompt in an answer's scope without keeping its words there.
+// promptFingerprint names a prompt in an answer's scope without keeping its words there. It names the prompt as the
+// composer sends it, trimmed, so a blank prompt is the same question as an Open.
 func promptFingerprint(prompt string) string {
+	prompt = strings.TrimSpace(prompt)
 	if prompt == "" {
 		return ""
 	}

@@ -50,6 +50,9 @@ func (p *App) findPaletteTarget(identity string) (paletteTarget, bool) {
 func (p *App) hostCommandTargets() []paletteTarget {
 	var targets []paletteTarget
 	for _, cmd := range p.commands() {
+		if isMenuBarToggle(cmd) {
+			continue
+		}
 		cmd := cmd
 		identity := hostCommandIdentity(cmd)
 		targets = append(targets, paletteTarget{
@@ -66,6 +69,12 @@ func (p *App) hostCommandTargets() []paletteTarget {
 	return targets
 }
 
+// isMenuBarToggle reports a menu bar show or hide row. The catalog leaves them out: which way one goes is decided when
+// it runs, not when the user approves it, and showing an item runs the extension's menu bar renderer.
+func isMenuBarToggle(cmd command) bool {
+	return strings.HasPrefix(cmd.ID, menuBarToggleIDPrefix)
+}
+
 // hostCommandIdentity names a command of Nevermind by its stable id, or by its title when it has none.
 func hostCommandIdentity(cmd command) string {
 	if cmd.ID != "" {
@@ -74,15 +83,15 @@ func hostCommandIdentity(cmd command) string {
 	return "nevermind:title:" + cmd.Title
 }
 
-// extensionCommandTargets are the commands the running extensions declared, as the manager cached them, that the root
-// lists for a query.
+// extensionCommandTargets are the commands the running extensions declared, as the manager already knows them, that the
+// root lists for a query. Reading them never schedules discovery or a refresh, so a search runs no extension code.
 func (p *App) extensionCommandTargets() []paletteTarget {
 	m := p.extensionManager()
 	if m == nil {
 		return nil
 	}
 	var targets []paletteTarget
-	for _, result := range m.CachedCommands() {
+	for _, result := range m.KnownCommands() {
 		if result.Failure != nil || isCommandPlacedBuiltIn(result.ExtensionID) || compatibilityReplacesUpdateRows(p, result.ExtensionID) {
 			continue
 		}

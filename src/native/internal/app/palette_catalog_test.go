@@ -179,3 +179,50 @@ func TestPaletteOpenRunsOnlyOnTheApprovedPage(t *testing.T) {
 		t.Fatalf("the palette shows %q; want Keyboard Shortcuts above the approved page", top.Title)
 	}
 }
+
+// A menu bar show or hide toggle is not in the catalog: which way it goes is decided when it runs, and showing an item
+// runs the extension's menu bar renderer.
+func TestPaletteCatalogLeavesOutMenuBarToggles(t *testing.T) {
+	p := goldenPalette(t)
+	var toggles []string
+	for _, cmd := range p.commands() {
+		if isMenuBarToggle(cmd) {
+			toggles = append(toggles, cmd.Title)
+		}
+	}
+	if len(toggles) == 0 {
+		t.Fatal("the golden palette has no menu bar toggle to leave out")
+	}
+	for _, title := range toggles {
+		for _, hit := range p.paletteHost().Search(context.Background(), title) {
+			if strings.HasPrefix(hit.Target.Identity, "nevermind:"+menuBarToggleIDPrefix) || hit.Item.Title == title {
+				t.Fatalf("a search for %q found the menu bar toggle %+v", title, hit)
+			}
+		}
+	}
+	for _, hit := range p.paletteHost().Search(context.Background(), "menu bar") {
+		if strings.HasPrefix(hit.Target.Identity, "nevermind:"+menuBarToggleIDPrefix) {
+			t.Fatalf("a search for menu bar found %+v", hit)
+		}
+	}
+}
+
+// Leaving the approved page and coming back to it is a new presentation of that page: the open allowed before is refused.
+func TestPaletteOpenIsRefusedAfterLeavingAndReturningToThePage(t *testing.T) {
+	p, _ := shownPaletteInTestWindow(t)
+	host := p.paletteHost()
+	ctx := context.Background()
+	approved, err := host.Prepare(ctx, paletteHitTitled(t, p, "keyboard shortcuts", "Keyboard Shortcuts").Target)
+	if err != nil {
+		t.Fatal(err)
+	}
+	below := p.Palette.Top()
+	p.Palette.Push(&palette.View{Title: "Elsewhere", Search: func(string) []search.Item { return nil }})
+	p.Palette.PopPage()
+	if p.Palette.Top() != below {
+		t.Fatal("popping did not return to the approved page")
+	}
+	if err := host.Open(ctx, approved, ""); !errors.Is(err, errPalettePageLeft) {
+		t.Fatalf("open after leaving and returning to the page = %v", err)
+	}
+}
