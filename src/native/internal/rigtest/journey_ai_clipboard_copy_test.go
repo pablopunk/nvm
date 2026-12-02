@@ -48,11 +48,8 @@ func TestJourneyAIFindsAClipboardItemAndCopiesItBack(t *testing.T) {
 	app, fake := launchSignedInWithScript(t, "", scriptOf(
 		programTurn(t, "call_copy_back", copyFoundClipboardItem(aiCopyBackQuery), aiCopyDone),
 	))
-	must(t, app.ClipboardSet(beta))
-	must(t, app.ClipboardSet(alpha))
-	openRootCommand(t, app, "Clipboard History", "Search Clipboard History")
-	waitForRow(t, app, beta, clipWait)
-	hidePalette(t, app)
+	copyIntoHistory(t, app, beta)
+	copyIntoHistory(t, app, alpha)
 
 	askFirstQuestion(t, app, "Find my rig beta copy and put it back on the clipboard")
 	waitForApproval(t, app, clipboardSearchQuestion(aiCopyBackQuery))
@@ -67,6 +64,15 @@ func TestJourneyAIFindsAClipboardItemAndCopiesItBack(t *testing.T) {
 	}
 	modelNeverReceived(t, fake, aiPrivateTurnRefusal)
 	shoot(t, app, "ai-clipboard-copy-back-3-copied")
+}
+
+// copyIntoHistory copies text and waits until the clipboard history shows it, so the next copy does not replace it unseen.
+func copyIntoHistory(t *testing.T, app *App, text string) {
+	t.Helper()
+	must(t, app.ClipboardSet(text))
+	openRootCommand(t, app, "Clipboard History", "Search Clipboard History")
+	waitForRow(t, app, text, clipWait)
+	hidePalette(t, app)
 }
 
 // TestJourneyAIProgramClipboardReadStopsExtensionTools: a program reads the clipboard history, which the user allows,
