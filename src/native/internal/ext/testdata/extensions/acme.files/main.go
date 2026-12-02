@@ -26,6 +26,16 @@ var checks = map[string]func(api.Context) string{
 	"write":     writeCheck,
 	"quicklook": quickLookCheck,
 	"pictures":  picturesCheck,
+	"move":      moveFromSearchCheck,
+}
+
+// RunAction tries the AI-only file changes from an action, as a palette action or a scheduled job runs it. The host
+// must refuse both whatever the extension declares; the toast says what it answered.
+func RunAction(ctx api.Context, in api.Invocation) (api.Result, error) {
+	files := ctx.Desktop().Files()
+	_, moveErr := files.Move(notePath(ctx, "todo.txt"), notePath(ctx, "moved.txt"))
+	trashErr := files.Trash(notePath(ctx, "todo.txt"))
+	return api.Result{Toast: &api.Toast{Message: fmt.Sprintf("move refused=%t trash refused=%t", moveErr != nil, trashErr != nil)}}, nil
 }
 
 // notePath is the note the fixture reads and writes beside: under the first index root, which the test makes its own
@@ -97,4 +107,12 @@ func firstName(files []api.IndexedFile) string {
 		return "none"
 	}
 	return files[0].Name
+}
+
+// moveFromSearchCheck tries a move while the host searches, which no user chose, so the host must refuse it.
+func moveFromSearchCheck(ctx api.Context) string {
+	if _, err := ctx.Desktop().Files().Move(notePath(ctx, "todo.txt"), notePath(ctx, "moved.txt")); err != nil {
+		return "move refused=true"
+	}
+	return "move refused=false"
 }

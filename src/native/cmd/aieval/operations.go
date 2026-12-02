@@ -5,6 +5,7 @@ import (
 	"go/parser"
 	"go/token"
 	"slices"
+	"strings"
 
 	"github.com/pablopunk/nvm/native/internal/ext/program"
 )
@@ -38,15 +39,21 @@ func isExpectedOperationCall(prompt evalPrompt, call *ast.CallExpr) bool {
 	return isAccessorCallOnContext(method.X, prompt.accessor)
 }
 
+// isAccessorCallOnContext reports whether expression is ctx.<accessor>(), following a chained accessor such as
+// Desktop().Files back to ctx one call at a time.
 func isAccessorCallOnContext(expression ast.Expr, accessor string) bool {
-	call, ok := expression.(*ast.CallExpr)
-	if !ok || len(call.Args) != 0 {
-		return false
+	steps := strings.Split(accessor, "().")
+	for index := len(steps) - 1; index >= 0; index-- {
+		call, ok := expression.(*ast.CallExpr)
+		if !ok || len(call.Args) != 0 {
+			return false
+		}
+		selector, ok := call.Fun.(*ast.SelectorExpr)
+		if !ok || selector.Sel.Name != steps[index] {
+			return false
+		}
+		expression = selector.X
 	}
-	selector, ok := call.Fun.(*ast.SelectorExpr)
-	if !ok || selector.Sel.Name != accessor {
-		return false
-	}
-	receiver, ok := selector.X.(*ast.Ident)
+	receiver, ok := expression.(*ast.Ident)
 	return ok && receiver.Name == "ctx"
 }

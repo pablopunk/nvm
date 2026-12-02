@@ -30,9 +30,13 @@ func (h *Handler) serveDesktopFiles(ctx context.Context, call protocol.ServiceCa
 	case protocol.OpOpenWithApps:
 		return h.openWithApps(ctx, call.Args)
 	case protocol.OpWriteBytes:
-		return h.writeBytes(call.Args)
+		return h.writeBytes(ctx, call.Args)
 	case protocol.OpWriteText:
-		return h.writeText(call.Args)
+		return h.writeText(ctx, call.Args)
+	case protocol.OpMove:
+		return h.moveFile(ctx, call.Args)
+	case protocol.OpTrash:
+		return nil, h.trashFile(ctx, call.Args)
 	case protocol.OpReadText:
 		return h.readText(call.Args)
 	case protocol.OpQuickLook:

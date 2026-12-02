@@ -100,7 +100,7 @@ func TestStandardRegistersEverySchemaAndWiresIt(t *testing.T) {
 		}
 		names = append(names, entry.Function.Name)
 	}
-	want := "search_files read_file list_folder list_apps open_app open_url read_clipboard copy_text trash_file"
+	want := "search_files read_file list_folder list_apps open_app open_url read_clipboard copy_text"
 	if got := strings.Join(names, " "); got != want {
 		t.Fatalf("tools = %q, want %q", got, want)
 	}
@@ -110,7 +110,7 @@ func TestStandardRegistersEverySchemaAndWiresIt(t *testing.T) {
 // confirmed: opening a link or an app and writing the clipboard act outside Nevermind.
 func TestDestructiveAndPrivateToolsAskFirst(t *testing.T) {
 	r := newRig(t)
-	for _, name := range []string{"trash_file", "read_clipboard", "open_app", "open_url", "copy_text"} {
+	for _, name := range []string{"read_clipboard", "open_app", "open_url", "copy_text"} {
 		tool, _ := r.set.Tools.Lookup(name)
 		if !tool.Confirm {
 			t.Fatalf("%s does not ask first", name)
@@ -245,27 +245,6 @@ func TestClipboardTools(t *testing.T) {
 	result, err := r.run("read_clipboard", `{}`)
 	if err != nil || result.Text != "hello" || result.Outcome != "Read 5 characters" {
 		t.Fatalf("read after copy = %+v, %v", result, err)
-	}
-}
-
-// TestTrashFileGoesThroughTheShellAndRefusesHome checks that trashing never deletes and never takes the home folder.
-func TestTrashFileGoesThroughTheShellAndRefusesHome(t *testing.T) {
-	r := newRig(t)
-	if _, err := r.run("trash_file", `{"path":"~/docs/notes.txt"}`); err != nil {
-		t.Fatalf("trash a file: %v", err)
-	}
-	trashed := false
-	for _, call := range r.shell.Calls() {
-		trashed = trashed || (call.Op == "Trash" && call.Arg == filepath.Join(home, "docs", "notes.txt"))
-	}
-	if !trashed {
-		t.Fatalf("the shell was not asked to trash the file: %+v", r.shell.Calls())
-	}
-	if _, err := r.run("trash_file", `{"path":"~"}`); err == nil {
-		t.Fatal("the home folder was trashed")
-	}
-	if err := refusedError(r, "trash_file", `{"path":"~/.ssh/id_ed25519"}`); err == "" {
-		t.Fatal("a credential was trashed")
 	}
 }
 

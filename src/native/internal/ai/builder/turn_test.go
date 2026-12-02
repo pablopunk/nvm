@@ -184,7 +184,8 @@ func toolCallReply(writer io.Writer, id, name string, args any) {
 // (Manifest.AITools, the tool entry points and the Tools service), and by 30 for the settings status row
 // (SettingRowStatus), and by 30 for ChatTool.ApprovalToken, the host's handle of a waiting tool's question, and by 40
 // for ClipboardHistory.Copy, which puts a history item back on the clipboard through the host, and by 10 for
-// ChatSpec.Draft, which fills a chat's composer once.
+// ChatSpec.Draft, which fills a chat's composer once. Files.Move and Files.Trash, the built-in AI's alone, stay out of
+// the builder's reference and add nothing.
 const turnRequestBudgetBytes = 49717 + 667 + 30 + 30 + 40 + 10
 
 // TestBuilderTurnWritesWithThePreloadedReferenceAndBindsTheChat runs one builder turn end to end on the fake backend:

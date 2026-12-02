@@ -71,6 +71,8 @@ const (
 	OpWriteBytes         = "write-bytes"
 	OpQuickLook          = "quick-look"
 	OpReadText           = "read-text"
+	OpMove               = "move"
+	OpTrash              = "trash"
 	OpDisplayPath        = "display-path"
 	OpIndexedRoots       = "indexed-roots"
 	OpIndexSnapshot      = "index-snapshot"

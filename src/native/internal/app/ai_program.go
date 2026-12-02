@@ -25,7 +25,7 @@ const (
 
 // conversationProgramTools is run_program, the one tool through which a conversation reads and changes Nevermind's own
 // data, and the capability index that says what run_program reaches. It runs the model's program in a throwaway child of the extension runtime, over the notes the notes extension
-// shows, the user's global shortcuts and aliases, the background jobs, every extension's settings, the clipboard history and the AI tools extensions declare. Builder chats do not get it: they keep their own tools. Without an executable to start the child from, the
+// shows, the user's global shortcuts and aliases, the background jobs, every extension's settings, the clipboard history, the AI tools extensions declare and file changes in the home folder. Builder chats do not get it: they keep their own tools. Without an executable to start the child from, the
 // conversation simply goes without it.
 func (p *App) conversationProgramTools() []agent.Tool {
 	exe, err := os.Executable()
@@ -58,6 +58,9 @@ func (p *App) conversationProgramTools() []agent.Tool {
 		Clipboard:       ports.Clipboard,
 		ClipboardImages: p.extensionClipboardImages(),
 		Palette:         p.paletteHost(),
+		Home:            programHome(),
+		Shell:           ports.Shell,
+		Canonicalize:    filepath.EvalSymlinks,
 	})
 	offers := p.conversationOffers()
 	p.conversationPrompt = codemode.ConversationSystemPrompt(chat.ConversationSystemPrompt, offers)
@@ -70,4 +73,14 @@ func (p *App) conversationSystemPrompt() string {
 		return chat.ConversationSystemPrompt
 	}
 	return p.conversationPrompt
+}
+
+// programHome is the home folder file changes stay in, or "" when it cannot be read, which leaves them unavailable.
+func programHome() string {
+	home, err := os.UserHomeDir()
+	if err != nil {
+		log.Println("chat tools: no home folder, programs change no files:", err)
+		return ""
+	}
+	return home
 }

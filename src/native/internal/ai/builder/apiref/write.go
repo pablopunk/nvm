@@ -102,7 +102,7 @@ func (index *pkgIndex) writeType(b *strings.Builder, name string, full bool) {
 		index.writeFields(b, t, full)
 	case *ast.InterfaceType:
 		for _, field := range t.Methods.List {
-			if hiddenField(field) {
+			if index.hides(field) {
 				continue
 			}
 			for _, method := range field.Names {
@@ -122,7 +122,7 @@ func (index *pkgIndex) writeType(b *strings.Builder, name string, full bool) {
 
 func (index *pkgIndex) writeFields(b *strings.Builder, st *ast.StructType, full bool) {
 	for _, field := range st.Fields.List {
-		if hiddenField(field) {
+		if index.hides(field) {
 			continue
 		}
 		doc := commentText(firstNonNil(field.Doc, field.Comment))
@@ -189,6 +189,12 @@ const referenceHiddenDirective = "//apiref:hidden"
 // references and reachability.
 func hiddenField(field *ast.Field) bool {
 	return (field.Tag != nil && strings.Contains(field.Tag.Value, `json:"-"`)) || hasDirective(field.Doc, referenceHiddenDirective)
+}
+
+// hides reports whether the reference leaves field out. A host reference keeps the members marked with
+// referenceHiddenDirective, and still leaves out host-only state.
+func (index *pkgIndex) hides(field *ast.Field) bool {
+	return hiddenField(field) && !(index.hostReference && hasDirective(field.Doc, referenceHiddenDirective))
 }
 
 func hasDirective(group *ast.CommentGroup, directive string) bool {
@@ -263,29 +269,18 @@ func referenceDescription(name, doc string) string {
 	return string(unicode.ToUpper(first)) + text[size:]
 }
 
-// renderSubset writes one line per accessor, "ctx.Notes() Notes", then the types the accessors reach.
+// renderSubset writes one line per accessor, "ctx.Notes() Notes", then the types the accessors reach. An accessor may
+// chain through the services a Context method returns, such as "Desktop().Files" for ctx.Desktop().Files().
 func (index *pkgIndex) renderSubset(accessors []string) (string, error) {
-	context, ok := index.types[contextType].Type.(*ast.InterfaceType)
-	if !ok {
-		return "", fmt.Errorf("the api has no %s interface", contextType)
-	}
-	returns := map[string]ast.Expr{}
-	for _, field := range context.Methods.List {
-		if signature, ok := field.Type.(*ast.FuncType); ok && signature.Results != nil && len(signature.Results.List) == 1 {
-			for _, name := range field.Names {
-				returns[name.Name] = signature.Results.List[0].Type
-			}
-		}
-	}
 	var b strings.Builder
 	var roots []string
 	for _, accessor := range accessors {
-		result, ok := returns[accessor]
-		if !ok {
-			return "", fmt.Errorf("the api Context has no accessor %s", accessor)
+		result, err := index.accessorResult(accessor)
+		if err != nil {
+			return "", err
 		}
-		fmt.Fprintf(&b, "ctx.%s() %s\n", accessor, index.exprText(result))
-		roots = append(roots, index.exprText(result))
+		fmt.Fprintf(&b, "ctx.%s() %s\n", accessor, result)
+		roots = append(roots, result)
 	}
 	for _, name := range index.reach(roots, nil) {
 		if _, declared := index.types[name]; declared {
@@ -293,4 +288,41 @@ func (index *pkgIndex) renderSubset(accessors []string) (string, error) {
 		}
 	}
 	return b.String(), nil
+}
+
+// accessorResult is the type an accessor returns, following each "()." step from the Context to the next interface.
+func (index *pkgIndex) accessorResult(accessor string) (string, error) {
+	current := contextType
+	for _, method := range strings.Split(accessor, "().") {
+		result, ok := index.singleResult(current, method)
+		if !ok {
+			return "", fmt.Errorf("the api %s has no accessor %s", current, method)
+		}
+		current = result
+	}
+	return current, nil
+}
+
+// singleResult is the one result type of a method of an interface type.
+func (index *pkgIndex) singleResult(typeName, method string) (string, bool) {
+	spec, declared := index.types[typeName]
+	if !declared {
+		return "", false
+	}
+	iface, ok := spec.Type.(*ast.InterfaceType)
+	if !ok {
+		return "", false
+	}
+	for _, field := range iface.Methods.List {
+		signature, ok := field.Type.(*ast.FuncType)
+		if !ok || signature.Results == nil || len(signature.Results.List) != 1 {
+			continue
+		}
+		for _, name := range field.Names {
+			if name.Name == method {
+				return index.exprText(signature.Results.List[0].Type), true
+			}
+		}
+	}
+	return "", false
 }

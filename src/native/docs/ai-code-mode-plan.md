@@ -138,7 +138,7 @@ A synthetic identity `nevermind.assistant.program` with a manifest fixed in Go (
 | 2 | `timers` (new, section 4) | write |
 | 3 | `clipboard.history`, system clipboard write | history reads gated |
 | 4 | `commands` (new, section 4) | every run gated |
-| never by default | `network`, `secrets`, `ai`, `desktop.files`, `desktop.shell`, `desktop.apps`, `desktop.selection`, `desktop.keyboard`, `system`, `settings.write`, `jobs`, `extensions.ownership`, `dictation`, `camera`, `ocr`, window management | Files, apps and links already have their own reviewed conversation tools (`tools/set.go:36`). Shell and file writes are out of the wish list. |
+| never by default | `network`, `secrets`, `ai`, `desktop.files` (except WriteText, Move and Trash through the gate's guarded file rules), `desktop.shell`, `desktop.apps`, `desktop.selection`, `desktop.keyboard`, `system`, `settings.write`, `jobs`, `extensions.ownership`, `dictation`, `camera`, `ocr`, window management | Files, apps and links already have their own reviewed conversation tools (`tools/set.go:36`). Shell and file writes are out of the wish list. |
 
 `require` only covers capability-gated services. Services without a capability (`storage`, `logs`, `text`, `drafts`, `views`, `scheduler`, `bundle`) are open to any extension (`services/handler.go`). So the gate is **default-deny on `(service, op)`**: a table of allowed pairs, each with an effect class, and anything else answers `permission` and is journaled as refused. `Secrets` is never in the table.
 
@@ -270,7 +270,7 @@ Acceptance: "run Toggle Floating Notes" lists, resolves one match, asks with the
 
 Risks:
 
-1. **Yaegi is not a security boundary.** Mitigated by body-only programs, host-generated imports, a restricted symbol table, default-deny gate and process isolation; fully addressed only by phase 5. Until then, programs must stay within the allowlist and no write-capable file or shell services are exposed.
+1. **Yaegi is not a security boundary.** Mitigated by body-only programs, host-generated imports, a restricted symbol table, default-deny gate and process isolation; fully addressed only by phase 5. Until then, programs must stay within the allowlist and no shell service is exposed. File changes reach the files service only through the gate's file rules, which ask every time, keep to the home folder's plain folders and check the item again before acting; every program call passes the gate, so they give an escaped interpreter nothing the child process does not already have.
 2. **Off-Linux memory bound is weak.** No `RLIMIT_AS` (`limits_other.go`); the resident watch polls once per second.
 3. **Approval design is the product risk.** Too many prompts and users stop reading; too few and a hijacked model deletes things. Classes above are a starting point to tune with the phase 5 evaluation.
 4. **Model-written Go.** Yaegi traps and API misuse will cost retries; the 8-step budget bounds the damage.

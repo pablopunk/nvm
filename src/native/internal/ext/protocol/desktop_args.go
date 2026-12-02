@@ -1,6 +1,9 @@
 package protocol
 
-import "github.com/pablopunk/nvm/native/internal/ext/api"
+import (
+	"github.com/pablopunk/nvm/native/internal/ext/api"
+	"github.com/pablopunk/nvm/native/internal/platform"
+)
 
 // WriteTextArgs puts text on the clipboard. Concealed asks clipboard history to skip it.
 type WriteTextArgs struct {
@@ -227,11 +230,27 @@ type UninstallTrashArgs struct {
 	IDs   []string `json:"ids"`
 }
 
-// WriteFileTextArgs names a text file to write and its content. Overwrite replaces an existing file.
+// WriteFileTextArgs names a text file to write and its content. Overwrite replaces an existing file. Expect, when set,
+// names the file the write may replace: the write is refused when another stands at the path.
 type WriteFileTextArgs struct {
-	Path      string `json:"path"`
-	Text      string `json:"text"`
-	Overwrite bool   `json:"overwrite,omitempty"`
+	Path      string                 `json:"path"`
+	Text      string                 `json:"text"`
+	Overwrite bool                   `json:"overwrite,omitempty"`
+	Expect    *platform.FileIdentity `json:"expect,omitempty"`
+}
+
+// MoveFileArgs moves or renames a file or folder to a path that is free. Expect, when set, names the item the move may
+// take: the move is refused when another stands at From.
+type MoveFileArgs struct {
+	From   string                 `json:"from"`
+	To     string                 `json:"to"`
+	Expect *platform.FileIdentity `json:"expect,omitempty"`
+}
+
+// TrashFileArgs moves a file or folder to the Trash. Expect, when set, names the item it may take.
+type TrashFileArgs struct {
+	Path   string                 `json:"path"`
+	Expect *platform.FileIdentity `json:"expect,omitempty"`
 }
 
 // IndexArgs carries the options of an index read or rebuild.

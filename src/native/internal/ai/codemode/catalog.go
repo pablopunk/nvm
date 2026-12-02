@@ -32,11 +32,21 @@ func serviceGuides() []serviceGuide {
 		{protocol.ServiceClipboardHistory, "Clipboard", "clipboard history", "Copy a found item back (asks the user)", copyClipboardItemExample},
 		{protocol.ServiceTools, "Tools", "the AI tools extensions add, such as snippets and quicklinks", "Call an extension's tool", callExtensionToolExample},
 		{protocol.ServicePalette, "Palette", "palette items", "Open Clipboard History (asks the user)", openClipboardHistoryExample},
+		{protocol.ServiceDesktopFiles, filesAccessor, "home files", "Save a text file (asks the user)", saveTextFileExample},
 	}
 }
 
+// filesAccessor is the accessor chain of the files service, ctx.Desktop().Files().
+const filesAccessor = "Desktop().Files"
+
 // indexNotes are what a service's index entry says beyond its classes and api, such as how long a ref lives.
-var indexNotes = map[string]string{"Palette": paletteNote}
+var indexNotes = map[string]string{"Palette": paletteNote, filesAccessor: filesNote}
+
+// filesNote is what the index says about file changes beyond their classes.
+const filesNote = "Every change asks the user and shows the full path and text. Paths may start with ~. Changes act only " +
+	"in the home folder's plain folders, never in hidden, Library, AppData or app folders, and never create folders. " +
+	"WriteText fails on an existing file unless overwrite is true. Move never replaces. Trash never deletes for good. " +
+	"Use the search_files, list_folder and read_file tools to find and read files.\n"
 
 // paletteNote is what the index says about opening palette items beyond their classes.
 const paletteNote = "Open selects an item as the user would, on the page they allowed it from; OpenWithPrompt opens the " +
@@ -96,7 +106,7 @@ func methodsOf(service string) []methodClass {
 	return methods
 }
 
-var classesInIndexOrder = []string{string(ClassRead), string(ClassSensitiveRead), string(ClassWrite), string(ClassSetting),
+var classesInIndexOrder = []string{string(ClassRead), string(ClassSensitiveRead), string(ClassWrite), filesClassIndex, string(ClassSetting),
 	string(ClassExternal), string(ClassDestructive), classDecidedByTheTool, classOfThePaletteItem}
 
 func classOrder(class string) int {
@@ -164,6 +174,10 @@ return items[0].Text, err`
 	}
 }
 return "no such tool", nil`
+
+	saveTextFileExample = `ref, err := ctx.Desktop().Files().WriteText("~/Documents/packing.txt", "socks\ncharger\n", false)
+if err != nil { return nil, err }
+return ref.Path, nil`
 
 	openClipboardHistoryExample = `for _, item := range ctx.Palette().Search("clipboard history") {
 	if item.Title == "Clipboard History" {

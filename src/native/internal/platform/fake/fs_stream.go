@@ -15,7 +15,16 @@ const fakeStreamLimit int64 = 64 << 20
 const fakeStreamCapacity int64 = 128 << 20
 const OpWriteStream = "WriteStream"
 
-var _ platform.StreamFiles = (*FS)(nil)
+var (
+	_ platform.StreamFiles      = (*FS)(nil)
+	_ platform.ModedStreamFiles = (*FS)(nil)
+)
+
+// slashedWithoutDrive is name with forward slashes and no drive letter, so a Windows path such as C:\home\me reads as
+// rooted, as it does in the rest of the fake.
+func slashedWithoutDrive(name string) string {
+	return withoutDrive(strings.ReplaceAll(name, "\\", "/"))
+}
 
 func (f *FS) reserveStream(ctx context.Context, size int64) (func(), error) {
 	for {
@@ -48,8 +57,13 @@ func (f *FS) reserveStream(ctx context.Context, size int64) (func(), error) {
 	}
 }
 
-func (f *FS) WriteStream(ctx context.Context, name string, source io.Reader, maxBytes int64, overwrite bool, admit func() error) (result platform.StreamFileResult, err error) {
-	if !strings.HasPrefix(name, "/") || path.Base(name) == "." || source == nil || admit == nil || maxBytes < 0 || maxBytes > fakeStreamLimit {
+func (f *FS) WriteStream(ctx context.Context, name string, source io.Reader, maxBytes int64, overwrite bool, admit func() error) (platform.StreamFileResult, error) {
+	return f.WriteStreamWithMode(ctx, name, source, maxBytes, overwrite, 0o600, admit)
+}
+
+// WriteStreamWithMode is WriteStream publishing a file with mode's permission bits.
+func (f *FS) WriteStreamWithMode(ctx context.Context, name string, source io.Reader, maxBytes int64, overwrite bool, mode fs.FileMode, admit func() error) (result platform.StreamFileResult, err error) {
+	if !strings.HasPrefix(slashedWithoutDrive(name), "/") || path.Base(name) == "." || source == nil || admit == nil || maxBytes < 0 || maxBytes > fakeStreamLimit {
 		return result, fs.ErrInvalid
 	}
 	if err := f.faults.take(OpWriteStream); err != nil {
@@ -127,7 +141,7 @@ func (f *FS) WriteStream(ctx context.Context, name string, source io.Reader, max
 			return result, fs.ErrInvalid
 		}
 	}
-	f.nodes[key] = &node{mode: 0600, data: data.Bytes()}
+	f.nodes[key] = &node{mode: mode.Perm(), data: data.Bytes()}
 	f.kids = nil
 	f.notifyLocked(platform.Event{Op: platform.EventWrite, Path: key})
 	result.Published = true

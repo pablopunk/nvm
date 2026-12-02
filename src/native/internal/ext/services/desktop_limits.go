@@ -45,6 +45,19 @@ func requirePaletteAction(ctxMethod, what string) error {
 	}
 }
 
+// requireHostProgram refuses a call that does not run in the built-in AI's program, whose gate asks the user with
+// the exact effect before it lets the call through. Every extension call is refused, a palette action and a
+// scheduled job included: none shows the user what the call would change.
+func (h *Handler) requireHostProgram(ctxMethod, what string) error {
+	if h.deps.HostProgram && ctxMethod == protocol.MethodProgram {
+		return nil
+	}
+	return serviceError{
+		failure: api.Failure{Code: api.CodePermission, Message: what + " runs only as a change the user approved in the chat; extensions cannot do it"},
+		cause:   api.ErrPermission,
+	}
+}
+
 // rateExceeded is the quota refusal of a desktop limiter.
 func rateExceeded(what string) error {
 	return quota(errors.New(what + " is rate limited; wait a minute and try again"))

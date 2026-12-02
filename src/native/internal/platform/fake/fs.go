@@ -64,6 +64,8 @@ type FS struct {
 	kids          map[string][]string
 	streamUsed    int64
 	streamChanged chan struct{}
+	// mounts maps a folder to the device everything below it is on; see Mount.
+	mounts map[string]string
 }
 
 var _ platform.FS = (*FS)(nil)
@@ -199,6 +201,10 @@ func (f *FS) Rename(oldName, newName string) error {
 	}
 	f.mu.Lock()
 	defer f.mu.Unlock()
+	return f.renameLocked(oldName, newName)
+}
+
+func (f *FS) renameLocked(oldName, newName string) error {
 	from, to := cleanKey(oldName), cleanKey(newName)
 	if _, err := f.lookupLocked(from); err != nil {
 		return pathError("rename", oldName, err)

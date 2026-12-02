@@ -52,7 +52,6 @@ func allTools(deps Deps, pathGuard *guard.Guard) []agent.Tool {
 		linkTools{deps: deps}.open(),
 		clipboardTools{deps: deps}.read(),
 		clipboardTools{deps: deps}.copy(),
-		files.trash(),
 	}
 	if deps.Selection != nil {
 		standard = append(standard, selectionTools{selection: deps.Selection}.read())

@@ -58,6 +58,18 @@ type Files interface {
 	// WriteBytes saves raw bytes, such as a downloaded image. It fails when the file exists unless overwrite is set,
 	// never creates folders and replaces the file atomically. The host accepts at most 512 KiB per call.
 	WriteBytes(path string, data []byte, overwrite bool) (FileRef, error)
+	// Move moves or renames a file or folder. It fails when something is already at to, even something that appears
+	// while it runs, so it never replaces anything, and it never creates folders. A volume that cannot refuse a taken
+	// name atomically refuses the move. Move is the built-in AI's alone, after the user approved the exact move: an
+	// extension's call is refused, and the extension reference leaves it out.
+	//apiref:hidden
+	Move(from, to string) (FileRef, error)
+	// Trash moves a file or folder to the Trash or Recycle Bin, after the user confirms. It binds the item it asks about
+	// and refuses when another item stands at path when the Trash runs. It never deletes permanently: a system without a
+	// Trash refuses. Trash is the built-in AI's alone: an extension's call is refused, and the extension reference
+	// leaves it out.
+	//apiref:hidden
+	Trash(path string) error
 	DisplayPath(path string) string
 	FileURL(path string) string
 	Thumbnail(path string) (url string, found bool)

@@ -43,7 +43,8 @@ func TestThePromptAndTheGuidanceNameEveryGuidedService(t *testing.T) {
 			"asks the user before a call deletes", "declines", "web_search and fetch_content are refused", "opening a link still asks")
 	}
 	for _, guide := range serviceGuides() {
-		contains(t, guidance(), guide.reach, "ctx."+guide.accessor+"() "+guide.accessor)
+		returned := guide.accessor[strings.LastIndex(guide.accessor, ".")+1:]
+		contains(t, guidance(), guide.reach, "ctx."+guide.accessor+"() "+returned)
 	}
 	contains(t, guidance(), CapabilitiesToolName)
 }
@@ -207,6 +208,14 @@ var exampleCases = map[string]func(t *testing.T, example string){
 		result := f.run(example)
 		if result.Failed || !slices.Contains(source.calls(), "nevermind.snippets/search-snippets") {
 			t.Fatalf("result = %+v, calls %v", result, source.calls())
+		}
+	},
+	filesAccessor: func(t *testing.T, example string) {
+		f := newFilesFixture(t)
+		f.steps.decide = allow
+		result := f.run(example)
+		if written, _ := f.read("Documents", "packing.txt"); result.Failed || written != "socks\ncharger\n" {
+			t.Fatalf("result = %+v, written %q", result, written)
 		}
 	},
 }
