@@ -45,6 +45,19 @@ func requirePaletteAction(ctxMethod, what string) error {
 	}
 }
 
+// requirePaletteActionOrProgram refuses a call that runs neither under a palette action the user chose nor in the
+// built-in AI's program, whose gate asks the user with the exact effect before it lets the call through. A search, a
+// load, a background job and an extension's AI tool call are refused: none shows the user what the call would change.
+func requirePaletteActionOrProgram(ctxMethod, what string) error {
+	if ctxMethod == protocol.MethodRun || ctxMethod == protocol.MethodProgram {
+		return nil
+	}
+	return serviceError{
+		failure: api.Failure{Code: api.CodePermission, Message: what + " runs only from a palette action the user chose, or a change the user approved in the chat"},
+		cause:   api.ErrPermission,
+	}
+}
+
 // rateExceeded is the quota refusal of a desktop limiter.
 func rateExceeded(what string) error {
 	return quota(errors.New(what + " is rate limited; wait a minute and try again"))

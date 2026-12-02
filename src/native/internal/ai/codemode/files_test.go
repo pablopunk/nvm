@@ -245,9 +245,12 @@ func TestTextTheQuestionCannotShowIsRefusedUnasked(t *testing.T) {
 	f := newFilesFixture(t)
 	f.steps.decide = allow
 	programs := map[string]string{
-		"a right-to-left override": writeProgram(f.path("Documents", "a.txt"), "abc\u202edef", false),
-		"a NUL":                    writeProgram(f.path("Documents", "b.txt"), "a\x00b", false),
-		"bytes that are not UTF-8": writeProgram(f.path("Documents", "c.txt"), "a\xffb", false),
+		"a right-to-left override":    writeProgram(f.path("Documents", "a.txt"), "abc\u202edef", false),
+		"a NUL":                       writeProgram(f.path("Documents", "b.txt"), "a\x00b", false),
+		"bytes that are not UTF-8":    writeProgram(f.path("Documents", "c.txt"), "a\xffb", false),
+		"a combining grapheme joiner": writeProgram(f.path("Documents", "e.txt"), "a\u034fb", false),
+		"a zero width joiner":         writeProgram(f.path("Documents", "f.txt"), "a\u200db", false),
+		"a variation selector":        writeProgram(f.path("Documents", "g.txt"), "a\ufe0fb", false),
 		"too much text": `_, err := ctx.Desktop().Files().WriteText("~/Documents/d.txt", strings.Repeat("a", 70000), false)
 return nil, err`,
 	}
@@ -263,17 +266,21 @@ return nil, err`,
 	}
 }
 
-// A question shows a path in quotation marks, with characters that would not show as themselves written as code
-// points, and keeps a Windows path's backslashes as they are.
-func TestQuestionsQuoteAndEscapePaths(t *testing.T) {
+// A question shows a path as a quoted literal that two different paths never share: a backslash is doubled, so a name
+// that holds the six characters \u000A reads differently from one that holds a line break.
+func TestQuestionsQuotePathsReversibly(t *testing.T) {
 	cases := map[string]string{
-		`C:\Users\u\Documents\a.txt`: "\u201cC:\\Users\\u\\Documents\\a.txt\u201d",
-		"/home/u/a\nb\u202ec.txt":    "\u201c/home/u/a\\u000Ab\\u202Ec.txt\u201d",
-		"/home/u/\u201cq\u201d.txt":  "\u201c/home/u/\\u201Cq\\u201D.txt\u201d",
+		`C:\Users\u\Documents\a.txt`: `"C:\\Users\\u\\Documents\\a.txt"`,
+		"/home/u/a\nb\u202ec.txt":    `"/home/u/a\nb\u202ec.txt"`,
+		`/home/u/a\u000Ab.txt`:       `"/home/u/a\\u000Ab.txt"`,
+		`/home/u/"q".txt`:            `"/home/u/\"q\".txt"`,
 	}
 	for path, want := range cases {
 		if got := quotedPath(path); got != want {
-			t.Fatalf("quotedPath(%q) = %q, want %q", path, got, want)
+			t.Fatalf("quotedPath(%q) = %s, want %s", path, got, want)
 		}
+	}
+	if quotedPath(`/home/u/a\u000Ab`) == quotedPath("/home/u/a\nb") {
+		t.Fatal("a literal \\u000A and a line break read the same")
 	}
 }

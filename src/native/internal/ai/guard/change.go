@@ -34,9 +34,10 @@ func (g *Guard) CheckChange(raw, cwd string) (string, Decision) {
 }
 
 // changeableInHome refuses a path that is not strictly below home, or that passes through a hidden item, a system home
-// folder or an app bundle.
+// folder or an app bundle. The home prefix compares exactly, so a sibling of home that differs only in case is outside;
+// the protected names compare in every spelling that reads as them, so a check refuses rather than misses.
 func changeableInHome(path, home string) Decision {
-	relative, err := filepath.Rel(fold(home), fold(path))
+	relative, err := filepath.Rel(home, path)
 	if err != nil || relative == ".." || strings.HasPrefix(relative, ".."+string(filepath.Separator)) || filepath.IsAbs(relative) {
 		return Decision{Reason: OutsideReason}
 	}
@@ -44,15 +45,19 @@ func changeableInHome(path, home string) Decision {
 		return Decision{Reason: HomeItselfReason}
 	}
 	parts := strings.Split(relative, string(filepath.Separator))
-	if isSystemHomeFolder(parts[0]) {
+	if isSystemHomeFolder(comparableName(parts[0])) {
 		return Decision{Reason: ProtectedReason}
 	}
 	for _, part := range parts {
-		if strings.HasPrefix(part, ".") || isAppBundle(part) || readsAsAnotherName(part) {
+		if isProtectedName(part) || isProtectedName(comparableName(part)) {
 			return Decision{Reason: ProtectedReason}
 		}
 	}
 	return Decision{Allow: true}
+}
+
+func isProtectedName(name string) bool {
+	return strings.HasPrefix(name, ".") || isAppBundle(name) || readsAsAnotherName(name)
 }
 
 // readsAsAnotherName reports a name some systems read as a different one: Windows drops a trailing dot or space, so

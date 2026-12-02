@@ -26,6 +26,25 @@ var checks = map[string]func(api.Context) string{
 	"write":     writeCheck,
 	"quicklook": quickLookCheck,
 	"pictures":  picturesCheck,
+	"move":      moveFromSearchCheck,
+}
+
+// trashNoteCommand is the dev-only fixture of the host's Trash question: a palette action that asks to move the
+// fixture's note to the Trash, so the question shows, and the toast says what the answer did.
+const trashNoteCommand = "trash-note"
+
+func Commands(ctx api.Context) ([]api.Command, error) {
+	return []api.Command{{ID: trashNoteCommand, Title: "Files fixture: move a note to the Trash"}}, nil
+}
+
+func RunAction(ctx api.Context, in api.Invocation) (api.Result, error) {
+	if in.Ref.ID != trashNoteCommand {
+		return api.Result{}, nil
+	}
+	if err := ctx.Desktop().Files().Trash(notePath(ctx, "trash-me.txt")); err != nil {
+		return api.Result{Toast: &api.Toast{Message: "trash refused: " + err.Error(), Tone: "error"}}, nil
+	}
+	return api.Result{Toast: &api.Toast{Message: "trash moved=true"}}, nil
 }
 
 // notePath is the note the fixture reads and writes beside: under the first index root, which the test makes its own
@@ -97,4 +116,12 @@ func firstName(files []api.IndexedFile) string {
 		return "none"
 	}
 	return files[0].Name
+}
+
+// moveFromSearchCheck tries a move while the host searches, which no user chose, so the host must refuse it.
+func moveFromSearchCheck(ctx api.Context) string {
+	if _, err := ctx.Desktop().Files().Move(notePath(ctx, "todo.txt"), notePath(ctx, "moved.txt")); err != nil {
+		return "move refused=true"
+	}
+	return "move refused=false"
 }

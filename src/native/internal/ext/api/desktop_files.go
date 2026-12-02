@@ -58,11 +58,15 @@ type Files interface {
 	// WriteBytes saves raw bytes, such as a downloaded image. It fails when the file exists unless overwrite is set,
 	// never creates folders and replaces the file atomically. The host accepts at most 512 KiB per call.
 	WriteBytes(path string, data []byte, overwrite bool) (FileRef, error)
-	// Move moves or renames a file or folder. It fails when something is already at to, so it never replaces anything,
-	// and it never creates folders.
+	// Move moves or renames a file or folder. It fails when something is already at to, even something that appears
+	// while it runs, so it never replaces anything, and it never creates folders. A volume that cannot refuse a taken
+	// name atomically refuses the move. It runs only from RunAction, the palette action the user chose (or the built-in
+	// AI's program after the user approved the exact move); Search, Load, background jobs and CallAITool are refused.
 	Move(from, to string) (FileRef, error)
-	// Trash moves a file or folder to the Trash or Recycle Bin, after the user confirms in the palette. It never deletes
-	// permanently: a system without a Trash refuses. Check System().HasCapability("shell.trash").
+	// Trash moves a file or folder to the Trash or Recycle Bin, after the user confirms in the palette. It binds the item
+	// it asks about and refuses when another item stands at path after the answer. It never deletes permanently: a
+	// system without a Trash refuses. Check System().HasCapability("shell.trash"). It runs only from RunAction (or the
+	// built-in AI's program after the user approved it); Search, Load, background jobs and CallAITool are refused.
 	Trash(path string) error
 	DisplayPath(path string) string
 	FileURL(path string) string

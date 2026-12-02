@@ -10,15 +10,15 @@ import (
 	"github.com/pablopunk/nvm/native/internal/ext/protocol"
 	"github.com/pablopunk/nvm/native/internal/platform"
 	"github.com/pablopunk/nvm/native/internal/platform/fake"
+	"github.com/pablopunk/nvm/native/internal/platform/real"
 )
 
 func identityOf(t *testing.T, path string) *platform.FileIdentity {
 	t.Helper()
-	info, err := os.Lstat(path)
+	identity, err := platform.ReadFileIdentity(real.NewPorts().FS, path)
 	if err != nil {
 		t.Fatal(err)
 	}
-	identity := platform.FileIdentityOf(info)
 	return &identity
 }
 
@@ -32,15 +32,15 @@ func TestMoveRenamesAFileAndNeverReplacesOne(t *testing.T) {
 		}
 	}
 	h := realFilesHandler(t, Deps{Home: home})
-	mustOK(t, serve(t, h, protocol.ServiceDesktopFiles, protocol.OpMove, protocol.MoveFileArgs{From: from, To: to}))
+	mustOK(t, serveRun(t, h, protocol.ServiceDesktopFiles, protocol.OpMove, protocol.MoveFileArgs{From: from, To: to}))
 	if data, _ := os.ReadFile(to); string(data) != "a" {
 		t.Fatalf("moved file holds %q", data)
 	}
-	requireCode(t, serve(t, h, protocol.ServiceDesktopFiles, protocol.OpMove, protocol.MoveFileArgs{From: to, To: taken}), api.CodeInvalid, "never replaces")
+	requireCode(t, serveRun(t, h, protocol.ServiceDesktopFiles, protocol.OpMove, protocol.MoveFileArgs{From: to, To: taken}), api.CodeInvalid, "never replaces")
 	if data, _ := os.ReadFile(taken); string(data) != "c" {
 		t.Fatalf("a move replaced a file: %q", data)
 	}
-	requireCode(t, serve(t, h, protocol.ServiceDesktopFiles, protocol.OpMove, protocol.MoveFileArgs{From: to, To: filepath.Join(home, "no", "x.txt")}), api.CodeNotFound, "")
+	requireCode(t, serveRun(t, h, protocol.ServiceDesktopFiles, protocol.OpMove, protocol.MoveFileArgs{From: to, To: filepath.Join(home, "no", "x.txt")}), api.CodeNotFound, "")
 }
 
 // A change that names the item it expects refuses another item at the path: a write, a move and a trash alike.
@@ -57,7 +57,7 @@ func TestAChangeRefusesAnItemOtherThanTheOneItExpects(t *testing.T) {
 	h := realFilesHandler(t, Deps{Home: home})
 	requireCode(t, serve(t, h, protocol.ServiceDesktopFiles, protocol.OpWriteText,
 		protocol.WriteFileTextArgs{Path: path, Text: "x", Overwrite: true, Expect: expected}), api.CodeInvalid, "changed since")
-	requireCode(t, serve(t, h, protocol.ServiceDesktopFiles, protocol.OpMove,
+	requireCode(t, serveRun(t, h, protocol.ServiceDesktopFiles, protocol.OpMove,
 		protocol.MoveFileArgs{From: path, To: filepath.Join(home, "moved.txt"), Expect: expected}), api.CodeInvalid, "changed since")
 	if data, _ := os.ReadFile(path); string(data) != "newer text" {
 		t.Fatalf("file = %q, want it untouched", data)

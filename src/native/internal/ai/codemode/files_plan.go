@@ -106,7 +106,11 @@ func prepareFileMove(g *gate, call protocol.ServiceCall) (protocol.ServiceCall, 
 	if plan.to, err = g.files.changeablePath(args.To); err != nil {
 		return call, err
 	}
-	if taken, _ := g.files.identity(plan.to); taken != nil {
+	taken, err := g.files.identity(plan.to)
+	if err != nil {
+		return call, err
+	}
+	if taken != nil {
 		return call, fmt.Errorf("%s already exists; a move never replaces anything", quotedPath(plan.to))
 	}
 	if err := g.files.requireFolder(filepath.Dir(plan.to)); err != nil {
@@ -149,28 +153,67 @@ func (h *fileHost) existingItem(raw string) (filePlan, error) {
 	return filePlan{rawPath: raw, path: path, taken: taken, folder: fs.FileMode(taken.Mode).IsDir()}, nil
 }
 
-// changeablePath is raw resolved, when the guard lets a change act there.
+// changeablePath is raw resolved, when the guard lets a change act there, the question can show it exactly and it is
+// on the home folder's volume.
 func (h *fileHost) changeablePath(raw string) (string, error) {
 	if raw == "" {
 		return "", errors.New("a path is required")
+	}
+	if err := checkShowablePath(raw); err != nil {
+		return "", err
 	}
 	path, decision := h.guard.CheckChange(raw, h.guard.Home())
 	if !decision.Allow {
 		return "", fmt.Errorf("%s: %s", quotedPath(raw), decision.Reason)
 	}
+	if err := checkShowablePath(path); err != nil {
+		return "", err
+	}
+	if err := h.checkOnHomeVolume(path); err != nil {
+		return "", err
+	}
 	return path, nil
+}
+
+// checkOnHomeVolume refuses a path whose item, or nearest existing folder, is on another volume than the home folder,
+// such as a disk or a share mounted below it: that is not a plain home folder.
+func (h *fileHost) checkOnHomeVolume(path string) error {
+	home, err := platform.ReadFileIdentity(h.fs, h.guard.Home())
+	if err != nil {
+		return fmt.Errorf("cannot tell which volume the home folder is on, so nothing is changed: %v", err)
+	}
+	nearest, err := h.nearestExistingIdentity(path)
+	if err != nil {
+		return fmt.Errorf("cannot tell which volume %s is on, so nothing is changed", quotedPath(path))
+	}
+	if nearest.Device != home.Device {
+		return fmt.Errorf("%s is on another disk or volume than the home folder; changes stay on the home folder's volume", quotedPath(path))
+	}
+	return nil
+}
+
+// nearestExistingIdentity is the identity of the item at path, or of its nearest existing parent folder.
+func (h *fileHost) nearestExistingIdentity(path string) (platform.FileIdentity, error) {
+	current := path
+	for {
+		identity, err := platform.ReadFileIdentity(h.fs, current)
+		parent := filepath.Dir(current)
+		if !errors.Is(err, fs.ErrNotExist) || parent == current {
+			return identity, err
+		}
+		current = parent
+	}
 }
 
 // identity is the identity of the item at path, or nil when nothing is there.
 func (h *fileHost) identity(path string) (*platform.FileIdentity, error) {
-	info, err := h.fs.Lstat(path)
+	identity, err := platform.ReadFileIdentity(h.fs, path)
 	if errors.Is(err, fs.ErrNotExist) {
 		return nil, nil
 	}
 	if err != nil {
-		return nil, fmt.Errorf("cannot read %s", quotedPath(path))
+		return nil, fmt.Errorf("cannot read %s: %v", quotedPath(path), err)
 	}
-	identity := platform.FileIdentityOf(info)
 	return &identity, nil
 }
 
@@ -200,8 +243,8 @@ func (h *fileHost) stillAsAsked(plan filePlan) error {
 	if err := h.resolvesTo(plan.rawTo, plan.to); err != nil {
 		return err
 	}
-	if taken, _ := h.identity(plan.to); taken != nil {
-		return errChangedSinceAsked
+	if taken, err := h.identity(plan.to); err != nil || taken != nil {
+		return errors.Join(errChangedSinceAsked, err)
 	}
 	return nil
 }

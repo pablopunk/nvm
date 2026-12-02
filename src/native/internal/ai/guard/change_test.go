@@ -3,6 +3,8 @@ package guard
 import (
 	"path/filepath"
 	"testing"
+
+	"github.com/pablopunk/nvm/native/internal/platform/testpath"
 )
 
 func TestCheckChangeAllowsOnlyPlainHomeFolders(t *testing.T) {
@@ -37,6 +39,14 @@ func TestCheckChangeAllowsOnlyPlainHomeFolders(t *testing.T) {
 		{"~/AppData./Roaming/x", false},
 		{"~/Library /x", false},
 		{"~/Documents/notes.txt:hidden", false},
+		{testpath.Abs("home", "U", "Documents", "x.txt"), false},
+		{"~/LIBRARY/x.plist", false},
+		{"~/Library\u200b/x.plist", false},
+		{"~/App\u034fData/x", false},
+		{"~/\uff21ppData/x", false},
+		{"~/\u200b.ssh/config", false},
+		{"~/Downloads/Tool.APP", false},
+		{"~/Documents/Cafe\u0301.txt", true},
 	}
 	for _, tc := range cases {
 		path, decision := g.CheckChange(tc.raw, home)
@@ -57,5 +67,18 @@ func TestCheckChangeActsOnTheResolvedPath(t *testing.T) {
 	path, decision := g.CheckChange("~/Documents/plain/x.txt", home)
 	if !decision.Allow || path != filepath.Join(home, "Desktop", "x.txt") {
 		t.Fatalf("CheckChange = %q, %+v, want the link's target", path, decision)
+	}
+}
+
+func TestIsDefaultIgnorableFollowsTheDerivedProperty(t *testing.T) {
+	for _, r := range []rune{0x00AD, 0x034F, 0x200B, 0x200D, 0x2060, 0xFE0F, 0xE0001, 0x115F} {
+		if !IsDefaultIgnorable(r) {
+			t.Fatalf("U+%04X is default ignorable", r)
+		}
+	}
+	for _, r := range []rune{'a', ' ', 0x0600, 0xFFF9, 0x13430, 0x0301} {
+		if IsDefaultIgnorable(r) {
+			t.Fatalf("U+%04X is not default ignorable", r)
+		}
 	}
 }
