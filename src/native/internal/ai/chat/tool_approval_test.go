@@ -220,3 +220,35 @@ func awaitingToken(messages []Message) string {
 	}
 	return ""
 }
+
+// TestRetentionKeepsTheQuestionAChatWaitsOn checks that expiring old chats leaves an open chat's waiting question
+// answerable: its row keeps the approval token the saved transcript never holds.
+func TestRetentionKeepsTheQuestionAChatWaitsOn(t *testing.T) {
+	var runs atomic.Int32
+	backend := fixtures.NewScriptedBackend(
+		fixtures.ToolCallReply("", fixtures.ToolCall{ID: "d1", Name: "delete", Arguments: []string{`{"text":"old"}`}}),
+		fixtures.TextReply("Deleted."),
+	)
+	f := newScriptedFixture(t, toolsOf(t, deleteTool(&runs)), backend)
+	chat := f.newChat()
+	if err := f.svc.Send(chat.ID, "delete old"); err != nil {
+		t.Fatal(err)
+	}
+	f.awaitState(func(messages []Message) bool { return hasToolWith(messages, StatusAwaiting) })
+	if _, err := f.svc.Expire(); err != nil {
+		t.Fatal(err)
+	}
+	if token := waitingApprovalToken(f.messages(chat.ID)); token == "" {
+		t.Fatal("the waiting row lost its approval token when old chats expired")
+	}
+}
+
+// waitingApprovalToken returns the approval token of the row that waits, or empty when none has one.
+func waitingApprovalToken(messages []Message) string {
+	for _, m := range messages {
+		if m.Status == StatusAwaiting && m.Tool != nil {
+			return m.Tool.ApprovalToken
+		}
+	}
+	return ""
+}

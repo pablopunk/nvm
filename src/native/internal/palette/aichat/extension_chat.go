@@ -61,8 +61,6 @@ type ExtensionChat struct {
 	copyActions   []search.Action
 	// drawnAllowToken is the question whose Allow the activity row drew in the last frame, the one ⌘Enter answers.
 	drawnAllowToken string
-	// allowShortcutSpent marks a ⌘Enter that allowed while ⌘ is still held, so its auto-repeat allows nothing more.
-	allowShortcutSpent bool
 	// composing marks an input method's marked text in the composer, which the draft holds only once it is committed.
 	composing bool
 	// footerRun is the footer's primary action as primaryKey drew it this frame, bound to what the footer showed.

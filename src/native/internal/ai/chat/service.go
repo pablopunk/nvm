@@ -218,12 +218,15 @@ func (s *Service) Model(tier Tier) (backend.ModelDescriptor, bool) {
 }
 
 // Expire removes the chats retention removes: the empty ones and the conversations idle past the retention window,
-// except the ones answering now. Opened chats older than the window are forgotten too.
+// except the ones answering now. Opened chats older than the window are forgotten too. The chats it keeps stay as the
+// cache holds them, with their live-only state: the question a turn waits on and what a private turn said.
 func (s *Service) Expire() ([]string, error) {
 	now := s.opts.Clock.Now()
 	removed, err := s.opts.Store.Expire(now, s.Busy)
 	s.cache.dropDraftsCreatedBefore(now.Add(-RetentionWindow))
-	s.Reload()
+	for _, id := range removed {
+		s.cache.drop(id)
+	}
 	return removed, err
 }
 

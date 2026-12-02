@@ -105,9 +105,31 @@ func TestTheAllowShortcutAnswersTheQuestionOnScreen(t *testing.T) {
 	}
 }
 
-// Holding ⌘Enter allows one question: its auto-repeat keeps ⌘ down, so it never allows the question that waits next.
-// Letting ⌘ go and pressing again allows that one.
+// Holding ⌘Enter allows one question: its auto-repeat is no press, so it never allows the question that waits next.
+// A fresh press allows that one.
 func TestAHeldAllowShortcutAllowsOneQuestion(t *testing.T) {
+	q := newQuestionChat(chat.StatusAwaiting, "q1")
+	tester := q.tester(t)
+	tester.HoldModifiers(palette.Mod)
+	tester.Key(palette.Mod, ui.KeyEnter)
+	tester.Frame()
+	q.show(chat.StatusAwaiting, "q2")
+	tester.Frame()
+	tester.KeyRepeat(palette.Mod, ui.KeyEnter)
+	tester.Frame()
+	if !slices.Equal(q.allowed, []string{"q1"}) {
+		t.Fatalf("a held ⌘Enter allowed %q; want only q1", q.allowed)
+	}
+	tester.Key(palette.Mod, ui.KeyEnter)
+	tester.Frame()
+	if !slices.Equal(q.allowed, []string{"q1", "q2"}) {
+		t.Fatalf("a fresh ⌘Enter allowed %q; want q1 then q2", q.allowed)
+	}
+}
+
+// A second ⌘Enter allows the next question even when no frame saw ⌘ let go between the two presses, as when a loaded
+// machine handles the release of ⌘ and the next press together.
+func TestAllowShortcutPressedAgainBeforeAFrameSeesTheModifierReleased(t *testing.T) {
 	q := newQuestionChat(chat.StatusAwaiting, "q1")
 	tester := q.tester(t)
 	tester.HoldModifiers(palette.Mod)
@@ -117,15 +139,7 @@ func TestAHeldAllowShortcutAllowsOneQuestion(t *testing.T) {
 	tester.Frame()
 	tester.Key(palette.Mod, ui.KeyEnter)
 	tester.Frame()
-	if !slices.Equal(q.allowed, []string{"q1"}) {
-		t.Fatalf("a held ⌘Enter allowed %q; want only q1", q.allowed)
-	}
-	tester.HoldModifiers(0)
-	tester.Frame()
-	tester.HoldModifiers(palette.Mod)
-	tester.Key(palette.Mod, ui.KeyEnter)
-	tester.Frame()
 	if !slices.Equal(q.allowed, []string{"q1", "q2"}) {
-		t.Fatalf("a fresh ⌘Enter allowed %q; want q1 then q2", q.allowed)
+		t.Fatalf("two ⌘Enter presses allowed %q; want q1 then q2", q.allowed)
 	}
 }
