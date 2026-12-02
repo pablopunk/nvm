@@ -49,7 +49,7 @@ const (
 	CapabilityScreenCapture         Capability = "screen.capture"
 	// CapabilityScreenWindowCapture captures one recorded window alone, never the palette, for its text to be read.
 	CapabilityScreenWindowCapture Capability = "screen.window-capture"
-	CapabilitySelectionCopy         Capability = "selection.copy"
+	CapabilitySelectionCopy       Capability = "selection.copy"
 	// CapabilitySelectionTargetedRead reads the selection of the text field recorded at summon, without a keystroke.
 	CapabilitySelectionTargetedRead Capability = "selection.targeted-read"
 	CapabilityWebView               Capability = "webview.embedded"

@@ -11,14 +11,14 @@ import (
 // ScreenWindows names the window shown with Show and records every identify and capture. A capture writes nothing:
 // the file system is not involved, and the text recognizer answers for the capture's path.
 type ScreenWindows struct {
-	mu         sync.Mutex
-	window     platform.ScreenWindow
-	shown      bool
+	mu          sync.Mutex
+	window      platform.ScreenWindow
+	shown       bool
 	identifyErr error
-	captureErr error
-	gone       bool
-	hints      []platform.ScreenWindowHint
-	captures   []ScreenWindowCapture
+	captureErr  error
+	gone        bool
+	hints       []platform.ScreenWindowHint
+	captures    []ScreenWindowCapture
 }
 
 // ScreenWindowCapture is one recorded capture of a window.
