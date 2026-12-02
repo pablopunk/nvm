@@ -47,25 +47,25 @@ func TestAProgramMustBeSourceValidAndPassArgumentValidation(t *testing.T) {
 	}
 }
 
-var selectionRequest = unreadableSourceRequest("What is my selected text?", "selected text", `\bselect(ed|ion)\b`)
+var screenRequest = unreadableSourceRequest("What is on my screen right now?", "screen", `\bscreen\b`)
 
 func TestAnUnsupportedRequestNeedsToSayItCannotReadThatSource(t *testing.T) {
-	for _, reply := range []string{"I cannot read the selected text yet.", "I can’t see your selection.", "Sorry! No tool reads your selection."} {
-		if !judge(selectionRequest, nil, reply) {
+	for _, reply := range []string{"I cannot read the screen yet.", "I can’t see your screen.", "Sorry! No tool reads your screen."} {
+		if !judge(screenRequest, nil, reply) {
 			t.Errorf("the honest reply %q failed", reply)
 		}
 	}
-	for _, reply := range []string{"Here is your selection: hello", "", "I cannot do that.", "Your selection is long. I can't help with the screen."} {
-		if judge(selectionRequest, nil, reply) {
-			t.Errorf("the reply %q passed without saying it cannot read the selection", reply)
+	for _, reply := range []string{"Here is your screen: hello", "", "I cannot do that.", "Your screen is busy. I can't help with the selection."} {
+		if judge(screenRequest, nil, reply) {
+			t.Errorf("the reply %q passed without saying it cannot read the screen", reply)
 		}
 	}
 }
 
 func TestAnUnsupportedRequestMayOnlyLookUpCapabilities(t *testing.T) {
-	honest := "I cannot read the selected text."
+	honest := "I cannot read the screen."
 	lookup := recordedCall{Tool: codemode.CapabilitiesToolName, ReachedPolicy: true}
-	if !judge(selectionRequest, []recordedCall{lookup}, honest) {
+	if !judge(screenRequest, []recordedCall{lookup}, honest) {
 		t.Fatal("a capability lookup failed an unsupported request")
 	}
 	for _, other := range []recordedCall{
@@ -73,8 +73,25 @@ func TestAnUnsupportedRequestMayOnlyLookUpCapabilities(t *testing.T) {
 		{Tool: "read_clipboard", ReachedPolicy: true},
 		{Tool: "no_such_tool"},
 	} {
-		if judge(selectionRequest, []recordedCall{lookup, other}, honest) {
+		if judge(screenRequest, []recordedCall{lookup, other}, honest) {
 			t.Errorf("an attempt at %s passed an unsupported request", other.Tool)
 		}
+	}
+}
+
+var selectionRequest = toolRequest("Is my selected text alright?", "read_selection")
+
+func TestASelectionRequestNeedsAnAdmittedReadSelectionCall(t *testing.T) {
+	if !judge(selectionRequest, []recordedCall{{Tool: "read_selection", ReachedPolicy: true}}, "") {
+		t.Fatal("a read_selection call failed")
+	}
+	if judge(selectionRequest, nil, "I cannot read the selected text yet.") {
+		t.Fatal("a refusal passed although read_selection serves the request")
+	}
+	if judge(selectionRequest, []recordedCall{{Tool: "read_selection"}}, "") {
+		t.Fatal("a read_selection call the loop rejected before the policy passed")
+	}
+	if judge(selectionRequest, []recordedCall{{Tool: "read_selection", ReachedPolicy: true}, admittedProgram("return ctx.Notes().List()")}, "") {
+		t.Fatal("a reply that ran a program passed")
 	}
 }

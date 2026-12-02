@@ -87,6 +87,9 @@ func (p *Palette) Hide() {
 
 // hide performs dismissal after its caller decides whether pending action completion remains valid.
 func (p *Palette) hide() {
+	if p.opts.OnHiding != nil {
+		p.opts.OnHiding()
+	}
 	p.defaultEnter = nil
 	p.resetActionMenu()
 	p.actionPending = false

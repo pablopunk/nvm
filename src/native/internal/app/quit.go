@@ -13,8 +13,10 @@ func (p *App) requestQuit() {
 }
 
 // beginQuit runs when a quit starts, before any window closes. The flag tells the windows that their close is a quit.
+// The summon ends first, so its selection hold gets an explicit shutdown instead of outliving the app.
 func (p *App) beginQuit(*mygo.QuitEvent) {
 	p.quitting = true
+	p.endSelectionSummon()
 	if p.menuCancel != nil {
 		p.menuCancel()
 	}

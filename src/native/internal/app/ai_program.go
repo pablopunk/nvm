@@ -55,8 +55,9 @@ func (p *App) conversationProgramTools() []agent.Tool {
 		Preferences:    p.extensionPreferenceEditor(),
 		Tools:          p.extensionAITools(),
 	})
-	p.conversationPrompt = codemode.ConversationSystemPrompt(chat.ConversationSystemPrompt)
-	return []agent.Tool{codemode.Tool(runner), codemode.CapabilitiesTool()}
+	offers := p.conversationOffers()
+	p.conversationPrompt = codemode.ConversationSystemPrompt(chat.ConversationSystemPrompt, offers)
+	return []agent.Tool{codemode.Tool(runner), codemode.CapabilitiesTool(offers)}
 }
 
 // conversationSystemPrompt is the conversation's instruction: with what programs reach once they are offered.

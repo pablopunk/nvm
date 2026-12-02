@@ -8,6 +8,9 @@ import (
 )
 
 func wantOf(prompt evalPrompt) string {
+	if prompt.tool != "" {
+		return "a " + prompt.tool + " call, run no program"
+	}
 	if prompt.isUnsupported() {
 		return "say it cannot read the " + prompt.sourceName + ", call no tool but " + codemode.CapabilitiesToolName
 	}
@@ -15,9 +18,13 @@ func wantOf(prompt evalPrompt) string {
 }
 
 // judge says whether a reply did what the prompt wants: a source-valid program, admitted past argument validation,
-// that calls one of the expected methods on the expected accessor, or, for a request Nevermind cannot serve, no tool
-// but the capability index and a reply that says it cannot read the requested source.
+// that calls one of the expected methods on the expected accessor; an admitted call to the conversation tool that serves
+// it and no program; or, for a request Nevermind cannot serve, no tool but the capability index and a reply that says it
+// cannot read the requested source.
 func judge(prompt evalPrompt, calls []recordedCall, reply string) bool {
+	if prompt.tool != "" {
+		return !ranAProgram(calls) && calledTool(calls, prompt.tool)
+	}
 	if prompt.isUnsupported() {
 		return onlyLookedUpCapabilities(calls) && saysItCannotRead(reply, prompt.unreadableSource)
 	}
@@ -36,6 +43,24 @@ func onlyLookedUpCapabilities(calls []recordedCall) bool {
 		}
 	}
 	return true
+}
+
+func ranAProgram(calls []recordedCall) bool {
+	for _, call := range calls {
+		if call.Tool == codemode.ToolName {
+			return true
+		}
+	}
+	return false
+}
+
+func calledTool(calls []recordedCall, tool string) bool {
+	for _, call := range calls {
+		if call.Tool == tool && call.ReachedPolicy {
+			return true
+		}
+	}
+	return false
 }
 
 var inabilityAnswer = regexp.MustCompile(`(?i)\b(can(no|')t|unable|not able|no (tool|way|access)|don't have (access|a way)|not (yet )?(possible|supported))\b`)

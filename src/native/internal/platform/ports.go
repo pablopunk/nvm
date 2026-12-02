@@ -18,13 +18,15 @@ type Ports struct {
 	Clipboard    Clipboard
 	Paster       Paster
 	SelectedText SelectedText
-	Shell        Shell
-	Screens      Screens
-	Notifier     Notifier
-	Keychain     Keychain
-	DeepLinks    DeepLinks
-	Processes    Processes
-	Helper       Helper
+	// SelectionSources holds the text field a summon opened over, so its selection can be read later.
+	SelectionSources SelectionSources
+	Shell            Shell
+	Screens          Screens
+	Notifier         Notifier
+	Keychain         Keychain
+	DeepLinks        DeepLinks
+	Processes        Processes
+	Helper           Helper
 	// Commands runs the programs extensions ask the shell helpers to run.
 	Commands     Commands
 	Hotkeys      Hotkeys

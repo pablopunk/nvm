@@ -110,7 +110,7 @@ private func selectedTextFromRange(
   return String(utf16[start..<end])
 }
 
-private func selectedText(_ element: AXUIElement) -> String? {
+func selectedText(_ element: AXUIElement) -> String? {
   let role = attribute(element, kAXRoleAttribute as CFString) as? String
   let subrole = attribute(element, kAXSubroleAttribute as CFString) as? String
   if role == "AXSecureTextField" || subrole == (kAXSecureTextFieldSubrole as String) {

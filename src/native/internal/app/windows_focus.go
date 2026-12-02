@@ -43,10 +43,11 @@ func (s *windowSummon) load() summonRecord {
 
 // onPaletteShown captures the app in front where the palette captures nothing of its own, then shows the palette's rows.
 func (p *App) onPaletteShown() {
+	p.captureMenusOnShow()
+	p.beginSelectionSummon(p.frontAppAtSummon())
 	if p.pasteLeases != nil {
 		p.pasteLeases.revoke()
 	}
-	p.captureMenusOnShow()
 	if p.files != nil {
 		p.files.refreshIconLook()
 	}
