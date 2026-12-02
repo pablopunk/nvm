@@ -32,11 +32,14 @@ type SelectedText struct {
 	accessibleReads int
 	modifiersHeld   bool
 	protected       bool
+
+	guarded guardedState
 }
 
 var (
 	_ platform.SelectedText        = (*SelectedText)(nil)
 	_ platform.AccessibleSelection = (*SelectedText)(nil)
+	_ platform.GuardedSelection    = (*SelectedText)(nil)
 )
 
 // NewSelectedText returns a selection that copies onto clip.

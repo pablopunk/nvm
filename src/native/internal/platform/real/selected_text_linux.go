@@ -15,3 +15,13 @@ func copyGesture(ctx context.Context, helper platform.Helper, expectedAppID stri
 func accessibleSelection(context.Context, platform.Helper) (string, error) {
 	return "", platform.ErrUnsupported
 }
+
+// guardedAccessibleSelection reports that Linux has no guarded selection read: nothing checks the focused field.
+func guardedAccessibleSelection(context.Context, platform.Helper, platform.SelectionTarget) (string, error) {
+	return "", platform.ErrUnsupported
+}
+
+// guardedCopyGesture reports that Linux has no guarded copy: nothing checks that the focused field is not a password.
+func guardedCopyGesture(context.Context, platform.Helper, platform.SelectionTarget) error {
+	return platform.ErrUnsupported
+}

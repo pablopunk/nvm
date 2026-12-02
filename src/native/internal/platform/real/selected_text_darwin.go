@@ -15,3 +15,11 @@ func copyGesture(ctx context.Context, helper platform.Helper, _ string) error {
 func accessibleSelection(ctx context.Context, helper platform.Helper) (string, error) {
 	return macAccessibleSelection(ctx, helper, macosHelperPath())
 }
+
+func guardedAccessibleSelection(ctx context.Context, helper platform.Helper, target platform.SelectionTarget) (string, error) {
+	return macGuardedAccessibleSelection(ctx, helper, macosHelperPath(), target)
+}
+
+func guardedCopyGesture(ctx context.Context, helper platform.Helper, target platform.SelectionTarget) error {
+	return macGuardedCopySelection(ctx, helper, macosHelperPath(), target)
+}

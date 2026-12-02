@@ -1,5 +1,7 @@
 package platform
 
+import "context"
+
 // SelectedText is the intent "send the copy gesture to the app in front, so the text it has selected lands on the
 // clipboard". The port only sends the gesture: the caller gives the keyboard to the source app first and reads
 // the clipboard afterwards. Capability selection.copy reports whether the OS can send it.
@@ -26,4 +28,23 @@ type SelectedText interface {
 // the caller then sends no copy gesture either.
 type AccessibleSelection interface {
 	ReadAccessibleSelection() (string, error)
+}
+
+// SelectionTarget is the app instance and window a read of the selection was approved for: the process and the
+// opaque key of its focused window, as the window system names it (WindowRecord.Key).
+type SelectionTarget struct {
+	PID    int
+	Window string
+}
+
+// GuardedSelection reads the selection of one approved target and of no other. Each operation checks, in the native
+// call and immediately before it acts, that target's app is in front with target's window focused; when either
+// changed it returns ErrConflict and reads or sends nothing. Capability selection.guarded-read reports it.
+type GuardedSelection interface {
+	// ReadSelectionOf reads target's selection through the accessibility API, as ReadAccessibleSelection does.
+	ReadSelectionOf(ctx context.Context, target SelectionTarget) (string, error)
+	// CopySelectionOf sends the copy gesture to target only after a positive check that its focused element exists
+	// and is not a password or secure field. A secure field is ErrProtectedTarget; a focus that cannot be checked is
+	// ErrUnverifiedTarget. Either way nothing is sent.
+	CopySelectionOf(ctx context.Context, target SelectionTarget) error
 }

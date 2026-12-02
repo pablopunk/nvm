@@ -4,6 +4,8 @@ import Foundation
 
 private let noSelectionExitCode: Int32 = 3
 private let protectedFieldExitCode: Int32 = 6
+private let windowChangedExitCode: Int32 = 7
+private let unverifiedFocusExitCode: Int32 = 8
 
 func fail(_ message: String, code: Int32 = 1) -> Never {
   FileHandle.standardError.write(Data("\(message)\n".utf8))
@@ -291,6 +293,10 @@ func copySelection(pid: pid_t) -> Never {
     fail("Shortcut modifier keys are still held", code: 5)
   }
   refuseSecureField(AXUIElementCreateApplication(pid))
+  postCopyShortcut()
+}
+
+private func postCopyShortcut() -> Never {
   guard let source = CGEventSource(stateID: .hidSystemState) else {
     fail("Could not create keyboard event source")
   }
@@ -330,4 +336,89 @@ func replaceSelection(pid: pid_t) -> Never {
     exit(noSelectionExitCode)
   }
   exit(0)
+}
+
+/// The key ("<pid>:<window id>") of the app's focused window, as the window
+/// helper names it, or nil when the app has none it can name.
+private func focusedWindowKey(_ app: AXUIElement, pid: pid_t) -> String? {
+  guard
+    let window = element(attribute(app, kAXFocusedWindowAttribute as CFString)),
+    let accessible = accessibleWindow(window, pid: pid)
+  else {
+    return nil
+  }
+  return accessible.key
+}
+
+/// Refuses unless the approved app is in front with the approved window
+/// focused, checked immediately before the caller acts.
+private func requireApprovedTarget(_ app: AXUIElement, pid: pid_t, windowKey: String) {
+  guard NSWorkspace.shared.frontmostApplication?.processIdentifier == pid else {
+    fail("Selection target is not frontmost", code: 4)
+  }
+  guard focusedWindowKey(app, pid: pid) == windowKey else {
+    fail("The approved window is not focused", code: windowChangedExitCode)
+  }
+}
+
+/// A role or subrole that names a secure field, including the ones apps
+/// report under their own names, such as a secure search field.
+private func namesSecureField(_ value: String?) -> Bool {
+  guard let value else { return false }
+  return value == (kAXSecureTextFieldSubrole as String) || value.localizedCaseInsensitiveContains("secure")
+}
+
+/// Refuses unless the focused element exists, every element it delegates
+/// focus to reports a role, and none of them is a secure field. A focus that
+/// cannot be checked is refused like a password field: no copy reaches it.
+private func requireVerifiedSafeFocus(_ app: AXUIElement) {
+  guard var current = element(attribute(app, kAXFocusedUIElementAttribute as CFString)) else {
+    fail("No focused element to check", code: unverifiedFocusExitCode)
+  }
+  for _ in 0..<8 {
+    guard let role = attribute(current, kAXRoleAttribute as CFString) as? String else {
+      fail("The focused element reports no role", code: unverifiedFocusExitCode)
+    }
+    let subrole = attribute(current, kAXSubroleAttribute as CFString) as? String
+    if namesSecureField(role) || namesSecureField(subrole) {
+      fail("The focused field is a password field", code: protectedFieldExitCode)
+    }
+    guard let focused = element(attribute(current, kAXFocusedUIElementAttribute as CFString)) else {
+      return
+    }
+    current = focused
+  }
+  fail("The focused element is nested too deep to check", code: unverifiedFocusExitCode)
+}
+
+func readSelectionGuarded(pid: pid_t, windowKey: String) -> Never {
+  let app = AXUIElementCreateApplication(pid)
+  AXUIElementSetAttributeValue(
+    app,
+    "AXManualAccessibility" as CFString,
+    kCFBooleanTrue
+  )
+  requireApprovedTarget(app, pid: pid, windowKey: windowKey)
+  refuseSecureField(app)
+  if
+    let focused = element(attribute(app, kAXFocusedUIElementAttribute as CFString)),
+    let result = selectedTextFromFocusedHierarchy(focused)
+  {
+    FileHandle.standardOutput.write(Data(result.utf8))
+    exit(0)
+  }
+  exit(noSelectionExitCode)
+}
+
+func copySelectionGuarded(pid: pid_t, windowKey: String) -> Never {
+  guard CGPreflightPostEventAccess() else {
+    fail("Accessibility access for keyboard events is blocked", code: 2)
+  }
+  guard waitForModifiersReleased() else {
+    fail("Shortcut modifier keys are still held", code: 5)
+  }
+  let app = AXUIElementCreateApplication(pid)
+  requireApprovedTarget(app, pid: pid, windowKey: windowKey)
+  requireVerifiedSafeFocus(app)
+  postCopyShortcut()
 }

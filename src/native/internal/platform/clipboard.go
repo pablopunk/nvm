@@ -58,6 +58,16 @@ type ClipboardSnapshotter interface {
 	RestoreIfOwned(ClipboardSnapshot, ClipboardOwnership) error
 }
 
+// ClipboardChangeCounter is an optional extension of ClipboardSnapshotter: the system's clipboard change counter
+// (NSPasteboard changeCount on macOS), which every write by any process moves forward. It lets a caller attribute
+// each change to itself or not. A clipboard without it offers no copy fallback to the built-in AI.
+type ClipboardChangeCounter interface {
+	ChangeCount() (uint64, error)
+	// RestoreIfChangeCount writes snapshot back only while the counter still shows count, and returns the counter
+	// after the write. restored is false, with nothing written, when the clipboard changed since.
+	RestoreIfChangeCount(snapshot ClipboardSnapshot, count uint64) (after uint64, restored bool, err error)
+}
+
 // ClipboardSnapshot is an opaque, backend-owned copy of clipboard content.
 type ClipboardSnapshot interface{}
 

@@ -23,3 +23,6 @@ var ErrProtectedTarget = errors.New("platform: the focused field is a password o
 
 // ErrTargetGone is returned when a recorded app instance or window no longer exists.
 var ErrTargetGone = errors.New("platform: the recorded target is gone")
+
+// ErrUnverifiedTarget is returned when the focused element of a target cannot be checked to be safe to copy from.
+var ErrUnverifiedTarget = errors.New("platform: the focused field could not be checked")
