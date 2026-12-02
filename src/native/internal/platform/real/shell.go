@@ -1,6 +1,8 @@
 package real
 
 import (
+	"errors"
+
 	"github.com/egoist/mygo"
 
 	"github.com/pablopunk/nvm/native/internal/platform"
@@ -29,6 +31,28 @@ func (shell) OpenWith(path string, app platform.App) error { return openWith(pat
 
 // Trash moves an item to the Trash. MyGo refuses to delete permanently when the OS has no Trash for it.
 func (shell) Trash(path string) error { return mygo.Shell.TrashItem(path) }
+
+var _ platform.GuardedTrash = shell{}
+
+// errAppClosing is the refusal of a Trash asked for after the app's main thread stopped taking work.
+var errAppClosing = errors.New("the app is closing, so nothing was moved to the Trash")
+
+// TrashUnchanged checks the item and moves it to the Trash in one turn of the main thread, the thread MyGo dispatches
+// the Trash on, so nothing the main thread runs can come between the check and the dispatch.
+func (shell) TrashUnchanged(path string, unchanged func() error) error {
+	var err error
+	ran := false
+	mygo.RunOnMain(func() {
+		ran = true
+		if err = unchanged(); err == nil {
+			err = mygo.Shell.TrashItem(path)
+		}
+	})
+	if !ran {
+		return errAppClosing
+	}
+	return err
+}
 
 // InstalledApps lists the launchable applications, sorted by name.
 func (shell) InstalledApps() ([]platform.App, error) {

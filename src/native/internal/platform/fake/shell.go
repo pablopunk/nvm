@@ -102,6 +102,14 @@ func (s *Shell) Trash(path string) error {
 	return s.record(OpShellTrash, path)
 }
 
+// TrashUnchanged records the Trash call only when unchanged allows it, right after asking it.
+func (s *Shell) TrashUnchanged(path string, unchanged func() error) error {
+	if err := unchanged(); err != nil {
+		return err
+	}
+	return s.Trash(path)
+}
+
 // InstalledApps returns a copy of the fixture apps.
 func (s *Shell) InstalledApps() ([]platform.App, error) {
 	if err := s.faults.take(OpShellApps); err != nil {

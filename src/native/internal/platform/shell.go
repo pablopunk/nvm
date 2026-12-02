@@ -39,3 +39,10 @@ type Shell interface {
 	// Beep plays the system alert sound.
 	Beep()
 }
+
+// GuardedTrash moves an item to the Trash only while it is still the item the caller means. TrashUnchanged runs
+// unchanged on the thread that dispatches the Trash, immediately before the dispatch, and moves path to the Trash only
+// when unchanged returns nil; otherwise it returns that error and leaves the item in place.
+type GuardedTrash interface {
+	TrashUnchanged(path string, unchanged func() error) error
+}

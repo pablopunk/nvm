@@ -53,6 +53,7 @@ func RenderSubset(sources fs.FS, accessors []string) (string, error) {
 	}
 	index := indexPackage(fset, files)
 	index.terse = true
+	index.hostReference = true
 	return index.renderSubset(accessors)
 }
 
@@ -107,6 +108,8 @@ type pkgIndex struct {
 	consts map[string][]constValue
 	// terse drops the prose: doc sentences of types, fields, values, functions and interfaces.
 	terse bool
+	// hostReference keeps the members marked host-only, which only the built-in AI's programs reach.
+	hostReference bool
 }
 
 type constValue struct {
@@ -219,7 +222,7 @@ func (index *pkgIndex) referencedTypes(name string) []string {
 	}
 	var names []string
 	ast.Inspect(spec.Type, func(node ast.Node) bool {
-		if field, ok := node.(*ast.Field); ok && hiddenField(field) {
+		if field, ok := node.(*ast.Field); ok && index.hides(field) {
 			return false
 		}
 		if ident, ok := node.(*ast.Ident); ok && ast.IsExported(ident.Name) && !index.hiddenServices()[ident.Name] {

@@ -115,7 +115,7 @@ func (r *Runner) Run(ctx context.Context, body string) (agent.Result, error) {
 		Shortcuts: r.opts.Shortcuts, ShortcutEditor: r.opts.ShortcutEditor, AliasEditor: r.opts.AliasEditor, Jobs: r.opts.Jobs, Extensions: r.opts.Extensions,
 		Preferences: r.opts.Preferences, Tools: r.opts.Tools,
 		History: r.opts.History, Clipboard: r.opts.Clipboard, ClipboardImages: r.opts.ClipboardImages,
-		Files: r.opts.Files, Shell: r.opts.Shell, Home: r.opts.Home},
+		Files: r.opts.Files, Shell: r.opts.Shell, Home: r.opts.Home, HostProgram: true},
 		api.Manifest{Identity: Identity, Capabilities: capabilities})
 	defer func() { _ = handler.Close() }()
 	g.inner = handler

@@ -102,7 +102,7 @@ func (index *pkgIndex) writeType(b *strings.Builder, name string, full bool) {
 		index.writeFields(b, t, full)
 	case *ast.InterfaceType:
 		for _, field := range t.Methods.List {
-			if hiddenField(field) {
+			if index.hides(field) {
 				continue
 			}
 			for _, method := range field.Names {
@@ -122,7 +122,7 @@ func (index *pkgIndex) writeType(b *strings.Builder, name string, full bool) {
 
 func (index *pkgIndex) writeFields(b *strings.Builder, st *ast.StructType, full bool) {
 	for _, field := range st.Fields.List {
-		if hiddenField(field) {
+		if index.hides(field) {
 			continue
 		}
 		doc := commentText(firstNonNil(field.Doc, field.Comment))
@@ -189,6 +189,12 @@ const referenceHiddenDirective = "//apiref:hidden"
 // references and reachability.
 func hiddenField(field *ast.Field) bool {
 	return (field.Tag != nil && strings.Contains(field.Tag.Value, `json:"-"`)) || hasDirective(field.Doc, referenceHiddenDirective)
+}
+
+// hides reports whether the reference leaves field out. A host reference keeps the members marked with
+// referenceHiddenDirective, and still leaves out host-only state.
+func (index *pkgIndex) hides(field *ast.Field) bool {
+	return hiddenField(field) && !(index.hostReference && hasDirective(field.Doc, referenceHiddenDirective))
 }
 
 func hasDirective(group *ast.CommentGroup, directive string) bool {

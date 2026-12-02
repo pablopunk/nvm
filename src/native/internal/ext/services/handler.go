@@ -61,6 +61,9 @@ type Deps struct {
 	Commands platform.Commands
 	// Home is the user's home folder, which a leading "~" in a shell argument stands for. Empty leaves "~" as it is.
 	Home string
+	// HostProgram marks the services of the built-in AI's program, whose gate asks the user with the exact effect. Only
+	// they move files or move them to the Trash; an extension's services refuse both whatever it declares.
+	HostProgram bool
 	// Windows lists and places windows through the window engine. Nil answers unavailable.
 	Windows WindowEngine
 	// Desktops switches workspaces; nil means this operation is unsupported.

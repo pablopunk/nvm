@@ -45,12 +45,31 @@ func OpenPath(shell platform.Shell, path string) error {
 // Trash moves path to the Trash. It refuses file system roots and the home folder, which a stray selection could
 // otherwise name, and it refuses relative paths. The shell moves items to the Trash and never deletes them.
 func Trash(shell platform.Shell, home, path string) error {
+	clean, err := trashablePath(home, path)
+	if err != nil {
+		return err
+	}
+	return shell.Trash(clean)
+}
+
+// TrashUnchanged is Trash for an item bound earlier: the shell asks unchanged immediately before its Trash dispatch,
+// on the same thread, and leaves the item when unchanged refuses.
+func TrashUnchanged(shell platform.GuardedTrash, home, path string, unchanged func() error) error {
+	clean, err := trashablePath(home, path)
+	if err != nil {
+		return err
+	}
+	return shell.TrashUnchanged(clean, unchanged)
+}
+
+// trashablePath is path cleaned, or the refusal of a relative path, a file system root or the home folder.
+func trashablePath(home, path string) (string, error) {
 	if !filepath.IsAbs(path) {
-		return errNotAbsolute
+		return "", errNotAbsolute
 	}
 	clean := filepath.Clean(path)
 	if clean == filepath.Dir(clean) || (home != "" && clean == filepath.Clean(home)) {
-		return ErrNotAFile
+		return "", ErrNotAFile
 	}
-	return shell.Trash(clean)
+	return clean, nil
 }

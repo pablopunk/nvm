@@ -15,7 +15,13 @@ import (
 
 const streamFileLimit int64 = 64 << 20
 
-var _ platform.StreamFiles = osFS{}
+var (
+	_ platform.StreamFiles      = osFS{}
+	_ platform.ModedStreamFiles = osFS{}
+)
+
+// stagingMode is the permission of a staged file that no mode was asked for: private to the user.
+const stagingMode fs.FileMode = 0o600
 
 // WriteStream stages privately under a pinned parent and publishes only after authority is revalidated.
 // The pin differs by OS but the guarantee is the same: a download never lands in a directory that replaced
@@ -26,7 +32,17 @@ func (osFS) WriteStream(ctx context.Context, name string, source io.Reader, maxB
 	return writeStream(ctx, name, source, maxBytes, overwrite, admit, streamFileOps{})
 }
 
-func writeStream(ctx context.Context, name string, source io.Reader, maxBytes int64, overwrite bool, admit func() error, ops streamFileOps) (result platform.StreamFileResult, err error) {
+// WriteStreamWithMode is WriteStream with mode's permission bits set on the staged file through its open handle,
+// before the flush and the publication.
+func (osFS) WriteStreamWithMode(ctx context.Context, name string, source io.Reader, maxBytes int64, overwrite bool, mode fs.FileMode, admit func() error) (platform.StreamFileResult, error) {
+	return writeStreamWithMode(ctx, name, source, maxBytes, overwrite, mode.Perm(), admit, streamFileOps{})
+}
+
+func writeStream(ctx context.Context, name string, source io.Reader, maxBytes int64, overwrite bool, admit func() error, ops streamFileOps) (platform.StreamFileResult, error) {
+	return writeStreamWithMode(ctx, name, source, maxBytes, overwrite, stagingMode, admit, ops)
+}
+
+func writeStreamWithMode(ctx context.Context, name string, source io.Reader, maxBytes int64, overwrite bool, mode fs.FileMode, admit func() error, ops streamFileOps) (result platform.StreamFileResult, err error) {
 	if !filepath.IsAbs(name) || filepath.Base(name) == "." || maxBytes < 0 || maxBytes > streamFileLimit || source == nil || admit == nil {
 		return result, fs.ErrInvalid
 	}
@@ -53,7 +69,7 @@ func writeStream(ctx context.Context, name string, source io.Reader, maxBytes in
 		return result, err
 	}
 	temp := ".nvm-stream-" + hex.EncodeToString(token[:])
-	file, err := root.OpenFile(temp, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0600)
+	file, err := root.OpenFile(temp, os.O_WRONLY|os.O_CREATE|os.O_EXCL, stagingMode)
 	if err != nil {
 		release()
 		_ = root.Close()
@@ -75,6 +91,9 @@ func writeStream(ctx context.Context, name string, source io.Reader, maxBytes in
 		}
 	}()
 	result.Bytes, err = copyStream(ctx, ops.writer(file), source, maxBytes)
+	if err == nil && mode != stagingMode {
+		err = file.Chmod(mode)
+	}
 	if err == nil {
 		err = ops.sync(file)
 	}

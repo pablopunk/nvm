@@ -82,3 +82,26 @@ func TestIsDefaultIgnorableFollowsTheDerivedProperty(t *testing.T) {
 		}
 	}
 }
+
+// The home prefix compares byte for byte at a separator: a sibling that only shares its first letters, or differs in
+// case, is outside on every OS, including Windows, where filepath.Rel folds case.
+func TestRelativeBelowHomeComparesTheExactHomeAtASeparator(t *testing.T) {
+	root := testpath.Abs("Users", "me")
+	cases := []struct {
+		path, relative string
+		below          bool
+	}{
+		{root, "", true},
+		{filepath.Join(root, "Documents", "x.txt"), filepath.Join("Documents", "x.txt"), true},
+		{root + string(filepath.Separator), "", true},
+		{testpath.Abs("Users", "ME", "Documents"), "", false},
+		{testpath.Abs("Users", "me2", "Documents"), "", false},
+		{testpath.Abs("Users"), "", false},
+	}
+	for _, tc := range cases {
+		relative, below := relativeBelowHome(tc.path, root)
+		if below != tc.below || relative != tc.relative {
+			t.Fatalf("relativeBelowHome(%q) = %q, %v, want %q, %v", tc.path, relative, below, tc.relative, tc.below)
+		}
+	}
+}

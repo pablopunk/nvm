@@ -37,11 +37,11 @@ func (g *Guard) CheckChange(raw, cwd string) (string, Decision) {
 // folder or an app bundle. The home prefix compares exactly, so a sibling of home that differs only in case is outside;
 // the protected names compare in every spelling that reads as them, so a check refuses rather than misses.
 func changeableInHome(path, home string) Decision {
-	relative, err := filepath.Rel(home, path)
-	if err != nil || relative == ".." || strings.HasPrefix(relative, ".."+string(filepath.Separator)) || filepath.IsAbs(relative) {
+	relative, below := relativeBelowHome(path, home)
+	if !below {
 		return Decision{Reason: OutsideReason}
 	}
-	if relative == "." {
+	if relative == "" {
 		return Decision{Reason: HomeItselfReason}
 	}
 	parts := strings.Split(relative, string(filepath.Separator))
@@ -54,6 +54,23 @@ func changeableInHome(path, home string) Decision {
 		}
 	}
 	return Decision{Allow: true}
+}
+
+// relativeBelowHome is path after the cleaned home and its separator, or "" for home itself. It compares bytes, never
+// folding case or volume spelling as filepath.Rel does on Windows, so only the exact home and what is below it pass.
+func relativeBelowHome(path, home string) (string, bool) {
+	path, home = filepath.Clean(path), filepath.Clean(home)
+	if path == home {
+		return "", true
+	}
+	prefix := home
+	if !strings.HasSuffix(prefix, string(filepath.Separator)) {
+		prefix += string(filepath.Separator)
+	}
+	if !strings.HasPrefix(path, prefix) {
+		return "", false
+	}
+	return path[len(prefix):], true
 }
 
 func isProtectedName(name string) bool {

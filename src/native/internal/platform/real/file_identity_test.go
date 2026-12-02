@@ -22,6 +22,23 @@ func TestWindowsIdentityIsTheVolumeSerialAndFileIndex(t *testing.T) {
 	}
 }
 
+// Every fact of a Windows identity comes from the one handle: the 64-bit size, the write time and the mode Go gives the
+// attributes.
+func TestWindowsIdentityReadsEveryFactFromOneHandle(t *testing.T) {
+	facts := windowsHandleFacts{volumeSerial: 7, indexHigh: 0, indexLow: 9, sizeHigh: 1, sizeLow: 2, attributes: windowsAttributeReadOnly, modTimeNs: 42}
+	identity := facts.identity()
+	if identity.Device != "7" || identity.ID != "9" || identity.Size != 1<<32|2 || identity.ModTimeNs != 42 || fs.FileMode(identity.Mode) != 0o444 {
+		t.Fatalf("identity = %+v", identity)
+	}
+	folder := windowsHandleFacts{attributes: windowsAttributeDirectory}.identity()
+	if !fs.FileMode(folder.Mode).IsDir() || fs.FileMode(folder.Mode).Perm() != 0o777 {
+		t.Fatalf("folder mode = %v", fs.FileMode(folder.Mode))
+	}
+	if link := (windowsHandleFacts{attributes: windowsAttributeReparsePoint}).identity(); fs.FileMode(link.Mode)&fs.ModeSymlink == 0 {
+		t.Fatalf("reparse point mode = %v", fs.FileMode(link.Mode))
+	}
+}
+
 // A file replaced under its name with the same size and time is a different identity on the real disk.
 func TestAFileReplacedUnderItsNameHasAnotherIdentity(t *testing.T) {
 	dir := t.TempDir()

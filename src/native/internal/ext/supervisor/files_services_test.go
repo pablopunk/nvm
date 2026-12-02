@@ -62,47 +62,41 @@ func TestFilesFixtureUsesEveryFilesMethodThroughTheChild(t *testing.T) {
 	}
 }
 
-// TestFilesFixtureAsksBeforeItMovesANoteToTheTrash runs the Trash question fixture through the child: the palette action
-// shows the host's question with the note's path, a declined answer leaves the note, and an accepted one reaches the
-// system's Trash.
-func TestFilesFixtureAsksBeforeItMovesANoteToTheTrash(t *testing.T) {
+// TestFilesFixtureCannotMoveOrTrashFromAnAction runs the fixture's action as the palette and a scheduled job dispatch
+// it: Move and Trash are the built-in AI's alone, so the host refuses both, asks nothing, and the note stays.
+func TestFilesFixtureCannotMoveOrTrashFromAnAction(t *testing.T) {
 	rig := newServicesRig(t)
 	rig.deps.FileIndex = fixedFileIndex{root: rig.root}
 	shell := fake.NewShell()
 	rig.deps.Shell = shell
-	var questions []services.Question
-	rig.deps.Confirm = func(_ context.Context, question services.Question) (bool, error) {
-		questions = append(questions, question)
-		return len(questions) > 1, nil
-	}
-	note := rig.root + "/notes/trash-me.txt"
+	asked := false
+	rig.deps.Confirm = func(context.Context, services.Question) (bool, error) { asked = true; return true, nil }
+	note := rig.root + "/notes/todo.txt"
 	if err := os.MkdirAll(rig.root+"/notes", 0o755); err != nil {
 		t.Fatal(err)
 	}
-	if err := os.WriteFile(note, []byte("old"), 0o600); err != nil {
+	if err := os.WriteFile(note, []byte("buy milk"), 0o600); err != nil {
 		t.Fatal(err)
 	}
 	r := servicedRuntime(t, "acme.files", rig, fixtureManifest("acme.files", api.CapabilityDesktopFiles, api.CapabilitySystem))
 
-	if toast := runTrashNote(t, r); toast.Tone != "error" || len(shell.Calls()) != 0 {
-		t.Fatalf("declined: toast %+v, shell calls %+v", toast, shell.Calls())
+	for _, background := range []bool{false, true} {
+		if toast := runFixtureAction(t, r, background); toast.Message != "move refused=true trash refused=true" {
+			t.Fatalf("background=%v: toast %+v", background, toast)
+		}
 	}
-	if toast := runTrashNote(t, r); toast.Message != "trash moved=true" {
-		t.Fatalf("accepted: toast %+v", toast)
-	}
-	if calls := shell.Calls(); len(calls) != 1 || calls[0].Op != fake.OpShellTrash || calls[0].Arg != note {
-		t.Fatalf("shell calls = %+v", calls)
-	}
-	if len(questions) != 2 || questions[0].Action != "move "+note+" to the Trash" {
-		t.Fatalf("questions = %+v", questions)
+	if _, err := os.Stat(note); err != nil || asked || len(shell.Calls()) != 0 {
+		t.Fatalf("note err %v, asked %v, shell calls %+v", err, asked, shell.Calls())
 	}
 }
 
-func runTrashNote(t *testing.T, r *Runtime) api.Toast {
+// runFixtureAction dispatches the fixture's action as the manager does: from the palette, or as a scheduled job's
+// background run.
+func runFixtureAction(t *testing.T, r *Runtime, background bool) api.Toast {
 	t.Helper()
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
-	response, err := r.Call(ctx, protocol.MethodRun, "", &api.Invocation{Ref: api.ActionRef{ID: "trash-note"}})
+	response, err := r.Call(ctx, protocol.MethodRun, "", &api.Invocation{Ref: api.ActionRef{ID: "change-note"}, Background: background})
 	if err != nil || response.Failure != nil {
 		t.Fatalf("run: %v %+v", err, response.Failure)
 	}

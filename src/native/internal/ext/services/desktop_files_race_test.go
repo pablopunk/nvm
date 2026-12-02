@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"io"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"strings"
@@ -13,7 +14,13 @@ import (
 	"github.com/pablopunk/nvm/native/internal/ext/protocol"
 	"github.com/pablopunk/nvm/native/internal/platform"
 	"github.com/pablopunk/nvm/native/internal/platform/fake"
+	"github.com/pablopunk/nvm/native/internal/platform/testpath"
 )
+
+// fakeHome is the home folder of the fake file system tests, absolute on the OS the test runs on.
+var fakeHome = testpath.Abs("home", "u")
+
+func inFakeHome(name string) string { return filepath.Join(fakeHome, name) }
 
 // racingFS is the fake file system with a hook that runs right before the final step of a change: the no-replace
 // rename of a move, or the publication of a staged write. It models a sync client or an editor that saves meanwhile.
@@ -27,8 +34,8 @@ func (r *racingFS) RenameNoReplace(oldName, newName string) error {
 	return r.FS.RenameNoReplace(oldName, newName)
 }
 
-func (r *racingFS) WriteStream(ctx context.Context, name string, source io.Reader, maxBytes int64, overwrite bool, admit func() error) (platform.StreamFileResult, error) {
-	return r.FS.WriteStream(ctx, name, source, maxBytes, overwrite, func() error {
+func (r *racingFS) WriteStreamWithMode(ctx context.Context, name string, source io.Reader, maxBytes int64, overwrite bool, mode fs.FileMode, admit func() error) (platform.StreamFileResult, error) {
+	return r.FS.WriteStreamWithMode(ctx, name, source, maxBytes, overwrite, mode, func() error {
 		r.beforeFinalStep()
 		return admit()
 	})
@@ -40,6 +47,12 @@ func fakeFilesHandler(t *testing.T, files platform.FS, deps Deps) *Handler {
 	handler := New(deps, manifestFor("acme.files", api.CapabilityDesktopFiles))
 	t.Cleanup(func() { _ = handler.Close() })
 	return handler
+}
+
+// serveProgram serves a call as the built-in AI's program does.
+func serveProgram(t *testing.T, h *Handler, service, op string, args any) protocol.ServiceReply {
+	t.Helper()
+	return serveAs(t, h, protocol.MethodProgram, service, op, args)
 }
 
 func fakeIdentity(t *testing.T, files platform.FS, path string) *platform.FileIdentity {
@@ -54,14 +67,14 @@ func fakeIdentity(t *testing.T, files platform.FS, path string) *platform.FileId
 // A destination that appears after the move checked it is kept: the rename itself refuses the taken name.
 func TestAMoveRefusesADestinationThatAppearsBeforeTheRename(t *testing.T) {
 	files := &racingFS{FS: fake.NewFS()}
-	files.Seed("/home/u/a.txt", []byte("a"))
-	files.beforeFinalStep = func() { files.Seed("/home/u/b.txt", []byte("synced")) }
-	h := fakeFilesHandler(t, files, Deps{Home: "/home/u"})
-	requireCode(t, serveRun(t, h, protocol.ServiceDesktopFiles, protocol.OpMove, protocol.MoveFileArgs{From: "/home/u/a.txt", To: "/home/u/b.txt"}), api.CodeInvalid, "appeared before the move")
-	if data, _ := files.ReadFile("/home/u/b.txt"); string(data) != "synced" {
+	files.Seed(inFakeHome("a.txt"), []byte("a"))
+	files.beforeFinalStep = func() { files.Seed(inFakeHome("b.txt"), []byte("synced")) }
+	h := fakeFilesHandler(t, files, Deps{HostProgram: true, Home: fakeHome})
+	requireCode(t, serveProgram(t, h, protocol.ServiceDesktopFiles, protocol.OpMove, protocol.MoveFileArgs{From: inFakeHome("a.txt"), To: inFakeHome("b.txt")}), api.CodeInvalid, "appeared before the move")
+	if data, _ := files.ReadFile(inFakeHome("b.txt")); string(data) != "synced" {
 		t.Fatalf("the move replaced the new file: %q", data)
 	}
-	if data, _ := files.ReadFile("/home/u/a.txt"); string(data) != "a" {
+	if data, _ := files.ReadFile(inFakeHome("a.txt")); string(data) != "a" {
 		t.Fatalf("the source moved: %q", data)
 	}
 }
@@ -69,9 +82,9 @@ func TestAMoveRefusesADestinationThatAppearsBeforeTheRename(t *testing.T) {
 // A volume that cannot refuse a taken name atomically refuses the move instead of checking and renaming.
 func TestAMoveRefusesWhereNoReplaceIsUnsupported(t *testing.T) {
 	files := &unsupportedRenameFS{FS: fake.NewFS()}
-	files.Seed("/home/u/a.txt", []byte("a"))
-	h := fakeFilesHandler(t, files, Deps{Home: "/home/u"})
-	requireCode(t, serveRun(t, h, protocol.ServiceDesktopFiles, protocol.OpMove, protocol.MoveFileArgs{From: "/home/u/a.txt", To: "/home/u/b.txt"}), api.CodeUnavailable, "cannot move without the risk")
+	files.Seed(inFakeHome("a.txt"), []byte("a"))
+	h := fakeFilesHandler(t, files, Deps{HostProgram: true, Home: fakeHome})
+	requireCode(t, serveProgram(t, h, protocol.ServiceDesktopFiles, protocol.OpMove, protocol.MoveFileArgs{From: inFakeHome("a.txt"), To: inFakeHome("b.txt")}), api.CodeUnavailable, "cannot move without the risk")
 }
 
 type unsupportedRenameFS struct{ *fake.FS }
@@ -84,50 +97,32 @@ func (unsupportedRenameFS) RenameNoReplace(oldName, newName string) error {
 // again right before the staged text takes its place.
 func TestAnOverwriteRefusesAFileReplacedAfterStaging(t *testing.T) {
 	files := &racingFS{FS: fake.NewFS()}
-	files.Seed("/home/u/notes.txt", []byte("old"))
-	expected := fakeIdentity(t, files, "/home/u/notes.txt")
-	files.beforeFinalStep = func() { files.Seed("/home/u/notes.txt", []byte("old")) }
-	h := fakeFilesHandler(t, files, Deps{Home: "/home/u"})
+	files.Seed(inFakeHome("notes.txt"), []byte("old"))
+	expected := fakeIdentity(t, files, inFakeHome("notes.txt"))
+	files.beforeFinalStep = func() { files.Seed(inFakeHome("notes.txt"), []byte("old")) }
+	h := fakeFilesHandler(t, files, Deps{HostProgram: true, Home: fakeHome})
 	requireCode(t, serve(t, h, protocol.ServiceDesktopFiles, protocol.OpWriteText,
-		protocol.WriteFileTextArgs{Path: "/home/u/notes.txt", Text: "from the AI", Overwrite: true, Expect: expected}), api.CodeInvalid, "changed since")
-	if data, _ := files.ReadFile("/home/u/notes.txt"); string(data) != "old" {
+		protocol.WriteFileTextArgs{Path: inFakeHome("notes.txt"), Text: "from the AI", Overwrite: true, Expect: expected}), api.CodeInvalid, "changed since")
+	if data, _ := files.ReadFile(inFakeHome("notes.txt")); string(data) != "old" {
 		t.Fatalf("the replaced file was overwritten: %q", data)
 	}
-	assertNoStagingLeft(t, files, "/home/u")
+	assertNoStagingLeft(t, files, fakeHome)
 }
 
 // A file replaced while the user answers the Trash question is not trashed: the question bound the one it showed.
 func TestTrashRefusesAFileReplacedWhileTheUserAnswers(t *testing.T) {
 	files := fake.NewFS()
-	files.Seed("/home/u/old.txt", []byte("old"))
+	files.Seed(inFakeHome("old.txt"), []byte("old"))
 	shell := fake.NewShell()
 	confirm := func(context.Context, Question) (bool, error) {
-		files.Seed("/home/u/old.txt", []byte("old"))
+		files.Seed(inFakeHome("old.txt"), []byte("old"))
 		return true, nil
 	}
-	h := fakeFilesHandler(t, files, Deps{Home: "/home/u", Shell: shell, Confirm: confirm})
-	requireCode(t, serveRun(t, h, protocol.ServiceDesktopFiles, protocol.OpTrash, protocol.TrashFileArgs{Path: "/home/u/old.txt"}), api.CodeInvalid, "changed since")
+	h := fakeFilesHandler(t, files, Deps{HostProgram: true, Home: fakeHome, Shell: shell, Confirm: confirm})
+	requireCode(t, serveProgram(t, h, protocol.ServiceDesktopFiles, protocol.OpTrash, protocol.TrashFileArgs{Path: inFakeHome("old.txt")}), api.CodeInvalid, "changed since")
 	if len(shell.Calls()) != 0 {
 		t.Fatalf("a replaced file reached the Trash: %+v", shell.Calls())
 	}
-}
-
-// Move and Trash run only from a palette action or the AI's program: a search, a load, a background job and an
-// extension's AI tool call are refused before anything changes or is asked.
-func TestMoveAndTrashAreRefusedOutsideAPaletteActionOrTheProgram(t *testing.T) {
-	files := fake.NewFS()
-	files.Seed("/home/u/a.txt", []byte("a"))
-	asked := false
-	confirm := func(context.Context, Question) (bool, error) { asked = true; return true, nil }
-	h := fakeFilesHandler(t, files, Deps{Home: "/home/u", Shell: fake.NewShell(), Confirm: confirm})
-	for _, method := range []string{protocol.MethodSearch, protocol.MethodLoad, protocol.MethodAITool, ""} {
-		requireCode(t, serveAs(t, h, method, protocol.ServiceDesktopFiles, protocol.OpMove, protocol.MoveFileArgs{From: "/home/u/a.txt", To: "/home/u/b.txt"}), api.CodePermission, "palette action")
-		requireCode(t, serveAs(t, h, method, protocol.ServiceDesktopFiles, protocol.OpTrash, protocol.TrashFileArgs{Path: "/home/u/a.txt"}), api.CodePermission, "palette action")
-	}
-	if _, err := files.Lstat("/home/u/b.txt"); err == nil || asked {
-		t.Fatalf("a refused call moved (%v) or asked (%v)", err == nil, asked)
-	}
-	mustOK(t, serveAs(t, h, protocol.MethodProgram, protocol.ServiceDesktopFiles, protocol.OpMove, protocol.MoveFileArgs{From: "/home/u/a.txt", To: "/home/u/b.txt"}))
 }
 
 // A staged write takes a random name it creates exclusively, so a file that holds any other name, such as the name a
@@ -141,7 +136,11 @@ func TestAnOverwriteStagesUnderAFreshNameAndLeavesNoStaging(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	h := realFilesHandler(t, Deps{Home: home})
+	original, err := os.Stat(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	h := realFilesHandler(t, Deps{HostProgram: true, Home: home})
 	mustOK(t, serve(t, h, protocol.ServiceDesktopFiles, protocol.OpWriteText,
 		protocol.WriteFileTextArgs{Path: path, Text: "new", Overwrite: true, Expect: identityOf(t, path)}))
 	if data, _ := os.ReadFile(decoy); string(data) != "someone else's" {
@@ -150,8 +149,8 @@ func TestAnOverwriteStagesUnderAFreshNameAndLeavesNoStaging(t *testing.T) {
 	if data, _ := os.ReadFile(path); string(data) != "new" {
 		t.Fatalf("file = %q", data)
 	}
-	if info, _ := os.Stat(path); info.Mode().Perm() != 0o640 {
-		t.Fatalf("mode = %v, want the replaced file's 0640", info.Mode().Perm())
+	if info, _ := os.Stat(path); info.Mode().Perm() != original.Mode().Perm() {
+		t.Fatalf("mode = %v, want the replaced file's %v", info.Mode().Perm(), original.Mode().Perm())
 	}
 	entries, _ := os.ReadDir(home)
 	if len(entries) != 2 {

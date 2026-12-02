@@ -45,15 +45,15 @@ func requirePaletteAction(ctxMethod, what string) error {
 	}
 }
 
-// requirePaletteActionOrProgram refuses a call that runs neither under a palette action the user chose nor in the
-// built-in AI's program, whose gate asks the user with the exact effect before it lets the call through. A search, a
-// load, a background job and an extension's AI tool call are refused: none shows the user what the call would change.
-func requirePaletteActionOrProgram(ctxMethod, what string) error {
-	if ctxMethod == protocol.MethodRun || ctxMethod == protocol.MethodProgram {
+// requireHostProgram refuses a call that does not run in the built-in AI's program, whose gate asks the user with
+// the exact effect before it lets the call through. Every extension call is refused, a palette action and a
+// scheduled job included: none shows the user what the call would change.
+func (h *Handler) requireHostProgram(ctxMethod, what string) error {
+	if h.deps.HostProgram && ctxMethod == protocol.MethodProgram {
 		return nil
 	}
 	return serviceError{
-		failure: api.Failure{Code: api.CodePermission, Message: what + " runs only from a palette action the user chose, or a change the user approved in the chat"},
+		failure: api.Failure{Code: api.CodePermission, Message: what + " runs only as a change the user approved in the chat; extensions cannot do it"},
 		cause:   api.ErrPermission,
 	}
 }

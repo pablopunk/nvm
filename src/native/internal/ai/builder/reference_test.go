@@ -57,9 +57,9 @@ func TestReferenceNamesTheEntryPointsAndTheirContext(t *testing.T) {
 // alone, added 159. ChatMessage.Private, which marks a private turn's live-only content, and saying that a tool gets
 // its arguments in one normalized form and that a reload between the question and the run refuses it, added 131.
 // ClipboardHistory.Copy, which puts a history item back on the clipboard through the host, added 42. ChatSpec.Draft,
-// which fills a chat's composer once for the user to send, added 97. Files.Move and Files.Trash, which move a file
-// without replacing one and move it to the Trash after the user confirms, added 68.
-const maxReferenceBytes = 63<<10 + 1536 + 1574 + 30 + 232 + 31 + 100 + 159 + 131 + 42 + 97 + 68
+// which fills a chat's composer once for the user to send, added 97. Files.Move and Files.Trash are the built-in AI's
+// alone and stay out of the extension reference, so they add nothing.
+const maxReferenceBytes = 63<<10 + 1536 + 1574 + 30 + 232 + 31 + 100 + 159 + 131 + 42 + 97
 
 func TestReferenceStaysWithinItsSizeBudget(t *testing.T) {
 	if len(apiReference) > maxReferenceBytes {

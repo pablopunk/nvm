@@ -95,19 +95,17 @@ func (h *Handler) storeContent(ctx context.Context, path string, data []byte, ov
 	return h.replaceFile(ctx, path, data, expect)
 }
 
-// replaceFile stages data in a file with a random name that it creates exclusively beside path, flushes it, checks the
-// file it replaces once more and renames the staged file over path. The file keeps the permissions of the one it
-// replaces. A file replaced in the instant between that last check and the rename is not detected.
+// replaceFile stages data in a file with a random name that it creates exclusively beside path, gives it the
+// permissions of the file it replaces, flushes it, checks the file it replaces once more and renames the staged file
+// over path. A file replaced in the instant between that last check and the rename is not detected.
 func (h *Handler) replaceFile(ctx context.Context, path string, data []byte, expect *platform.FileIdentity) error {
-	stream, ok := h.deps.Files.(platform.StreamFiles)
+	stream, ok := h.deps.Files.(platform.ModedStreamFiles)
 	if !ok {
 		return unavailable("files cannot be replaced safely in this build")
 	}
 	stillExpected := func() error { return h.checkStillExpected(path, expect) }
-	if _, err := stream.WriteStream(ctx, path, bytes.NewReader(data), int64(len(data)), true, stillExpected); err != nil {
-		return err
-	}
-	return h.deps.Files.Chmod(path, replacedPermissions(expect))
+	_, err := stream.WriteStreamWithMode(ctx, path, bytes.NewReader(data), int64(len(data)), true, replacedPermissions(expect), stillExpected)
+	return err
 }
 
 // replacedPermissions are the permission bits a replaced file keeps: those of the file it replaces when known.

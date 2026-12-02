@@ -17,7 +17,7 @@ import (
 // moveFile moves or renames a file or folder to a free path in an existing folder. It never replaces anything: the
 // rename itself refuses a taken name, so an item that appears after the check survives.
 func (h *Handler) moveFile(ctx context.Context, raw json.RawMessage) (api.FileRef, error) {
-	if err := requirePaletteActionOrProgram(protocol.RequestMethodOf(ctx), "moving a file"); err != nil {
+	if err := h.requireHostProgram(protocol.RequestMethodOf(ctx), "moving a file"); err != nil {
 		return api.FileRef{}, err
 	}
 	var args protocol.MoveFileArgs
@@ -77,10 +77,11 @@ func (h *Handler) checkMoveTarget(to string) error {
 	return nil
 }
 
-// trashFile moves a file or folder to the Trash after the user confirms. It never deletes permanently. It binds the
-// item before the question and acts only when that same item is still there after the answer.
+// trashFile moves a file or folder to the Trash after the user confirms. It never deletes permanently. It reads the
+// item once before the question, and the shell checks that same item is still there on the thread that dispatches the
+// Trash, immediately before the dispatch.
 func (h *Handler) trashFile(ctx context.Context, raw json.RawMessage) error {
-	if err := requirePaletteActionOrProgram(protocol.RequestMethodOf(ctx), "moving a file to the Trash"); err != nil {
+	if err := h.requireHostProgram(protocol.RequestMethodOf(ctx), "moving a file to the Trash"); err != nil {
 		return err
 	}
 	var args protocol.TrashFileArgs
@@ -90,8 +91,9 @@ func (h *Handler) trashFile(ctx context.Context, raw json.RawMessage) error {
 	if !filepath.IsAbs(args.Path) {
 		return invalid("a file path must be absolute")
 	}
-	if h.deps.Shell == nil || h.deps.Files == nil {
-		return unavailable("files are not available in this build")
+	trash, ok := h.deps.Shell.(platform.GuardedTrash)
+	if !ok || h.deps.Files == nil {
+		return unavailable("files cannot be moved to the Trash safely in this build")
 	}
 	path := filepath.Clean(args.Path)
 	asked, err := h.identityToTrash(path, args.Expect)
@@ -101,28 +103,26 @@ func (h *Handler) trashFile(ctx context.Context, raw json.RawMessage) error {
 	if err := h.confirmDestructive(ctx, "move "+files.DisplayPath(h.deps.Home, path)+" to the Trash"); err != nil {
 		return err
 	}
-	if err := h.checkStillExpected(path, &asked); err != nil {
-		return err
-	}
-	err = files.Trash(h.deps.Shell, h.deps.Home, path)
+	stillAsked := func() error { return h.checkStillExpected(path, &asked) }
+	err = files.TrashUnchanged(trash, h.deps.Home, path, stillAsked)
 	if errors.Is(err, files.ErrNotAFile) {
 		return invalid("%s cannot be moved to the Trash", files.DisplayPath(h.deps.Home, path))
 	}
 	return unsupportedAsUnavailable(err, "this system has no Trash")
 }
 
-// identityToTrash is the item the trash question is about: the one expect names, which must still be there, or the
-// one at path now.
+// identityToTrash is the item the trash question is about, read once: the item at path now, which must be the one
+// expect names when it is set.
 func (h *Handler) identityToTrash(path string, expect *platform.FileIdentity) (platform.FileIdentity, error) {
-	if err := h.checkStillExpected(path, expect); err != nil {
-		return platform.FileIdentity{}, err
-	}
 	identity, err := platform.ReadFileIdentity(h.deps.Files, path)
 	if errors.Is(err, fs.ErrNotExist) {
 		return platform.FileIdentity{}, notFound("%s does not exist", filepath.Base(path))
 	}
 	if err != nil {
 		return platform.FileIdentity{}, unavailable("cannot tell which item %s is: %v", filepath.Base(path), err)
+	}
+	if expect != nil && identity != *expect {
+		return platform.FileIdentity{}, changedSinceChecked(path)
 	}
 	return identity, nil
 }
@@ -137,10 +137,14 @@ func (h *Handler) checkStillExpected(path string, expect *platform.FileIdentity)
 		return notFound("%s no longer exists", filepath.Base(path))
 	}
 	if err != nil || current != *expect {
-		return serviceError{
-			failure: api.Failure{Code: api.CodeInvalid, Message: filepath.Base(path) + " changed since it was checked, so nothing was changed"},
-			cause:   api.ErrInvalidInput,
-		}
+		return changedSinceChecked(path)
 	}
 	return nil
+}
+
+func changedSinceChecked(path string) error {
+	return serviceError{
+		failure: api.Failure{Code: api.CodeInvalid, Message: filepath.Base(path) + " changed since it was checked, so nothing was changed"},
+		cause:   api.ErrInvalidInput,
+	}
 }
