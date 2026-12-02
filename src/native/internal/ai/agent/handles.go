@@ -9,26 +9,29 @@ import (
 
 // Handles are the opaque names one turn gives host records, such as clipboard history items, in place of their ids.
 // The model reads and passes back only handles, and a handle resolves only in the turn that issued it, so the model
-// cannot name a record it did not find in this turn, nor carry one into another turn or chat.
+// cannot name a record it did not find in this turn, nor carry one into another turn or chat. A handle names the record
+// as the turn read it, with the version of its content, so the host can refuse to act on a record that changed since.
 type Handles struct {
 	mu       sync.Mutex
 	byHandle map[string]handledRecord
 	byRecord map[handledRecord]string
 }
 
-// handledRecord is one record a handle stands for: its kind, such as "clipboard", and its host id.
+// handledRecord is one record a handle stands for: its kind, such as "clipboard", its host id and the version of its
+// content the turn read.
 type handledRecord struct {
-	kind, id string
+	kind, id, version string
 }
 
 // handleRandomBytes is how much randomness a handle carries, enough that no handle is guessed.
 const handleRandomBytes = 12
 
-// Issue returns the handle of the record of kind with id, the same one each time in the turn.
-func (h *Handles) Issue(kind, id string) string {
+// Issue returns the handle of the record of kind with id at version, the same one each time in the turn. Another
+// version of the record gets another handle.
+func (h *Handles) Issue(kind, id, version string) string {
 	h.mu.Lock()
 	defer h.mu.Unlock()
-	record := handledRecord{kind, id}
+	record := handledRecord{kind, id, version}
 	if handle, issued := h.byRecord[record]; issued {
 		return handle
 	}
@@ -40,15 +43,15 @@ func (h *Handles) Issue(kind, id string) string {
 	return handle
 }
 
-// Resolve returns the host id of the record of kind that handle names, when this turn issued it.
-func (h *Handles) Resolve(kind, handle string) (id string, issued bool) {
+// Resolve returns the host id and the version of the record of kind that handle names, when this turn issued it.
+func (h *Handles) Resolve(kind, handle string) (id, version string, issued bool) {
 	h.mu.Lock()
 	defer h.mu.Unlock()
 	record, issued := h.byHandle[handle]
 	if !issued || record.kind != kind {
-		return "", false
+		return "", "", false
 	}
-	return record.id, true
+	return record.id, record.version, true
 }
 
 func randomHandleText() string {

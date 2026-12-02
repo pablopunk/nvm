@@ -36,12 +36,18 @@ func newClipboardFixture(t *testing.T) *clipboardFixture {
 // remember adds a text copy to the history, newest last.
 func (f *clipboardFixture) remember(text string) string {
 	f.t.Helper()
+	return f.rememberEntry(clipboard.Entry{ID: clipboard.TextID(text), Kind: clipboard.KindText, Text: text})
+}
+
+// rememberEntry adds a copy of any kind to the history, newest last.
+func (f *clipboardFixture) rememberEntry(entry clipboard.Entry) string {
+	f.t.Helper()
 	now := time.Now()
-	id := clipboard.TextID(text)
-	if err := f.history.Remember(clipboard.Entry{ID: id, Kind: clipboard.KindText, Text: text, CreatedAt: now, UsedAt: now}); err != nil {
+	entry.CreatedAt, entry.UsedAt = now, now
+	if err := f.history.Remember(entry); err != nil {
 		f.t.Fatal(err)
 	}
-	return id
+	return entry.ID
 }
 
 func (f *clipboardFixture) clipboardText() string {
@@ -182,7 +188,7 @@ func TestAHandleWhoseItemLeftTheHistoryIsRefused(t *testing.T) {
 	if !result.Failed || f.clipboardText() != "" {
 		t.Fatalf("a stale handle copied %q: %+v", f.clipboardText(), result)
 	}
-	contains(t, result.Text, "is no longer in history")
+	contains(t, result.Text, "changed or left the history since this turn found it")
 	if lastRow(t, f.fixture, "Copying a clipboard item").asked {
 		t.Fatal("the user was asked about an item that left the history")
 	}

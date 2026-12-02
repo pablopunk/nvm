@@ -26,9 +26,10 @@ var errClipboardUnavailable = errors.New("clipboard history is not available in 
 
 // clipboardRules are the operations of the clipboard history a program may use, all host code. A list may hold
 // passwords and private text, so it asks once per exact call and makes the turn private. It returns each item under a
-// handle the turn issued, never its id, so a copy or a delete acts only on an item the user let this turn find. A copy
-// sends an item where any app can read it and a delete removes it, so each asks every time, with the items described
-// from the history itself; the host's answer is the only confirmation.
+// handle the turn issued for the item's content as read, never its id, so a copy or a delete acts only on an item the
+// user let this turn find, and only while it still holds what the turn read. A copy sends an item where any app can
+// read it and a delete removes it, so each asks every time, with the items described from the history itself; the
+// host's answer is the only confirmation, and the host writes or deletes exactly what the question showed.
 func clipboardRules() map[key]rule {
 	op := func(name string) key { return key{protocol.ServiceClipboardHistory, name} }
 	return map[key]rule{
@@ -36,44 +37,57 @@ func clipboardRules() map[key]rule {
 			describe: describeClipboardList, journal: journalClipboardList, dispatch: dispatchClipboardList},
 		op(protocol.OpCopy): {class: ClassExternal, label: "Copying a clipboard item", prepare: prepareClipboardCopy,
 			describe: describeClipboardCopy, subject: clipboardSubject("Copy clipboard item"), journal: journalClipboardCopy,
-			disclosesInPrivateTurn: true},
+			dispatch: dispatchClipboardCopy, disclosesInPrivateTurn: true},
 		op(protocol.OpRemove): {class: ClassDestructive, label: "Deleting clipboard items", prepare: prepareClipboardDelete,
-			describe: describeClipboardDelete, subject: clipboardSubject("Delete clipboard items"), journal: journalClipboardDelete},
+			describe: describeClipboardDelete, subject: clipboardSubject("Delete clipboard items"), journal: journalClipboardDelete,
+			dispatch: dispatchClipboardDelete},
 	}
 }
 
-// clipboardPlan is what the host found for the handles a copy or a delete names: each item, in the order named.
-type clipboardPlan struct {
-	handles []string
-	items   []clipboard.Entry
-}
-
-// prepareClipboardList bounds how many items a list returns.
+// prepareClipboardList makes the list the one the history runs, so the question shows exactly that.
 func prepareClipboardList(g *gate, call protocol.ServiceCall) (protocol.ServiceCall, error) {
 	if g.clipboardHistory() == nil {
 		return call, errClipboardUnavailable
 	}
+	query, err := effectiveClipboardQuery(call)
+	if err != nil {
+		return call, err
+	}
+	call.Args, _ = json.Marshal(query)
+	return call, nil
+}
+
+// effectiveClipboardQuery is the list a program asked for as the history runs it: the words trimmed as the history
+// trims them, each type named once and known, and the limit bounded.
+func effectiveClipboardQuery(call protocol.ServiceCall) (api.ClipboardQuery, error) {
 	query := clipboardQueryOf(call)
+	query.Text = strings.TrimSpace(query.Text)
+	query.Types = uniqueStrings(query.Types)
+	for _, name := range query.Types {
+		if !clipboard.Kind(name).Valid() {
+			return query, fmt.Errorf("%q is not a clipboard type; use text, html, rtf, image or files", clip(name, 40))
+		}
+	}
 	if query.Limit <= 0 {
 		query.Limit = defaultClipboardItems
 	}
 	query.Limit = min(query.Limit, maxClipboardItems)
-	bounded, _ := json.Marshal(query)
-	call.Args = bounded
-	return call, nil
+	return query, nil
 }
 
 // dispatchClipboardList lists the items and gives the program each under the turn's handle: its text, clipped, or its
 // files; a picture by its type only.
-func dispatchClipboardList(g *gate, ctx context.Context, call protocol.ServiceCall) protocol.ServiceReply {
-	reply := g.execute(ctx, key{protocol.ServiceClipboardHistory, protocol.OpList}, call)
-	if reply.Failure != nil {
-		return reply
+func dispatchClipboardList(g *gate, _ context.Context, call protocol.ServiceCall) protocol.ServiceReply {
+	history := g.clipboardHistory()
+	if history == nil {
+		return failure(api.CodeUnavailable, errClipboardUnavailable.Error())
 	}
-	var entries []api.ClipboardEntry
-	if err := json.Unmarshal(reply.Data, &entries); err != nil {
-		return failure(api.CodeInternal, "the clipboard history answered in a form the host cannot read")
+	query := clipboardQueryOf(call)
+	kinds := make([]clipboard.Kind, 0, len(query.Types))
+	for _, name := range query.Types {
+		kinds = append(kinds, clipboard.Kind(name))
 	}
+	entries := history.Find(clipboard.Query{Text: query.Text, Kinds: kinds, Limit: query.Limit})
 	handled := make([]api.ClipboardEntry, 0, len(entries))
 	for _, entry := range entries {
 		handled = append(handled, g.handledClipboardEntry(entry))
@@ -82,77 +96,21 @@ func dispatchClipboardList(g *gate, ctx context.Context, call protocol.ServiceCa
 	return protocol.ServiceReply{Data: data}
 }
 
-func (g *gate) handledClipboardEntry(entry api.ClipboardEntry) api.ClipboardEntry {
-	handled := api.ClipboardEntry{ID: g.handles.Issue(clipboardHandleKind, entry.ID), Type: entry.Type, CreatedAtMs: entry.CreatedAtMs}
-	switch clipboard.Kind(entry.Type) {
+func (g *gate) handledClipboardEntry(entry clipboard.Entry) api.ClipboardEntry {
+	handled := api.ClipboardEntry{ID: g.handles.Issue(clipboardHandleKind, entry.ID, entry.Version()), Type: string(entry.Kind),
+		CreatedAtMs: entry.CreatedAt.UnixMilli()}
+	switch entry.Kind {
 	case clipboard.KindFiles:
-		handled.FilePath, handled.FilePaths = entry.FilePath, entry.FilePaths
+		handled.FilePaths = entry.Paths
+		if len(entry.Paths) > 0 {
+			handled.FilePath = entry.Paths[0]
+		}
 	case clipboard.KindImage:
 	default:
 		handled.Text = clip(entry.Text, maxClipboardItemTextRunes)
 	}
 	return handled
 }
-
-func prepareClipboardCopy(g *gate, call protocol.ServiceCall) (protocol.ServiceCall, error) {
-	var args protocol.KeyArgs
-	_ = json.Unmarshal(call.Args, &args)
-	plan, err := g.planClipboardItems([]string{args.Key})
-	keepPlan(g, plan)
-	if err != nil {
-		return call, err
-	}
-	resolved, _ := json.Marshal(protocol.KeyArgs{Key: plan.items[0].ID})
-	call.Args = resolved
-	return call, nil
-}
-
-func prepareClipboardDelete(g *gate, call protocol.ServiceCall) (protocol.ServiceCall, error) {
-	var args protocol.IDsArgs
-	_ = json.Unmarshal(call.Args, &args)
-	plan, err := g.planClipboardItems(args.IDs)
-	keepPlan(g, plan)
-	if err != nil {
-		return call, err
-	}
-	ids := make([]string, len(plan.items))
-	for i, item := range plan.items {
-		ids[i] = item.ID
-	}
-	resolved, _ := json.Marshal(protocol.IDsArgs{IDs: ids})
-	call.Args = resolved
-	return call, nil
-}
-
-// planClipboardItems finds the item of each handle in the history. A handle this turn did not issue, or whose item left
-// the history, fails the call before anyone is asked.
-func (g *gate) planClipboardItems(handles []string) (clipboardPlan, error) {
-	plan := clipboardPlan{handles: uniqueStrings(handles)}
-	history := g.clipboardHistory()
-	switch {
-	case history == nil:
-		return plan, errClipboardUnavailable
-	case len(plan.handles) == 0:
-		return plan, errors.New("name at least one clipboard item")
-	case len(plan.handles) > maxRemoveIDs:
-		return plan, fmt.Errorf("at most %d clipboard items can be named at once", maxRemoveIDs)
-	}
-	for _, handle := range plan.handles {
-		id, issued := g.handles.Resolve(clipboardHandleKind, handle)
-		if !issued {
-			return plan, fmt.Errorf("%q is not a clipboard item found in this turn; find it with Clipboard().List first", clip(handle, 40))
-		}
-		item, found := history.Get(id)
-		if !found {
-			return plan, fmt.Errorf("the clipboard item %s is no longer in history", handle)
-		}
-		plan.items = append(plan.items, item)
-	}
-	return plan, nil
-}
-
-// maxRemoveIDs is the most items one call names, the most the history removes at once.
-const maxRemoveIDs = 200
 
 func (g *gate) clipboardHistory() *clipboard.History {
 	if g.history == nil {
@@ -184,13 +142,8 @@ func journalClipboardList(_ *gate, _ protocol.ServiceCall, reply protocol.Servic
 	return fmt.Sprintf("read %d clipboard %s (the user allowed it)", len(entries), plural(len(entries), "item", "items"))
 }
 
-func journalClipboardCopy(g *gate, call protocol.ServiceCall, reply protocol.ServiceReply) string {
-	subject := lowerFirst(clipboardSubject("clipboard item")(g, call))
-	var found bool
-	if json.Unmarshal(reply.Data, &found) == nil && !found {
-		return "did not copy " + subject + ": it left the history before the copy"
-	}
-	return "copied " + subject + " back to the clipboard (the user allowed it)"
+func journalClipboardCopy(g *gate, call protocol.ServiceCall, _ protocol.ServiceReply) string {
+	return "copied " + lowerFirst(clipboardSubject("clipboard item")(g, call)) + " back to the clipboard (the user allowed it)"
 }
 
 func journalClipboardDelete(_ *gate, _ protocol.ServiceCall, reply protocol.ServiceReply) string {

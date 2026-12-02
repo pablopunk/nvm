@@ -40,7 +40,6 @@ type gate struct {
 	extensions   services.ExtensionsEditor
 	tools        services.AIToolHost
 	history      func() *clipboard.History
-	files        platform.FS
 	clock        platform.Clock
 	runCtx       context.Context
 	steps        agent.SubCalls
@@ -78,7 +77,6 @@ type gateConfig struct {
 	extensions   services.ExtensionsEditor
 	tools        services.AIToolHost
 	history      func() *clipboard.History
-	files        platform.FS
 	clock        platform.Clock
 	runCtx       context.Context
 	steps        agent.SubCalls
@@ -107,7 +105,7 @@ func newGate(cfg gateConfig) *gate {
 	}
 	return &gate{rules: cfg.rules, notes: cfg.notes, shortcuts: cfg.shortcuts, aliases: cfg.aliases, jobs: cfg.jobs, extensions: cfg.extensions, clock: cfg.clock, runCtx: cfg.runCtx, steps: cfg.steps,
 		maxCalls: cfg.maxCalls, approvalWait: cfg.approvalWait, answers: cfg.answers, titles: map[string]string{}, preferences: cfg.preferences, tools: cfg.tools,
-		privateData: cfg.privateData, history: cfg.history, files: cfg.files, handles: cfg.handles}
+		privateData: cfg.privateData, history: cfg.history, handles: cfg.handles}
 }
 
 // Serve is the supervisor's service handler for the program.
