@@ -2,6 +2,7 @@ package codemode
 
 import (
 	"fmt"
+	"strconv"
 	"strings"
 
 	"github.com/pablopunk/nvm/native/internal/ai/agent"
@@ -98,12 +99,13 @@ func textKindName(kind clipboard.Kind) string {
 	return "text"
 }
 
-// filePathLines lists up to limit paths as the history stored them, one per line. It looks at no file: what the user
-// reads is what the history holds.
+// filePathLines lists up to limit paths as the history stored them, one quoted and escaped path per line, so paths that
+// differ only by a tab or a trailing space read differently. It looks at no file: what the user reads is what the
+// history holds.
 func filePathLines(paths []string, limit int) string {
 	lines := make([]string, 0, min(len(paths), limit)+1)
 	for _, path := range paths[:min(len(paths), limit)] {
-		lines = append(lines, "  "+agent.VisiblePayload(path))
+		lines = append(lines, "  "+strconv.Quote(path))
 	}
 	if hidden := len(paths) - limit; hidden > 0 {
 		lines = append(lines, fmt.Sprintf("  and %d more", hidden))

@@ -49,6 +49,9 @@ func prepareClipboardCopy(g *gate, call protocol.ServiceCall) (protocol.ServiceC
 
 // refusalOfAICopy says why the AI may not copy an item back: it copies only what its question shows in full.
 func refusalOfAICopy(item clipboard.Entry) error {
+	if !itemIsValidUTF8(item) {
+		return errors.New("this item holds bytes that are not valid text, so the AI cannot copy it back exactly; copy it from Clipboard History instead")
+	}
 	switch item.Kind {
 	case clipboard.KindImage:
 		return errors.New("the AI cannot copy a picture back to the clipboard; copy it from Clipboard History instead")
@@ -62,6 +65,20 @@ func refusalOfAICopy(item clipboard.Entry) error {
 		return fmt.Errorf("this item is %d characters long, more than the %d the AI may copy back; copy it from Clipboard History instead", runes, maxAICopyRunes)
 	}
 	return nil
+}
+
+// itemIsValidUTF8 reports whether everything the AI copy would write is valid UTF-8: the write is JSON, which would
+// replace other bytes and could turn a file path into another file's.
+func itemIsValidUTF8(item clipboard.Entry) bool {
+	if item.Kind == clipboard.KindFiles {
+		for _, path := range item.Paths {
+			if !utf8.ValidString(path) {
+				return false
+			}
+		}
+		return true
+	}
+	return utf8.ValidString(item.Text)
 }
 
 // dispatchClipboardCopy writes the item the user allowed, read once more under the history's lock: the files of a file

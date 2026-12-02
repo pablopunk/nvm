@@ -188,7 +188,7 @@ func (h *Handler) copyHistoryEntry(ctx context.Context, history *clipboard.Histo
 	if err := h.require(api.CapabilityDesktopClipboard); err != nil {
 		return false, err
 	}
-	if err := requireRun(protocol.RequestMethodOf(ctx), "copying a clipboard history item"); err != nil {
+	if err := requirePaletteAction(protocol.RequestMethodOf(ctx), "copying a clipboard history item"); err != nil {
 		return false, err
 	}
 	var args protocol.KeyArgs

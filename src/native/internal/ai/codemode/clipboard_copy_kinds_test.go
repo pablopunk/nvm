@@ -121,3 +121,24 @@ func TestTheListQuestionShowsTheWholeEffectiveQuery(t *testing.T) {
 	}
 	contains(t, result.Text, `"secrets" is not a clipboard type`)
 }
+
+// A file path that is not valid UTF-8 is refused before anyone is asked: the write would replace its bytes and could
+// name another file. Paths that differ only by a trailing space read differently in the question.
+func TestAFilePathThatIsNotValidTextIsRefusedAndPathsAreQuoted(t *testing.T) {
+	f := newClipboardFixture(t)
+	invalid := []string{"/tmp/caf\xe9.txt"}
+	f.rememberEntry(clipboard.Entry{ID: clipboard.FilesID(invalid), Kind: clipboard.KindFiles, Text: invalid[0], Paths: invalid})
+	f.steps.decide = allow
+	if result := f.run(copyNewest); !result.Failed || !strings.Contains(result.Text, "not valid text") {
+		t.Fatalf("an invalid path was not refused: %+v", result)
+	}
+	if copied, _ := f.clipboard.ReadFilePaths(); len(copied) != 0 {
+		t.Fatalf("the clipboard holds %q", copied)
+	}
+	spaced := []string{"/tmp/a.txt", "/tmp/a.txt "}
+	f.rememberEntry(clipboard.Entry{ID: clipboard.FilesID(spaced), Kind: clipboard.KindFiles, Text: strings.Join(spaced, "\n"), Paths: spaced})
+	if result := f.run(copyNewest); result.Failed {
+		t.Fatalf("result %+v", result)
+	}
+	contains(t, lastRow(t, f.fixture, "Copying a clipboard item").detail, `"/tmp/a.txt"`, `"/tmp/a.txt "`)
+}

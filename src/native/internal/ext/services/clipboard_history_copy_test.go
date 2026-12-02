@@ -122,7 +122,7 @@ func TestCopyIsRefusedOutsideAnAction(t *testing.T) {
 	host, deps := newDesktopHost(t)
 	rememberText(t, host.history, "draft")
 	h := desktopHandler(t, deps, copyCapabilities...)
-	for _, method := range []string{"", protocol.MethodSearch, protocol.MethodRoot, protocol.MethodLoad} {
+	for _, method := range []string{"", protocol.MethodSearch, protocol.MethodRoot, protocol.MethodLoad, protocol.MethodAITool, protocol.MethodProgram} {
 		requireCode(t, serveAs(t, h, method, protocol.ServiceClipboardHistory, protocol.OpCopy, protocol.KeyArgs{Key: clipboard.TextID("draft")}), api.CodePermission, "palette action")
 	}
 	if text, _ := host.clipboard.ReadText(); text != "" {
