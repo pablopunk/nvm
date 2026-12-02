@@ -34,6 +34,9 @@ func TestCheckChangeAllowsOnlyPlainHomeFolders(t *testing.T) {
 		{"~/Applications/Tool.app/Contents/Info.plist", false},
 		{"~/Downloads/Tool.app", false},
 		{"../outside.txt", false},
+		{"~/AppData./Roaming/x", false},
+		{"~/Library /x", false},
+		{"~/Documents/notes.txt:hidden", false},
 	}
 	for _, tc := range cases {
 		path, decision := g.CheckChange(tc.raw, home)

@@ -48,11 +48,17 @@ func changeableInHome(path, home string) Decision {
 		return Decision{Reason: ProtectedReason}
 	}
 	for _, part := range parts {
-		if strings.HasPrefix(part, ".") || isAppBundle(part) {
+		if strings.HasPrefix(part, ".") || isAppBundle(part) || readsAsAnotherName(part) {
 			return Decision{Reason: ProtectedReason}
 		}
 	}
 	return Decision{Allow: true}
+}
+
+// readsAsAnotherName reports a name some systems read as a different one: Windows drops a trailing dot or space, so
+// "AppData." is AppData, and takes a colon for a stream of the file before it.
+func readsAsAnotherName(name string) bool {
+	return strings.HasSuffix(name, ".") || strings.HasSuffix(name, " ") || strings.Contains(name, ":")
 }
 
 func isSystemHomeFolder(name string) bool {
