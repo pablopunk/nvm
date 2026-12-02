@@ -13,8 +13,9 @@ import (
 // conversationTextBeforeTheIndexBytes is what a conversation sent about programs before the capability index: the system
 // prompt (572 bytes, which advertised run_program for notes only) and the run_program guidance (5613 bytes, with five
 // examples). The prompt, the guidance and the index tool together must not send more. The clipboard history service added
-// 910 (see MaxGuidanceBytes), the one service the static text grew by since the index.
-const conversationTextBeforeTheIndexBytes = 572 + 5613 + 910
+// 70 (6251 bytes): ctx.Clipboard() and its turn-handle rule in the guidance (see MaxGuidanceBytes), and its name in the
+// index tool's service list. Its methods and types ride in the index.
+const conversationTextBeforeTheIndexBytes = 572 + 5613 + 70
 
 // A gate service with no guide would be allowed but never advertised, and a guide with no gate service would advertise
 // calls the gate refuses.

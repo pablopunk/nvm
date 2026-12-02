@@ -40,7 +40,7 @@ func TestGuidanceStaysWithinItsBudget(t *testing.T) {
 
 // A service whose reference rides in the index leaves only its accessor and its rules in every request.
 func TestGuidanceLeavesAnIndexedServiceTypesToTheIndex(t *testing.T) {
-	contains(t, guidance(), "ctx.Clipboard() ClipboardHistory", "handle that Copy and Remove take, in this turn only", CapabilitiesToolName+" gives its API")
+	contains(t, guidance(), "ctx.Clipboard() ClipboardHistory", "List IDs are this turn's handles for Copy and Remove", CapabilitiesToolName+" gives each method's class, an example and the Clipboard API")
 	for _, typeName := range []string{"### ClipboardHistory", "### ClipboardEntry", "### ClipboardQuery"} {
 		if strings.Contains(guidance(), typeName) {
 			t.Fatalf("the guidance of every request carries %s", typeName)
