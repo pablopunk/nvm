@@ -64,3 +64,12 @@ func (a *App) ClipboardGet() (string, error) {
 	}
 	return out, nil
 }
+
+// ClipboardTargets lists the targets the CLIPBOARD selection's owner offers, such as text/html.
+func (a *App) ClipboardTargets() ([]string, error) {
+	out, err := a.output("xclip", "-selection", "clipboard", "-o", "-t", "TARGETS")
+	if err != nil {
+		return nil, err
+	}
+	return strings.Fields(out), nil
+}

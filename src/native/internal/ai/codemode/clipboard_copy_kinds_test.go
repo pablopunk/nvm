@@ -32,7 +32,7 @@ func TestFormattedTextIsCopiedAsPlainTextAndTheQuestionSaysSo(t *testing.T) {
 			if f.clipboardText() != "bold move" || html != "" || rtf != "" {
 				t.Fatalf("the clipboard holds text %q, HTML %q, RTF %q; want the plain text alone", f.clipboardText(), html, rtf)
 			}
-			contains(t, lastRow(t, f.fixture, "Copying a clipboard item").detail, "It copies as plain text, without the formatting: “bold move”")
+			contains(t, lastRow(t, f.fixture, "Copying a clipboard item").detail, "Copy back to the clipboard as plain text, without its formatting: formatted text", "“bold move”")
 		})
 	}
 }

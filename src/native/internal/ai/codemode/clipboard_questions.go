@@ -38,7 +38,15 @@ func describeClipboardCopy(g *gate, call protocol.ServiceCall) string {
 	if len(plan.items) != 1 {
 		return clipboardSubject("Copy clipboard item")(g, call) + ", which this turn cannot copy"
 	}
-	return "Copy back to the clipboard: " + g.aiCopyPreview(plan.items[0])
+	return aiCopyQuestionOpening(plan.items[0].Kind) + g.aiCopyPreview(plan.items[0])
+}
+
+// aiCopyQuestionOpening says first how the copy writes the item: formatted text goes back as plain text only.
+func aiCopyQuestionOpening(kind clipboard.Kind) string {
+	if kind == clipboard.KindHTML || kind == clipboard.KindRTF {
+		return "Copy back to the clipboard as plain text, without its formatting: "
+	}
+	return "Copy back to the clipboard: "
 }
 
 // aiCopyPreview shows what a copy writes, with every hidden character written out: a text's whole text, formatted
@@ -50,11 +58,8 @@ func (g *gate) aiCopyPreview(item clipboard.Entry) string {
 		return fmt.Sprintf("an image, %d×%d PNG, %s, %s", item.Width, item.Height, services.HumanBytes(item.Bytes), copied)
 	case clipboard.KindFiles:
 		return fmt.Sprintf("%d %s, %s:\n%s", len(item.Paths), plural(len(item.Paths), "file", "files"), copied, filePathLines(item.Paths, maxAICopyFiles))
-	case clipboard.KindHTML, clipboard.KindRTF:
-		return fmt.Sprintf("%s, %s. It copies as plain text, without the formatting: “%s”", textKindName(item.Kind), copied,
-			agent.VisiblePayload(clipCounting(item.Text, maxAICopyRunes)))
 	}
-	return fmt.Sprintf("text, %s: “%s”", copied, agent.VisiblePayload(clipCounting(item.Text, maxAICopyRunes)))
+	return fmt.Sprintf("%s, %s: “%s”", textKindName(item.Kind), copied, agent.VisiblePayload(clipCounting(item.Text, maxAICopyRunes)))
 }
 
 // describeClipboardDelete is the question of a delete: every item it removes, as the history holds it.

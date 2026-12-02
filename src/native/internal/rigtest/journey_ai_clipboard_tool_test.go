@@ -23,7 +23,7 @@ func searchClipboard(query string) string {
 
 // clipboardSearchQuestion is the question the host writes for searchClipboard from the query.
 func clipboardSearchQuestion(query string) string {
-	return "Read clipboard history items matching “" + query + "”"
+	return "Read up to 20 clipboard history items matching “" + query + "”"
 }
 
 // TestJourneyAIProgramReadsClipboardHistoryAfterOneQuestion (#330): clipboard search is a host sensitive read, asked
