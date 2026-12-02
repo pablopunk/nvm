@@ -5,6 +5,7 @@ import (
 	"strconv"
 
 	"github.com/pablopunk/nvm/native/internal/ai/agent"
+	"github.com/pablopunk/nvm/native/internal/ai/chat"
 	"github.com/pablopunk/nvm/native/internal/backend"
 )
 
@@ -19,6 +20,7 @@ var loopFailureKinds = map[error]string{
 	agent.ErrStepLimit:       "step_limit",
 	agent.ErrTurnDeadline:    "turn_deadline",
 	agent.ErrTurnInterrupted: "turn_interrupted",
+	chat.ErrEmptyReply:       "empty_reply",
 }
 
 func failureOf(err error) *evalFailure {

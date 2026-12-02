@@ -5,6 +5,10 @@
 // the account. It is opt-in and never runs in CI: use scripts/ai-eval.sh.
 //
 //	aieval -bill-my-account -token-file ~/token [-tiers fast,smart] [-out results.json]
+//	aieval -bill-my-account -token-file ~/token -conversation [-engines native,pi] [-pi-node node] [-pi-script host.mjs]
+//
+// -conversation runs whole turns through the chat service instead: the model calls a tool over fake sources, the
+// question is allowed, the tool runs, and the reply must use what it returned.
 package main
 
 import (
@@ -39,6 +43,12 @@ type options struct {
 	version       string
 	tiers         []chat.Tier
 	out           string
+	// conversation runs the conversation eval: whole turns through the chat service, tools run and approved.
+	conversation bool
+	engines      []string
+	piNode       string
+	piScript     string
+	repeat       int
 }
 
 var errRefusedInCI = errors.New("aieval sends billed requests to a real account and never runs in CI")
@@ -54,6 +64,12 @@ func parseOptions(args []string, getenv func(string) string, stderr io.Writer) (
 	flags.StringVar(&opts.version, "client-version", "2026.1121.1", "desktop version the backend sees; it refuses versions it no longer supports")
 	flags.StringVar(&tiers, "tiers", string(chat.TierFast)+","+string(chat.TierSmart), "comma-separated tiers to evaluate")
 	flags.StringVar(&opts.out, "out", "", "file to write the JSON results to; empty writes none")
+	var engines string
+	flags.BoolVar(&opts.conversation, "conversation", false, "run whole turns through the chat service: the model calls a tool, it runs, the reply must use it")
+	flags.StringVar(&engines, "engines", "native", "comma-separated engines of the conversation eval: native, pi")
+	flags.StringVar(&opts.piNode, "pi-node", "node", "Node binary the pi engine runs on")
+	flags.IntVar(&opts.repeat, "repeat", 1, "how many times the conversation eval sends each case, as a provider can fail now and then")
+	flags.StringVar(&opts.piScript, "pi-script", "sidecar/pi-host/host.mjs", "the pi host script, with its node_modules installed")
 	if err := flags.Parse(args); err != nil {
 		return opts, err
 	}
@@ -65,6 +81,9 @@ func parseOptions(args []string, getenv func(string) string, stderr io.Writer) (
 	}
 	for _, tier := range strings.Split(tiers, ",") {
 		opts.tiers = append(opts.tiers, chat.Tier(strings.TrimSpace(tier)))
+	}
+	for _, engine := range strings.Split(engines, ",") {
+		opts.engines = append(opts.engines, strings.TrimSpace(engine))
 	}
 	return opts, nil
 }
@@ -79,6 +98,12 @@ func run(args []string, getenv func(string) string, stdout, stderr io.Writer) in
 	if err != nil {
 		fmt.Fprintln(stderr, err)
 		return 1
+	}
+	if opts.conversation {
+		if !runConversations(opts, client, stdout) {
+			return 1
+		}
+		return 0
 	}
 	fmt.Fprintln(stdout, nativeLoopLabel)
 	var results []promptResult
