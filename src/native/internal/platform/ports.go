@@ -54,6 +54,8 @@ type Ports struct {
 	// FilePictures draws a picture of any file. It is nil where the platform has no such service.
 	FilePictures FilePictures
 	Capture      ScreenCapturer
+	// ScreenWindows records the window a summon opened over and captures it alone, for the AI's screen read.
+	ScreenWindows ScreenWindows
 	// OutputMute mutes the speakers while a dictation records. Only the dictation's audio mute uses it.
 	OutputMute OutputMuter
 	// FileDrag carries files out of the palette to other applications as a native drag.

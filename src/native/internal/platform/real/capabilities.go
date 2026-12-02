@@ -91,6 +91,9 @@ func capabilitiesFor(goos string, getenv func(string) string, hasTool func(strin
 		supported = append(supported, platform.CapabilityMicrophone)
 	}
 	supported = append(supported, textCapabilities(ocrAssetsAvailable(), screenCaptureCapable(goos, getenv, hasTool))...)
+	if screenWindowCaptureCapable(goos) {
+		supported = append(supported, platform.CapabilityScreenWindowCapture)
+	}
 	return platform.NewCapabilities(supported...)
 }
 
@@ -167,6 +170,12 @@ func frontmostAppCapable(goos string, getenv func(string) string, hasTool func(s
 		return windowManagementCapable(goos, getenv, hasTool)
 	}
 	return false
+}
+
+// screenWindowCaptureCapable reports whether one window can be named and captured alone: on macOS only. An X11 capture
+// of one window holds whatever overlaps it on a server without compositing, so Linux omits it, as Wayland and Windows do.
+func screenWindowCaptureCapable(goos string) bool {
+	return goos == "darwin"
 }
 
 // notificationsCapable is false on Windows: the 1.x desktop inventory has no

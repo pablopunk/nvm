@@ -17,11 +17,21 @@ func (s *Service) consume(id string, r *run) {
 	s.opts.Dispatch(func() { s.settle(id, r, outcome) })
 }
 
-// apply writes one event of a turn into the chat. It runs on the UI thread.
+// apply writes one event of a turn into the chat. It runs on the UI thread. The event of a call whose input is private
+// changes the chat live-only, as a private turn's events do.
 func (s *Service) apply(id string, r *run, event agent.Event) {
 	if event.Private {
 		s.beginPrivateTurn(id)
 	}
+	if event.Call.PrivateInput {
+		s.withLiveOnlyChanges(id, func() { s.applyEvent(id, r, event) })
+		return
+	}
+	s.applyEvent(id, r, event)
+}
+
+// applyEvent writes one event of a turn into the chat.
+func (s *Service) applyEvent(id string, r *run, event agent.Event) {
 	if event.Kind != agent.EventReasoning {
 		s.endReasoning(r)
 	}

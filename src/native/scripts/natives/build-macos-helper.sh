@@ -8,7 +8,7 @@ helper_dir="$root/sidecar/macos-helper"
 sources=(
   main.swift camera.swift menus.swift microphone.swift ocr.swift selected-text.swift selection-hold.swift thumbnail.swift window-manager.swift window-subcommands.swift window-accessibility.swift
   window-all.swift window-display.swift window-frame-writer.swift window-fullscreen.swift window-listing.swift
-  window-raise.swift
+  window-raise.swift screen.swift
 )
 
 case "${1:-$(uname -m)}" in

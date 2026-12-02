@@ -48,6 +48,18 @@ func (s *Service) endPrivateTurn(id string) {
 	delete(s.privateTurns, id)
 }
 
+// withLiveOnlyChanges runs apply with every change it makes to the chat live-only, as in a private turn, so a call's
+// private input is never kept, not even while the user is asked about it or after a refusal.
+func (s *Service) withLiveOnlyChanges(id string, apply func()) {
+	if s.privateTurns[id] {
+		apply()
+		return
+	}
+	s.privateTurns[id] = true
+	defer delete(s.privateTurns, id)
+	apply()
+}
+
 // forgetLiveOnlyContent replaces the live-only messages of the chat's cache with their durable form, which the store
 // already holds. A new turn of the chat does it first, so the private turn's content leaves memory too.
 func (s *Service) forgetLiveOnlyContent(id string) {

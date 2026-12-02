@@ -57,18 +57,44 @@ func capabilitiesRun(offers Offers) agent.RunFunc {
 		}
 		text, err := capabilityIndex(in.Service)
 		if err != nil {
-			return agent.Result{}, fmt.Errorf("%w%s", err, selectionToolHint(offers))
+			return agent.Result{}, fmt.Errorf("%w%s", err, conversationToolHint(offers))
+		}
+		if in.Service == "" {
+			text += conversationToolsNote(offers)
 		}
 		return agent.Result{Text: text, Outcome: "Read the capability index"}, nil
 	}
 }
 
-// selectionToolHint points a model that looks for the selection in the index at the tool that reads it, where offered.
-func selectionToolHint(offers Offers) string {
-	if !offers.SelectionRead {
+// conversationToolHint points a model that looks for the selection or the screen in the index at the tools that read
+// them, where offered.
+func conversationToolHint(offers Offers) string {
+	hints := conversationReadTools(offers)
+	if len(hints) == 0 {
 		return ""
 	}
-	return ", or the " + readSelectionToolName + " tool for the selected text"
+	return ", or " + strings.Join(hints, ", or ")
+}
+
+// conversationToolsNote ends the whole index with the reads that are tools of their own rather than services.
+func conversationToolsNote(offers Offers) string {
+	tools := conversationReadTools(offers)
+	if len(tools) == 0 {
+		return ""
+	}
+	return "\nOutside programs, use " + strings.Join(tools, " and ") + "; each read asks the user and makes the turn private.\n"
+}
+
+// conversationReadTools names the offered conversation tools that read what the user sees outside Nevermind.
+func conversationReadTools(offers Offers) []string {
+	var tools []string
+	if offers.SelectionRead {
+		tools = append(tools, "the "+readSelectionToolName+" tool for the selected text")
+	}
+	if offers.ScreenRead {
+		tools = append(tools, "the "+readScreenToolName+" tool for the text on screen in the window the palette opened over")
+	}
+	return tools
 }
 
 // capabilityIndex is the index of every guided service, or of the one whose accessor is service.

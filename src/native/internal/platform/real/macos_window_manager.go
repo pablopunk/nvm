@@ -39,12 +39,22 @@ type macHelper struct {
 	binary string
 }
 
-// run calls the helper's window subcommand and returns its envelope. A process that fails to start, or prints
-// nothing readable, is a failed call.
+// run calls the helper's window subcommand and returns its envelope.
 func (m macHelper) run(ctx context.Context, args ...string) (swifthelper.Envelope, error) {
+	return m.runCommand(ctx, swifthelper.Subcommand, args...)
+}
+
+// runCommand calls one of the helper's commands and returns its envelope.
+func (m macHelper) runCommand(ctx context.Context, command string, args ...string) (swifthelper.Envelope, error) {
+	return m.runCommandWithInput(ctx, nil, command, args...)
+}
+
+// runCommandWithInput calls one of the helper's commands with stdin and returns its envelope. A process that fails to
+// start, or prints nothing readable, is a failed call.
+func (m macHelper) runCommandWithInput(ctx context.Context, stdin []byte, command string, args ...string) (swifthelper.Envelope, error) {
 	callCtx, cancel := context.WithTimeout(ctx, macosCallTimeout)
 	defer cancel()
-	result, err := m.helper.Run(callCtx, m.binary, append([]string{swifthelper.Subcommand}, args...), nil)
+	result, err := m.helper.Run(callCtx, m.binary, append([]string{command}, args...), stdin)
 	if err != nil {
 		return swifthelper.Envelope{}, &platform.WindowError{Code: platform.WindowErrorFailed, Message: err.Error()}
 	}

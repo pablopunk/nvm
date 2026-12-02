@@ -35,25 +35,34 @@ type Options struct {
 	Timeout   time.Duration
 }
 
-// Features says which reads the OS can perform. A read that is not available is not offered.
+// Features says which reads the OS can perform. A read that is not available is not offered. Window is the read of one
+// recorded window, captured alone.
 type Features struct {
 	Image  bool
 	Screen bool
+	Window bool
 }
 
 // Availability reports the reads the capabilities allow: an image needs text.recognize, a screen read also needs
-// screen.capture.
+// screen.capture, and a window read screen.window-capture.
 func Availability(caps platform.Capabilities) Features {
 	recognize := caps.Supported(platform.CapabilityTextRecognize)
-	return Features{Image: recognize, Screen: recognize && caps.Supported(platform.CapabilityScreenCapture)}
+	return Features{
+		Image:  recognize,
+		Screen: recognize && caps.Supported(platform.CapabilityScreenCapture),
+		Window: recognize && caps.Supported(platform.CapabilityScreenWindowCapture),
+	}
 }
 
 // Deps are the ports and folders a Service is built from. TempDir holds the screen captures while they are read.
+// WindowCaptureDir is the app's private folder for window captures (see Window); it is never a shared temporary folder.
 type Deps struct {
-	Text    platform.TextRecognizer
-	Capture platform.ScreenCapturer
-	FS      platform.FS
-	TempDir string
+	Text             platform.TextRecognizer
+	Capture          platform.ScreenCapturer
+	Windows          platform.ScreenWindows
+	FS               platform.FS
+	TempDir          string
+	WindowCaptureDir string
 }
 
 // Service reads text from image files and from the screen. It holds no state between calls, so it is safe to use from
@@ -76,6 +85,7 @@ func (s *Service) Availability(caps platform.Capabilities) Features {
 	support := Availability(caps)
 	support.Image = support.Image && s.deps.Text != nil
 	support.Screen = support.Screen && support.Image && s.deps.Capture != nil && s.deps.FS != nil
+	support.Window = support.Window && support.Image && s.deps.Windows != nil && s.deps.FS != nil && s.deps.WindowCaptureDir != ""
 	return support
 }
 
@@ -134,10 +144,20 @@ func (s *Service) Region(ctx context.Context, region platform.Rect, opts Options
 	return s.screen(ctx, &region, opts)
 }
 
-// screen captures the screen or a region to a new file, reads it and removes the file. The removal runs on every path,
-// including a failed capture, so no screenshot outlives the call.
+// screen captures the screen or a region to a new file and reads it.
 func (s *Service) screen(ctx context.Context, region *platform.Rect, opts Options) (platform.TextResult, error) {
-	if s == nil || s.deps.Text == nil || s.deps.Capture == nil || s.deps.FS == nil {
+	if s == nil || s.deps.Capture == nil {
+		return platform.TextResult{}, platform.ErrUnsupported
+	}
+	return s.captured(ctx, opts, func(ctx context.Context, dst string) error {
+		return s.deps.Capture.Capture(ctx, dst, region)
+	})
+}
+
+// captured runs capture into a new file, reads it and removes the file. The removal runs on every path, including a
+// failed capture, so no screenshot outlives the call.
+func (s *Service) captured(ctx context.Context, opts Options, capture func(ctx context.Context, dst string) error) (platform.TextResult, error) {
+	if s.deps.Text == nil || s.deps.FS == nil {
 		return platform.TextResult{}, platform.ErrUnsupported
 	}
 	if s.deps.TempDir == "" {
@@ -154,7 +174,7 @@ func (s *Service) screen(ctx context.Context, region *platform.Rect, opts Option
 	if err := ctx.Err(); err != nil {
 		return platform.TextResult{}, err
 	}
-	if err := s.deps.Capture.Capture(ctx, dst, region); err != nil {
+	if err := capture(ctx, dst); err != nil {
 		return platform.TextResult{}, err
 	}
 	return s.recognize(ctx, dst, opts.Languages)

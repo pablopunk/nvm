@@ -1,14 +1,21 @@
 package codemode
 
+import "strings"
+
 // Offers says which conversation tools outside programs this computer offers, so the prompt and the capability index
 // name only those.
 type Offers struct {
 	// SelectionRead is read_selection: the computer can read the selection of the text field the palette held.
 	SelectionRead bool
+	// ScreenRead is read_screen: the computer can capture the window the palette opened over and read its text.
+	ScreenRead bool
 }
 
 // readSelectionToolName is the conversation tool Offers.SelectionRead stands for.
 const readSelectionToolName = "read_selection"
+
+// readScreenToolName is the conversation tool Offers.ScreenRead stands for.
+const readScreenToolName = "read_screen"
 
 // ConversationSystemPrompt is a conversation's system prompt when it offers programs: base, then ConversationPrompt.
 func ConversationSystemPrompt(base string, offers Offers) string {
@@ -29,15 +36,35 @@ func ConversationPrompt(offers Offers) string {
 }
 
 func otherToolSources(offers Offers) string {
+	sources := []string{"the clipboard"}
 	if offers.SelectionRead {
-		return ", the clipboard and selected text"
+		sources = append(sources, "selected text")
 	}
-	return " and the clipboard"
+	if offers.ScreenRead {
+		sources = append(sources, "screen")
+	}
+	if len(sources) == 1 {
+		return " and " + sources[0]
+	}
+	return ", " + joinedList(sources, "and")
 }
 
+// unreadableSources names what no tool reads on this computer; the keyboard is never readable.
 func unreadableSources(offers Offers) string {
-	if offers.SelectionRead {
-		return "screen or keyboard"
+	var sources []string
+	if !offers.SelectionRead {
+		sources = append(sources, "selected text")
 	}
-	return "selected text, screen or keyboard"
+	if !offers.ScreenRead {
+		sources = append(sources, "screen")
+	}
+	return joinedList(append(sources, "keyboard"), "or")
+}
+
+// joinedList is items as an English list joined by conjunction: "a", "a or b", "a, b or c".
+func joinedList(items []string, conjunction string) string {
+	if len(items) == 1 {
+		return items[0]
+	}
+	return strings.Join(items[:len(items)-1], ", ") + " " + conjunction + " " + items[len(items)-1]
 }

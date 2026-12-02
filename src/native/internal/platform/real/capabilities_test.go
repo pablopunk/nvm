@@ -95,3 +95,11 @@ func TestScreenCaptureIsOnMacOSAndOnLinuxWithATool(t *testing.T) {
 		t.Fatal("Linux captures only with a tool")
 	}
 }
+
+func TestOneWindowIsCapturedOnMacOSOnly(t *testing.T) {
+	for goos, want := range map[string]bool{"darwin": true, "linux": false, "windows": false} {
+		if got := screenWindowCaptureCapable(goos); got != want {
+			t.Fatalf("screenWindowCaptureCapable(%s) = %v", goos, got)
+		}
+	}
+}

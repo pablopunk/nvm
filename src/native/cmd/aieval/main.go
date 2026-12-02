@@ -154,7 +154,7 @@ func conversationTools() (*agent.Registry, error) {
 		return nil, err
 	}
 	set, err := tools.Standard(tools.Deps{Home: home, FS: ports.FS, Shell: ports.Shell, Clipboard: ports.Clipboard,
-		Selection: evalSelection{}, Canonicalize: filepath.EvalSymlinks,
+		Selection: evalSelection{}, Screen: evalScreen{}, Canonicalize: filepath.EvalSymlinks,
 		Extra: []agent.Tool{codemode.Tool(nil), codemode.CapabilitiesTool(evalOffers)}})
 	return set.Tools, err
 }

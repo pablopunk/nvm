@@ -15,7 +15,10 @@ type Deps struct {
 	Clipboard platform.Clipboard
 	// Selection is the selected text of the text field the palette held when it opened, or nil where this computer
 	// cannot read it; read_selection is offered only when it is set.
-	Selection    Selection
+	Selection Selection
+	// Screen is the text of the window the palette opened over, or nil where this computer cannot read it; read_screen
+	// is offered only when it is set.
+	Screen       Screen
 	Canonicalize func(path string) (string, error)
 	// Extra are tools built elsewhere that the conversation offers after the standard ones, such as run_program.
 	Extra []agent.Tool
@@ -53,6 +56,9 @@ func allTools(deps Deps, pathGuard *guard.Guard) []agent.Tool {
 	}
 	if deps.Selection != nil {
 		standard = append(standard, selectionTools{selection: deps.Selection}.read())
+	}
+	if deps.Screen != nil {
+		standard = append(standard, screenTools{screen: deps.Screen}.read())
 	}
 	return append(standard, deps.Extra...)
 }

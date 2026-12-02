@@ -47,7 +47,9 @@ const (
 	CapabilityMicrophone            Capability = "microphone.capture"
 	CapabilityTextRecognize         Capability = "text.recognize"
 	CapabilityScreenCapture         Capability = "screen.capture"
-	CapabilitySelectionCopy         Capability = "selection.copy"
+	// CapabilityScreenWindowCapture captures one recorded window alone, never the palette, for its text to be read.
+	CapabilityScreenWindowCapture Capability = "screen.window-capture"
+	CapabilitySelectionCopy       Capability = "selection.copy"
 	// CapabilitySelectionTargetedRead reads the selection of the text field recorded at summon, without a keystroke.
 	CapabilitySelectionTargetedRead Capability = "selection.targeted-read"
 	CapabilityWebView               Capability = "webview.embedded"
@@ -70,7 +72,7 @@ func AllCapabilities() []Capability {
 		CapabilityShellBeep, CapabilityShellQuickLook, CapabilityShellReveal, CapabilityShellTrash, CapabilitySelectionCopy, CapabilitySelectionTargetedRead, CapabilitySystemEmptyTrash,
 		CapabilitySystemLock, CapabilitySystemLogOut, CapabilitySystemRestart, CapabilitySystemSettings,
 		CapabilitySystemShutDown, CapabilitySystemSleep, CapabilityTrayMenu, CapabilityWindowManagement,
-		CapabilityWindowPlacement, CapabilityTextRecognize, CapabilityScreenCapture,
+		CapabilityWindowPlacement, CapabilityTextRecognize, CapabilityScreenCapture, CapabilityScreenWindowCapture,
 		CapabilityWebView, CapabilityCameraPreview, CapabilityCameraDevices, CapabilityKeyboardTypeText, CapabilityAppRunning, CapabilityAppQuit, CapabilityAppHide,
 		CapabilityAppUninstall, CapabilityWindowAlwaysOnTop, CapabilityWindowAllSpaces, CapabilityWindowFrameRestore,
 		CapabilityWindowDisplayRecovery,

@@ -49,6 +49,7 @@ func NewPorts() platform.Ports {
 		Text:             newTextRecognizer(helper{}),
 		FilePictures:     newFilePictures(helper{}),
 		Capture:          newScreenCapturer(helper{}),
+		ScreenWindows:    newScreenWindows(helper{}),
 		OutputMute:       newOutputMute(helper{}),
 		FileDrag:         fileDrag{},
 		DirectoryAccess:  directoryAccess{},

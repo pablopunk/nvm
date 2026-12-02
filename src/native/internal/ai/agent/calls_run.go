@@ -53,7 +53,7 @@ func (r *turnRun) runCall(call backend.ToolCall) callResult {
 	}
 	prepared, failure := r.check(call, tool, known)
 	if prepared.Input != "" {
-		info.Input = prepared.Input
+		info.Input, info.PrivateInput = prepared.Input, prepared.PrivateInput
 	}
 	if r.disclosesPrivateData(tool) {
 		info.Input = PrivateTurnDisclosure + info.Input

@@ -63,6 +63,9 @@ type Prepared struct {
 	Target string
 	// Run runs the call on exactly what was resolved; nil runs the tool's own Run.
 	Run RunFunc
+	// PrivateInput marks Input as private, such as the title of a window: the question and the open chat show it, and
+	// what is kept of the call holds a stub from its first write on, whatever the call's outcome.
+	PrivateInput bool
 }
 
 // Registry is the set of tools a turn may offer and run. Names are unique and keep their registration order.
