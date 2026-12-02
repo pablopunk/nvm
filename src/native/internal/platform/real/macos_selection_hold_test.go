@@ -210,6 +210,56 @@ func TestReleaseDoesNotWaitForAStuckRead(t *testing.T) {
 	}
 }
 
+func TestAReadPausedBeforeAdmissionNeverWritesAfterRelease(t *testing.T) {
+	script := &scriptedHold{}
+	sources := macSelectionSources{ownPID: 1, start: script.starter(textEditHeld, "text 5\nwords")}
+	held, err := sources.HoldFocused(context.Background(), textEditInFront)
+	if err != nil {
+		t.Fatal(err)
+	}
+	hold := held.(*macHeldSelection)
+	commands := &recordedCommands{}
+	hold.pipes.commands = commands
+	paused, resume := make(chan struct{}), make(chan struct{})
+	hold.beforeReadAdmission = func() {
+		close(paused)
+		<-resume
+	}
+	read := make(chan error, 1)
+	go func() {
+		_, err := held.ReadSelectedText(context.Background())
+		read <- err
+	}()
+	<-paused
+	held.Release()
+	close(resume)
+	if err := <-read; !errors.Is(err, platform.ErrTargetGone) {
+		t.Fatalf("read resumed after release = %v; want ErrTargetGone", err)
+	}
+	if commands.count() != 0 {
+		t.Fatalf("%d commands reached the helper after release", commands.count())
+	}
+}
+
+// recordedCommands stands in for the commands pipe and counts every write that reaches it.
+type recordedCommands struct {
+	mu     sync.Mutex
+	writes int
+}
+
+func (r *recordedCommands) Write(p []byte) (int, error) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	r.writes++
+	return len(p), nil
+}
+
+func (r *recordedCommands) count() int {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	return r.writes
+}
+
 func (s *scriptedHold) commandCount() int {
 	s.mu.Lock()
 	defer s.mu.Unlock()

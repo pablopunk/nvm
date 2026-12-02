@@ -59,7 +59,7 @@ func (s *Summons) Begin(front platform.WindowApp) {
 	summon := &summonHold{generation: s.next, front: front, ctx: ctx, cancel: cancel, settled: make(chan struct{})}
 	s.current = summon
 	s.mu.Unlock()
-	releaseOffThread(previous)
+	releaseIfHeld(previous)
 	safego.Go("selection.summon", func(context.Context) { s.capture(summon) })
 }
 
@@ -70,7 +70,7 @@ func (s *Summons) capture(summon *summonHold) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if summon.ended {
-		releaseOffThread(hold)
+		releaseIfHeld(hold)
 		hold, err = nil, ErrSummonChanged
 	}
 	summon.hold, summon.err = hold, err
@@ -78,12 +78,13 @@ func (s *Summons) capture(summon *summonHold) {
 }
 
 // End ends the running summon at once: calls bound to it are refused from now on, its capture and reads are cancelled
-// and its field is let go off the caller's thread, so a hide never waits for the OS.
+// and its field is let go before End returns, so no read reaches the field after a hide. Release never waits for the
+// OS, so a hide does not either.
 func (s *Summons) End() {
 	s.mu.Lock()
 	hold := s.endLocked()
 	s.mu.Unlock()
-	releaseOffThread(hold)
+	releaseIfHeld(hold)
 }
 
 // endLocked marks the running summon ended and returns the hold it still has, for the caller to release.
@@ -98,9 +99,9 @@ func (s *Summons) endLocked() platform.HeldSelection {
 	return hold
 }
 
-func releaseOffThread(hold platform.HeldSelection) {
+func releaseIfHeld(hold platform.HeldSelection) {
 	if hold != nil {
-		safego.Go("selection.release", func(context.Context) { hold.Release() })
+		hold.Release()
 	}
 }
 

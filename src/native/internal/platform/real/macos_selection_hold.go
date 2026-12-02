@@ -9,6 +9,7 @@ import (
 	"io"
 	"strconv"
 	"strings"
+	"sync"
 	"sync/atomic"
 
 	"github.com/pablopunk/nvm/native/internal/platform"
@@ -119,12 +120,17 @@ func holdStartError(exitCode int, cause error) error {
 }
 
 // macHeldSelection is one running hold. One read runs at a time; a read cut off by its context ends the hold, and
-// Release never waits for a read or for the helper to exit.
+// Release never waits for a read or for the helper to exit. admission is the one gate a read command and a release
+// share: a read checks released and writes its command while holding it, so once Release returns no command reaches
+// the helper.
 type macHeldSelection struct {
-	source   platform.SelectionSource
-	pipes    holdPipes
-	turn     chan struct{}
-	released atomic.Bool
+	source    platform.SelectionSource
+	pipes     holdPipes
+	turn      chan struct{}
+	admission sync.Mutex
+	released  atomic.Bool
+	// beforeReadAdmission lets a test pause a read after its turn and before the admission gate; nil in production.
+	beforeReadAdmission func()
 }
 
 func newMacHeldSelection(source platform.SelectionSource, pipes holdPipes) *macHeldSelection {
@@ -139,8 +145,11 @@ func (h *macHeldSelection) ReadSelectedText(ctx context.Context) (string, error)
 		return "", err
 	}
 	defer h.giveTurnBack()
-	if _, err := io.WriteString(h.pipes.commands, "read\n"); err != nil {
-		return "", h.endedHoldError()
+	if h.beforeReadAdmission != nil {
+		h.beforeReadAdmission()
+	}
+	if err := h.sendReadCommandUnlessReleased(); err != nil {
+		return "", err
 	}
 	text, err := withinContext(ctx, h.Release, func() (string, error) { return readHeldReply(h.pipes.replies) })
 	switch {
@@ -172,6 +181,29 @@ func (h *macHeldSelection) takeTurn(ctx context.Context) error {
 }
 
 func (h *macHeldSelection) giveTurnBack() { <-h.turn }
+
+var errReadCommandUnsent = errors.New("the read command could not be sent")
+
+// sendReadCommandUnlessReleased writes one read command, unless Release closed admission first.
+func (h *macHeldSelection) sendReadCommandUnlessReleased() error {
+	err := h.writeReadCommandWhileAdmitted()
+	if errors.Is(err, errReadCommandUnsent) {
+		return h.endedHoldError()
+	}
+	return err
+}
+
+func (h *macHeldSelection) writeReadCommandWhileAdmitted() error {
+	h.admission.Lock()
+	defer h.admission.Unlock()
+	if h.released.Load() {
+		return platform.ErrTargetGone
+	}
+	if _, err := io.WriteString(h.pipes.commands, "read\n"); err != nil {
+		return errReadCommandUnsent
+	}
+	return nil
+}
 
 // endedHoldError reaps a helper that stopped answering and names why: status 2 is a refused Accessibility access.
 func (h *macHeldSelection) endedHoldError() error {
@@ -224,12 +256,18 @@ func isHoldVerdict(err error) bool {
 	return errors.Is(err, platform.ErrProtectedTarget) || errors.Is(err, platform.ErrDenied)
 }
 
-// Release lets the element go at once: later reads return ErrTargetGone, and the helper is stopped and reaped on its
-// own goroutine, so a caller on the UI thread never waits for it.
+// Release closes admission before it returns, so no read command reaches the helper afterwards, then stops and reaps
+// the helper on its own goroutine, so a caller on the UI thread never waits for it.
 func (h *macHeldSelection) Release() {
-	if h.released.CompareAndSwap(false, true) {
+	if h.closeAdmission() {
 		go h.pipes.stop()
 	}
+}
+
+func (h *macHeldSelection) closeAdmission() bool {
+	h.admission.Lock()
+	defer h.admission.Unlock()
+	return h.released.CompareAndSwap(false, true)
 }
 
 // withinContext runs read until it returns or ctx ends; on ctx's end it calls cancel, which must end the read.

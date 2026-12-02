@@ -36,8 +36,8 @@ type HeldSelection interface {
 	// classify or an accessibility error, ErrDenied when access is refused, and ErrTargetGone once the app instance or
 	// the element no longer exists or the hold was released.
 	ReadSelectedText(ctx context.Context) (string, error)
-	// Release lets the element go without waiting for a read in flight or the OS helper. Later reads return
-	// ErrTargetGone.
+	// Release lets the element go without waiting for a read in flight or the OS helper. It closes admission before it
+	// returns: no read starts reaching the element afterwards, and later reads return ErrTargetGone.
 	Release()
 }
 

@@ -140,10 +140,8 @@ func (h *HeldField) countRead() bool {
 	return true
 }
 
-// Release waits for a read in flight, as a helper serving one request does, then lets the field go.
+// Release lets the field go at once without waiting for a read in flight; later reads return ErrTargetGone.
 func (h *HeldField) Release() {
-	h.busy.Lock()
-	defer h.busy.Unlock()
 	h.mu.Lock()
 	defer h.mu.Unlock()
 	h.released = true

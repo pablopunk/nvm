@@ -9,17 +9,19 @@ private let maxHeldSelectionBytes = 1_000_000
 private let maxFocusedChainDepth = 8
 private let heldMessagingTimeoutSeconds: Float = 0.5
 
-/// Roles whose elements may report no subrole and still be read. Any other
-/// role must name a subrole that is not the secure text field one.
-private let rolesReadableWithoutSubrole: Set<String> = [
-  "AXTextArea",
-  "AXTextField",
-  "AXComboBox",
-  "AXWebArea",
-  "AXGroup",
-  "AXScrollArea",
-  "AXStaticText",
+/// The leaf text roles a hold accepts, each with the subroles it may report
+/// besides none. Every other role, including containers such as web areas,
+/// groups, scroll areas and documents, is refused, so a read never reaches
+/// text outside the one field the user focused.
+private let leafTextSubrolesByRole: [String: Set<String>] = [
+  kAXTextFieldRole as String: [kAXSearchFieldSubrole as String],
+  kAXTextAreaRole as String: [],
+  kAXComboBoxRole as String: [],
 ]
+
+/// Web content is not supported yet: a focused chain that passes through a
+/// web area refuses, whatever leaf it ends at.
+private let webAreaRole = "AXWebArea"
 
 private enum HeldVerdict {
   case readable
@@ -103,37 +105,55 @@ private func focusedChain(from root: AXUIElement) -> FocusedChain {
   return .refused(.protected)
 }
 
-private func isSecureRole(_ role: String) -> Bool {
-  role == "AXSecureTextField"
+private let secureTextFieldSubrole = kAXSecureTextFieldSubrole as String
+
+private enum RoleRead {
+  case role(String)
+  case refused(HeldVerdict)
 }
 
-private func classifyElement(_ element: AXUIElement) -> HeldVerdict {
-  let role: String
+private func roleOf(_ element: AXUIElement) -> RoleRead {
   switch readAttribute(element, kAXRoleAttribute as String) {
-  case .absent: return .protected
-  case .failed(let error): return verdictFor(error)
+  case .absent: return .refused(.protected)
+  case .failed(let error): return .refused(verdictFor(error))
   case .value(let roleValue):
-    guard let named = roleValue as? String, !isSecureRole(named) else { return .protected }
-    role = named
-  }
-  switch readAttribute(element, kAXSubroleAttribute as String) {
-  case .failed(let error):
-    return verdictFor(error)
-  case .absent:
-    return rolesReadableWithoutSubrole.contains(role) ? .readable : .protected
-  case .value(let subroleValue):
-    guard let subrole = subroleValue as? String else { return .protected }
-    return subrole == (kAXSecureTextFieldSubrole as String) ? .protected : .readable
+    guard let role = roleValue as? String else { return .refused(.protected) }
+    return .role(role)
   }
 }
 
-/// Every element of the chain must classify as readable; the first refusal
-/// wins, so a secure field anywhere in the chain protects the leaf.
-private func classify(_ chain: [AXUIElement]) -> HeldVerdict {
-  guard !chain.isEmpty else { return .gone }
-  for element in chain {
-    let verdict = classifyElement(element)
-    if verdict != .readable { return verdict }
+/// A leaf is readable only when its role is on the leaf text allowlist and
+/// its subrole is none or one that role allows; a secure field never is.
+private func classifyLeaf(_ leaf: AXUIElement) -> HeldVerdict {
+  let allowedSubroles: Set<String>
+  switch roleOf(leaf) {
+  case .refused(let verdict): return verdict
+  case .role(let role):
+    guard role != secureTextFieldSubrole, let subroles = leafTextSubrolesByRole[role] else {
+      return .protected
+    }
+    allowedSubroles = subroles
+  }
+  switch readAttribute(leaf, kAXSubroleAttribute as String) {
+  case .failed(let error): return verdictFor(error)
+  case .absent: return .readable
+  case .value(let subroleValue):
+    guard let subrole = subroleValue as? String, subrole != secureTextFieldSubrole else {
+      return .protected
+    }
+    return allowedSubroles.contains(subrole) ? .readable : .protected
+  }
+}
+
+/// The focused chain refuses when any element in it is a web area or has a
+/// role it cannot read, so web content is never held.
+private func classifyAncestors(_ chain: [AXUIElement]) -> HeldVerdict {
+  for element in chain.dropLast() {
+    switch roleOf(element) {
+    case .refused(let verdict): return verdict
+    case .role(let role):
+      if role == webAreaRole { return .protected }
+    }
   }
   return .readable
 }
@@ -273,15 +293,16 @@ private func writeHeldText(_ text: String) {
   FileHandle.standardOutput.write(data)
 }
 
-/// Checks the app instance and the whole chain, reads the selection, then
+/// Checks the app instance and the held leaf, reads the selection, then
 /// checks both again so no bytes leave for an element that changed meanwhile.
-private func replyToRead(_ pid: pid_t, launched: Date, chain: [AXUIElement]) {
+/// It reads the held leaf alone and never looks for a focused descendant.
+private func replyToRead(_ pid: pid_t, launched: Date, leaf: AXUIElement) {
   func currentVerdict() -> HeldVerdict {
-    isSameInstance(pid, launched: launched) ? classify(chain) : .gone
+    isSameInstance(pid, launched: launched) ? classifyLeaf(leaf) : .gone
   }
   let before = currentVerdict()
-  guard before == .readable, let leaf = chain.last else {
-    writeLine(replyWord(for: before == .readable ? .gone : before))
+  guard before == .readable else {
+    writeLine(replyWord(for: before))
     return
   }
   let outcome = selectedTextOfHeld(leaf)
@@ -313,7 +334,7 @@ private func exitForRefusal(_ verdict: HeldVerdict) -> Never {
   }
 }
 
-/// Holds the focused element of the app the palette was summoned over, named
+/// Holds the focused leaf text field of the app the palette was summoned over, named
 /// by its PID and bundle, for as long as stdin stays open. A different app in
 /// front refuses. It prints who it holds, never what the element holds, then
 /// answers each "read" line from that element alone.
@@ -355,13 +376,16 @@ func holdFocusedSelection(_ arguments: [String]) -> Never {
   for element in chain {
     AXUIElementSetMessagingTimeout(element, heldMessagingTimeoutSeconds)
   }
-  let verdict = classify(chain)
-  guard verdict == .readable, let leaf = chain.last else { exitForRefusal(verdict) }
+  guard let leaf = chain.last else { exit(noFocusedElementExitCode) }
+  let ancestors = classifyAncestors(chain)
+  guard ancestors == .readable else { exitForRefusal(ancestors) }
+  let verdict = classifyLeaf(leaf)
+  guard verdict == .readable else { exitForRefusal(verdict) }
   guard isSameInstance(pid, launched: launched) else { exit(frontmostMismatchExitCode) }
   writeSource(app, launched: launched, leaf: leaf)
   while let command = readLine() {
     if command == "read" {
-      replyToRead(pid, launched: launched, chain: chain)
+      replyToRead(pid, launched: launched, leaf: leaf)
     } else {
       writeLine("unknown")
     }
