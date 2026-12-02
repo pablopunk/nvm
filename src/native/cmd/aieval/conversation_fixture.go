@@ -5,7 +5,6 @@ import (
 	"encoding/json"
 	"fmt"
 	"net/http"
-	"net/url"
 	"os"
 	"path/filepath"
 	"slices"
@@ -49,10 +48,11 @@ func offlinePiHost(dir, script, rolesPath, baseURL string) (string, error) {
 		return "", err
 	}
 	origin, _ := json.Marshal(baseURL + "/")
-	hostURL, _ := json.Marshal((&url.URL{Scheme: "file", Path: host}).String())
+	hostPath, _ := json.Marshal(host)
 	roles, _ := json.Marshal(rolesPath)
 	header, _ := json.Marshal(strings.ToLower(backend.RoleHeader))
 	source := fmt.Sprintf(`import { appendFileSync } from 'node:fs';
+import { pathToFileURL } from 'node:url';
 process.env.NEVERMIND_PI_WEB = 'off';
 const backend = %s;
 const fetchBackendOnly = globalThis.fetch;
@@ -65,8 +65,8 @@ globalThis.fetch = (input, init) => {
   }
   return fetchBackendOnly(input, { ...init, redirect: 'error' });
 };
-await import(%s);
-`, origin, header, roles, hostURL)
+await import(pathToFileURL(%s).href);
+`, origin, header, roles, hostPath)
 	path := filepath.Join(dir, "offline-host.mjs")
 	return path, os.WriteFile(path, []byte(source), 0o600)
 }
