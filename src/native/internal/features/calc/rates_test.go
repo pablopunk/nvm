@@ -5,6 +5,7 @@ import (
 	"errors"
 	"net/http"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -233,16 +234,20 @@ func TestRateServiceRefreshIsSkippedWhenAlreadyRunning(t *testing.T) {
 	c := New(clock, time.UTC, rates)
 	c.Query("10 usd in gbp")
 	release := make(chan struct{})
+	started := make(chan struct{})
+	var startedOnce sync.Once
 	hung := func(ctx context.Context, _ string) (int, []byte, error) {
+		startedOnce.Do(func() { close(started) })
 		<-release
 		return 0, nil, context.Canceled
 	}
 
 	done := make(chan error, 1)
 	go func() { done <- c.Refresh(context.Background(), clock, hung) }()
-	for rates.refreshing.TryLock() {
-		rates.refreshing.Unlock()
-		time.Sleep(time.Millisecond)
+	select {
+	case <-started:
+	case <-time.After(10 * time.Second):
+		t.Fatal("refresh never started")
 	}
 	if err := c.Refresh(context.Background(), clock, hung); err != nil {
 		t.Fatalf("overlapping Refresh = %v, want nil", err)
