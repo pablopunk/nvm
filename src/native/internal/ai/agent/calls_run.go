@@ -101,7 +101,11 @@ func (r *turnRun) check(call backend.ToolCall, tool Tool, known bool) (Prepared,
 	if tool.Prepare == nil {
 		return Prepared{}, nil
 	}
-	prepared, err := tool.Prepare(arguments)
+	prepared, err := r.prepareWithin(tool, arguments)
+	if r.ctx.Err() != nil {
+		stopped := stoppedBeforeItRan()
+		return Prepared{}, &stopped
+	}
 	if err != nil {
 		return Prepared{}, &callResult{status: CallFailed, result: err.Error(), outcome: "Failed: " + err.Error()}
 	}

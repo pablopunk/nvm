@@ -170,3 +170,57 @@ func TestReadSelectionIsOfferedOnlyWhereTheSelectionCanBeRead(t *testing.T) {
 		}
 	}
 }
+
+// The question names a window, whose title is private: what is kept of the call holds a stub.
+func TestTheSelectionQuestionIsPrivateInput(t *testing.T) {
+	world := summonsOver("words")
+	prepared, err := selectionTools{selection: world.summons}.prepareRead(nil)
+	if err != nil || !prepared.PrivateInput {
+		t.Fatalf("prepared = %+v, %v; want a private input", prepared, err)
+	}
+}
+
+// A summon whose window lookup never answers fails the call with a tool error, unasked and unread, and the turn ends.
+func TestABlockedSelectionNamingTimesOutAndTheTurnEnds(t *testing.T) {
+	stuck := make(chan struct{})
+	t.Cleanup(func() { close(stuck) })
+	away := &paletteAway{}
+	summons := selection.NewSummons(nil, away, func(_ context.Context, summon selection.Summon) selection.Summon {
+		<-stuck
+		return summon
+	})
+	summons.Begin(editorApp, editorWindow)
+	r := newSelectionRig(t, summons)
+	clock := fake.NewClock()
+	model := agent.NewScriptedModel(readCall(), agent.ScriptedTurn{Chunks: []agent.ModelChunk{{Text: "Okay."}}})
+	setup := agent.Setup{Model: model, Tools: r.set.Tools, Policy: r.set.Policy, Clock: clock}
+	turn := agent.Start(context.Background(), setup, []backend.Message{{Role: backend.RoleUser, Content: backend.TextContent("what does my selected text say")}})
+	collected := make(chan []agent.Event, 1)
+	go func() {
+		var events []agent.Event
+		for event := range turn.Events() {
+			events = append(events, event)
+		}
+		collected <- events
+	}()
+	clock.AwaitTimerDueIn(agent.PrepareTimeout)
+	clock.Advance(agent.PrepareTimeout)
+	events := <-collected
+	var asked int
+	var ends []agent.Event
+	for _, event := range events {
+		switch event.Kind {
+		case agent.EventApproval:
+			asked++
+		case agent.EventToolEnd:
+			ends = append(ends, event)
+		}
+	}
+	last := events[len(events)-1]
+	if asked != 0 || away.reads != 0 || len(ends) != 1 || ends[0].Status != agent.CallFailed {
+		t.Fatalf("asked %d, read %d, ends %+v; want one failure, unasked and unread", asked, away.reads, ends)
+	}
+	if last.Kind != agent.EventDone {
+		t.Fatalf("the turn ended with %+v; want done", last)
+	}
+}

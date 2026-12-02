@@ -43,16 +43,18 @@ func (s selectionTools) read() agent.Tool {
 	}
 }
 
-// prepareRead binds the call to the running summon before the user is asked, and names its app and window.
+// prepareRead binds the call to the running summon before the user is asked, and names its app and window. The window
+// title is private, so what is kept of the call holds a stub.
 func (s selectionTools) prepareRead(json.RawMessage) (agent.Prepared, error) {
 	summon, err := s.selection.Current()
 	if err != nil {
 		return agent.Prepared{}, err
 	}
 	return agent.Prepared{
-		Input:  "Read the text selected in " + sourceLabel(summon) + "?",
-		Target: fmt.Sprintf("selection|%d", summon.Generation),
-		Run:    s.readFrom(summon),
+		Input:        "Read the text selected in " + sourceLabel(summon) + "?",
+		Target:       fmt.Sprintf("selection|%d", summon.Generation),
+		Run:          s.readFrom(summon),
+		PrivateInput: true,
 	}, nil
 }
 

@@ -25,6 +25,7 @@ type workspaceSelectors struct {
 	frontmostApplication objc.SEL
 	processIdentifier    objc.SEL
 	bundleIdentifier     objc.SEL
+	localizedName        objc.SEL
 	utf8String           objc.SEL
 }
 
@@ -41,6 +42,7 @@ var loadWorkspaceSelectors = sync.OnceValues(func() (workspaceSelectors, bool) {
 		frontmostApplication: objc.RegisterName("frontmostApplication"),
 		processIdentifier:    objc.RegisterName("processIdentifier"),
 		bundleIdentifier:     objc.RegisterName("bundleIdentifier"),
+		localizedName:        objc.RegisterName("localizedName"),
 		utf8String:           objc.RegisterName("UTF8String"),
 	}
 	return selectors, selectors.workspace != 0 && selectors.pool != 0
@@ -62,10 +64,17 @@ func workspaceFrontmostApp() (app platform.WindowApp, found, available bool) {
 		return platform.WindowApp{}, false, true
 	}
 	pid := int(objc.Send[int32](front, selectors.processIdentifier))
-	bundleID := ""
-	if bundle := front.Send(selectors.bundleIdentifier); bundle != 0 {
-		bundleID = objc.Send[string](bundle, selectors.utf8String)
+	app, found = launchedApp(pid, nsString(front.Send(selectors.bundleIdentifier), selectors))
+	if found {
+		app.Name = nsString(front.Send(selectors.localizedName), selectors)
 	}
-	app, found = launchedApp(pid, bundleID)
 	return app, found, true
+}
+
+// nsString is the Go string of an NSString, empty for nil.
+func nsString(value objc.ID, selectors workspaceSelectors) string {
+	if value == 0 {
+		return ""
+	}
+	return objc.Send[string](value, selectors.utf8String)
 }

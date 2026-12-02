@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"strings"
 	"sync/atomic"
 	"testing"
 
@@ -82,5 +83,36 @@ func TestACallDeliveredAfterStopNeverRuns(t *testing.T) {
 		if engine.status != CallCancelled {
 			t.Fatalf("%s: the queued call ended %q; want cancelled", name, engine.status)
 		}
+	}
+}
+
+// A Prepare that never answers fails its call with a tool error once PrepareTimeout passes, unasked, and the turn goes
+// on to its end instead of answering with nothing to answer.
+func TestABlockedPrepareTimesOutAndTheTurnEnds(t *testing.T) {
+	var runs atomic.Int32
+	blocked := make(chan struct{})
+	t.Cleanup(func() { close(blocked) })
+	tool := confirmingEcho(&runs)
+	tool.Prepare = func(json.RawMessage) (Prepared, error) {
+		<-blocked
+		return Prepared{}, nil
+	}
+	clock := fake.NewClock()
+	model := NewScriptedModel(callChunks(call(0, "d1", "delete", `{"text":"x"}`)), textTurn("It did not get ready."))
+	turn := Start(context.Background(), setup(model, registry(t, tool), clock), user("x"))
+	collected := make(chan []Event, 1)
+	go func() { collected <- answering(t, turn, true) }()
+	clock.AwaitTimerDueIn(PrepareTimeout)
+	clock.Advance(PrepareTimeout)
+	events := <-collected
+	if approvals := len(eventsOf(events, EventApproval)); approvals != 0 || runs.Load() != 0 {
+		t.Fatalf("asked %d times and ran %d; want no question and no run", approvals, runs.Load())
+	}
+	end := eventsOf(events, EventToolEnd)
+	if len(end) != 1 || end[0].Status != CallFailed || !strings.Contains(end[0].Result, "could not get ready") {
+		t.Fatalf("the call ended %+v; want one failure that says it did not get ready", end)
+	}
+	if last := events[len(events)-1]; last.Kind != EventDone {
+		t.Fatalf("the turn ended with %+v; want done", last)
 	}
 }

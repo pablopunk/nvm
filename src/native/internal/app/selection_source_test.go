@@ -205,3 +205,21 @@ func TestACancelledReadNeverHidesThePalette(t *testing.T) {
 		t.Fatalf("WhileAway = %v, read ran %v, shown %v; want refused with the palette still shown", err, ran, win.visible)
 	}
 }
+
+// The question names the app by the name the summon's capture read, as the user knows it, not by its bundle ID, even
+// where the focused-window lookup names no app, as the macOS helper's `focused` does not.
+func TestTheSelectionQuestionNamesTheAppByItsDisplayName(t *testing.T) {
+	set := fake.NewSet()
+	p := &App{ports: set.Ports()}
+	withoutFocusPort(p)
+	set.Windows.AddWindow(fake.SimWindow{PID: 7, BundleID: "com.ardia.browser", AppName: "Ardia", Title: "Personal"})
+	set.Windows.FailNext("FocusedWindow", &platform.WindowError{Code: platform.WindowErrorFailed})
+
+	p.captureWindowFocus()
+	p.beginSummon()
+	summon, err := p.aiSelection().Current()
+
+	if err != nil || summon.DisplayName() != "Ardia" {
+		t.Fatalf("the question names %q (%v); want Ardia", summon.DisplayName(), err)
+	}
+}

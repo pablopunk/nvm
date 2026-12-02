@@ -23,7 +23,7 @@ func (c extensionChats) List() []api.ChatSummary {
 		records := c.p.chats.Chats()
 		out = make([]api.ChatSummary, 0, len(records))
 		for _, record := range records {
-			out = append(out, chatSummary(record))
+			out = append(out, chatSummary(record, c.p.chats.Busy(record.ID)))
 		}
 	})
 	return out
@@ -52,7 +52,7 @@ func (c extensionChats) detail(chatID string, shown func([]chat.Message) []api.C
 		if !ok {
 			return
 		}
-		detail, found = api.ChatDetail{ChatSummary: chatSummary(record), Messages: shown(record.Messages)}, true
+		detail, found = api.ChatDetail{ChatSummary: chatSummary(record, c.p.chats.Busy(chatID)), Messages: shown(record.Messages)}, true
 	})
 	return detail, found
 }
@@ -198,9 +198,10 @@ func (c extensionChatPages) Remove(chatID string) error {
 	return c.p.chats.Delete(chatID)
 }
 
-// chatSummary is the extension's view of a chat's header.
-func chatSummary(record chat.Chat) api.ChatSummary {
+// chatSummary is the extension's view of a chat's header, answering while a turn of it runs.
+func chatSummary(record chat.Chat, answering bool) api.ChatSummary {
 	return api.ChatSummary{
+		Status:         chatStatus(answering),
 		ID:             record.ID,
 		ExtensionID:    record.Extension,
 		Kind:           string(record.Kind),
@@ -210,6 +211,14 @@ func chatSummary(record chat.Chat) api.ChatSummary {
 		UpdatedAtMs:    record.UpdatedAt.UnixMilli(),
 		ExtensionFiles: []string{},
 	}
+}
+
+// chatStatus is ChatSummary.Status of a chat that is answering or not.
+func chatStatus(answering bool) string {
+	if answering {
+		return api.ChatStatusAnswering
+	}
+	return ""
 }
 
 // errChatsUnavailable answers a chat action when the chat store did not open.

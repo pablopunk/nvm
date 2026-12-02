@@ -34,3 +34,32 @@ func TestAFinishedChatStopsRefreshing(t *testing.T) {
 		t.Fatal("a finished reply still refreshes")
 	}
 }
+
+// Between a tool call and its row the transcript shows only the reply that asked for it. The view must keep refreshing,
+// and offer Stop, while the turn answers: a read_selection question that came after this gap never showed.
+func TestAnAnsweringChatKeepsRefreshingBeforeTheToolRowArrives(t *testing.T) {
+	messages := []api.ChatMessage{
+		{Role: "user", Content: "what does my selected text say"},
+		{Role: "assistant"},
+	}
+	detail := api.ChatDetail{ChatSummary: api.ChatSummary{ID: "chat", Status: api.ChatStatusAnswering}, Messages: messages}
+	if view := chatView(nil, detail); view.Refresh == nil {
+		t.Fatal("the chat view stopped refreshing while the turn still answers")
+	}
+	if !hasActionTitled(chatActions(detail), "Stop") {
+		t.Fatal("an answering chat offers no Stop")
+	}
+	detail.Status = ""
+	if view := chatView(nil, detail); view.Refresh != nil {
+		t.Fatal("a settled chat still refreshes")
+	}
+}
+
+func hasActionTitled(actions []api.Action, title string) bool {
+	for _, action := range actions {
+		if action.Title == title {
+			return true
+		}
+	}
+	return false
+}
