@@ -230,7 +230,7 @@ func (r *turnRun) execute() {
 			return
 		}
 		r.emit(Event{Kind: EventStep, Step: step})
-		assistant, err := r.modelStep()
+		assistant, err := r.modelStepResentWhenEmpty()
 		if err != nil {
 			r.failWith(err)
 			return
@@ -248,22 +248,24 @@ func (r *turnRun) execute() {
 	r.finish(Event{Kind: EventError, Err: ErrStepLimit})
 }
 
-// modelStep opens one model turn, streams it and returns the assistant message it made.
-func (r *turnRun) modelStep() (backend.Message, error) {
+// modelStep opens one model turn, streams it and returns the assistant message it made, with whether the model sent
+// anything at all: text, reasoning or a tool call.
+func (r *turnRun) modelStep() (backend.Message, bool, error) {
 	tools, err := r.setup.Tools.Wire()
 	if err != nil {
-		return backend.Message{}, err
+		return backend.Message{}, false, err
 	}
 	stream, err := r.setup.Model.Stream(r.ctx, r.messages, tools)
 	if err != nil {
-		return backend.Message{}, err
+		return backend.Message{}, false, err
 	}
 	defer func() { _ = stream.Close() }()
 	return r.consume(stream)
 }
 
-// consume reads a model turn to its end, sending each text piece as a delta and assembling the tool calls.
-func (r *turnRun) consume(stream ModelStream) (backend.Message, error) {
+// consume reads a model turn to its end, sending each text piece as a delta and assembling the tool calls. sent
+// reports whether the model sent any text, reasoning or tool call, even when the turn then failed.
+func (r *turnRun) consume(stream ModelStream) (message backend.Message, sent bool, err error) {
 	var text strings.Builder
 	calls := newCallAssembler()
 	for {
@@ -272,8 +274,9 @@ func (r *turnRun) consume(stream ModelStream) (backend.Message, error) {
 			break
 		}
 		if err != nil {
-			return backend.Message{}, err
+			return backend.Message{}, sent, err
 		}
+		sent = sent || chunk.Text != "" || chunk.Reasoning != "" || chunk.ToolDelta != nil
 		if chunk.Reasoning != "" {
 			r.emit(Event{Kind: EventReasoning, Text: chunk.Reasoning})
 		}
@@ -289,13 +292,13 @@ func (r *turnRun) consume(stream ModelStream) (backend.Message, error) {
 			r.usage.add(*chunk.Usage)
 		}
 		if r.pastDeadline() {
-			return backend.Message{}, ErrTurnDeadline
+			return backend.Message{}, sent, ErrTurnDeadline
 		}
 		if r.ctx.Err() != nil {
-			return backend.Message{}, r.ctx.Err()
+			return backend.Message{}, sent, r.ctx.Err()
 		}
 	}
-	return assistantMessage(text.String(), calls.list()), nil
+	return assistantMessage(text.String(), calls.list()), sent, nil
 }
 
 // announceDraft emits EventCallDrafting the first time a tool call of the model step names its tool, so the transcript

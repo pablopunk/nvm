@@ -38,8 +38,12 @@ func (c clipboardTools) runRead(context.Context, json.RawMessage) (agent.Result,
 	if text == "" {
 		return agent.Result{Text: "The clipboard has no text.", Outcome: "Clipboard has no text"}, nil
 	}
-	return agent.Result{Text: text, Outcome: fmt.Sprintf("Read %d characters", utf8.RuneCountInString(text))}, nil
+	return agent.Result{Text: clipboardTextLabel + text, Outcome: fmt.Sprintf("Read %d characters", utf8.RuneCountInString(text))}, nil
 }
+
+// clipboardTextLabel names the source of the text, as read_selection names its app. The Fast route's model often ends
+// its answer empty after a bare short text, such as a code or a name, and answers it once the text is named.
+const clipboardTextLabel = "Text on the clipboard:\n"
 
 // copy replaces the clipboard, which every app can read and the user may paste anywhere, so the user must allow each one.
 func (c clipboardTools) copy() agent.Tool {

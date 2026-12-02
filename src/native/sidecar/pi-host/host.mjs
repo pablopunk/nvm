@@ -17,6 +17,7 @@
 //   {type:"native_tool", phase:"start"|"end", callId, name, args, isError}   a tool this process runs itself
 //   {type:"tool_call", callId, name, arguments}                              a tool the app runs and judges
 //   {type:"done", usage} {type:"error", message, code} {type:"aborted"}
+//     code "model_failed": the model's last step ended in a provider error, after pi's own retries
 
 import readline from 'node:readline';
 import path from 'node:path';
@@ -30,6 +31,10 @@ const COMPACTION_RESERVE_TOKENS = 16_384;
 const WEB_TOOLS = ['web_search', 'fetch_content'];
 const THINKING_LEVELS = new Set(['off', 'minimal', 'low', 'medium', 'high', 'xhigh', 'max']);
 const ACTIVE_MODEL_TIMEOUT_MS = 15_000;
+// EMPTY_STEP_RESENDS bounds how often a model step is sent again after the provider ended it without sending anything,
+// as the app's own loop does (agent.EmptyStepResends). Pi's retry does not cover OpenRouter's wording for it.
+const EMPTY_STEP_RESENDS = 2;
+const EMPTY_RESPONSE = /empty response/i;
 
 function send(message) {
   process.stdout.write(`${JSON.stringify(message)}\n`);
@@ -132,12 +137,76 @@ async function registerBackend(modelRuntime, descriptor, model) {
     baseUrl: descriptor.baseUrl,
     models: [model],
     streamSimple(m, context, options) {
-      if (native && nativeApis.has(m.api)) return native.streamSimple(m, context, options);
-      const adapter = compatibility.getApiProvider(m.api);
-      if (!adapter) throw new Error(`No pi API adapter is registered for "${m.api}".`);
-      return adapter.streamSimple(m, context, options);
+      const openStep = () => {
+        if (native && nativeApis.has(m.api)) return native.streamSimple(m, context, options);
+        const adapter = compatibility.getApiProvider(m.api);
+        if (!adapter) throw new Error(`No pi API adapter is registered for "${m.api}".`);
+        return adapter.streamSimple(m, context, options);
+      };
+      return resendEmptySteps(openStep, options?.signal);
     },
   });
+}
+
+// sendsOutput reports whether a step's event carries what the model sent: text, reasoning or a tool call.
+function sendsOutput(event) {
+  return /^(text|thinking|toolcall)_/.test(event.type);
+}
+
+// endsEmptyStep reports whether an event ends a step that sent nothing the way a provider's empty step ends.
+function endsEmptyStep(event) {
+  return event.type === 'error' && event.error?.stopReason === 'error' && EMPTY_RESPONSE.test(event.error?.errorMessage ?? '');
+}
+
+// resendEmptySteps streams the step openStep opens, and opens it again, up to EMPTY_STEP_RESENDS times, while the
+// provider ends it with an empty response before sending anything. Nothing reached the model's history or the app.
+function resendEmptySteps(openStep, signal) {
+  const out = piAi.createAssistantMessageEventStream();
+  (async () => {
+    for (let resends = 0; ; resends++) {
+      const held = [];
+      let sent = false;
+      let resend = false;
+      for await (const event of openStep()) {
+        sent ||= sendsOutput(event);
+        if (!sent && endsEmptyStep(event) && resends < EMPTY_STEP_RESENDS && !signal?.aborted) {
+          resend = true;
+          break;
+        }
+        if (!sent && event.type === 'start') {
+          held.push(event);
+          continue;
+        }
+        for (const early of held.splice(0)) out.push(early);
+        out.push(event);
+      }
+      if (!resend) {
+        out.end();
+        return;
+      }
+    }
+  })().catch((error) => {
+    out.push({ type: 'error', reason: 'error', error: failedMessage(error) });
+    out.end();
+  });
+  return out;
+}
+
+// failedMessage is the assistant message of a step whose stream threw instead of reporting its error.
+function failedMessage(error) {
+  return {
+    role: 'assistant',
+    content: [],
+    stopReason: 'error',
+    errorMessage: error instanceof Error ? error.message : String(error),
+    timestamp: Date.now(),
+  };
+}
+
+// lastStepFailure is the provider error the reply's last step ended with, after pi's own retries, or null.
+function lastStepFailure(active) {
+  const last = active.agent?.state?.messages?.at(-1);
+  return last?.role === 'assistant' && last.stopReason === 'error' ? last.errorMessage || 'The model failed.' : null;
 }
 
 function compactionSettings(model) {
@@ -388,7 +457,9 @@ async function handlePrompt(prompt) {
     await ensureSession(prompt);
     const text = prompt.history ? `${prompt.history}\n\n${prompt.text}` : prompt.text;
     await session.prompt(text, { images: images(prompt.images) });
+    const failure = lastStepFailure(session);
     if (turn.aborted) send({ type: 'aborted' });
+    else if (failure) fail('model_failed', failure);
     else send({ type: 'done', usage: usageOf(session) });
   } catch (error) {
     if (turn?.aborted || /abort/i.test(String(error?.name || error?.message))) send({ type: 'aborted' });

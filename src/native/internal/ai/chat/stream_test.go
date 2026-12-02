@@ -4,6 +4,7 @@ import (
 	"io"
 	"testing"
 
+	"github.com/pablopunk/nvm/native/internal/ai/agent"
 	"github.com/pablopunk/nvm/native/internal/fixtures"
 	"github.com/pablopunk/nvm/native/internal/platform/fake"
 )
@@ -98,12 +99,14 @@ func TestStoppingBeforeTheFirstWordRemovesTheEmptyReply(t *testing.T) {
 }
 
 // TestFinishedReplyWithoutTextIsAFailure checks a reply that ends with no text says so, rather than showing an
-// empty answer.
+// empty answer, once the step was sent again as often as the loop sends an empty step.
 func TestFinishedReplyWithoutTextIsAFailure(t *testing.T) {
 	f, transport := pipeFixture(t)
 	chat := f.newChat()
 	mustSend(t, f, chat.ID, "first")
-	writeFrames(t, nextReply(t, transport), []string{fixtures.DoneFrame})
+	for range 1 + agent.EmptyStepResends {
+		writeFrames(t, nextReply(t, transport), []string{fixtures.DoneFrame})
+	}
 	f.awaitTurn(chat.ID)
 	if notice := lastNotice(t, f, chat.ID); notice.Title != "No reply" {
 		t.Fatalf("notice = %+v, want the no-reply notice", notice)
