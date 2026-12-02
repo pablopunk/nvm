@@ -19,11 +19,12 @@ import (
 // transcript shows, by the host-issued token its row carries; QuestionWaits, set with Allow, reports whether the chat store
 // still waits on the question of a token, the truth a stale transcript may lag behind; Stop is nil when the view offers no stop; ChooseTier is nil when the view has no tier
 // picker. Attach with PickImages shows the picture control. Side returns the page drawn beside the
-// transcript, or nil for none. Actions are the view's action panel rows. Placeholder is the composer's prompt.
+// transcript, or nil for none. Actions are the view's action panel rows. Placeholder is the composer's prompt, and Draft the text it starts with.
 type ExtensionChatSpec struct {
 	Title         string
 	Messages      []chat.Message
 	Placeholder   string
+	Draft         string
 	Tier          chat.Tier
 	Attach        bool
 	PickImages    func(done func([]chat.Image))
@@ -47,6 +48,7 @@ type ExtensionChat struct {
 	presentation  chatPresentation
 	page          *page
 	draft         string
+	draftSeeded   bool
 	images        []chat.Image
 	input         ui.Handle
 	host          search.Host
@@ -75,7 +77,20 @@ func NewExtensionChat(reply func(c *ui.Context, src string, streaming bool), now
 // SetSpec replaces what the view shows with spec, as the owner does after each render.
 func (x *ExtensionChat) SetSpec(spec ExtensionChatSpec) {
 	x.spec = spec
+	x.seedDraftOnce(spec.Draft)
 	x.presentation = presentChatInto(spec.Messages, x.presentation.visible)
+}
+
+// seedDraftOnce puts the view's draft in an untouched composer the first time the view brings one; later specs, such as a
+// refreshed transcript, never overwrite what the user typed.
+func (x *ExtensionChat) seedDraftOnce(draft string) {
+	if x.draftSeeded || draft == "" {
+		return
+	}
+	x.draftSeeded = true
+	if x.draft == "" {
+		x.draft = draft
+	}
 }
 
 // SpecFrom makes the view read its spec from fn at every frame, so a view the owner changed between renders, such as a

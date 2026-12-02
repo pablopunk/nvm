@@ -99,8 +99,7 @@ func TestJourneyMigratedScreenshotsGrid(t *testing.T) {
 	_, err = app.WaitFor("Copy Path", elementWait)
 	must(t, err)
 	shoot(t, app, "screenshots-actions")
-	must(t, app.Key("Escape"))
-	must(t, app.Key("Return"))
+	must(t, app.KeysTypedAhead("Escape", "Return"))
 	_, err = app.WaitFor("/12)", elementWait) // only the mounted preview includes its position in the twelve-image set
 	must(t, err)
 	shoot(t, app, "screenshots-preview")

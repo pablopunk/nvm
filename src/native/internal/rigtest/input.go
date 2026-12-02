@@ -65,6 +65,12 @@ func (a *App) Key(name string) error {
 	return a.xdo("key", "--clearmodifiers", name)
 }
 
+// KeysTypedAhead presses named keys back to back with no delay, as a fast typist does before the app draws a frame
+// between them.
+func (a *App) KeysTypedAhead(names ...string) error {
+	return a.xdo(append([]string{"key", "--clearmodifiers", "--delay", "0"}, names...)...)
+}
+
 // Click moves the pointer to (x, y) on the display and clicks the left button there. It does not wait for the pointer
 // to move (--sync): a pointer already at (x, y), as after an earlier click there, sends no motion, so the wait never ends.
 func (a *App) Click(x, y int) error {

@@ -49,6 +49,13 @@ type rule struct {
 	// disclosesInPrivateTurn marks a durable write of host content, such as a note, that can keep private data the turn
 	// read. Once the turn has read private data it asks every time, and its question says it may disclose that data.
 	disclosesInPrivateTurn bool
+	// asksEveryTime has the user allow every call, whatever its class, such as opening a palette item.
+	asksEveryTime bool
+	// indexClass, when set, is the class the capability index shows for a call the host classifies.
+	indexClass string
+	// scopeIgnoresArguments has an answer cover the scope classify names alone, whatever the operation and arguments,
+	// such as a palette item's stable target, so a decline holds through a new ref and another way to open the same item.
+	scopeIgnoresArguments bool
 }
 
 // programRules are every operation a program may use, the allowlist of the gate.
@@ -60,6 +67,7 @@ func programRules() map[key]rule {
 	maps.Copy(rules, extensionRules())
 	maps.Copy(rules, toolRules())
 	maps.Copy(rules, clipboardRules())
+	maps.Copy(rules, paletteRules())
 	return rules
 }
 
@@ -77,6 +85,20 @@ func notesRules() map[key]rule {
 		op(protocol.OpUpdate):     {class: ClassWrite, label: "Editing a note", describe: describeNoteByID, journal: journalUpdated, disclosesInPrivateTurn: true},
 		op(protocol.OpDelete):     {class: ClassDestructive, label: "Deleting a note", describe: describeDelete, journal: journalDeleted, disclosesInPrivateTurn: true},
 	}
+}
+
+// answerScope is the exact question an answer covers: the operation, the scope classify named and, unless the rule
+// ignores them, the call's arguments.
+func (r rule) answerScope(k key, scope string, call protocol.ServiceCall) string {
+	if r.scopeIgnoresArguments {
+		return answerScope(key{service: k.service}, scope, protocol.ServiceCall{})
+	}
+	return answerScope(k, scope, call)
+}
+
+// asks reports whether the call waits for the user's answer: its class asks, or the rule asks every time.
+func (r rule) asks() bool {
+	return r.class.asks() || r.asksEveryTime
 }
 
 // prepared is the call as the host prepared it, or the call unchanged when the rule prepares nothing.

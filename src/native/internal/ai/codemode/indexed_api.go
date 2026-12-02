@@ -18,6 +18,7 @@ type indexedAPI struct {
 func indexedAPIs() map[string]indexedAPI {
 	return map[string]indexedAPI{
 		"Clipboard": {reference: clipboardAPI, readableFields: map[string][]string{"ClipboardEntry": clipboardEntryFieldsAProgramReads}},
+		"Palette":   {reference: paletteSubset},
 	}
 }
 

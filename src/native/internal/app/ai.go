@@ -129,13 +129,25 @@ func (p *App) drawReply(c *ui.Context, src string, streaming bool) {
 // and returns the palette page that shows it. The page opens at once with the built-in's loading view, which fills in
 // on a tick, so the caller never waits for the built-in on the UI thread.
 func (p *App) startedChatView(kind, prompt, extension string) *palette.View {
+	return p.startedChatViewWithDraft(kind, prompt, extension, "")
+}
+
+// builderComposerView is a new builder chat with draft waiting in its composer: the user still sends it.
+func (p *App) builderComposerView(draft string) *palette.View {
+	return p.startedChatViewWithDraft("builder", "", "", draft)
+}
+
+// startedChatViewWithDraft is startedChatView with draft in the composer of the chat it opens.
+func (p *App) startedChatViewWithDraft(kind, prompt, extension, draft string) *palette.View {
 	deps := p.extensionViewDeps(p.extensionManager())
 	id, err := (extensionChatPages{p: p}).Start(kind, prompt, extension)
 	if err != nil {
 		log.Println("chat: could not start a chat:", err)
 		return extview.NewSession(deps, aichats.ID, api.ErrorView("AI Chat", "The chat store did not open. Restart Nevermind.")).Palette()
 	}
-	return extview.NewSession(deps, aichats.ID, aichats.LoadingChatView(id)).Palette()
+	view := aichats.LoadingChatView(id)
+	view.Chat.Draft = draft
+	return extview.NewSession(deps, aichats.ID, view).Palette()
 }
 
 // askAI is the Tab page at the root: a conversation that starts with the query.

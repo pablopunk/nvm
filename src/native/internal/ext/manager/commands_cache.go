@@ -28,13 +28,7 @@ type commandCache struct {
 // A known command stays listed while its extension restarts, starts or idles: what an extension declares does not
 // depend on whether its process is up right now.
 func (m *Manager) CachedCommands() []CommandResult {
-	ids := m.runnableIDs()
-	out := make([]CommandResult, 0, len(ids))
-	for _, id := range ids {
-		if result, ok := m.commands.lookup(id); ok {
-			out = append(out, result)
-		}
-	}
+	out := m.KnownCommands()
 	targets, _ := m.targetsFor(protocol.MethodCommands)
 	for _, target := range targets {
 		if _, known := m.commands.lookup(target.id); known && isDormant(target) {
@@ -42,6 +36,19 @@ func (m *Manager) CachedCommands() []CommandResult {
 		}
 		if generation, ok := m.commands.begin(target.id, m.config.Clock.Now()); ok {
 			go m.learnCommands(target, generation)
+		}
+	}
+	return out
+}
+
+// KnownCommands returns the commands already known for every enabled extension and nothing else: it never starts
+// discovery or a refresh, so no extension code runs because of it.
+func (m *Manager) KnownCommands() []CommandResult {
+	ids := m.runnableIDs()
+	out := make([]CommandResult, 0, len(ids))
+	for _, id := range ids {
+		if result, ok := m.commands.lookup(id); ok {
+			out = append(out, result)
 		}
 	}
 	return out

@@ -57,6 +57,7 @@ func (p *App) conversationProgramTools() []agent.Tool {
 		History:         p.extensionHistory,
 		Clipboard:       ports.Clipboard,
 		ClipboardImages: p.extensionClipboardImages(),
+		Palette:         p.paletteHost(),
 	})
 	offers := p.conversationOffers()
 	p.conversationPrompt = codemode.ConversationSystemPrompt(chat.ConversationSystemPrompt, offers)

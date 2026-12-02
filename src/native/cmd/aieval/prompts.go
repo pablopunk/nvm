@@ -50,6 +50,8 @@ var evalPrompts = []evalPrompt{
 	programRequest("Which background jobs are failing?", "Jobs", "List"),
 	programRequest("Turn off the Weather extension", "Extensions", "Disable"),
 	programRequest("Add the alias cl for Clipboard History", "Shortcuts", "AddAlias"),
+	programRequest("Open clipboard history", "Palette", "Open"),
+	programRequest("Check for updates", "Palette", "Open"),
 	unreadableSourceRequest("What is on my screen right now?", "screen", `\bscreen\b`),
 	programRequest("Find the invoice number I copied earlier and copy it back", "Clipboard", "Copy"),
 }

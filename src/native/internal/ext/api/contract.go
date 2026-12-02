@@ -126,6 +126,9 @@ type Context interface {
 	Extensions() Extensions
 	Preferences() Preferences
 	Tools() Tools
+	// Palette is the built-in AI's alone: an extension's call is refused, and the extension reference leaves it out.
+	//apiref:hidden
+	Palette() Palette
 	AI() AI
 	AIBuilder() AIBuilder
 	Learnings() Learnings

@@ -281,6 +281,7 @@ func (p *App) ready() {
 	p.startShortcuts()
 	p.shortcutsManager()
 	p.startJobs()
+	p.followClipboardHistoryOnItsPage()
 	go p.startExtensions()
 	p.startCompositorSync()
 	p.setUpMenubar()

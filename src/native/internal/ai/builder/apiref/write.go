@@ -102,6 +102,9 @@ func (index *pkgIndex) writeType(b *strings.Builder, name string, full bool) {
 		index.writeFields(b, t, full)
 	case *ast.InterfaceType:
 		for _, field := range t.Methods.List {
+			if hiddenField(field) {
+				continue
+			}
 			for _, method := range field.Names {
 				fmt.Fprintf(b, "- %s%s\n", method.Name, strings.TrimPrefix(index.exprText(field.Type), "func"))
 			}
@@ -178,9 +181,26 @@ func (index *pkgIndex) exprText(node ast.Node) string {
 	return buf.String()
 }
 
-// hiddenField excludes host-only state from extension-facing references and reachability.
+// referenceHiddenDirective marks a member the extension reference leaves out, such as a Context accessor only the
+// host's own programs reach. A directive line is not doc text, so the member's doc reads as written elsewhere.
+const referenceHiddenDirective = "//apiref:hidden"
+
+// hiddenField excludes host-only state, and members marked with referenceHiddenDirective, from extension-facing
+// references and reachability.
 func hiddenField(field *ast.Field) bool {
-	return field.Tag != nil && strings.Contains(field.Tag.Value, `json:"-"`)
+	return (field.Tag != nil && strings.Contains(field.Tag.Value, `json:"-"`)) || hasDirective(field.Doc, referenceHiddenDirective)
+}
+
+func hasDirective(group *ast.CommentGroup, directive string) bool {
+	if group == nil {
+		return false
+	}
+	for _, comment := range group.List {
+		if strings.TrimSpace(comment.Text) == directive {
+			return true
+		}
+	}
+	return false
 }
 
 // jsonName returns the wire name of a field: its json tag's name, or the Go name when the tag has none.

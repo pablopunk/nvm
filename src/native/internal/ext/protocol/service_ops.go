@@ -109,6 +109,12 @@ type ExtensionMenuBarArgs struct {
 	Shown bool   `json:"shown"`
 }
 
+// PaletteOpenArgs names the palette item an open acts on, by the ref a search returned, and the builder prompt.
+type PaletteOpenArgs struct {
+	Ref    string `json:"ref"`
+	Prompt string `json:"prompt,omitempty"`
+}
+
 // ExportArgs names the record whose safe text is read.
 type ExportArgs struct {
 	Ref string `json:"ref"`

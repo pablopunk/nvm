@@ -325,6 +325,8 @@ func (h *Handler) dispatch(ctx context.Context, call protocol.ServiceCall) (any,
 		return h.serveDictation(ctx, call)
 	case protocol.ServiceCameras:
 		return h.serveCameras(call)
+	case protocol.ServicePalette:
+		return nil, errPaletteIsHostOnly
 	}
 	return nil, invalid("unknown service %q", call.Service)
 }

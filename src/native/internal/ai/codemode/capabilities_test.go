@@ -195,6 +195,13 @@ var exampleCases = map[string]func(t *testing.T, example string){
 			t.Fatalf("result = %+v, clipboard %q", result, f.clipboardText())
 		}
 	},
+	"Palette": func(t *testing.T, example string) {
+		f, palette := paletteFixture(t)
+		f.steps.decide = allow
+		if result := f.run(example); result.Failed || !slices.Equal(palette.openedRefs(), []string{"host-clipboard|"}) {
+			t.Fatalf("result = %+v, opened %v", result, palette.openedRefs())
+		}
+	},
 	"Tools": func(t *testing.T, example string) {
 		f, source := toolsFixture(t)
 		result := f.run(example)

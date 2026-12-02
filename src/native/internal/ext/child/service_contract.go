@@ -35,6 +35,7 @@ var (
 	_ api.OCR               = (*remoteOCR)(nil)
 	_ api.Preferences       = (*remotePreferences)(nil)
 	_ api.Tools             = (*remoteTools)(nil)
+	_ api.Palette           = (*remotePalette)(nil)
 	_ api.Ownership         = (*remoteOwnership)(nil)
 	_ api.Scheduler         = (*remoteScheduler)(nil)
 	_ api.Secrets           = (*remoteSecrets)(nil)
