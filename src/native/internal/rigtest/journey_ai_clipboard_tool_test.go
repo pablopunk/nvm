@@ -18,16 +18,16 @@ const (
 
 // searchClipboard searches the clipboard history for query.
 func searchClipboard(query string) string {
-	return `return ctx.Tools().Call("nevermind.clipboard", "search-clipboard", map[string]any{"query": "` + query + `"})`
+	return `return ctx.Clipboard().List(api.ClipboardQuery{Text: "` + query + `"})`
 }
 
-// clipboardSearchQuestion is the question the host writes for searchClipboard from the declaration and the arguments.
+// clipboardSearchQuestion is the question the host writes for searchClipboard from the query.
 func clipboardSearchQuestion(query string) string {
-	return `Clipboard History: Use “search-clipboard” with {"query":"` + query + `"}`
+	return "Read clipboard history items matching “" + query + "”"
 }
 
-// TestJourneyAIProgramReadsClipboardHistoryAfterOneQuestion (#330): clipboard search is a SensitiveRead tool, asked with
-// the question the host writes. Ctrl+D refuses the first program's read and the model hears the decline. Ctrl+Enter
+// TestJourneyAIProgramReadsClipboardHistoryAfterOneQuestion (#330): clipboard search is a host sensitive read, asked
+// with the question the host writes. Ctrl+D refuses the first program's read and the model hears the decline. Ctrl+Enter
 // allows the second, and the copied text reaches the model in that turn only: the next turn's request holds the stub.
 func TestJourneyAIProgramReadsClipboardHistoryAfterOneQuestion(t *testing.T) {
 	copied := uniqueClipboardText(aiClipboardQuery)

@@ -13,12 +13,11 @@ const (
 
 // saveFoundClipboardItemAsNote finds the newest history item that holds query and saves its text as a new note.
 func saveFoundClipboardItemAsNote(query string) string {
-	return `found, err := ctx.Tools().Call("nevermind.clipboard", "search-clipboard", map[string]any{"query": "` + query + `"})
-if err != nil {
+	return `found, err := ctx.Clipboard().List(api.ClipboardQuery{Text: "` + query + `"})
+if err != nil || len(found) == 0 {
 	return nil, err
 }
-item := found.([]any)[0].(map[string]any)
-return ctx.Notes().CreateWith(fmt.Sprintf("# Found\n%v", item["text"]))`
+return ctx.Notes().CreateWith("# Found\n" + found[0].Text)`
 }
 
 // TestJourneyAIPrivateTurnAsksBeforeSavingANote: a program reads the clipboard history, which the user allows, and then

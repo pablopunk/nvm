@@ -60,7 +60,8 @@ func TestJourneyAIProgramUsesSnippetsAndQuicklinksTools(t *testing.T) {
 	askFirstQuestion(t, app, "What can you do with my extensions")
 	waitForTurnEnd(t, app, aiToolsListed)
 	modelReceived(t, fake, "nevermind.snippets/create-snippet/write", "nevermind.snippets/delete-snippet/destructive",
-		"nevermind.quicklinks/create-quicklink/write", "nevermind.clipboard/search-clipboard/sensitive-read")
+		"nevermind.quicklinks/create-quicklink/write")
+	modelNeverReceived(t, fake, "nevermind.clipboard/")
 
 	askFollowUp(t, app, "Save a greeting snippet")
 	waitForTurnEnd(t, app, aiSnippetCreated)

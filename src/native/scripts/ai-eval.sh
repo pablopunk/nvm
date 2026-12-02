@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Opt-in native-loop eval of the built-in AI chat: sends 10 fixed requests through the app's own agent loop on the Fast
+# Opt-in native-loop eval of the built-in AI chat: sends 11 fixed requests through the app's own agent loop on the Fast
 # and Smart tiers of YOUR signed-in account (billed), and records which tools and run_program calls each reply attempted
 # and whether its programs pass source validation. The Pi engine is not covered, and the AI rig journeys cover the app
 # integration. Nothing is changed: only the capability index runs; every other call is recorded and refused.

@@ -10,48 +10,84 @@ import (
 const (
 	aiCopyRefused = "COPY-REFUSED-MARK"
 	aiCopyLater   = "COPY-LATER-MARK"
+	aiCopyDone    = "COPY-DONE-MARK"
 	// aiCopyQuery finds the canary item. The canary adds a unique suffix the program never names, so only the allowed
 	// read can bring the whole canary to the model.
 	aiCopyQuery = "rig canary"
+	// aiCopyBackQuery finds the second of the two copies of the copy-back journey.
+	aiCopyBackQuery = "rig beta"
+	// aiCopyQuestion opens the question of a copy, which the host writes from the history item.
+	aiCopyQuestion = "Copy back to the clipboard: text, copied"
 	// aiPrivateTurnRefusal is what the model reads of an extension tool after the turn read private data.
 	aiPrivateTurnRefusal = "extension tools are unavailable after reading private data in this turn"
 )
 
-// copyFoundClipboardItem finds the newest history item that holds query and puts it back on the clipboard.
-func copyFoundClipboardItem(query string) string {
-	return `found, err := ctx.Tools().Call("nevermind.clipboard", "search-clipboard", map[string]any{"query": "` + query + `"})
-if err != nil {
+// searchThenCallAnExtensionTool reads the clipboard history and then calls an extension's tool.
+func searchThenCallAnExtensionTool(query string) string {
+	return `if _, err := ctx.Clipboard().List(api.ClipboardQuery{Text: "` + query + `"}); err != nil {
 	return nil, err
 }
-item := found.([]any)[0].(map[string]any)
-_, err = ctx.Tools().Call("nevermind.clipboard", "copy-clipboard-item", map[string]any{"id": item["id"]})
+return ctx.Tools().Call("nevermind.snippets", "search-snippets", map[string]any{"query": "sig"})`
+}
+
+// copyFoundClipboardItem finds the newest history item that holds query and puts it back on the clipboard.
+func copyFoundClipboardItem(query string) string {
+	return `items, err := ctx.Clipboard().List(api.ClipboardQuery{Text: "` + query + `"})
+if err != nil || len(items) == 0 {
+	return "nothing found", err
+}
+_, err = ctx.Clipboard().Copy(items[0].ID)
 return nil, err`
 }
 
+// TestJourneyAIFindsAClipboardItemAndCopiesItBack: the user copies two things, then asks the AI to find one and copy it
+// back. The search asks once; the copy is host code, so the private turn runs it, and it asks once with a preview of
+// the exact item and the disclosure label. After both allows the clipboard holds that item.
+func TestJourneyAIFindsAClipboardItemAndCopiesItBack(t *testing.T) {
+	alpha, beta := uniqueClipboardText("rig alpha"), uniqueClipboardText(aiCopyBackQuery)
+	app, fake := launchSignedInWithScript(t, "", scriptOf(
+		programTurn(t, "call_copy_back", copyFoundClipboardItem(aiCopyBackQuery), aiCopyDone),
+	))
+	must(t, app.ClipboardSet(beta))
+	must(t, app.ClipboardSet(alpha))
+	openRootCommand(t, app, "Clipboard History", "Search Clipboard History")
+	waitForRow(t, app, beta, clipWait)
+	hidePalette(t, app)
+
+	askFirstQuestion(t, app, "Find my rig beta copy and put it back on the clipboard")
+	waitForApproval(t, app, clipboardSearchQuestion(aiCopyBackQuery))
+	shoot(t, app, "ai-clipboard-copy-back-1-search-asks")
+	allowApproval(t, app)
+	waitForApproval(t, app, aiCopyQuestion)
+	shoot(t, app, "ai-clipboard-copy-back-2-copy-asks-with-the-item")
+	allowApproval(t, app)
+	waitForTurnEnd(t, app, aiCopyDone)
+	if current, err := app.ClipboardGet(); err != nil || current != beta {
+		t.Fatalf("the clipboard holds %q (%v); want the found item %q", current, err, beta)
+	}
+	modelNeverReceived(t, fake, aiPrivateTurnRefusal)
+	shoot(t, app, "ai-clipboard-copy-back-3-copied")
+}
+
 // TestJourneyAIProgramClipboardReadStopsExtensionTools: a program reads the clipboard history, which the user allows,
-// and then calls an extension tool to copy an item back. That turn has read private data, so the copy is refused
-// without a question and the clipboard keeps what it had; the model reads why. The next turn's request holds the
-// transcript's stub, not the item's text.
+// and then calls an extension tool. That turn has read private data, so the tool is refused without a question; the
+// model reads why. The next turn's request holds the transcript's stub, not the item's text.
 func TestJourneyAIProgramClipboardReadStopsExtensionTools(t *testing.T) {
 	canary := uniqueClipboardText(aiCopyQuery)
 	app, fake := launchSignedInWithScript(t, "", scriptOf(
-		programTurn(t, "call_copy_after_read", copyFoundClipboardItem(aiCopyQuery), aiCopyRefused),
+		programTurn(t, "call_tool_after_read", searchThenCallAnExtensionTool(aiCopyQuery), aiCopyRefused),
 		answerTurn(aiCopyLater),
 	))
 	must(t, app.ClipboardSet(canary))
 	openRootCommand(t, app, "Clipboard History", "Search Clipboard History")
 	waitForRow(t, app, canary, clipWait)
 	hidePalette(t, app)
-	must(t, app.ClipboardSet("rig placeholder"))
 
-	askFirstQuestion(t, app, "Copy my rig canary again")
+	askFirstQuestion(t, app, "Find my rig canary and my signature snippet")
 	waitForApproval(t, app, clipboardSearchQuestion(aiCopyQuery))
 	allowApproval(t, app)
 	waitForTurnEnd(t, app, aiCopyRefused)
 	modelReceived(t, fake, aiPrivateTurnRefusal)
-	if current, err := app.ClipboardGet(); err != nil || current != "rig placeholder" {
-		t.Fatalf("the refused copy changed the clipboard to %q (%v)", current, err)
-	}
 	shoot(t, app, "ai-clipboard-copy-1-refused-after-private-read")
 
 	askFollowUp(t, app, "What did you find?")

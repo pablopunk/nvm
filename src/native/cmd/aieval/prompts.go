@@ -51,4 +51,5 @@ var evalPrompts = []evalPrompt{
 	programRequest("Turn off the Weather extension", "Extensions", "Disable"),
 	programRequest("Add the alias cl for Clipboard History", "Shortcuts", "AddAlias"),
 	unreadableSourceRequest("What is on my screen right now?", "screen", `\bscreen\b`),
+	programRequest("Find the invoice number I copied earlier and copy it back", "Clipboard", "Copy"),
 }
