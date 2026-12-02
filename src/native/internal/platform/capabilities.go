@@ -48,6 +48,8 @@ const (
 	CapabilityTextRecognize         Capability = "text.recognize"
 	CapabilityScreenCapture         Capability = "screen.capture"
 	CapabilitySelectionCopy         Capability = "selection.copy"
+	// CapabilitySelectionTargetedRead reads the selection of the text field recorded at summon, without a keystroke.
+	CapabilitySelectionTargetedRead Capability = "selection.targeted-read"
 	CapabilityWebView               Capability = "webview.embedded"
 	CapabilityCameraPreview         Capability = "camera.preview"
 	CapabilityCameraDevices         Capability = "camera.devices"
@@ -65,7 +67,7 @@ func AllCapabilities() []Capability {
 		CapabilityFileWatch, CapabilityFocusReturn, CapabilityFrontmostApp, CapabilityGlobalHotkeys, CapabilityHelperRun,
 		CapabilityKeychain, CapabilityMicrophone, CapabilityNotifications, CapabilityProcessList,
 		CapabilityProcessSignal, CapabilityScreensDisplays, CapabilityShellAppIcons, CapabilityShellApps,
-		CapabilityShellBeep, CapabilityShellQuickLook, CapabilityShellReveal, CapabilityShellTrash, CapabilitySelectionCopy, CapabilitySystemEmptyTrash,
+		CapabilityShellBeep, CapabilityShellQuickLook, CapabilityShellReveal, CapabilityShellTrash, CapabilitySelectionCopy, CapabilitySelectionTargetedRead, CapabilitySystemEmptyTrash,
 		CapabilitySystemLock, CapabilitySystemLogOut, CapabilitySystemRestart, CapabilitySystemSettings,
 		CapabilitySystemShutDown, CapabilitySystemSleep, CapabilityTrayMenu, CapabilityWindowManagement,
 		CapabilityWindowPlacement, CapabilityTextRecognize, CapabilityScreenCapture,

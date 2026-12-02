@@ -1,34 +1,19 @@
 package platform
 
-import "context"
+import (
+	"context"
+	"errors"
+)
 
-// SelectionSource names where a selection lives: the app, its window and the focused control, as the OS identifies
-// them. It never holds any text. Control is an opaque identity of the focused text control, or "" where the OS cannot
-// name one; the window, or the app alone, is then the narrowest target the host can check.
+// SelectionSource names the app instance and window a summon opened over. It never holds any text.
 type SelectionSource struct {
 	AppName string
-	// AppID is the app's stable identity: a bundle ID on macOS, the window class on X11.
-	AppID   string
-	PID     int
-	Window  string
-	Control string
-}
-
-// Known reports whether the source names any app.
-func (s SelectionSource) Known() bool { return s.PID != 0 || s.AppID != "" }
-
-// ControlKnown reports whether the OS named the focused control, not only the app or its window.
-func (s SelectionSource) ControlKnown() bool { return s.Control != "" }
-
-// SameTarget reports whether other is the same app, window and control as s, comparing only what s recorded.
-func (s SelectionSource) SameTarget(other SelectionSource) bool {
-	if !s.Known() || s.PID != other.PID || s.AppID != other.AppID {
-		return false
-	}
-	if s.Window != "" && s.Window != other.Window {
-		return false
-	}
-	return s.Control == "" || s.Control == other.Control
+	// AppID is the app's stable identity, the bundle ID on macOS.
+	AppID string
+	PID   int
+	// LaunchedAt tells this run of the app from a later one that reuses its PID.
+	LaunchedAt  string
+	WindowTitle string
 }
 
 // DisplayName is the app's name for questions and messages, falling back to its identity.
@@ -42,26 +27,35 @@ func (s SelectionSource) DisplayName() string {
 	return "the app in front"
 }
 
-// SelectionSources is the intent "name the app, window and text field that has the keyboard, without reading
-// anything in it". The palette records one at summon and checks it again before the selection is read or replaced.
-//
-// Per-OS contract: Linux X11 names the window and its process with xdotool and the app by its window class with
-// xprop; X11 has no focused-control identity, so Control stays "". macOS names the frontmost app through Launch
-// Services and the focused accessibility element through the helper; Control stays "" without the Accessibility
-// permission. Other systems report ErrUnsupported.
-type SelectionSources interface {
-	// Identify names the source of the summon. captured is the window the palette recorded before it took the
-	// keyboard, or the zero target where the OS has no focus port; the OS fills in what it can add to it.
-	Identify(ctx context.Context, captured FocusTarget) (SelectionSource, error)
-	// Current names what has the keyboard now. It returns ErrNotFound when nothing does and ErrConflict when it is
-	// Nevermind's palette.
-	Current(ctx context.Context) (SelectionSource, error)
+// HeldSelection is the focused text element recorded at summon. The OS keeps a reference to that element, so a later
+// read reaches it and no other, whatever has the keyboard by then.
+type HeldSelection interface {
+	Source() SelectionSource
+	// ReadSelectedText returns the text selected in the held element, or "" when nothing is selected. It classifies the
+	// element first and returns ErrProtectedTarget for a password or secure field, or one it cannot classify, and
+	// ErrTargetGone once the app instance or the element no longer exists or the hold was released.
+	ReadSelectedText(ctx context.Context) (string, error)
+	// Release lets the element go. Later reads return ErrTargetGone.
+	Release()
 }
 
-// AccessibleReplacement is the optional way to replace a selection through the OS accessibility API, without a
-// keystroke or a clipboard change. A SelectedText that implements it is asked first where the palette keeps the
-// keyboard while it replaces. It returns true only once the target's text reflects the change, as the OS contract
-// for selected-text writes requires.
-type AccessibleReplacement interface {
-	ReplaceAccessibleSelection(text string) (bool, error)
+// SelectionSources is the intent "record the text field the palette opens over, so its selection can be read later
+// without a keystroke and without reading anything now".
+//
+// Per-OS contract: macOS holds the focused accessibility element of the frontmost app in a helper process, with the
+// app's PID and launch date and its focused window's title, and refuses a secure field at capture and before every
+// read. Other systems return ErrUnsupported and omit CapabilitySelectionTargetedRead: X11 cannot tie its PRIMARY
+// selection to the recorded window reliably, since toolkits own it through hidden windows.
+type SelectionSources interface {
+	// HoldFocused records the focused element of the frontmost app. It fails, and holds nothing, when that app is
+	// Nevermind, when no element has focus, when the element is protected (ErrProtectedTarget) or when access is
+	// refused (ErrDenied).
+	HoldFocused(ctx context.Context) (HeldSelection, error)
 }
+
+// ErrProtectedTarget is returned for a password or secure field, or a field the OS cannot classify, whose selection
+// must not be read.
+var ErrProtectedTarget = errors.New("platform: the focused field is protected or cannot be classified")
+
+// ErrTargetGone is returned when a held app instance or element no longer exists, or its hold was released.
+var ErrTargetGone = errors.New("platform: the held target is gone")

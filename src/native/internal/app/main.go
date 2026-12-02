@@ -30,6 +30,7 @@ import (
 	appfeat "github.com/pablopunk/nvm/native/internal/features/apps"
 	"github.com/pablopunk/nvm/native/internal/features/calc"
 	"github.com/pablopunk/nvm/native/internal/features/notes"
+	"github.com/pablopunk/nvm/native/internal/features/selection"
 	settingsfeat "github.com/pablopunk/nvm/native/internal/features/settings"
 	systemfeat "github.com/pablopunk/nvm/native/internal/features/system"
 	"github.com/pablopunk/nvm/native/internal/jobs"
@@ -155,13 +156,15 @@ type App struct {
 	// launchShown records that the palette opened at launch because its shortcut could not be bound.
 	launchShown bool
 
-	windows      *windowmgmt.Service
-	windowFocus  windowSummon
-	summonSource summonSource
-	menus        *menushost.Adapter
-	menuCancel   context.CancelFunc
-	pasteLeases  *leasedPaster
-	aiWarm       *aiWarmup
+	windows     *windowmgmt.Service
+	windowFocus windowSummon
+	menus       *menushost.Adapter
+	menuCancel  context.CancelFunc
+	pasteLeases *leasedPaster
+	aiWarm      *aiWarmup
+	// selectionSummons holds the text field each summon opened over (selection_source.go).
+	selectionSummons     *selection.Summons
+	selectionSummonsOnce sync.Once
 	// paletteRuns counts the extension runs the palette started that have not returned. A window call made meanwhile acts
 	// on the window the palette was summoned from, as the palette's own commands did; the palette hides before the call.
 	paletteRuns atomic.Int32

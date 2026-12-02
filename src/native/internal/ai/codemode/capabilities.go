@@ -21,7 +21,7 @@ const capabilityClassesLegend = "Classes: read and write run without asking; sen
 	"A declined call returns an error: stop and say so.\n"
 
 // CapabilitiesTool is the capability index as a tool. It reads only the gate's own table, so it never asks the user.
-func CapabilitiesTool() agent.Tool {
+func CapabilitiesTool(offers Offers) agent.Tool {
 	return agent.Tool{
 		Name: CapabilitiesToolName,
 		Description: "Lists what " + ToolName + " can reach in Nevermind: per service, its methods, the class that says whether " +
@@ -33,7 +33,7 @@ func CapabilitiesTool() agent.Tool {
 			_ = json.Unmarshal(args, &in)
 			return in.Service
 		},
-		Run: runCapabilities,
+		Run: capabilitiesRun(offers),
 	}
 }
 
@@ -47,18 +47,28 @@ func capabilitiesSchema() json.RawMessage {
 		`}},"additionalProperties":false}`)
 }
 
-func runCapabilities(_ context.Context, args json.RawMessage) (agent.Result, error) {
-	var in capabilitiesArgs
-	if len(args) > 0 {
-		if err := json.Unmarshal(args, &in); err != nil {
-			return agent.Result{}, fmt.Errorf("the arguments do not fit %s: %w", CapabilitiesToolName, err)
+func capabilitiesRun(offers Offers) agent.RunFunc {
+	return func(_ context.Context, args json.RawMessage) (agent.Result, error) {
+		var in capabilitiesArgs
+		if len(args) > 0 {
+			if err := json.Unmarshal(args, &in); err != nil {
+				return agent.Result{}, fmt.Errorf("the arguments do not fit %s: %w", CapabilitiesToolName, err)
+			}
 		}
+		text, err := capabilityIndex(in.Service)
+		if err != nil {
+			return agent.Result{}, fmt.Errorf("%w%s", err, selectionToolHint(offers))
+		}
+		return agent.Result{Text: text, Outcome: "Read the capability index"}, nil
 	}
-	text, err := capabilityIndex(in.Service)
-	if err != nil {
-		return agent.Result{}, err
+}
+
+// selectionToolHint points a model that looks for the selection in the index at the tool that reads it, where offered.
+func selectionToolHint(offers Offers) string {
+	if !offers.SelectionRead {
+		return ""
 	}
-	return agent.Result{Text: text, Outcome: "Read the capability index"}, nil
+	return ", or the " + readSelectionToolName + " tool for the selected text"
 }
 
 // capabilityIndex is the index of every guided service, or of the one whose accessor is service.
@@ -74,8 +84,7 @@ func capabilityIndex(service string) (string, error) {
 		index.WriteString(serviceIndex(guide))
 	}
 	if !found {
-		return "", fmt.Errorf("no service %q; use one of %s, or the read_selection and replace_selection tools for the selected text",
-			service, strings.Join(guidedAccessors(), ", "))
+		return "", fmt.Errorf("no service %q; use one of %s", service, strings.Join(guidedAccessors(), ", "))
 	}
 	return index.String(), nil
 }

@@ -13,7 +13,8 @@ type Deps struct {
 	FS        platform.FS
 	Shell     platform.Shell
 	Clipboard platform.Clipboard
-	// Selection is the selected text of the app the palette was opened over, or nil where this computer cannot read it.
+	// Selection is the selected text of the text field the palette held when it opened, or nil where this computer
+	// cannot read it; read_selection is offered only when it is set.
 	Selection    Selection
 	Canonicalize func(path string) (string, error)
 	// Extra are tools built elsewhere that the conversation offers after the standard ones, such as run_program.
@@ -48,9 +49,10 @@ func allTools(deps Deps, pathGuard *guard.Guard) []agent.Tool {
 		linkTools{deps: deps}.open(),
 		clipboardTools{deps: deps}.read(),
 		clipboardTools{deps: deps}.copy(),
-		selectionTools{deps: deps}.read(),
-		selectionTools{deps: deps}.replace(),
 		files.trash(),
+	}
+	if deps.Selection != nil {
+		standard = append(standard, selectionTools{selection: deps.Selection}.read())
 	}
 	return append(standard, deps.Extra...)
 }

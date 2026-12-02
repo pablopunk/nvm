@@ -68,6 +68,7 @@ func (p *App) startShortcuts() {
 
 // onPaletteHide closes the app's panels and gives back the shortcuts a recorder holds, so the palette key still works.
 func (p *App) onPaletteHide() {
+	p.endSelectionSummon()
 	if p.menus != nil {
 		p.menus.Dismiss()
 	}

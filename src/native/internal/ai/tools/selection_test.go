@@ -3,7 +3,6 @@ package tools
 import (
 	"context"
 	"strings"
-	"sync"
 	"testing"
 
 	"github.com/pablopunk/nvm/native/internal/ai/agent"
@@ -13,49 +12,25 @@ import (
 	"github.com/pablopunk/nvm/native/internal/platform/fake"
 )
 
-// recordingSelection is a Selection whose source and text the test sets, and which records every read and replacement.
-type recordingSelection struct {
-	mu        sync.Mutex
-	source    platform.SelectionSource
-	known     bool
-	text      string
-	reads     int
-	replaced  []string
-	replaceOK error
-}
+var editorSource = platform.SelectionSource{AppName: "Editor", AppID: "editor", PID: 7, LaunchedAt: "1", WindowTitle: "Draft.txt"}
 
-func (s *recordingSelection) Source() (platform.SelectionSource, bool) {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	return s.source, s.known
+// summonsOver is a palette summon over a fake field holding text.
+func summonsOver(text string) (*selection.Summons, *fake.SelectionSources) {
+	sources := fake.NewSelectionSources()
+	sources.Focus(editorSource, text)
+	summons := selection.NewSummons(sources)
+	summons.Begin()
+	return summons, sources
 }
-
-func (s *recordingSelection) Read(context.Context) (selection.Reading, error) {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	s.reads++
-	return selection.Reading{Text: s.text, Source: s.source, Digest: selection.DigestOf(s.text)}, nil
-}
-
-func (s *recordingSelection) Replace(_ context.Context, text string) error {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	if s.replaceOK != nil {
-		return s.replaceOK
-	}
-	s.replaced = append(s.replaced, text)
-	return nil
-}
-
-var editorSource = platform.SelectionSource{AppName: "Editor", AppID: "editor", PID: 7, Window: "41"}
 
 func newSelectionRig(t *testing.T, sel Selection) *rig {
 	t.Helper()
 	r := newRig(t)
-	set, err := Standard(Deps{
-		Home: home, FS: r.fs, Shell: r.shell, Clipboard: r.clip, Selection: sel,
-		Canonicalize: func(path string) (string, error) { return path, nil },
-	})
+	deps := Deps{Home: home, FS: r.fs, Shell: r.shell, Clipboard: r.clip, Canonicalize: func(path string) (string, error) { return path, nil }}
+	if sel != nil {
+		deps.Selection = sel
+	}
+	set, err := Standard(deps)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -63,8 +38,9 @@ func newSelectionRig(t *testing.T, sel Selection) *rig {
 	return r
 }
 
-// turnEvents runs the model turns, answers every question with allow, and returns the questions and the tool ends.
-func (r *rig) turnEvents(allow bool, turns ...agent.ScriptedTurn) (asked []string, ends []agent.Event) {
+// turnEvents runs the model turns and returns the questions and the tool ends. decide answers each question; it may
+// change the world first, as the user summoning the palette again before answering does.
+func (r *rig) turnEvents(decide func() bool, turns ...agent.ScriptedTurn) (asked []string, ends []agent.Event) {
 	r.t.Helper()
 	model := agent.NewScriptedModel(append(turns, agent.ScriptedTurn{Chunks: []agent.ModelChunk{{Text: "Okay."}}})...)
 	setup := agent.Setup{Model: model, Tools: r.set.Tools, Policy: r.set.Policy, Clock: fake.NewClock()}
@@ -73,7 +49,7 @@ func (r *rig) turnEvents(allow bool, turns ...agent.ScriptedTurn) (asked []strin
 		switch event.Kind {
 		case agent.EventApproval:
 			asked = append(asked, event.Call.Input)
-			turn.Decide(event.Call.ID, allow)
+			turn.Decide(event.Call.ID, decide())
 		case agent.EventToolEnd:
 			ends = append(ends, event)
 		}
@@ -81,81 +57,94 @@ func (r *rig) turnEvents(allow bool, turns ...agent.ScriptedTurn) (asked []strin
 	return asked, ends
 }
 
-func TestReadingTheSelectionAsksNamingTheAppThenMarksTheTurnPrivate(t *testing.T) {
-	sel := &recordingSelection{source: editorSource, known: true, text: "this are fine"}
-	r := newSelectionRig(t, sel)
-	asked, ends := r.turnEvents(true, callTurn("c1", "read_selection", map[string]any{}))
-	if len(asked) != 1 || !strings.HasPrefix(asked[0], "Read the text selected in Editor?") {
-		t.Fatalf("asked %q; want one question naming Editor", asked)
-	}
-	if !strings.Contains(asked[0], "checks its window, not the text field") {
-		t.Fatalf("the question %q does not say the text field cannot be checked", asked[0])
+func answer(allow bool) func() bool { return func() bool { return allow } }
+
+func readCall() agent.ScriptedTurn { return callTurn("c1", ReadSelectionToolName, map[string]any{}) }
+
+func TestReadingTheSelectionAsksNamingTheAppAndWindowThenMarksTheTurnPrivate(t *testing.T) {
+	summons, _ := summonsOver("this are fine")
+	r := newSelectionRig(t, summons)
+	asked, ends := r.turnEvents(answer(true), readCall())
+	if want := "Read the text selected in Editor, window “Draft.txt”?"; len(asked) != 1 || asked[0] != want {
+		t.Fatalf("asked %q; want %q", asked, want)
 	}
 	if len(ends) != 1 || !ends[0].Private || !strings.Contains(ends[0].Result, "this are fine") {
 		t.Fatalf("ends = %+v; want one private result holding the selection", ends)
 	}
 }
 
-func TestARefusedReadReadsNothing(t *testing.T) {
-	sel := &recordingSelection{source: editorSource, known: true, text: "secret"}
-	r := newSelectionRig(t, sel)
-	_, ends := r.turnEvents(false, callTurn("c1", "read_selection", map[string]any{}))
-	if sel.reads != 0 {
-		t.Fatalf("a refused read read the selection %d times", sel.reads)
+func TestNothingIsReadBeforeTheUserAllows(t *testing.T) {
+	summons, sources := summonsOver("secret")
+	r := newSelectionRig(t, summons)
+	_, ends := r.turnEvents(func() bool {
+		if reads := sources.Holds()[0].Reads(); reads != 0 {
+			t.Errorf("the selection was read %d times before the answer", reads)
+		}
+		return false
+	}, readCall())
+	if reads := sources.Holds()[0].Reads(); reads != 0 {
+		t.Fatalf("a refused read read the selection %d times", reads)
 	}
 	if len(ends) != 1 || strings.Contains(ends[0].Result, "secret") {
 		t.Fatalf("ends = %+v", ends)
 	}
 }
 
-func TestWithoutARecordedSourceTheReadFailsBeforeAsking(t *testing.T) {
-	for name, sel := range map[string]Selection{"unknown source": &recordingSelection{}, "unsupported computer": nil} {
-		t.Run(name, func(t *testing.T) {
-			r := newSelectionRig(t, sel)
-			asked, ends := r.turnEvents(true, callTurn("c1", "read_selection", map[string]any{}))
-			if len(asked) != 0 || len(ends) != 1 || ends[0].Status != agent.CallFailed {
-				t.Fatalf("asked %q, ends %+v; want a failure before any question", asked, ends)
-			}
-		})
+func TestAnApprovalForOneSummonIsRefusedAfterTheNext(t *testing.T) {
+	summons, sources := summonsOver("from summon A")
+	r := newSelectionRig(t, summons)
+	_, ends := r.turnEvents(func() bool {
+		sources.Focus(platform.SelectionSource{AppName: "Terminal", PID: 9, LaunchedAt: "2"}, "from summon B")
+		summons.Begin()
+		return true
+	}, readCall())
+	if len(ends) != 1 || ends[0].Status != agent.CallFailed || !strings.Contains(ends[0].Result, selection.ErrSummonChanged.Error()) {
+		t.Fatalf("ends = %+v; want the summon-changed refusal", ends)
+	}
+	for i, hold := range sources.Holds() {
+		if hold.Reads() != 0 {
+			t.Fatalf("hold %d was read", i)
+		}
 	}
 }
 
-func TestReplacingAsksWithTheWholeTextAndWritesThatText(t *testing.T) {
-	sel := &recordingSelection{source: editorSource, known: true, text: "this are fine"}
-	sel.source.Control = "field-1"
-	r := newSelectionRig(t, sel)
-	long := strings.Repeat("This is fine. ", 40)
-	asked, ends := r.turnEvents(true, callTurn("c1", "replace_selection", map[string]any{"text": long}))
-	if len(asked) != 1 || !strings.HasPrefix(asked[0], "Replace the text selected in Editor with:\n") || !strings.HasSuffix(asked[0], long) {
-		t.Fatalf("asked %q; want the whole new text", asked)
-	}
-	if strings.Contains(asked[0], "checks") {
-		t.Fatalf("a known text field still says what Nevermind cannot check: %q", asked[0])
-	}
-	if len(sel.replaced) != 1 || sel.replaced[0] != long || ends[0].Status != agent.CallRan {
-		t.Fatalf("replaced %q, ends %+v", sel.replaced, ends)
+func TestAProtectedFieldIsRefusedAfterTheApproval(t *testing.T) {
+	sources := fake.NewSelectionSources()
+	sources.Focus(editorSource, "hunter2").Protect()
+	summons := selection.NewSummons(sources)
+	summons.Begin()
+	r := newSelectionRig(t, summons)
+	asked, ends := r.turnEvents(answer(true), readCall())
+	if len(asked) != 1 || len(ends) != 1 || ends[0].Status != agent.CallFailed || strings.Contains(ends[0].Result, "hunter2") {
+		t.Fatalf("asked %q, ends %+v; want a refusal that holds no text", asked, ends)
 	}
 }
 
-func TestARefusedOrFailedReplacementLeavesTheSelection(t *testing.T) {
-	sel := &recordingSelection{source: editorSource, known: true}
-	r := newSelectionRig(t, sel)
-	r.turnEvents(false, callTurn("c1", "replace_selection", map[string]any{"text": "new"}))
-	if len(sel.replaced) != 0 {
-		t.Fatalf("a refused replacement wrote %q", sel.replaced)
+func TestAFailedCaptureFailsBeforeAsking(t *testing.T) {
+	sources := fake.NewSelectionSources()
+	sources.Fail(platform.ErrNotFound)
+	summons := selection.NewSummons(sources)
+	summons.Begin()
+	r := newSelectionRig(t, summons)
+	asked, ends := r.turnEvents(answer(true), readCall())
+	if len(asked) != 0 || len(ends) != 1 || ends[0].Status != agent.CallFailed {
+		t.Fatalf("asked %q, ends %+v; want a failure before any question", asked, ends)
 	}
-	sel.replaceOK = selection.ErrSelectionChanged
-	_, ends := r.turnEvents(true, callTurn("c2", "replace_selection", map[string]any{"text": "new"}))
-	if len(ends) != 1 || !strings.Contains(ends[0].Result, selection.ErrSelectionChanged.Error()) {
-		t.Fatalf("ends = %+v; want the changed-selection message", ends)
+	if !strings.Contains(ends[0].Result, selection.ErrNoRecordedSource.Error()) {
+		t.Fatalf("result %q does not say no field was recorded", ends[0].Result)
 	}
 }
 
-func TestAReplacementQuestionShowsTheTextFirstAndThenWhatCannotBeChecked(t *testing.T) {
-	r := newSelectionRig(t, &recordingSelection{source: editorSource, known: true})
-	asked, _ := r.turnEvents(false, callTurn("c1", "replace_selection", map[string]any{"text": "This is fine."}))
-	want := "Replace the text selected in Editor with:\nThis is fine.\nNevermind checks its window, not the text field."
-	if len(asked) != 1 || asked[0] != want {
-		t.Fatalf("asked %q; want %q", asked, want)
+func TestReadSelectionIsOfferedOnlyWhereTheSelectionCanBeRead(t *testing.T) {
+	summons, _ := summonsOver("")
+	for name, sel := range map[string]Selection{"supported": summons, "unsupported": nil} {
+		r := newSelectionRig(t, sel)
+		tool, offered := r.set.Tools.Lookup(ReadSelectionToolName)
+		if offered != (sel != nil) {
+			t.Fatalf("%s: read_selection offered = %v", name, offered)
+		}
+		if offered && (!tool.Confirm || !tool.ReadsPrivateData) {
+			t.Fatalf("read_selection must ask every time and read private data: %+v", tool)
+		}
 	}
 }

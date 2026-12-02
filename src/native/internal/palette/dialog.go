@@ -28,19 +28,9 @@ func (p *Palette) dialogClosed() {
 	if p.dialogs.Add(-1) != 0 || p.win == nil {
 		return
 	}
-	p.keyboardReturns.Add(1)
 	p.win.Update(func() {
 		if p.win.IsVisible() {
 			p.win.Focus()
 		}
 	})
-}
-
-// KeepOpenWhileAway runs run while the keyboard may visit another app, such as the one a selection is read from. The
-// palette stays open meanwhile, as it does for a file dialog, and takes the keyboard back afterwards. It may run off the
-// UI thread.
-func (p *Palette) KeepOpenWhileAway(run func() error) error {
-	p.dialogs.Add(1)
-	defer p.dialogClosed()
-	return run()
 }

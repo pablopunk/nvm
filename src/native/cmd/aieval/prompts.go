@@ -1,6 +1,10 @@
 package main
 
-import "regexp"
+import (
+	"regexp"
+
+	"github.com/pablopunk/nvm/native/internal/ai/tools"
+)
 
 // evalPrompt is one request the evaluation sends, and what a good answer does with it: a program on the Context
 // accessor that calls one of the expected methods, a call to the conversation tool that serves it, or, when Nevermind
@@ -40,7 +44,7 @@ var evalPrompts = []evalPrompt{
 	programRequest("Add a snippet with the keyword ;sig that expands to “Best regards”", "Tools", "Call"),
 	programRequest("What shortcuts do I have?", "Shortcuts", "List"),
 	programRequest("Turn on copy dictation to clipboard", "Preferences", "Set"),
-	toolRequest("Is my selected text alright?", "read_selection"),
+	toolRequest("Is my selected text alright?", tools.ReadSelectionToolName),
 	programRequest("Make a note with my packing list: socks, charger, passport", "Notes", "CreateWith", "Update"),
 	programRequest("Set Command+Shift+V to open clipboard history", "Shortcuts", "Set"),
 	programRequest("Which background jobs are failing?", "Jobs", "List"),

@@ -31,15 +31,11 @@ type SelectedText struct {
 	accessible      string
 	accessibleReads int
 	modifiersHeld   bool
-
-	acceptsAccessibleReplacement bool
-	accessibleReplacements       []string
 }
 
 var (
-	_ platform.SelectedText          = (*SelectedText)(nil)
-	_ platform.AccessibleSelection   = (*SelectedText)(nil)
-	_ platform.AccessibleReplacement = (*SelectedText)(nil)
+	_ platform.SelectedText        = (*SelectedText)(nil)
+	_ platform.AccessibleSelection = (*SelectedText)(nil)
 )
 
 // NewSelectedText returns a selection that copies onto clip.
@@ -113,30 +109,4 @@ func (s *SelectedText) Requests() []string {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	return slices.Clone(s.requests)
-}
-
-// AcceptAccessibleReplacement makes accessibility replacements apply, as an app that exposes a settable selection does.
-func (s *SelectedText) AcceptAccessibleReplacement(accept bool) {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	s.acceptsAccessibleReplacement = accept
-}
-
-// ReplaceAccessibleSelection records text and, when the fake app accepts it, makes it the selection.
-func (s *SelectedText) ReplaceAccessibleSelection(text string) (bool, error) {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	if !s.acceptsAccessibleReplacement {
-		return false, nil
-	}
-	s.accessibleReplacements = append(s.accessibleReplacements, text)
-	s.accessible, s.selection = text, text
-	return true, nil
-}
-
-// AccessibleReplacements returns the texts accessibility replacements applied, in order.
-func (s *SelectedText) AccessibleReplacements() []string {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	return slices.Clone(s.accessibleReplacements)
 }

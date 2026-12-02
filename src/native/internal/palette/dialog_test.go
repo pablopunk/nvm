@@ -52,25 +52,3 @@ func TestNilDialogStaysNil(t *testing.T) {
 		t.Fatal("GuardDialog(nil) should stay nil, so the views report the dialog unavailable")
 	}
 }
-
-// A visit to another app shorter than the blur grace, such as reading its selection, ends before the focus loss it
-// caused would hide the palette: that loss must not hide the palette that took the keyboard back.
-func TestAShortVisitAwayKeepsThePaletteAfterTheGrace(t *testing.T) {
-	h := newHarness(t, rowsView("Root", new([]string), "Alpha"), true)
-	err := h.p.KeepOpenWhileAway(func() error {
-		blurOnce(h)
-		return nil
-	})
-	if err != nil {
-		t.Fatal(err)
-	}
-	passGrace(t, h)
-	if !h.win.IsVisible() {
-		t.Fatal("the focus loss of a visit that already ended hid the palette")
-	}
-	blurOnce(h)
-	passGrace(t, h)
-	if h.win.IsVisible() {
-		t.Fatal("a focus loss after the visit should hide the palette")
-	}
-}

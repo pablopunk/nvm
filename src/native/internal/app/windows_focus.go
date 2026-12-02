@@ -43,7 +43,7 @@ func (s *windowSummon) load() summonRecord {
 
 // onPaletteShown captures the app in front where the palette captures nothing of its own, then shows the palette's rows.
 func (p *App) onPaletteShown() {
-	p.recordSelectionSourceOnSummon()
+	p.beginSelectionSummon()
 	if p.pasteLeases != nil {
 		p.pasteLeases.revoke()
 	}

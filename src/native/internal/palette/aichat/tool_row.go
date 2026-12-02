@@ -76,7 +76,6 @@ var toolActivityLabels = map[string]string{
 	"read_clipboard": "Reading the clipboard", "open_url": "Opening a link", "open_app": "Opening an app",
 	"copy_text": "Copying text", "trash_file": "Moving a file to Trash", "run_program": "Running a program",
 	"describe_capabilities": "Reading what Nevermind can do", "read_selection": "Reading the selected text",
-	"replace_selection": "Replacing the selected text",
 }
 
 func humanToolLabel(label, name string) string {

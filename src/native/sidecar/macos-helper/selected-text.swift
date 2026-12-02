@@ -110,7 +110,7 @@ private func selectedTextFromRange(
   return String(utf16[start..<end])
 }
 
-private func selectedText(_ element: AXUIElement) -> String? {
+func selectedText(_ element: AXUIElement) -> String? {
   let role = attribute(element, kAXRoleAttribute as CFString) as? String
   let subrole = attribute(element, kAXSubroleAttribute as CFString) as? String
   if role == "AXSecureTextField" || subrole == (kAXSecureTextFieldSubrole as String) {
@@ -298,56 +298,5 @@ func replaceSelection(pid: pid_t) -> Never {
   ), replaceSelectedTextInFocusedHierarchy(focused, replacement) else {
     exit(noSelectionExitCode)
   }
-  exit(0)
-}
-
-private func focusedLeaf(_ root: AXUIElement) -> AXUIElement {
-  var current = root
-  for _ in 0..<8 {
-    guard
-      let next = element(attribute(current, kAXFocusedUIElementAttribute as CFString)),
-      !CFEqual(next, current)
-    else {
-      return current
-    }
-    current = next
-  }
-  return current
-}
-
-private func frameDescription(_ element: AXUIElement) -> String {
-  var origin = CGPoint.zero
-  var size = CGSize.zero
-  if let value = attribute(element, kAXPositionAttribute as CFString),
-    CFGetTypeID(value) == AXValueGetTypeID()
-  {
-    AXValueGetValue(value as! AXValue, .cgPoint, &origin)
-  }
-  if let value = attribute(element, kAXSizeAttribute as CFString),
-    CFGetTypeID(value) == AXValueGetTypeID()
-  {
-    AXValueGetValue(value as! AXValue, .cgSize, &size)
-  }
-  return "\(Int(origin.x)),\(Int(origin.y)),\(Int(size.width)),\(Int(size.height))"
-}
-
-/// Prints who the focused control of pid is, never what it holds: its role,
-/// identifiers and frame, which the host digests into an opaque identity.
-func describeFocusedControl(pid: pid_t) -> Never {
-  guard NSWorkspace.shared.frontmostApplication?.processIdentifier == pid else {
-    fail("Selection target is not frontmost", code: 4)
-  }
-  let app = AXUIElementCreateApplication(pid)
-  guard let focused = element(attribute(app, kAXFocusedUIElementAttribute as CFString)) else {
-    exit(noSelectionExitCode)
-  }
-  let leaf = focusedLeaf(focused)
-  let names = [
-    kAXRoleAttribute as String, kAXSubroleAttribute as String,
-    kAXIdentifierAttribute as String, "AXDOMIdentifier",
-  ]
-  let parts = names.map { attribute(leaf, $0 as CFString) as? String ?? "" }
-  let description = (parts + [frameDescription(leaf)]).joined(separator: "\t")
-  FileHandle.standardOutput.write(Data(description.utf8))
   exit(0)
 }

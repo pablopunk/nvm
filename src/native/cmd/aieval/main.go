@@ -132,7 +132,7 @@ func evaluate(client *backend.Client, tier chat.Tier, prompt evalPrompt) promptR
 	}
 	started := time.Now()
 	history := []backend.Message{
-		{Role: backend.RoleSystem, Content: backend.TextContent(codemode.ConversationSystemPrompt(chat.ConversationSystemPrompt))},
+		{Role: backend.RoleSystem, Content: backend.TextContent(codemode.ConversationSystemPrompt(chat.ConversationSystemPrompt, evalOffers))},
 		{Role: backend.RoleUser, Content: backend.TextContent(prompt.text)},
 	}
 	route := chat.NewRoute(func() *backend.Client { return client }, tier)
@@ -154,7 +154,8 @@ func conversationTools() (*agent.Registry, error) {
 		return nil, err
 	}
 	set, err := tools.Standard(tools.Deps{Home: home, FS: ports.FS, Shell: ports.Shell, Clipboard: ports.Clipboard,
-		Canonicalize: filepath.EvalSymlinks, Extra: []agent.Tool{codemode.Tool(nil), codemode.CapabilitiesTool()}})
+		Selection: evalSelection{}, Canonicalize: filepath.EvalSymlinks,
+		Extra: []agent.Tool{codemode.Tool(nil), codemode.CapabilitiesTool(evalOffers)}})
 	return set.Tools, err
 }
 

@@ -1,4 +1,4 @@
-//go:build !linux && !darwin
+//go:build !darwin
 
 package real
 
@@ -8,22 +8,14 @@ import (
 	"github.com/pablopunk/nvm/native/internal/platform"
 )
 
-// unsupportedSelectionSources answers that this OS cannot name the source of a selection; the selection capability is
-// omitted here too.
+// unsupportedSelectionSources answers that this OS cannot hold the text field a summon opened over; the targeted
+// selection read capability is omitted here too.
 type unsupportedSelectionSources struct{}
 
 func newSelectionSources(platform.Helper) platform.SelectionSources {
 	return unsupportedSelectionSources{}
 }
 
-func (unsupportedSelectionSources) Identify(context.Context, platform.FocusTarget) (platform.SelectionSource, error) {
-	return platform.SelectionSource{}, platform.ErrUnsupported
-}
-
-func (unsupportedSelectionSources) Current(context.Context) (platform.SelectionSource, error) {
-	return platform.SelectionSource{}, platform.ErrUnsupported
-}
-
-func accessibleReplace(context.Context, platform.Helper, string) (bool, error) {
-	return false, platform.ErrUnsupported
+func (unsupportedSelectionSources) HoldFocused(context.Context) (platform.HeldSelection, error) {
+	return nil, platform.ErrUnsupported
 }

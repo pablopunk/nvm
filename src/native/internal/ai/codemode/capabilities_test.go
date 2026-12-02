@@ -33,13 +33,34 @@ func TestEveryGateServiceHasAGuideAndEveryGuideHasGateRules(t *testing.T) {
 }
 
 func TestThePromptAndTheGuidanceNameEveryGuidedService(t *testing.T) {
+	for _, offers := range []Offers{{}, {SelectionRead: true}} {
+		for _, guide := range serviceGuides() {
+			contains(t, ConversationPrompt(offers), guide.reach)
+		}
+		contains(t, ConversationPrompt(offers), ToolName, CapabilitiesToolName, "screen or keyboard",
+			"asks the user before a call deletes", "declines", "web_search and fetch_content are refused", "opening a link still asks")
+	}
 	for _, guide := range serviceGuides() {
-		contains(t, ConversationPrompt(), guide.reach)
 		contains(t, guidance(), guide.reach, "ctx."+guide.accessor+"() "+guide.accessor)
 	}
-	contains(t, ConversationPrompt(), ToolName, CapabilitiesToolName, "the clipboard and selected text", "screen or keyboard",
-		"asks the user before a call deletes", "declines", "web_search and fetch_content are refused", "opening a link still asks")
 	contains(t, guidance(), CapabilitiesToolName)
+}
+
+func TestThePromptSaysTheSelectedTextIsReadableOnlyWhereItIs(t *testing.T) {
+	contains(t, ConversationPrompt(Offers{SelectionRead: true}), "the clipboard and selected text", "No tool reads the screen or keyboard")
+	contains(t, ConversationPrompt(Offers{}), "No tool reads the selected text, screen or keyboard")
+	if strings.Contains(ConversationPrompt(Offers{}), "the clipboard and selected text") {
+		t.Fatal("the prompt offers the selected text where it cannot be read")
+	}
+}
+
+func TestTheIndexPointsAtReadSelectionOnlyWhereItIsOffered(t *testing.T) {
+	for _, offers := range []Offers{{}, {SelectionRead: true}} {
+		_, err := CapabilitiesTool(offers).Run(context.Background(), json.RawMessage(`{"service":"Selection"}`))
+		if err == nil || strings.Contains(err.Error(), readSelectionToolName) != offers.SelectionRead {
+			t.Fatalf("offers %+v: unknown service error %v", offers, err)
+		}
+	}
 }
 
 // The index lists exactly the (method, class) pairs the gate allows for each service, and each method is one the api
@@ -94,7 +115,7 @@ func apiSectionOf(t *testing.T, accessor string) string {
 }
 
 func TestTheIndexToolReadsOneServiceOrRefusesAnUnknownOne(t *testing.T) {
-	tool := CapabilitiesTool()
+	tool := CapabilitiesTool(Offers{})
 	if tool.Confirm || tool.ReadsPrivateData {
 		t.Fatal("the index reads only the gate's table, so it must not ask or be private")
 	}
@@ -184,14 +205,16 @@ func TestEveryIndexExampleRunsAgainstTheGate(t *testing.T) {
 
 // The static text every conversation request carries about programs stays within what it carried before the index.
 func TestTheStaticProgramTextStaysWithinItsBudget(t *testing.T) {
-	index := CapabilitiesTool()
-	bytes := len(ConversationSystemPrompt(chat.ConversationSystemPrompt)) + len(guidance()) +
-		len(index.Name) + len(index.Description) + len(index.Schema)
-	t.Logf("system prompt %d, run_program guidance %d, index tool %d: %d bytes (before the index: %d)",
-		len(ConversationSystemPrompt(chat.ConversationSystemPrompt)), len(guidance()),
-		len(index.Name)+len(index.Description)+len(index.Schema), bytes, conversationTextBeforeTheIndexBytes)
-	if bytes > conversationTextBeforeTheIndexBytes {
-		t.Fatalf("a conversation now sends %d bytes about programs; it sent %d before the index", bytes, conversationTextBeforeTheIndexBytes)
+	for _, offers := range []Offers{{}, {SelectionRead: true}} {
+		index := CapabilitiesTool(offers)
+		prompt := ConversationSystemPrompt(chat.ConversationSystemPrompt, offers)
+		bytes := len(prompt) + len(guidance()) + len(index.Name) + len(index.Description) + len(index.Schema)
+		t.Logf("offers %+v: system prompt %d, run_program guidance %d, index tool %d: %d bytes (before the index: %d)",
+			offers, len(prompt), len(guidance()), len(index.Name)+len(index.Description)+len(index.Schema), bytes,
+			conversationTextBeforeTheIndexBytes)
+		if bytes > conversationTextBeforeTheIndexBytes {
+			t.Fatalf("a conversation now sends %d bytes about programs; it sent %d before the index", bytes, conversationTextBeforeTheIndexBytes)
+		}
 	}
 }
 

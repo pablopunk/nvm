@@ -171,11 +171,9 @@ type Palette struct {
 	searchFocused, searchFocusedLast bool
 	edge                             searchEdge
 	// blurred is set from a focus loss until its grace passes (blur.go). dialogs counts the native dialogs that have the
-	// keyboard for the palette (dialog.go); the palette stays open while one does. keyboardReturns counts the times the
-	// last of them gave the keyboard back, so a focus loss that began while one was open does not hide the palette.
-	blurred         bool
-	dialogs         atomic.Int32
-	keyboardReturns atomic.Int64
+	// keyboard for the palette (dialog.go); the palette stays open while one does.
+	blurred bool
+	dialogs atomic.Int32
 	// windowWidth and windowHeight are the size the window was last resized to for a presentation (split.go).
 	windowWidth, windowHeight int
 }

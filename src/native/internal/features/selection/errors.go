@@ -38,27 +38,3 @@ var ErrSourceChanged = errors.New("The focused window changed, so nothing was un
 //
 //lint:ignore ST1005 user-facing copy, shown as written
 var ErrConcealedContent = errors.New("This clipboard cannot keep this content out of history, so nothing was pasted")
-
-// ErrNoRecordedSource is returned when the palette recorded no app to read the selection from.
-//
-//lint:ignore ST1005 user-facing copy, shown as written
-var ErrNoRecordedSource = errors.New("Nevermind did not record which app the palette was opened over. Select the text, open the palette from that app and try again")
-
-// ErrTargetChanged is returned when the app, window or text field recorded at summon no longer has the keyboard.
-//
-//lint:ignore ST1005 user-facing copy, shown as written
-var ErrTargetChanged = errors.New("The app or text field the palette was opened over is no longer in front, so nothing was read or replaced")
-
-// ErrNothingRead is returned by a replacement that no read of the same source came before.
-var ErrNothingRead = errors.New("Read the selected text first; only a selection that was read can be replaced")
-
-// ErrSelectionChanged is returned when the selection no longer holds the text that was read.
-//
-//lint:ignore ST1005 user-facing copy, shown as written
-var ErrSelectionChanged = errors.New("The selected text changed since it was read, so nothing was replaced")
-
-// ErrReplacementNotAccepted is returned where the palette keeps the keyboard and the source app does not accept a
-// replacement through accessibility.
-//
-//lint:ignore ST1005 user-facing copy, shown as written
-var ErrReplacementNotAccepted = errors.New("This app does not accept a replacement from Nevermind, so nothing was replaced. Copy the text instead")

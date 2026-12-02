@@ -26,8 +26,3 @@ func (s selectedText) CopySelection(expectedAppID string) error {
 func (s selectedText) ReadAccessibleSelection() (string, error) {
 	return accessibleSelection(context.Background(), s.helper)
 }
-
-// ReplaceAccessibleSelection replaces the selection of the frontmost app through the OS accessibility API.
-func (s selectedText) ReplaceAccessibleSelection(text string) (bool, error) {
-	return accessibleReplace(context.Background(), s.helper, text)
-}

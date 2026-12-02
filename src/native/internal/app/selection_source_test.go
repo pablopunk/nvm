@@ -1,48 +1,71 @@
 package app
 
 import (
+	"errors"
 	"testing"
 
+	"github.com/pablopunk/nvm/native/internal/features/selection"
 	"github.com/pablopunk/nvm/native/internal/platform"
 	"github.com/pablopunk/nvm/native/internal/platform/fake"
 )
 
-// A summon records who the palette opened over and nothing they hold: no copy, no accessibility read, no clipboard change.
-func TestASummonRecordsTheSourceIdentityAndNoText(t *testing.T) {
+var summonedEditor = platform.SelectionSource{AppName: "Editor", AppID: "editor", PID: 7, LaunchedAt: "1", WindowTitle: "Draft"}
+
+// A summon holds the field the palette opened over and reads nothing from it: no read, no clipboard change.
+func TestASummonHoldsTheFieldAndReadsNothing(t *testing.T) {
 	set := fake.NewSet()
-	editor := platform.SelectionSource{AppName: "Editor", AppID: "editor", PID: 7, Window: "41", Control: "field"}
-	set.SelectionSources.SetCurrent(editor)
-	set.SelectedText.Select("private words")
-	set.SelectedText.SelectAccessible("private words")
+	set.SelectionSources.Focus(summonedEditor, "private words")
 	if err := set.Clipboard.WriteText("keep me"); err != nil {
 		t.Fatal(err)
 	}
 	p := &App{ports: set.Ports()}
 
-	p.recordSelectionSourceOnSummon()
-	source, known := p.summonSource.load()
+	p.beginSelectionSummon()
+	summon, err := p.aiSelection().Current()
 
-	if !known || source != editor {
-		t.Fatalf("recorded %+v, %v; want the editor", source, known)
+	if err != nil || summon.Source != summonedEditor {
+		t.Fatalf("recorded %+v, %v; want the editor", summon, err)
 	}
-	if len(set.SelectedText.Requests()) != 0 || set.SelectedText.AccessibleReads() != 0 {
-		t.Fatalf("the summon read the selection: copies %v, accessibility reads %d", set.SelectedText.Requests(), set.SelectedText.AccessibleReads())
+	if holds := set.SelectionSources.Holds(); len(holds) != 1 || holds[0].Reads() != 0 {
+		t.Fatalf("the summon read the field: %d holds", len(holds))
 	}
-	if clip, _ := set.Clipboard.ReadText(); clip != "keep me" {
-		t.Fatalf("the summon changed the clipboard to %q", clip)
+	if clip, _ := set.Clipboard.ReadText(); clip != "keep me" || len(set.SelectedText.Requests()) != 0 {
+		t.Fatalf("the summon touched the clipboard (%q) or sent a copy", clip)
 	}
 }
 
-// A summon whose source cannot be named records none, so the AI's read fails before it asks.
-func TestASummonWithoutANameableSourceRecordsNone(t *testing.T) {
+// The palette's hide ends the summon: its field goes and the AI sees no source.
+func TestTheEndOfASummonLetsTheFieldGo(t *testing.T) {
 	set := fake.NewSet()
-	set.SelectionSources.Fail(platform.ErrUnsupported)
+	set.SelectionSources.Focus(summonedEditor, "words")
 	p := &App{ports: set.Ports()}
-	p.recordSelectionSourceOnSummon()
-	if _, known := p.summonSource.load(); known {
-		t.Fatal("an unnamed source was recorded")
+	p.beginSelectionSummon()
+	if _, err := p.aiSelection().Current(); err != nil {
+		t.Fatal(err)
 	}
-	if source, known := p.aiSelection().Source(); known {
-		t.Fatalf("the AI sees a source %+v", source)
+	p.endSelectionSummon()
+	if !set.SelectionSources.Holds()[0].Released() {
+		t.Fatal("the hide kept the field held")
+	}
+	if _, err := p.aiSelection().Current(); !errors.Is(err, selection.ErrNoRecordedSource) {
+		t.Fatalf("Current after the hide = %v", err)
+	}
+}
+
+// Without the targeted read capability nothing is held and read_selection is neither offered nor named in the prompt.
+func TestWithoutTheCapabilityTheSelectionIsNotOffered(t *testing.T) {
+	set := fake.NewSet()
+	var others []platform.Capability
+	for _, capability := range platform.AllCapabilities() {
+		if capability != platform.CapabilitySelectionTargetedRead {
+			others = append(others, capability)
+		}
+	}
+	set.Capabilities = platform.NewCapabilities(others...)
+	set.SelectionSources.Focus(summonedEditor, "words")
+	p := &App{ports: set.Ports()}
+	p.beginSelectionSummon()
+	if p.aiSelection() != nil || p.conversationOffers().SelectionRead || len(set.SelectionSources.Holds()) != 0 {
+		t.Fatalf("selection offered without the capability: holds %d", len(set.SelectionSources.Holds()))
 	}
 }
