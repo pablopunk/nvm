@@ -1,6 +1,6 @@
 // Package selection reads the text selected in the app the palette was summoned from, replaces it there and sends
 // the undo gesture to that app. It is the one place the copy, paste and clipboard save-and-restore rules live, so
-// the extension API and the AI commands share them.
+// the extension API, the AI commands and the built-in AI's read_selection share them.
 //
 // Layer: features. The package imports platform, safego and the standard library.
 package selection
