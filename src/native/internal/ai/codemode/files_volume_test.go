@@ -54,8 +54,8 @@ func TestAPathTheQuestionCannotShowExactlyIsRefused(t *testing.T) {
 	f := newFilesFixture(t)
 	host := newFileHost(f.home, real.NewPorts().FS, filepath.EvalSymlinks)
 	for name, target := range map[string]string{
-		"a combining grapheme joiner": f.path("Documents", "a͏b.txt"),
-		"a zero width joiner":         f.path("Documents", "a‍b.txt"),
+		"a combining grapheme joiner": f.path("Documents", "a\u034fb.txt"),
+		"a zero width joiner":         f.path("Documents", "a\u200db.txt"),
 		"bytes that are not UTF-8":    f.path("Documents", "a\xffb.txt"),
 	} {
 		if _, err := host.changeablePath(target); err == nil {
