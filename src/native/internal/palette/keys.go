@@ -21,7 +21,7 @@ func (p *Palette) keys(c *ui.Context, v *View) {
 	}
 	if p.actionsOpen {
 		switch {
-		case c.Shortcut(0, ui.KeyEscape), c.Shortcut(Mod, ui.KeyK):
+		case p.menuCloseShortcut(c):
 			p.closeActionMenu()
 		case c.Shortcut(0, ui.KeyDown):
 			p.moveMenuChoice(1)
@@ -152,4 +152,15 @@ func (p *Palette) escape(v *View) {
 	default:
 		p.Hide()
 	}
+}
+
+// menuCloseShortcut is Escape or Command-K for the open menu while its search field does not hold the keyboard. While
+// the field holds it, no shortcut is registered for them: a registered shortcut claims the key, so the field's
+// OnTextKey (menuTextKey) never sees it and the menu closes only in the next frame, after a key typed right behind it
+// has already gone into the closing menu's field and been lost with it.
+func (p *Palette) menuCloseShortcut(c *ui.Context) bool {
+	if p.menuInput.Focused(c) {
+		return false
+	}
+	return c.Shortcut(0, ui.KeyEscape) || c.Shortcut(Mod, ui.KeyK)
 }
