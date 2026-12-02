@@ -41,7 +41,7 @@ func otherToolSources(offers Offers) string {
 		sources = append(sources, "selected text")
 	}
 	if offers.ScreenRead {
-		sources = append(sources, "the screen")
+		sources = append(sources, "screen")
 	}
 	if len(sources) == 1 {
 		return " and " + sources[0]
