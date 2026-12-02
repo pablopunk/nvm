@@ -14,9 +14,30 @@ import (
 // privateTurnErrorCode stands in the log for the words of a private turn's failure, which can quote what it read.
 const privateTurnErrorCode = "private_turn_failure"
 
+// hostFailureCauses name the failures the app itself defines. Their words never quote what a turn read, so a private
+// turn's log keeps them as its cause.
+var hostFailureCauses = map[error]string{
+	ErrEmptyReply:            "empty_reply",
+	ErrNotSignedIn:           "not_signed_in",
+	ErrRouteUnsupported:      "route_unsupported",
+	agent.ErrStepLimit:       "step_limit",
+	agent.ErrTurnDeadline:    "turn_deadline",
+	agent.ErrTurnInterrupted: "turn_interrupted",
+}
+
+// hostFailureCause is the name of the app's own failure err stands for, or "unknown" for any other failure.
+func hostFailureCause(err error) string {
+	for sentinel, cause := range hostFailureCauses {
+		if errors.Is(err, sentinel) {
+			return cause
+		}
+	}
+	return "unknown"
+}
+
 // logFailedTurn writes a turn that ended in a failure to the app log at warn: the chat's kind and tier, the notice it
 // showed and how the backend failed. It never carries the transcript or the error's server text, and a private turn's
-// failure goes as a code only.
+// failure goes as codes only: the private-turn code, and the cause when the app itself defines the failure.
 func (s *Service) logFailedTurn(chat Chat, outcome Outcome, private bool) {
 	if outcome.Ending != EndFailed {
 		return
@@ -33,6 +54,7 @@ func (s *Service) logFailedTurn(chat Chat, outcome Outcome, private bool) {
 		fields["code"] = typed.Code
 	} else if outcome.Err != nil && private {
 		fields["error_code"] = privateTurnErrorCode
+		fields["cause"] = hostFailureCause(outcome.Err)
 	} else if outcome.Err != nil {
 		fields["error"] = outcome.Err.Error()
 	}

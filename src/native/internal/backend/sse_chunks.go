@@ -2,7 +2,16 @@ package backend
 
 import (
 	"encoding/json"
+	"strings"
 )
+
+// CodeProviderEmptyResponse is the code of a stream the route's provider ended with nothing. OpenRouter sends it as an
+// error frame without a type: {"code":502,"message":"Provider returned an empty response"}.
+const CodeProviderEmptyResponse = "provider_empty_response"
+
+// CodeModelFailed is the code of a reply whose model step stayed empty or failed after it was sent again, in the app's
+// loop or the pi host. It is a server failure: nothing the user did caused it.
+const CodeModelFailed = "model_failed"
 
 // doneMarker is the data payload that ends a successful stream.
 const doneMarker = "[DONE]"
@@ -63,7 +72,7 @@ func decodeChunk(payload string) ([]Event, string, *Error) {
 		return nil, "", &Error{Kind: KindBadResponse, Status: 200, Message: "stream frame is not valid JSON", Cause: err}
 	}
 	if chunk.Error != nil {
-		return nil, "", errorFromEnvelope(0, *chunk.Error, "")
+		return nil, "", streamError(*chunk.Error)
 	}
 	var events []Event
 	finish := ""
@@ -115,4 +124,14 @@ func usageFromWire(wire wireUsage) Usage {
 		usage.CostKnown = true
 	}
 	return usage
+}
+
+// streamError is the error of an error frame. A provider's empty response gets its own code, so a caller can tell it
+// from other server failures.
+func streamError(env envelope) *Error {
+	err := errorFromEnvelope(0, env, "")
+	if env.Type == "" && strings.Contains(strings.ToLower(env.Message), "empty response") {
+		err.Code = CodeProviderEmptyResponse
+	}
+	return err
 }

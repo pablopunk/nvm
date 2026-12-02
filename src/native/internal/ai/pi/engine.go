@@ -22,9 +22,13 @@ const abortGrace = 5 * time.Second
 
 // freeSpendCapCode is the reason the backend gives for pausing the free pool; the chat shows its notice for it. The host
 // reports it when the route is blocked, and paymentRequired is the status the backend refuses such a request with.
+// modelFailedCode is the host's report of a reply whose last model step ended in a provider error, and
+// backendResponseCode its report of a model request the backend refused, with the backend's answer.
 const (
-	freeSpendCapCode = "free_spend_cap_reached"
-	paymentRequired  = 402
+	freeSpendCapCode    = "free_spend_cap_reached"
+	paymentRequired     = 402
+	modelFailedCode     = backend.CodeModelFailed
+	backendResponseCode = "backend_response"
 )
 
 // maxHistoryRunes bounds the earlier conversation sent to a host that has no context.
@@ -340,6 +344,12 @@ func hostError(event hostEvent) error {
 	}
 	if event.Code == freeSpendCapCode {
 		return &backend.Error{Kind: backend.KindRejected, Status: paymentRequired, Code: freeSpendCapCode, Message: "the route is paused by the free spend cap"}
+	}
+	if event.Code == backendResponseCode && event.Status != 0 {
+		return backend.ErrorFromResponse(event.Status, event.RetryAfter, []byte(event.Body))
+	}
+	if event.Code == modelFailedCode {
+		return &backend.Error{Kind: backend.KindServer, Code: modelFailedCode, Message: event.Message, Retryable: true}
 	}
 	if event.Message == "" {
 		return errors.New("the assistant failed")
