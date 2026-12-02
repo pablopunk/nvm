@@ -131,3 +131,21 @@ func TestMacOSOffersTypingAndAppLifecycle(t *testing.T) {
 		t.Fatal("typing or hiding an app is offered on Linux")
 	}
 }
+
+// TestKeyPressApartFromRepeatIsOmittedOnX11 keeps the keyboard answers that a held key must never repeat, such as the
+// AI's Allow, off X11, where a key held before the palette took focus repeats as if pressed anew.
+func TestKeyPressApartFromRepeatIsOmittedOnX11(t *testing.T) {
+	for _, session := range linuxDesktopMatrix {
+		t.Run(session.name, func(t *testing.T) {
+			set := capabilitiesFor("linux", environment(session.env), allLinuxToolsInstalled)
+			if got := set.Supported(platform.CapabilityKeyPressApartFromRepeat); got == session.x11 {
+				t.Fatalf("key press apart from repeat supported = %v on %s", got, session.name)
+			}
+		})
+	}
+	for _, goos := range []string{"darwin", "windows"} {
+		if !capabilitiesFor(goos, environment(map[string]string{}), allLinuxToolsInstalled).Supported(platform.CapabilityKeyPressApartFromRepeat) {
+			t.Fatalf("key press apart from repeat is omitted on %s", goos)
+		}
+	}
+}

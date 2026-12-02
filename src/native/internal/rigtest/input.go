@@ -77,6 +77,18 @@ func (a *App) Click(x, y int) error {
 	return a.xdo("mousemove", fmt.Sprint(x), fmt.Sprint(y), "click", "1")
 }
 
+// ClickNode clicks the middle of a palette element, as a user's pointer does: the element's bounds are relative to
+// the palette's content, which the window list places on the display.
+func (a *App) ClickNode(node Node) error {
+	w, err := a.PaletteWindow()
+	if err != nil {
+		return err
+	}
+	x := w.ContentBounds.X + node.Bounds.X + node.Bounds.Width/2
+	y := w.ContentBounds.Y + node.Bounds.Y + node.Bounds.Height/2
+	return a.Click(int(x), int(y))
+}
+
 // Screenshot saves the whole display as a PNG in the test's artifacts and returns its path.
 func (a *App) Screenshot(name string) (string, error) {
 	path := a.artifactPath(name + "-desktop.png")

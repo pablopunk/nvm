@@ -46,7 +46,7 @@ return ctx.Tools().Call("nevermind.snippets", "delete-snippet", map[string]any{"
 // quicklink without asking (Write), and a second snippet with the same keyword is refused before anyone is asked; the
 // model reads the host's reason, never the extension's. The Snippets command shows the one snippet, and typing the
 // quicklink's keyword at the root offers it. A second chat deletes the snippet, a Destructive tool that asks every time
-// with the question the host writes: Ctrl+D keeps it, Ctrl+Enter deletes it.
+// with the question the host writes: Ctrl+D keeps it, a click on Allow deletes it.
 func TestJourneyAIProgramUsesSnippetsAndQuicklinksTools(t *testing.T) {
 	app, fake := launchSignedInWithScript(t, "", scriptOf(
 		programTurn(t, "call_tools_list", listEveryTool, aiToolsListed),

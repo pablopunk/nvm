@@ -75,6 +75,7 @@ All desktop integrations are owned by OS capabilities. The rest of the app descr
 - Camera access for host-owned extension views is capability-gated, uses OS privacy prompts where required, and must include platform packaging metadata such as macOS camera usage descriptions.
 - Dictation can temporarily mute system output while recording. Supported systems must restore the exact prior mute state before transcription, on cancellation, after microphone errors, and when the app quits; unsupported systems continue dictation without changing system audio.
 - Palette window behavior such as focus, taskbar/dock visibility, all-workspaces behavior, and desktop-window-manager quirks is not spread through generic window lifecycle code.
+- A keyboard answer that a held key must never repeat, such as the AI's Allow, is offered only where the system tells a key pressed anew from the repeat of a key held down, including one held before the palette took focus. Elsewhere, as on X11, the answer is a click and its button shows no key.
 - Shortcut behavior such as default accelerators, conflicts, formatting, and keyboard-settings guidance reflects the current OS.
 - Login startup behavior appears only on platforms that can own it and should keep the palette hidden until the user invokes it.
 - Update availability and packaging-dependent messaging are presented as platform capabilities, not as generic promises.

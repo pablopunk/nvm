@@ -27,8 +27,8 @@ func clipboardSearchQuestion(query string) string {
 }
 
 // TestJourneyAIProgramReadsClipboardHistoryAfterOneQuestion (#330): clipboard search is a host sensitive read, asked
-// with the question the host writes. Ctrl+D refuses the first program's read and the model hears the decline. Ctrl+Enter
-// allows the second, and the copied text reaches the model in that turn only: the next turn's request holds the stub.
+// with the question the host writes. Ctrl+D refuses the first program's read and the model hears the decline. A click on
+// Allow allows the second, and the copied text reaches the model in that turn only: the next turn's request holds the stub.
 func TestJourneyAIProgramReadsClipboardHistoryAfterOneQuestion(t *testing.T) {
 	copied := uniqueClipboardText(aiClipboardQuery)
 	question := clipboardSearchQuestion(aiClipboardQuery)

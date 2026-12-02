@@ -137,6 +137,9 @@ type Deps struct {
 	// Chats runs the chat actions: the chat store takes the new chats, sends, stops, tier changes and removals. Nil makes
 	// those actions report unavailable.
 	Chats ChatPages
+	// KeyboardAllow offers the built-in chat's Allow on its own shortcut. It is false where the system cannot tell a key
+	// pressed anew from a held key's repeat, so a held shortcut never answers a later question; Allow is then a click.
+	KeyboardAllow bool
 	// Review returns the review page of the extension a builder chat wrote, or nil when it is no longer installed.
 	Review func(extension string) *palette.View
 }

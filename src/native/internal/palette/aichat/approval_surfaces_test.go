@@ -105,8 +105,8 @@ func TestTheAllowShortcutAnswersTheQuestionOnScreen(t *testing.T) {
 	}
 }
 
-// Holding ⌘Enter allows one question: its auto-repeat keeps ⌘ down, so it never allows the question that waits next.
-// Letting ⌘ go and pressing again allows that one.
+// Holding ⌘Enter allows one question: its auto-repeat is no press, so it never allows the question that waits next.
+// A fresh press allows that one.
 func TestAHeldAllowShortcutAllowsOneQuestion(t *testing.T) {
 	q := newQuestionChat(chat.StatusAwaiting, "q1")
 	tester := q.tester(t)
@@ -115,17 +115,41 @@ func TestAHeldAllowShortcutAllowsOneQuestion(t *testing.T) {
 	tester.Frame()
 	q.show(chat.StatusAwaiting, "q2")
 	tester.Frame()
-	tester.Key(palette.Mod, ui.KeyEnter)
+	tester.KeyRepeat(palette.Mod, ui.KeyEnter)
 	tester.Frame()
 	if !slices.Equal(q.allowed, []string{"q1"}) {
 		t.Fatalf("a held ⌘Enter allowed %q; want only q1", q.allowed)
 	}
-	tester.HoldModifiers(0)
-	tester.Frame()
-	tester.HoldModifiers(palette.Mod)
 	tester.Key(palette.Mod, ui.KeyEnter)
 	tester.Frame()
 	if !slices.Equal(q.allowed, []string{"q1", "q2"}) {
 		t.Fatalf("a fresh ⌘Enter allowed %q; want q1 then q2", q.allowed)
+	}
+}
+
+// Where the system cannot tell a fresh press from a held key's repeat, Allow is a click: ⌘Enter allows nothing, and
+// neither the row nor the footer shows a key for Allow.
+func TestWithoutKeyboardAllowOnlyAClickAllows(t *testing.T) {
+	q := newQuestionChat(chat.StatusAwaiting, "q1")
+	q.clickOnly = true
+	q.show(chat.StatusAwaiting, "q1")
+	tester := q.tester(t)
+	tester.Key(palette.Mod, ui.KeyEnter)
+	tester.Frame()
+	if len(q.allowed) != 0 {
+		t.Fatalf("⌘Enter allowed %q without a keyboard Allow", q.allowed)
+	}
+	if hint := q.x.primaryKey(); hint == nil || hint.Title != allowTitle || hint.Key != "" {
+		t.Fatalf("the footer offers %+v; want Allow with no key", hint)
+	}
+	if tester.HasText(palette.KeyLabel(allowKeyLabel)) {
+		t.Fatal("the chat shows Allow's shortcut without a keyboard Allow")
+	}
+	if err := tester.Click(allowTitle); err != nil {
+		t.Fatal(err)
+	}
+	tester.Frame()
+	if !slices.Equal(q.allowed, []string{"q1"}) {
+		t.Fatalf("a click on Allow allowed %q; want q1", q.allowed)
 	}
 }

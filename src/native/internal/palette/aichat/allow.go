@@ -43,9 +43,13 @@ func (x *ExtensionChat) allowQuestion(h search.Host, token string) {
 }
 
 // allowHint is Allow as a key hint for the question token, keyed by it, so a press on the Allow of one question never
-// clicks the Allow drawn for the next.
-func allowHint(token string) design.KeyHint {
-	return design.KeyHint{Title: allowTitle, Key: palette.KeyLabel(allowKeyLabel), Emphasized: true, Identity: "allow:" + token}
+// clicks the Allow drawn for the next. It shows the shortcut only where the view offers it.
+func (x *ExtensionChat) allowHint(token string) design.KeyHint {
+	hint := design.KeyHint{Title: allowTitle, Emphasized: true, Identity: "allow:" + token}
+	if x.spec.KeyboardAllow {
+		hint.Key = palette.KeyLabel(allowKeyLabel)
+	}
+	return hint
 }
 
 // allowButton is the activity row's Allow, bound to the question the row shows this frame. ⌘Enter answers the question
@@ -56,7 +60,7 @@ func (x *ExtensionChat) allowButton(c *ui.Context) {
 	}
 	token := x.waitingQuestionToken()
 	x.drawnAllowToken = token
-	design.HintButton(c, allowHint(token), func() { x.allowQuestion(x.host, token) })
+	design.HintButton(c, x.allowHint(token), func() { x.allowQuestion(x.host, token) })
 }
 
 // composerIsEmpty reports whether nothing is typed, composed by an input method or attached, the only state in which
@@ -65,24 +69,15 @@ func (x *ExtensionChat) composerIsEmpty() bool {
 	return !x.canSend(strings.TrimSpace(x.draft)) && !x.composing
 }
 
-// rearmAllowShortcutOnceModifierIsReleased lets ⌘Enter allow again only after ⌘ was let go since it last allowed: the
-// auto-repeat of a held ⌘Enter keeps ⌘ down, so it can never allow the question that waits next.
-func (x *ExtensionChat) rearmAllowShortcutOnceModifierIsReleased(c *ui.Context) {
-	if x.allowShortcutSpent && c.Modifiers()&palette.Mod == 0 {
-		x.allowShortcutSpent = false
-	}
-}
-
-// allowShortcut answers ⌘Enter: it allows the question whose Allow the row drew last, only while the composer is empty,
-// and does nothing while something is typed or attached, when the footer offers Send. It runs only while the action
-// menu is closed.
+// allowShortcut answers a ⌘Enter pressed anew: it allows the question whose Allow the row drew last, only while the
+// view offers the shortcut and the composer is empty, and does nothing while something is typed or attached, when the
+// footer offers Send. The auto-repeat of a held ⌘Enter is no press, so it never allows the question that waits next.
+// It runs only while the action menu is closed.
 func (x *ExtensionChat) allowShortcut(c *ui.Context, h search.Host) bool {
-	x.rearmAllowShortcutOnceModifierIsReleased(c)
-	if !c.Shortcut(palette.Mod, ui.KeyEnter) {
+	if !c.ShortcutPress(palette.Mod, ui.KeyEnter) {
 		return false
 	}
-	if token := x.drawnAllowToken; token != "" && !x.allowShortcutSpent && x.spec.Allow != nil && x.composerIsEmpty() {
-		x.allowShortcutSpent = true
+	if token := x.drawnAllowToken; token != "" && x.spec.Allow != nil && x.spec.KeyboardAllow && x.composerIsEmpty() {
 		x.allowQuestion(h, token)
 	}
 	return true

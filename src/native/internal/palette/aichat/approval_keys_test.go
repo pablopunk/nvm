@@ -15,11 +15,12 @@ import (
 const pageActionTitle = "Rename Chat"
 
 // questionChat is a chat page whose transcript the test changes between frames, with a host Allow that records the
-// token of every question it is asked to allow.
+// token of every question it is asked to allow. clickOnly is a system that offers no keyboard Allow.
 type questionChat struct {
-	x       *ExtensionChat
-	spec    ExtensionChatSpec
-	allowed []string
+	x         *ExtensionChat
+	spec      ExtensionChatSpec
+	allowed   []string
+	clickOnly bool
 }
 
 func newQuestionChat(status chat.Status, token string) *questionChat {
@@ -34,8 +35,9 @@ func (q *questionChat) show(status chat.Status, token string) {
 	q.spec = ExtensionChatSpec{Title: "Chat",
 		Messages: []chat.Message{user("read my clipboard"),
 			{Author: chat.AuthorTool, Status: status, Tool: &chat.ToolRun{CallID: "c1", Name: "read_clipboard", Label: "read_clipboard", Input: "the clipboard text", ApprovalToken: token}}},
-		Allow:   func(_ search.Host, token string) { q.allowed = append(q.allowed, token) },
-		Actions: func() []search.Action { return []search.Action{{Title: pageActionTitle, Run: func(search.Host) {}}} },
+		Allow:         func(_ search.Host, token string) { q.allowed = append(q.allowed, token) },
+		KeyboardAllow: !q.clickOnly,
+		Actions:       func() []search.Action { return []search.Action{{Title: pageActionTitle, Run: func(search.Host) {}}} },
 	}
 	q.x.SetSpec(q.spec)
 }

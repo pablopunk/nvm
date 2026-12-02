@@ -80,6 +80,9 @@ func capabilitiesFor(goos string, getenv func(string) string, hasTool func(strin
 	if isX11FocusSession(goos, getenv) && hasTool("xdotool") {
 		supported = append(supported, platform.CapabilityFocusReturn)
 	}
+	if keyPressApartFromRepeatCapable(goos, getenv) {
+		supported = append(supported, platform.CapabilityKeyPressApartFromRepeat)
+	}
 	if frontmostAppCapable(goos, getenv, hasTool) {
 		supported = append(supported, platform.CapabilityFrontmostApp)
 	}
@@ -168,6 +171,19 @@ func frontmostAppCapable(goos string, getenv func(string) string, hasTool func(s
 		return true
 	case "linux":
 		return windowManagementCapable(goos, getenv, hasTool)
+	}
+	return false
+}
+
+// keyPressApartFromRepeatCapable reports whether a key event says it repeats a key held down: macOS and Windows mark
+// every repeat, and so does a Wayland compositor. An X11 window learns of a key held before it took focus only from
+// its repeats, which then look like a fresh press, so X11 and any other Linux display are omitted.
+func keyPressApartFromRepeatCapable(goos string, getenv func(string) string) bool {
+	switch goos {
+	case "darwin", "windows":
+		return true
+	case "linux":
+		return isWaylandSession(goos, getenv)
 	}
 	return false
 }
