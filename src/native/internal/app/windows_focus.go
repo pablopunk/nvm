@@ -16,10 +16,12 @@ const focusCaptureTimeout = 150 * time.Millisecond
 
 // summonRecord is the app a palette window command acts on and how the keyboard goes back to it. focus is the palette's
 // capture, restored with the Focus port (X11); where there is no focus port (macOS) the record holds only the app.
+// appName is the app's display name where the capture names it, for the questions about it.
 type summonRecord struct {
-	target windowmgmt.Target
-	focus  platform.FocusTarget
-	known  bool
+	target  windowmgmt.Target
+	focus   platform.FocusTarget
+	appName string
+	known   bool
 }
 
 // windowSummon holds the record. The UI thread writes it when a command starts or the palette shows, and the engine's
@@ -80,7 +82,7 @@ func (p *App) captureWindowFocus() int {
 		p.windowFocus.store(summonRecord{})
 		return 0 // Nevermind in front is not an app to act on: nothing was in front before it
 	}
-	p.windowFocus.store(summonRecord{target: windowmgmt.Target{PID: app.PID, BundleID: app.BundleID}, known: true})
+	p.windowFocus.store(summonRecord{target: windowmgmt.Target{PID: app.PID, BundleID: app.BundleID}, appName: app.Name, known: true})
 	return app.PID
 }
 

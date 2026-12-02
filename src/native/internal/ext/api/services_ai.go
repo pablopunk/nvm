@@ -203,6 +203,9 @@ type AIChats interface {
 	Remove(chatID string) Action
 }
 
+// ChatStatusAnswering marks a chat whose turn runs.
+const ChatStatusAnswering = "answering"
+
 // ChatSummary is one builder conversation. Only built-in extensions may call AIBuilder.
 type ChatSummary struct {
 	ID string `json:"id"`
@@ -211,8 +214,9 @@ type ChatSummary struct {
 	Tier  ModelTier `json:"tier,omitempty"`
 	Title string    `json:"title,omitempty"`
 	// ExtensionID is the extension a builder chat wrote or was bound to, empty for other chats.
-	ExtensionID    string   `json:"extensionId,omitempty"`
-	Query          string   `json:"query,omitempty"`
+	ExtensionID string `json:"extensionId,omitempty"`
+	Query       string `json:"query,omitempty"`
+	// Status is ChatStatusAnswering while a turn runs.
 	Status         string   `json:"status,omitempty"`
 	CreatedAtMs    int64    `json:"createdAtMs,omitempty"`
 	UpdatedAtMs    int64    `json:"updatedAtMs,omitempty"`

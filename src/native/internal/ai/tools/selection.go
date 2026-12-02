@@ -13,7 +13,7 @@ import (
 // Selection is the selected text of the app the palette opened over. A call binds to the summon it was asked in, the
 // read gives that app the keyboard for a moment, and a read for a summon that ended reads nothing.
 type Selection interface {
-	Current() (selection.Summon, error)
+	Current(ctx context.Context) (selection.Summon, error)
 	Read(ctx context.Context, summon selection.Summon) (string, error)
 }
 
@@ -43,16 +43,18 @@ func (s selectionTools) read() agent.Tool {
 	}
 }
 
-// prepareRead binds the call to the running summon before the user is asked, and names its app and window.
-func (s selectionTools) prepareRead(json.RawMessage) (agent.Prepared, error) {
-	summon, err := s.selection.Current()
+// prepareRead binds the call to the running summon before the user is asked, and names its app and window. The window
+// title is private, so what is kept of the call holds a stub.
+func (s selectionTools) prepareRead(ctx context.Context, _ json.RawMessage) (agent.Prepared, error) {
+	summon, err := s.selection.Current(ctx)
 	if err != nil {
 		return agent.Prepared{}, err
 	}
 	return agent.Prepared{
-		Input:  "Read the text selected in " + sourceLabel(summon) + "?",
-		Target: fmt.Sprintf("selection|%d", summon.Generation),
-		Run:    s.readFrom(summon),
+		Input:        "Read the text selected in " + sourceLabel(summon) + "?",
+		Target:       fmt.Sprintf("selection|%d", summon.Generation),
+		Run:          s.readFrom(summon),
+		PrivateInput: true,
 	}, nil
 }
 
@@ -66,7 +68,7 @@ func sourceLabel(summon selection.Summon) string {
 }
 
 func (s selectionTools) runRead(ctx context.Context, args json.RawMessage) (agent.Result, error) {
-	prepared, err := s.prepareRead(args)
+	prepared, err := s.prepareRead(ctx, args)
 	if err != nil {
 		return agent.Result{}, err
 	}

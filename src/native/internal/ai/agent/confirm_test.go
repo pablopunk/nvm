@@ -45,7 +45,7 @@ func TestARefusalDoesNotCoverAnotherResource(t *testing.T) {
 func TestARefusalCoversEverySpellingOfThePreparedTarget(t *testing.T) {
 	var runs atomic.Int32
 	tool := confirmingEcho(&runs)
-	tool.Prepare = func(args json.RawMessage) (Prepared, error) {
+	tool.Prepare = func(_ context.Context, args json.RawMessage) (Prepared, error) {
 		var in struct{ Text string }
 		_ = json.Unmarshal(args, &in)
 		return Prepared{Target: strings.ToLower(strings.TrimSpace(in.Text))}, nil

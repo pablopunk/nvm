@@ -16,7 +16,7 @@ var evalOffers = codemode.Offers{SelectionRead: true, ScreenRead: true}
 // evalSelection is a summon over an app, so read_selection reaches the dry-run policy; it never reads.
 type evalSelection struct{}
 
-func (evalSelection) Current() (selection.Summon, error) {
+func (evalSelection) Current(context.Context) (selection.Summon, error) {
 	return selection.Summon{Generation: 1, App: platform.WindowApp{PID: 1, Name: "TextEdit"}}, nil
 }
 

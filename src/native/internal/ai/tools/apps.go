@@ -86,7 +86,7 @@ type appName struct {
 
 // prepareOpen resolves the call's name to one installed app before the user is asked: the question names that app and
 // where it is, the user's refusal covers that app, and the allowed call opens that same record.
-func (a appTools) prepareOpen(args json.RawMessage) (agent.Prepared, error) {
+func (a appTools) prepareOpen(_ context.Context, args json.RawMessage) (agent.Prepared, error) {
 	app, err := a.resolve(args)
 	if err != nil {
 		return agent.Prepared{}, err

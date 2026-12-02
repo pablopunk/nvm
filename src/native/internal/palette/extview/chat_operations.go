@@ -26,7 +26,9 @@ func (s *Session) chatOperation(action api.Action, title string) search.Action {
 			return search.Action{Title: title, Dismiss: search.DismissNever, Run: func(search.Host) {}}
 		}
 		return s.chatStep(title, payload.ChatID, func() error {
-			return s.deps.Chats.Send(payload.ChatID, payload.Message, chatImages(payload.Images))
+			err := s.deps.Chats.Send(payload.ChatID, payload.Message, chatImages(payload.Images))
+			s.settleSend(err != nil)
+			return err
 		})
 	case api.ChatAgain:
 		return s.chatStep(title, payload.ChatID, func() error { return s.deps.Chats.Regenerate(payload.ChatID) })
@@ -61,12 +63,19 @@ func (s *Session) chatStep(title, id string, step func() error) search.Action {
 }
 
 // refreshChat asks the built-in for the transcript of the chat with id as it is now, and shows it in place of the one
-// the palette holds, so the messages, the tier and the actions follow the store.
+// the palette holds, so the messages, the tier and the actions follow the store. A chat that starts answering, such as an
+// idle one the user just sent to, starts its refresh ticks here. It starts a new refresh generation, so a periodic
+// refresh that began before the action, and lands after it, cannot put back the transcript the action replaced.
 func (s *Session) refreshChat(h search.Host, id string) {
+	s.cancelInFlightRefresh()
+	s.refreshGeneration++
+	generation := s.refreshGeneration
 	s.deps.Invoke(aichats.ID, api.Invocation{Ref: aichats.RefreshChatRef(id)}, func(result api.Result, failure *api.Failure) {
+		if generation != s.refreshGeneration {
+			return
+		}
 		if failure == nil && result.View != nil && result.View.Kind == api.ViewChat {
-			s.chatRevision++
-			s.view = *result.View
+			s.takeRefreshedViewWhole(result.View)
 		}
 		h.Refresh()
 	})
@@ -155,4 +164,20 @@ func (s *Session) runBuiltIn(h search.Host, ref api.ActionRef, replace bool) {
 		}
 		s.finish(h, aichats.ID, "", result, failure)
 	})
+}
+
+// settleSend ends the composer's last send: a failed one gives the composer its message back, once.
+func (s *Session) settleSend(failed bool) {
+	restore := s.sendFailed
+	s.sendFailed = nil
+	if failed && restore != nil {
+		restore()
+	}
+}
+
+// settleFailedSubmit gives the composer its message back when the owner's submit itself failed.
+func (s *Session) settleFailedSubmit(failed bool) {
+	if failed {
+		s.settleSend(true)
+	}
 }

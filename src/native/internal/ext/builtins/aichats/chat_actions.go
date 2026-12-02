@@ -23,7 +23,7 @@ func chatActions(detail api.ChatDetail) []api.Action {
 	if callID, waiting := waitingCall(detail.Messages); waiting {
 		out = append(out, answerAction(api.ChatRefuse, id, callID, "Refuse", shortcutRefuse))
 	}
-	busy := replyStreams(detail.Messages)
+	busy := chatAnswers(detail)
 	if !busy && lastText(detail.Messages, "user") != "" {
 		out = append(out, chatOpAction(api.ChatAgain, id, "Ask Again", shortcutAgain))
 	}

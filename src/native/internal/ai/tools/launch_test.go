@@ -49,7 +49,7 @@ func (r *rig) prepared(name string, arguments any) (agent.Prepared, error) {
 		r.t.Fatalf("%s prepares nothing", name)
 	}
 	data, _ := json.Marshal(arguments)
-	return tool.Prepare(data)
+	return tool.Prepare(context.Background(), data)
 }
 
 // The question names the installed app the call resolved to, and the allowed call opens that same record even when the

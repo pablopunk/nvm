@@ -71,7 +71,7 @@ func chatView(ctx api.Context, detail api.ChatDetail) *api.View {
 		},
 		Actions: chatActions(detail),
 	}
-	if replyStreams(detail.Messages) {
+	if chatAnswers(detail) {
 		view.Refresh = &api.Refresh{IntervalMs: streamTickMs, Ref: chatRef(opRefreshChat, id)}
 	}
 	return view
@@ -92,6 +92,12 @@ func builderPreview(ctx api.Context, detail api.ChatDetail) *api.View {
 // chatRef names a chat handler with the chat's ID in its args.
 func chatRef(handler, id string) *api.ActionRef {
 	return &api.ActionRef{ID: handler, Args: map[string]string{argChatID: id}}
+}
+
+// chatAnswers reports whether the chat's transcript can still change: a turn runs, or a reply of it streams. A turn
+// between a tool call and its row shows nothing running, so the turn's own status keeps the view refreshing then.
+func chatAnswers(detail api.ChatDetail) bool {
+	return detail.Status == api.ChatStatusAnswering || replyStreams(detail.Messages)
 }
 
 // replyStreams reports whether the transcript still changes: a message of the latest reply is arriving, or one of its

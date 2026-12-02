@@ -155,6 +155,8 @@ type ChatPages interface {
 	Regenerate(chatID string) error
 	Refuse(chatID, callID string) error
 	PendingApproval(chatID string) (chat.Approval, bool)
+	// Answering reports whether a turn of the chat still runs, also where its transcript shows nothing running yet.
+	Answering(chatID string) bool
 	Approve(approval chat.Approval) error
 	Stop(chatID string)
 	SetTier(chatID string, tier chat.Tier) error

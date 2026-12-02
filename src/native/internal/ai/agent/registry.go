@@ -50,7 +50,8 @@ type Tool struct {
 	// Prepare resolves, before the user is asked, exactly what a call acts on, such as the one installed app a name
 	// matches. The question shows the prepared input, the user's refusal covers the prepared target, and the call runs
 	// the prepared run, so nothing is looked up again between the answer and the run. An error fails the call unasked.
-	Prepare func(args json.RawMessage) (Prepared, error)
+	// ctx ends with the turn and at PrepareTimeout; a lookup keeps its own shorter budget and stops when ctx ends.
+	Prepare func(ctx context.Context, args json.RawMessage) (Prepared, error)
 	Run     RunFunc
 }
 

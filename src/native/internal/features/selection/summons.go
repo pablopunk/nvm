@@ -110,8 +110,9 @@ func (s *Summons) IsCurrent(generation uint64) bool {
 	return s.current != nil && !s.current.ended && s.current.summon.Generation == generation
 }
 
-// Current returns the running summon, with its app and window named for the question.
-func (s *Summons) Current() (Summon, error) {
+// Current returns the running summon, with its app and window named for the question. The naming stops when ctx ends
+// or the summon does.
+func (s *Summons) Current(ctx context.Context) (Summon, error) {
 	s.mu.Lock()
 	record := s.current
 	s.mu.Unlock()
@@ -121,7 +122,10 @@ func (s *Summons) Current() (Summon, error) {
 	if s.namer == nil {
 		return record.summon, nil
 	}
-	return s.namer(record.ctx, record.summon), nil
+	nameCtx, cancel := context.WithCancel(ctx)
+	defer cancel()
+	defer context.AfterFunc(record.ctx, cancel)()
+	return s.namer(nameCtx, record.summon), nil
 }
 
 // Read gives the keyboard to the app of summon, once summon is still the running one, reads the selection of the

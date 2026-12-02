@@ -37,7 +37,7 @@ type linkArgs struct {
 
 // prepareLink refuses an address open_url may not open before the user is asked, and names the address it opens for
 // keying the user's refusal.
-func prepareLink(args json.RawMessage) (agent.Prepared, error) {
+func prepareLink(_ context.Context, args json.RawMessage) (agent.Prepared, error) {
 	var in linkArgs
 	if err := decodeArgs(args, &in); err != nil {
 		return agent.Prepared{}, err

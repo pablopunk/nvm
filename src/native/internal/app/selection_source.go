@@ -69,7 +69,7 @@ func (p *App) frontAppAtSummon() platform.WindowApp {
 	if !record.known {
 		return platform.WindowApp{}
 	}
-	return platform.WindowApp{PID: record.target.PID, BundleID: record.target.BundleID}
+	return platform.WindowApp{PID: record.target.PID, BundleID: record.target.BundleID, Name: record.appName}
 }
 
 // endSelectionSummon ends the summon as the palette starts to hide: questions asked in it read nothing from now on.
