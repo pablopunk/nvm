@@ -89,7 +89,8 @@ func capabilityIndex(service string) (string, error) {
 	return index.String(), nil
 }
 
-// serviceIndex is one service's entry: its accessor, its methods grouped by class, and its example.
+// serviceIndex is one service's entry: its accessor, its methods grouped by class, its api reference when that rides in
+// the index, and its example.
 func serviceIndex(guide serviceGuide) string {
 	var entry strings.Builder
 	fmt.Fprintf(&entry, "\n## ctx.%s(): %s\n", guide.accessor, guide.reach)
@@ -103,6 +104,9 @@ func serviceIndex(guide serviceGuide) string {
 	}
 	for _, class := range classes {
 		fmt.Fprintf(&entry, "%s: %s\n", class, strings.Join(byClass[class], ", "))
+	}
+	if api := gatedAPI(guide); api != "" {
+		entry.WriteString("API:\n" + api)
 	}
 	fmt.Fprintf(&entry, "Example, %s:\n%s\n", guide.exampleTitle, guide.example)
 	return entry.String()

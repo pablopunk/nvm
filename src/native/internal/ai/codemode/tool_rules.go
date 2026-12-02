@@ -55,7 +55,7 @@ func prepareToolCall(g *gate, call protocol.ServiceCall) (protocol.ServiceCall, 
 // dispatchPlannedToolCall runs the plan the user was asked about, on the grant of that plan when its class asks: the
 // gate reaches it only once the call may run. The run's result turns private when the tool's outcome is private, its
 // failure included.
-func dispatchPlannedToolCall(g *gate, ctx context.Context) protocol.ServiceReply {
+func dispatchPlannedToolCall(g *gate, ctx context.Context, _ protocol.ServiceCall) protocol.ServiceReply {
 	plan := keptPlan[protocol.ToolPlan](g)
 	var grant *protocol.EffectGrant
 	if protocol.AIToolNeedsGrant(plan.Tool.Class) {

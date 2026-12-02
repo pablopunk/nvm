@@ -51,7 +51,7 @@ func TestProgramCannotReachAnythingBesideNotes(t *testing.T) {
 if _, _, err := ctx.Secrets().Get("token"); err != nil { refused = append(refused, "secrets") }
 var stored string
 if _, err := ctx.Storage().Get("k", &stored); err != nil { refused = append(refused, "storage") }
-if _, err := ctx.Clipboard().List(api.ClipboardQuery{}); err != nil { refused = append(refused, "clipboard") }
+if _, err := ctx.Clipboard().Clear(nil, 0); err != nil { refused = append(refused, "clipboard") }
 if _, err := ctx.Network().Fetch(api.FetchRequest{URL: "https://example.com"}); err != nil { refused = append(refused, "network") }
 if _, err := ctx.Desktop().Shell().Exec("ls", nil, api.ShellOptions{}); err != nil { refused = append(refused, "shell") }
 return refused, nil`)

@@ -1088,6 +1088,7 @@ func (W _github_com_pablopunk_nvm_native_internal_ext_api_Cameras) Devices() ([]
 type _github_com_pablopunk_nvm_native_internal_ext_api_ClipboardHistory struct {
 	IValue  interface{}
 	WClear  func(types []string, olderThanMs int64) (removed int, err error)
+	WCopy   func(id string) (found bool, err error)
 	WGet    func(id string) (entry api.ClipboardEntry, found bool, err error)
 	WList   func(query api.ClipboardQuery) ([]api.ClipboardEntry, error)
 	WRemove func(ids []string) (removed int, err error)
@@ -1095,6 +1096,9 @@ type _github_com_pablopunk_nvm_native_internal_ext_api_ClipboardHistory struct {
 
 func (W _github_com_pablopunk_nvm_native_internal_ext_api_ClipboardHistory) Clear(types []string, olderThanMs int64) (removed int, err error) {
 	return W.WClear(types, olderThanMs)
+}
+func (W _github_com_pablopunk_nvm_native_internal_ext_api_ClipboardHistory) Copy(id string) (found bool, err error) {
+	return W.WCopy(id)
 }
 func (W _github_com_pablopunk_nvm_native_internal_ext_api_ClipboardHistory) Get(id string) (entry api.ClipboardEntry, found bool, err error) {
 	return W.WGet(id)

@@ -118,6 +118,21 @@ func (h *Handler) putHTML(html, text string, concealed bool) error {
 	return rich.WriteRich(text, html)
 }
 
+// putRTF writes RTF with its plain-text flavor, or the plain text alone where the system clipboard cannot offer RTF.
+func (h *Handler) putRTF(rtf, text string) error {
+	writer, offersRTF := h.deps.Clipboard.(platform.RTFClipboard)
+	if !offersRTF {
+		return h.putText(text, false)
+	}
+	if len(rtf) > maxClipboardText || len(text) > maxClipboardText {
+		return invalid("clipboard RTF is longer than %d bytes", maxClipboardText)
+	}
+	if !h.actions.allow() {
+		return rateExceeded("clipboard writes")
+	}
+	return writer.WriteRTF(text, rtf)
+}
+
 // readClipboardFiles returns the paths of the files on the clipboard, named by their last element.
 func (h *Handler) readClipboardFiles() ([]api.FileRef, error) {
 	rich, err := h.richClipboard()

@@ -14,6 +14,7 @@ type Suppressor interface {
 type Actions struct {
 	clip     platform.Clipboard
 	rich     platform.RichClipboard
+	rtf      platform.RTFClipboard
 	paster   platform.Paster
 	images   *ImageStore
 	history  *History
@@ -24,6 +25,7 @@ type Actions struct {
 func NewActions(clip platform.Clipboard, paster platform.Paster, images *ImageStore, history *History, suppress Suppressor) *Actions {
 	a := &Actions{clip: clip, paster: paster, images: images, history: history, suppress: suppress}
 	a.rich, _ = clip.(platform.RichClipboard)
+	a.rtf, _ = clip.(platform.RTFClipboard)
 	return a
 }
 
@@ -57,8 +59,7 @@ func (a *Actions) markUsed(id string) {
 }
 
 // write puts the entry's content on the clipboard, after telling the watcher to ignore it. Rich entries write
-// their markup when the clipboard supports it and their plain text otherwise; RTF entries write plain text
-// until a formatted RTF write exists.
+// their markup when the clipboard supports it and their plain text otherwise.
 func (a *Actions) write(e Entry) error {
 	a.suppress.Suppress(e.ID)
 	if e.Kind == KindHTML || e.Kind == KindRTF {
@@ -66,7 +67,12 @@ func (a *Actions) write(e Entry) error {
 		a.suppress.Suppress(TextID(e.Text))
 	}
 	switch e.Kind {
-	case KindText, KindRTF:
+	case KindText:
+		return a.clip.WriteText(e.Text)
+	case KindRTF:
+		if a.rtf != nil {
+			return a.rtf.WriteRTF(e.Text, e.Original)
+		}
 		return a.clip.WriteText(e.Text)
 	case KindHTML:
 		if a.rich != nil {

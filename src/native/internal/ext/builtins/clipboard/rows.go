@@ -64,17 +64,14 @@ func attachPicture(row *api.Item, entry api.ClipboardEntry) {
 	}
 }
 
-// copyActionOf is the copy on Enter: plain text is copied as text, a picture by its file, and markup and file lists
-// through the clipboard service, which keeps their formats.
+// copyActionOf is the copy on Enter: plain text is copied as text, a picture by its file, and HTML, RTF and file lists
+// through the host's copy back, which keeps their formats.
 func copyActionOf(entry api.ClipboardEntry) *api.Action {
 	var action api.Action
 	switch entry.Type {
 	case kindImage:
 		action = api.CopyImage(copyTitle(entry.Type), entry.ImagePath)
-	case kindHTML:
-		action = api.Run(refCopy, copyTitle(entry.Type), map[string]string{argID: entry.ID})
-		action.DismissAfterRun = true
-	case kindFiles:
+	case kindHTML, kindRTF, kindFiles:
 		action = api.Run(refCopy, copyTitle(entry.Type), map[string]string{argID: entry.ID})
 		action.DismissAfterRun = true
 	default:

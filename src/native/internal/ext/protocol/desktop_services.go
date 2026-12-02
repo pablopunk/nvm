@@ -46,6 +46,7 @@ const (
 	OpFocusNeighbor      = "focus-neighbor"
 	OpSwitchDesktop      = "switch-desktop"
 	OpRemove             = "remove"
+	OpCopy               = "copy"
 	OpHasCapability      = "has-capability"
 	OpOS                 = "os"
 	OpLabels             = "labels"

@@ -94,12 +94,13 @@ func (r *progressReader) Read(buffer []byte) (int, error) {
 // byteProgressLabel reads "3.2 MB of 8.0 MB", or just the bytes received when the server sent no length.
 func byteProgressLabel(received, total int64) string {
 	if total > 0 {
-		return humanBytes(received) + " of " + humanBytes(total)
+		return HumanBytes(received) + " of " + HumanBytes(total)
 	}
-	return humanBytes(received)
+	return HumanBytes(received)
 }
 
-func humanBytes(n int64) string {
+// HumanBytes is a size as people read it, such as 1.2 MB.
+func HumanBytes(n int64) string {
 	switch {
 	case n >= 1<<20:
 		return fmt.Sprintf("%.1f MB", float64(n)/(1<<20))

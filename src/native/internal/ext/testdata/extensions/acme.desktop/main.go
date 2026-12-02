@@ -2,6 +2,7 @@ package main
 
 import (
 	"fmt"
+	"strconv"
 
 	"github.com/pablopunk/nvm/native/internal/ext/api"
 )
@@ -11,6 +12,9 @@ import (
 func SearchItems(ctx api.Context, query string) ([]api.Item, error) {
 	if query == clearQuery {
 		return []api.Item{{ID: clearActionID, Title: "Fixture clear history", Primary: &api.Action{Kind: api.ActionRun, Title: "Fixture clear history", Ref: &api.ActionRef{ID: clearActionID}}}}, nil
+	}
+	if query == copyHTMLQuery {
+		return []api.Item{{ID: copyHTMLActionID, Title: "Fixture copy HTML", Primary: &api.Action{Kind: api.ActionRun, Title: "Fixture copy HTML", Ref: &api.ActionRef{ID: copyHTMLActionID}}}}, nil
 	}
 	check, ok := checks[query]
 	if !ok {
@@ -43,13 +47,25 @@ const (
 	clearActionID = "clear-history"
 )
 
-// RunAction clears clipboard history when the user runs the clear row. The host asks before the call runs.
+// copyHTMLQuery and copyHTMLActionID name the row that copies formatted text, so clipboard history holds an HTML item.
+const (
+	copyHTMLQuery    = "fixture html"
+	copyHTMLActionID = "copy-html"
+)
+
+// RunAction clears clipboard history when the user runs the clear row, which the host asks about before the call runs,
+// and copies formatted text when the user runs the copy row. The text ends with a stamp, so each run is a new copy.
 func RunAction(ctx api.Context, in api.Invocation) (api.Result, error) {
-	if in.Ref.ID != clearActionID {
-		return api.Result{}, fmt.Errorf("unknown action %q", in.Ref.ID)
+	switch in.Ref.ID {
+	case clearActionID:
+		_, err := ctx.Clipboard().Clear(nil, 0)
+		return api.Result{}, err
+	case copyHTMLActionID:
+		stamp := strconv.FormatInt(ctx.Clock().Now().UnixNano(), 36)
+		err := ctx.Desktop().Clipboard().Write(api.ClipboardContent{Type: "html", HTML: "<b>rig html bold</b> " + stamp, Text: "rig html bold " + stamp})
+		return api.Result{}, err
 	}
-	_, err := ctx.Clipboard().Clear(nil, 0)
-	return api.Result{}, err
+	return api.Result{}, fmt.Errorf("unknown action %q", in.Ref.ID)
 }
 
 func clipboardCheck(ctx api.Context) string {
