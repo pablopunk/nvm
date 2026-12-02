@@ -304,3 +304,5 @@ func TestStatusRefreshPreservesColdSource(t *testing.T) {
 		t.Fatalf("status=%s items=%v", s.view.Status, s.items)
 	}
 }
+
+func (*removalChats) Answering(string) bool { return false }

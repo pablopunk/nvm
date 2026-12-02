@@ -236,9 +236,6 @@ type ChatSpec struct {
 	Attach bool `json:"attach,omitempty"`
 	// Draft fills the composer once, when the view first shows; the user still sends it.
 	Draft string `json:"draft,omitempty"`
-	// Answering marks a chat whose turn still runs, also where its transcript shows nothing running yet, such as between
-	// a tool call and its row. The composer then offers Stop and sends nothing until a question waits or the turn ends.
-	Answering bool `json:"answering,omitempty"`
 
 	// Side is a view drawn beside the transcript, as the AI Chats page draws the preview of a builder's extension. The
 	// host hides and shows it with a palette action, and keeps the side's place while the owner returns the same view.

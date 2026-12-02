@@ -12,11 +12,12 @@ import (
 // allow that reaches it.
 type approvalChats struct {
 	ChatPages
-	pending  chat.Approval
-	waiting  bool
-	sent     []string
-	refused  []string
-	approved []chat.Approval
+	pending   chat.Approval
+	waiting   bool
+	answering bool
+	sent      []string
+	refused   []string
+	approved  []chat.Approval
 }
 
 func (c *approvalChats) Send(_, text string, _ []chat.Image) error {
@@ -30,6 +31,8 @@ func (c *approvalChats) Refuse(_, callID string) error {
 }
 
 func (c *approvalChats) PendingApproval(string) (chat.Approval, bool) { return c.pending, c.waiting }
+
+func (c *approvalChats) Answering(string) bool { return c.answering }
 
 func (c *approvalChats) Approve(approval chat.Approval) error {
 	if !c.waiting || approval != c.pending {

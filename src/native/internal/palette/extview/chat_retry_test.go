@@ -125,3 +125,5 @@ func TestRetryOpensTheNewChatEvenWhenItsFirstReplyCouldNotStart(t *testing.T) {
 		t.Fatalf("toasts %q, opened %v", host.toasts, *opened)
 	}
 }
+
+func (*retryChats) Answering(string) bool { return false }

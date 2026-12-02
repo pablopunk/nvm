@@ -182,6 +182,11 @@ func (c extensionChatPages) PendingApproval(chatID string) (chat.Approval, bool)
 	return c.p.chats.PendingApproval(chatID)
 }
 
+// Answering reports whether a turn of the chat with id still runs.
+func (c extensionChatPages) Answering(chatID string) bool {
+	return c.p.chats != nil && c.p.chats.Busy(chatID)
+}
+
 // Approve allows exactly the waiting call approval names.
 func (c extensionChatPages) Approve(approval chat.Approval) error {
 	if c.p.chats == nil {

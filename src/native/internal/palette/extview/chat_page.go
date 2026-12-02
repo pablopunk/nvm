@@ -67,6 +67,13 @@ func (s *Session) replyRenderer() func(c *ui.Context, src string, streaming bool
 	return func(c *ui.Context, src string, _ bool) { ui.Text(c, src).FontSize(13) }
 }
 
+// chatAnswering reports whether the chat store still runs a turn of the built-in's chat this page shows. The store is
+// the truth here, as for a waiting question: between a call and its row the transcript shows nothing running.
+func (s *Session) chatAnswering() bool {
+	id, ok := aichats.SubmitChatID(s.view.Chat.Submit)
+	return ok && s.extID == aichats.ID && s.deps.Chats != nil && s.deps.Chats.Answering(id)
+}
+
 // chatSpec turns the view's chat into what the renderer draws, with its handlers bound to this session.
 func (s *Session) chatSpec() aichat.ExtensionChatSpec {
 	spec := s.view.Chat
@@ -75,7 +82,7 @@ func (s *Session) chatSpec() aichat.ExtensionChatSpec {
 		Messages:    chatMessages(spec.Messages, s.now()),
 		Placeholder: spec.Placeholder,
 		Draft:       spec.Draft,
-		Answering:   spec.Answering,
+		Answering:   s.chatAnswering(),
 		Tier:        chatTier(spec.Tier),
 		Actions:     s.pageActions,
 		Attach:      spec.Attach,

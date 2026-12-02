@@ -45,7 +45,14 @@ func TestASendToAnIdleChatRefreshesUntilTheQuestionShows(t *testing.T) {
 	s.Open(&fakeHost{})
 	t.Cleanup(s.close)
 
+	if s.chatSpec().Answering {
+		t.Fatal("an idle chat's composer says the turn answers")
+	}
 	s.chatOperation(api.Action{Kind: api.ActionChat, Op: api.ChatContinue, Chat: &api.ChatAction{ChatID: "c1", Message: "what does my selected text say"}}, "Send").Run(&fakeHost{})
+	chats.answering = true
+	if !s.chatSpec().Answering {
+		t.Fatal("the page does not carry the store's answering turn to the composer")
+	}
 	clock.AwaitTimers(1)
 	clock.Advance(time.Second)
 	select {
