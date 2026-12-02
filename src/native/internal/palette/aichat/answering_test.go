@@ -17,7 +17,7 @@ func answeringGapSpec(sent *[]string, stopped *bool) ExtensionChatSpec {
 			{Author: chat.AuthorAssistant, Status: chat.StatusComplete},
 		},
 		Answering: true,
-		Send:      func(_ search.Host, text string, _ []chat.Image) { *sent = append(*sent, text) },
+		Send:      func(_ search.Host, text string, _ []chat.Image, _ func()) { *sent = append(*sent, text) },
 		Stop:      func(search.Host) { *stopped = true },
 	}
 }
@@ -51,5 +51,34 @@ func TestAnAnsweringTurnStillOffersAllowForItsQuestion(t *testing.T) {
 	}
 	if !x.canAllow() {
 		t.Fatal("the waiting question offers no Allow")
+	}
+}
+
+// A draft typed while the call prepares stays when the question appears and Enter is pressed: the turn still runs, so
+// the footer offers Allow, not Send, and Enter sends nothing.
+func TestADraftTypedWhileTheCallPreparesStaysWhenTheQuestionAppears(t *testing.T) {
+	var sent, allowed []string
+	spec := awaitingToolSpec(&sent, &allowed)
+	spec.Answering = true
+	x := NewExtensionChat(nil, func() time.Time { return goldenNow })
+	x.SetSpec(spec)
+	x.draft = "and the next one?"
+	if hint := x.primaryKey(); hint == nil || hint.Title != allowTitle {
+		t.Fatalf("the footer offers %+v over a draft while the question waits; want Allow", hint)
+	}
+	if x.send(x.draft) || len(sent) != 0 || x.draft != "and the next one?" {
+		t.Fatalf("sent %q, draft %q; want no send and the draft kept", sent, x.draft)
+	}
+}
+
+// A message the owner could not send comes back to the composer with its pictures.
+func TestAMessageTheOwnerCouldNotSendComesBack(t *testing.T) {
+	x := NewExtensionChat(nil, func() time.Time { return goldenNow })
+	x.SetSpec(ExtensionChatSpec{Send: func(_ search.Host, _ string, _ []chat.Image, failed func()) { failed() }})
+	picture := chat.Image{Name: "shot.png", MimeType: "image/png", Data: "AA=="}
+	x.draft, x.images = "describe it", []chat.Image{picture}
+	x.send(x.draft)
+	if x.draft != "describe it" || len(x.images) != 1 {
+		t.Fatalf("draft %q, %d pictures after a failed send; want both kept", x.draft, len(x.images))
 	}
 }

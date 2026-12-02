@@ -79,13 +79,15 @@ type Session struct {
 	settingSaves          map[string]uint64
 	inactive              bool
 	refreshGeneration     uint64
-	cancelRefresh         context.CancelFunc
-	form                  *formState
-	media                 *palette.View
-	page                  platform.WebPage
-	camera                *cameraView
-	searchChange          searchChange
-	accessory             *palette.Accessory
+	// sendFailed puts the composer's last message back when the chat store refuses it.
+	sendFailed    func()
+	cancelRefresh context.CancelFunc
+	form          *formState
+	media         *palette.View
+	page          platform.WebPage
+	camera        *cameraView
+	searchChange  searchChange
+	accessory     *palette.Accessory
 	// guard covers the maps a row builds on a search goroutine: the run handles and the images.
 	guard        sync.Mutex
 	filePreviews map[string]filePreviewText

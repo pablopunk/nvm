@@ -30,8 +30,9 @@ type ExtensionChatSpec struct {
 	Tier       chat.Tier
 	Attach     bool
 	PickImages func(done func([]chat.Image))
-	Send       func(h search.Host, text string, images []chat.Image)
-	Allow      func(h search.Host, token string)
+	// Send hands a message to the owner, which calls failed when the message could not be sent.
+	Send  func(h search.Host, text string, images []chat.Image, failed func())
+	Allow func(h search.Host, token string)
 	// KeyboardAllow offers Allow on its own shortcut too. Without it Allow is a click, and its button shows no key.
 	KeyboardAllow bool
 	QuestionWaits func(token string) bool
@@ -219,18 +220,32 @@ func (x *ExtensionChat) composerKey(key ui.TextKey) bool {
 
 // send hands the typed text and the attached pictures to the view. A message needs text or a picture: an empty or blank
 // composer sends nothing and answers nothing.
-func (x *ExtensionChat) send(text string) bool {
-	text = strings.TrimSpace(text)
+func (x *ExtensionChat) send(typed string) bool {
+	text := strings.TrimSpace(typed)
 	if text == "" && len(x.images) == 0 {
 		return false
 	}
-	if x.spec.Send == nil || (x.streaming() && !x.awaitingAnswer()) {
+	if x.spec.Send == nil || x.sendBlocked() {
 		return false
 	}
+	images := x.images
 	x.page.list.ScrollToEnd()
-	x.spec.Send(x.host, text, x.images)
 	x.draft, x.images = "", nil
+	x.spec.Send(x.host, text, images, func() { x.restoreUnsent(typed, images) })
 	return true
+}
+
+// sendBlocked reports whether a message cannot be sent now: the host says the turn still runs, or the transcript shows
+// a reply arriving with no question waiting.
+func (x *ExtensionChat) sendBlocked() bool {
+	return x.spec.Answering || (x.presentation.busy && !x.awaitingAnswer())
+}
+
+// restoreUnsent puts a message the owner could not send back in the composer, unless the user started another one.
+func (x *ExtensionChat) restoreUnsent(typed string, images []chat.Image) {
+	if x.draft == "" && len(x.images) == 0 {
+		x.draft, x.images = typed, images
+	}
 }
 
 func (x *ExtensionChat) canSend(text string) bool {
@@ -344,7 +359,7 @@ func (x *ExtensionChat) primaryKey() *design.KeyHint {
 	case x.streaming() && x.spec.Stop != nil:
 		x.footerRun = func() { x.spec.Stop(x.host) }
 		return &design.KeyHint{Title: "Stop", Emphasized: true}
-	case x.canSend(strings.TrimSpace(x.draft)):
+	case x.canSend(strings.TrimSpace(x.draft)) && !x.sendBlocked():
 		x.footerRun = func() { x.send(x.draft) }
 		return &design.KeyHint{Title: "Send", Key: palette.KeyLabel("↵"), Emphasized: true}
 	case x.canAllow():
