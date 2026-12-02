@@ -18,7 +18,7 @@ type Ports struct {
 	Clipboard    Clipboard
 	Paster       Paster
 	SelectedText SelectedText
-	// SelectionSources names the app, window and control a selection lives in, never its text.
+	// SelectionSources holds the text field a summon opened over, so its selection can be read later.
 	SelectionSources SelectionSources
 	Shell            Shell
 	Screens          Screens

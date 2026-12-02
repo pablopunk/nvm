@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/pablopunk/nvm/native/internal/platform"
+	"github.com/pablopunk/nvm/native/internal/safego"
 )
 
 // summonCaptureTimeout bounds the hold of one summon's text field; a hold that takes longer counts as failed.
@@ -50,7 +51,7 @@ func (s *Summons) Begin() {
 	summon := &summonHold{generation: s.next, settled: make(chan struct{})}
 	s.current = summon
 	s.mu.Unlock()
-	go s.capture(summon)
+	safego.Go("selection.summon", func(context.Context) { s.capture(summon) })
 }
 
 func (s *Summons) capture(summon *summonHold) {

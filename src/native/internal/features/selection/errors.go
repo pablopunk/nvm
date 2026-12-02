@@ -2,7 +2,7 @@
 // the undo gesture to that app. It is the one place the copy, paste and clipboard save-and-restore rules live, so
 // the extension API and the AI commands share them.
 //
-// Layer: features. The package imports platform and the standard library.
+// Layer: features. The package imports platform, safego and the standard library.
 package selection
 
 import "errors"
