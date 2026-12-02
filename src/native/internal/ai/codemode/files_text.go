@@ -20,8 +20,8 @@ func checkShowableText(text string) error {
 	if len(text) > maxFileWriteBytes {
 		return fmt.Errorf("the text is %d bytes; a program writes at most %d KiB per file", len(text), maxFileWriteBytes>>10)
 	}
-	if !utf8.ValidString(text) {
-		return fmt.Errorf("the text is not UTF-8, so the user could not read what would be written")
+	if !utf8.ValidString(text) || strings.ContainsRune(text, utf8.RuneError) {
+		return fmt.Errorf("the text is not UTF-8, or holds the replacement character that stands for bytes that are not, so the user could not read what would be written")
 	}
 	for _, r := range text {
 		if hidesFromTheReader(r) {

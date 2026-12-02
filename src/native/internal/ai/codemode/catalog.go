@@ -32,7 +32,7 @@ func serviceGuides() []serviceGuide {
 		{protocol.ServiceClipboardHistory, "Clipboard", "clipboard history", "Copy a found item back (asks the user)", copyClipboardItemExample},
 		{protocol.ServiceTools, "Tools", "the AI tools extensions add, such as snippets and quicklinks", "Call an extension's tool", callExtensionToolExample},
 		{protocol.ServicePalette, "Palette", "palette items", "Open Clipboard History (asks the user)", openClipboardHistoryExample},
-		{protocol.ServiceDesktopFiles, filesAccessor, "file changes in home folders", "Save a text file (asks the user)", saveTextFileExample},
+		{protocol.ServiceDesktopFiles, filesAccessor, "home files", "Save a text file (asks the user)", saveTextFileExample},
 	}
 }
 

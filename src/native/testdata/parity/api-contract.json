@@ -355,6 +355,7 @@
       "IndexStatus",
       "IndexedRoots",
       "Metadata",
+      "Move",
       "Open",
       "OpenWithApps",
       "QuickLook",
@@ -364,6 +365,7 @@
       "Reveal",
       "SearchIndex",
       "Thumbnail",
+      "Trash",
       "WriteBytes",
       "WriteText"
     ]

@@ -26,12 +26,12 @@ func ConversationSystemPrompt(base string, offers Offers) string {
 // It names every service the gate allows from the same table, so it cannot go stale when a service is added.
 func ConversationPrompt(offers Offers) string {
 	return "For Nevermind's own data use " + ToolName + ": " + reachList() + ". " +
-		"Use the other tools to read files, and for apps, web links" + otherToolSources(offers) + ". " +
+		"Use the other tools for file reads, apps, web links" + otherToolSources(offers) + ". " +
 		"Before a program, call " + CapabilitiesToolName + " for the service's methods and an example. " +
-		"Nevermind asks the user before a call changes a file, deletes, changes a setting, shortcut, alias or " +
-		"extension, runs a job, opens a palette item, or uses a tool whose class asks; if the user declines, stop and say so. " +
+		"Nevermind asks the user before a call deletes, changes a file, setting, shortcut, alias or " +
+		"extension, runs a job, opens a palette item, or uses a tool whose class asks; if the user declines, stop. " +
 		"After a turn reads private data, note edits and sends ask each time; extension code, " +
-		"web_search and fetch_content are refused for the turn; opening a link still asks. " +
+		"web_search and fetch_content are refused; opening a link still asks. " +
 		"No tool reads the " + unreadableSources(offers) + ": say you cannot do that yet."
 }
 
