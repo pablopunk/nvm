@@ -55,6 +55,12 @@ func (e *Engine) Text() (string, bool, error) {
 	return text, text != "", nil
 }
 
+// TextFrom returns the text selected in source, read like Text. The built-in AI's read_selection names the window of
+// the summon its question was asked in.
+func (e *Engine) TextFrom(source platform.FocusTarget) (string, error) {
+	return e.reader.Read(source)
+}
+
 // Files reads paths from the captured source without changing focus or the clipboard.
 func (e *Engine) Files(ctx context.Context) ([]string, error) {
 	if e.deps.SelectedFiles == nil {

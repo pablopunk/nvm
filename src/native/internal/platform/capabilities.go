@@ -50,16 +50,14 @@ const (
 	// CapabilityScreenWindowCapture captures one recorded window alone, never the palette, for its text to be read.
 	CapabilityScreenWindowCapture Capability = "screen.window-capture"
 	CapabilitySelectionCopy       Capability = "selection.copy"
-	// CapabilitySelectionTargetedRead reads the selection of the text field recorded at summon, without a keystroke.
-	CapabilitySelectionTargetedRead Capability = "selection.targeted-read"
-	CapabilityWebView               Capability = "webview.embedded"
-	CapabilityCameraPreview         Capability = "camera.preview"
-	CapabilityCameraDevices         Capability = "camera.devices"
-	CapabilityKeyboardTypeText      Capability = "keyboard.type-text"
-	CapabilityAppRunning            Capability = "apps.running"
-	CapabilityAppQuit               Capability = "apps.quit"
-	CapabilityAppHide               Capability = "apps.hide"
-	CapabilityAppUninstall          Capability = "apps.uninstall"
+	CapabilityWebView             Capability = "webview.embedded"
+	CapabilityCameraPreview       Capability = "camera.preview"
+	CapabilityCameraDevices       Capability = "camera.devices"
+	CapabilityKeyboardTypeText    Capability = "keyboard.type-text"
+	CapabilityAppRunning          Capability = "apps.running"
+	CapabilityAppQuit             Capability = "apps.quit"
+	CapabilityAppHide             Capability = "apps.hide"
+	CapabilityAppUninstall        Capability = "apps.uninstall"
 	// CapabilityKeyPressApartFromRepeat tells a key pressed anew from the auto-repeat of a key held down, even one held
 	// before the window took focus, so a held shortcut can never answer a question asked after it went down.
 	CapabilityKeyPressApartFromRepeat Capability = "keyboard.press-apart-from-repeat"
@@ -72,7 +70,7 @@ func AllCapabilities() []Capability {
 		CapabilityFileWatch, CapabilityFocusReturn, CapabilityFrontmostApp, CapabilityGlobalHotkeys, CapabilityHelperRun,
 		CapabilityKeychain, CapabilityMicrophone, CapabilityNotifications, CapabilityProcessList,
 		CapabilityProcessSignal, CapabilityScreensDisplays, CapabilityShellAppIcons, CapabilityShellApps,
-		CapabilityShellBeep, CapabilityShellQuickLook, CapabilityShellReveal, CapabilityShellTrash, CapabilitySelectionCopy, CapabilitySelectionTargetedRead, CapabilitySystemEmptyTrash,
+		CapabilityShellBeep, CapabilityShellQuickLook, CapabilityShellReveal, CapabilityShellTrash, CapabilitySelectionCopy, CapabilitySystemEmptyTrash,
 		CapabilitySystemLock, CapabilitySystemLogOut, CapabilitySystemRestart, CapabilitySystemSettings,
 		CapabilitySystemShutDown, CapabilitySystemSleep, CapabilityTrayMenu, CapabilityWindowManagement,
 		CapabilityWindowPlacement, CapabilityTextRecognize, CapabilityScreenCapture, CapabilityScreenWindowCapture,

@@ -3,193 +3,214 @@ package selection
 import (
 	"context"
 	"errors"
+	"slices"
 	"testing"
-	"time"
 
 	"github.com/pablopunk/nvm/native/internal/platform"
 	"github.com/pablopunk/nvm/native/internal/platform/fake"
 )
 
 var (
-	textEdit = platform.SelectionSource{AppName: "TextEdit", AppID: "com.apple.TextEdit", PID: 412, LaunchedAt: "1", WindowTitle: "Notes"}
-	terminal = platform.SelectionSource{AppName: "Terminal", AppID: "com.apple.Terminal", PID: 99, LaunchedAt: "2"}
+	editorApp    = platform.WindowApp{PID: 7, BundleID: "editor", Name: "Editor"}
+	editorWindow = platform.FocusTarget{Window: "0x700", PID: 7}
+	paletteFocus = platform.FocusTarget{Window: "0x100", PID: 1}
 )
 
-func TestASummonReadsTheFieldItHeldAfterTheFocusMoved(t *testing.T) {
-	sources := fake.NewSelectionSources()
-	sources.Focus(textEdit, "this are fine")
-	summons := NewSummons(sources)
-	summons.Begin(fake.FrontApp(textEdit))
-	summon, err := summons.Current()
-	if err != nil || summon.Source != textEdit {
+// recordingHandoff stands in for the palette: it records each step of a handoff and the window that had the keyboard
+// when the read ran. refuse makes it refuse as a palette that is no longer presented does.
+type recordingHandoff struct {
+	focus  *fake.Focus
+	steps  []string
+	refuse bool
+	during func()
+}
+
+func (h *recordingHandoff) WhileAway(_ context.Context, _ Summon, read func() error) error {
+	if h.refuse {
+		return ErrSummonChanged
+	}
+	h.steps = append(h.steps, "lent")
+	if h.during != nil {
+		h.during()
+	}
+	err := read()
+	h.steps = append(h.steps, "reclaimed")
+	h.focus.SetActive(paletteFocus)
+	return err
+}
+
+// summonsRig is summons over the engine Fix with AI uses, with the palette holding the keyboard.
+type summonsRig struct {
+	set     *fake.Set
+	handoff *recordingHandoff
+	summons *Summons
+}
+
+func newSummonsRig(t *testing.T) summonsRig {
+	t.Helper()
+	set := fake.NewSet()
+	set.Focus.SetActive(paletteFocus)
+	engine := New(Deps{Clock: set.Clock, Clipboard: set.Clipboard, SelectedText: set.SelectedText, Focus: set.Focus,
+		Source: func() platform.FocusTarget { return editorWindow }})
+	engine.reader.marker = func() string { return "__MARKER__" }
+	handoff := &recordingHandoff{focus: set.Focus}
+	summons := NewSummons(engine, handoff, nil)
+	summons.Begin(editorApp, editorWindow)
+	return summonsRig{set: set, handoff: handoff, summons: summons}
+}
+
+func (r summonsRig) read(t *testing.T) (string, error) {
+	t.Helper()
+	summon, err := r.summons.Current()
+	if err != nil {
+		t.Fatal(err)
+	}
+	return r.summons.Read(context.Background(), summon)
+}
+
+// A summon records the app and reads nothing: no gesture, no accessibility read, no clipboard change.
+func TestASummonRecordsTheAppAndReadsNothing(t *testing.T) {
+	r := newSummonsRig(t)
+	_ = r.set.Clipboard.WriteText("keep me")
+	summon, err := r.summons.Current()
+	if err != nil || summon.App != editorApp || summon.Source != editorWindow || summon.DisplayName() != "Editor" {
 		t.Fatalf("Current = %+v, %v", summon, err)
 	}
-	sources.Focus(terminal, "rm -rf ~")
-	if text, err := summons.Read(context.Background(), summon); err != nil || text != "this are fine" {
-		t.Fatalf("Read = %q, %v; want the held field's selection", text, err)
+	if r.set.SelectedText.AccessibleReads() != 0 || len(r.set.SelectedText.Requests()) != 0 || len(r.handoff.steps) != 0 {
+		t.Fatal("the summon read the selection")
 	}
 }
 
-func TestACallBoundToAnEarlierSummonReadsNothing(t *testing.T) {
-	sources := fake.NewSelectionSources()
-	sources.Focus(textEdit, "first")
-	summons := NewSummons(sources)
-	summons.Begin(fake.FrontApp(textEdit))
-	first, err := summons.Current()
-	if err != nil {
-		t.Fatal(err)
+// An app that exposes its selection is read through Accessibility after the keyboard went back to it, and the palette
+// takes the keyboard back after.
+func TestAReadHandsTheKeyboardToTheSourceAndReadsAccessibility(t *testing.T) {
+	r := newSummonsRig(t)
+	_ = r.set.Clipboard.WriteText("keep me")
+	r.set.SelectedText.SelectAccessible("from accessibility")
+	text, err := r.read(t)
+	if err != nil || text != "from accessibility" {
+		t.Fatalf("Read = %q, %v", text, err)
 	}
-	sources.Focus(terminal, "second")
-	summons.Begin(fake.FrontApp(terminal))
-	if second, err := summons.Current(); err != nil || second.Generation == first.Generation {
-		t.Fatalf("summon B = %+v, %v", second, err)
+	if !slices.Equal(r.handoff.steps, []string{"lent", "reclaimed"}) {
+		t.Fatalf("handoff steps %v", r.handoff.steps)
 	}
-	if _, err := summons.Read(context.Background(), first); !errors.Is(err, ErrSummonChanged) {
-		t.Fatalf("Read for summon A after summon B = %v; want ErrSummonChanged", err)
+	if restored := r.set.Focus.Restored(); len(restored) != 1 || restored[0] != editorWindow {
+		t.Fatalf("keyboard given to %v; want the editor's window", restored)
 	}
-	holds := sources.Holds()
-	waitUntil(t, holds[0].Released)
-	if holds[0].Reads() != 0 || holds[1].Reads() != 0 {
-		t.Fatalf("summon A released %v, reads A %d, B %d", holds[0].Released(), holds[0].Reads(), holds[1].Reads())
+	if len(r.set.SelectedText.Requests()) != 0 {
+		t.Fatal("a copy was sent although Accessibility answered")
 	}
-}
-
-func TestTheEndOfASummonRefusesItsCallsAndLetsTheFieldGo(t *testing.T) {
-	sources := fake.NewSelectionSources()
-	sources.Focus(textEdit, "words")
-	summons := NewSummons(sources)
-	summons.Begin(fake.FrontApp(textEdit))
-	summon, err := summons.Current()
-	if err != nil {
-		t.Fatal(err)
-	}
-	summons.End()
-	if _, err := summons.Read(context.Background(), summon); !errors.Is(err, ErrSummonChanged) {
-		t.Fatalf("Read after the summon ended = %v; want ErrSummonChanged", err)
-	}
-	if _, err := summons.Current(); !errors.Is(err, ErrNoRecordedSource) {
-		t.Fatalf("Current after the end = %v; want ErrNoRecordedSource", err)
-	}
-	hold := sources.Holds()[0]
-	waitUntil(t, hold.Released)
-	if hold.Reads() != 0 {
-		t.Fatalf("released %v, reads %d", hold.Released(), hold.Reads())
+	if clip, _ := r.set.Clipboard.ReadText(); clip != "keep me" {
+		t.Fatalf("clipboard = %q", clip)
 	}
 }
 
-func TestAFailedCaptureRefusesWithoutFallingBackToTheApp(t *testing.T) {
-	for cause, want := range map[error]error{
-		platform.ErrNotFound:        ErrNoRecordedSource,
-		platform.ErrConflict:        ErrNoRecordedSource,
-		platform.ErrProtectedTarget: ErrProtectedField,
-		platform.ErrDenied:          ErrSelectionDenied,
-		platform.ErrUnsupported:     ErrNoRecordedSource,
-	} {
-		sources := fake.NewSelectionSources()
-		sources.Fail(cause)
-		summons := NewSummons(sources)
-		summons.Begin(fake.FrontApp(textEdit))
-		if summon, err := summons.Current(); !errors.Is(err, want) {
-			t.Errorf("%v: Current = %+v, %v; want %v", cause, summon, err, want)
-		}
+// The Slack case: the app does not expose its selection, so the copy gesture reads it, and the clipboard comes back.
+func TestAReadFallsBackToTheCopyAndRestoresTheClipboard(t *testing.T) {
+	r := newSummonsRig(t)
+	_ = r.set.Clipboard.WriteText("keep me")
+	r.set.SelectedText.Select("typed in Slack")
+	text, err := r.read(t)
+	if err != nil || text != "typed in Slack" {
+		t.Fatalf("Read = %q, %v", text, err)
+	}
+	if r.set.SelectedText.AccessibleReads() != 1 || len(r.set.SelectedText.Requests()) != 1 {
+		t.Fatalf("accessibility reads %d, copies %d; want one of each", r.set.SelectedText.AccessibleReads(), len(r.set.SelectedText.Requests()))
+	}
+	if clip, _ := r.set.Clipboard.ReadText(); clip != "keep me" {
+		t.Fatalf("clipboard = %q, want the user's text back", clip)
+	}
+	if !slices.Equal(r.handoff.steps, []string{"lent", "reclaimed"}) {
+		t.Fatalf("handoff steps %v", r.handoff.steps)
 	}
 }
 
-func TestAProtectedFieldIsRefusedAtTheRead(t *testing.T) {
-	sources := fake.NewSelectionSources()
-	field := sources.Focus(textEdit, "hunter2")
-	summons := NewSummons(sources)
-	summons.Begin(fake.FrontApp(textEdit))
-	summon, err := summons.Current()
-	if err != nil {
-		t.Fatal(err)
-	}
-	field.Protect()
-	if text, err := summons.Read(context.Background(), summon); !errors.Is(err, ErrProtectedField) || text != "" {
+// A password field is refused before any copy, and the palette still takes the keyboard back.
+func TestAPasswordFieldIsRefusedWithoutACopy(t *testing.T) {
+	r := newSummonsRig(t)
+	r.set.SelectedText.Select("hunter2")
+	r.set.SelectedText.Protect(true)
+	text, err := r.read(t)
+	if !errors.Is(err, ErrProtectedField) || text != "" {
 		t.Fatalf("Read = %q, %v; want ErrProtectedField", text, err)
 	}
+	if len(r.set.SelectedText.Requests()) != 0 || !slices.Equal(r.handoff.steps, []string{"lent", "reclaimed"}) {
+		t.Fatalf("copies %v, handoff %v", r.set.SelectedText.Requests(), r.handoff.steps)
+	}
 }
 
-func TestWithoutASummonNothingIsRecorded(t *testing.T) {
-	summons := NewSummons(fake.NewSelectionSources())
+// A question asked in an ended or later summon reads nothing and gives the keyboard nowhere.
+func TestAnEndedOrChangedSummonReadsNothing(t *testing.T) {
+	for name, change := range map[string]func(*Summons){
+		"ended": func(s *Summons) { s.End() },
+		"changed": func(s *Summons) {
+			s.Begin(platform.WindowApp{PID: 9, Name: "Terminal"}, platform.FocusTarget{Window: "0x900", PID: 9})
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			r := newSummonsRig(t)
+			r.set.SelectedText.Select("from summon A")
+			summon, err := r.summons.Current()
+			if err != nil {
+				t.Fatal(err)
+			}
+			change(r.summons)
+			if text, err := r.summons.Read(context.Background(), summon); !errors.Is(err, ErrSummonChanged) || text != "" {
+				t.Fatalf("Read = %q, %v; want ErrSummonChanged", text, err)
+			}
+			if len(r.handoff.steps) != 0 || len(r.set.SelectedText.Requests()) != 0 || r.set.SelectedText.AccessibleReads() != 0 {
+				t.Fatalf("handoff %v; the selection was read", r.handoff.steps)
+			}
+		})
+	}
+}
+
+// A summon that ends while the keyboard is away drops what was read.
+func TestASummonEndedDuringTheReadDropsTheText(t *testing.T) {
+	r := newSummonsRig(t)
+	r.set.SelectedText.SelectAccessible("late words")
+	r.handoff.during = r.summons.End
+	if text, err := r.read(t); !errors.Is(err, ErrSummonChanged) || text != "" {
+		t.Fatalf("Read = %q, %v; want ErrSummonChanged", text, err)
+	}
+	if r.set.SelectedText.AccessibleReads() != 0 {
+		t.Fatal("the read ran after its summon ended")
+	}
+}
+
+// A palette that is no longer presented refuses the handoff, and nothing is read.
+func TestARefusedHandoffReadsNothing(t *testing.T) {
+	r := newSummonsRig(t)
+	r.set.SelectedText.SelectAccessible("words")
+	r.handoff.refuse = true
+	if _, err := r.read(t); !errors.Is(err, ErrSummonChanged) {
+		t.Fatalf("Read error = %v; want ErrSummonChanged", err)
+	}
+	if r.set.SelectedText.AccessibleReads() != 0 {
+		t.Fatal("the selection was read without the keyboard")
+	}
+}
+
+// Without a recorded app there is no summon to ask about.
+func TestASummonWithoutAnAppIsNotOffered(t *testing.T) {
+	summons := NewSummons(nil, nil, nil)
 	if _, err := summons.Current(); !errors.Is(err, ErrNoRecordedSource) {
-		t.Fatalf("Current = %v", err)
+		t.Fatalf("Current without a summon = %v", err)
 	}
-	if _, err := summons.Read(context.Background(), Summon{Generation: 1}); !errors.Is(err, ErrSummonChanged) {
-		t.Fatalf("Read = %v", err)
-	}
-}
-
-func TestAnotherAppInFrontAtCaptureRefuses(t *testing.T) {
-	sources := fake.NewSelectionSources()
-	sources.Focus(terminal, "rm -rf ~")
-	summons := NewSummons(sources)
-	summons.Begin(fake.FrontApp(textEdit))
+	summons.Begin(platform.WindowApp{}, platform.FocusTarget{})
 	if _, err := summons.Current(); !errors.Is(err, ErrNoRecordedSource) {
-		t.Fatalf("Current = %v; want ErrNoRecordedSource", err)
-	}
-	if holds := sources.Holds(); len(holds) != 0 {
-		t.Fatalf("held %d fields of another app", len(holds))
+		t.Fatalf("Current over no app = %v", err)
 	}
 }
 
-func TestASummonWithoutAnAppInFrontHoldsNothing(t *testing.T) {
-	sources := fake.NewSelectionSources()
-	sources.Focus(textEdit, "words")
-	summons := NewSummons(sources)
-	summons.Begin(platform.WindowApp{})
-	if _, err := summons.Current(); !errors.Is(err, ErrNoRecordedSource) || len(sources.Holds()) != 0 {
-		t.Fatalf("Current = %v, holds %d", err, len(sources.Holds()))
-	}
-}
-
-// A hide ends the summon while a read is stuck in the app: the end returns at once and the late reply is dropped.
-func TestTheEndDoesNotWaitForAReadAndDropsItsReply(t *testing.T) {
-	sources := fake.NewSelectionSources()
-	field := sources.Focus(textEdit, "late words")
-	summons := NewSummons(sources)
-	summons.Begin(fake.FrontApp(textEdit))
-	summon, err := summons.Current()
-	if err != nil {
-		t.Fatal(err)
-	}
-	resume := field.StallReads()
-	defer resume()
-	type outcome struct {
-		text string
-		err  error
-	}
-	read := make(chan outcome, 1)
-	go func() {
-		text, err := summons.Read(context.Background(), summon)
-		read <- outcome{text, err}
-	}()
-	waitUntil(t, func() bool { return sources.Holds()[0].Reads() == 1 })
-
-	ended := make(chan struct{})
-	go func() {
-		summons.End()
-		close(ended)
-	}()
-	select {
-	case <-ended:
-	case <-time.After(time.Second):
-		t.Fatal("End waited for the stuck read")
-	}
-	resume()
-	if result := <-read; result.text != "" || !errors.Is(result.err, ErrSummonChanged) {
-		t.Fatalf("Read = %q, %v; want the reply dropped", result.text, result.err)
-	}
-	waitUntil(t, func() bool { return sources.Holds()[0].Released() })
-}
-
-func waitUntil(t *testing.T, done func() bool) {
-	t.Helper()
-	deadline := time.Now().Add(2 * time.Second)
-	for !done() {
-		if time.Now().After(deadline) {
-			t.Fatal("timed out")
-		}
-		time.Sleep(time.Millisecond)
+// The namer names the window for the question.
+func TestTheNamerNamesTheWindow(t *testing.T) {
+	summons := NewSummons(nil, nil, func(_ context.Context, s Summon) Summon {
+		s.WindowTitle = "Draft.txt"
+		return s
+	})
+	summons.Begin(editorApp, editorWindow)
+	if summon, err := summons.Current(); err != nil || summon.WindowTitle != "Draft.txt" {
+		t.Fatalf("Current = %+v, %v", summon, err)
 	}
 }

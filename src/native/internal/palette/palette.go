@@ -143,7 +143,9 @@ type Palette struct {
 	// hide, because an action that chooses where the keyboard goes clears returnTo first.
 	summoned *platform.FocusTarget
 	// shows counts the times the palette was shown, so a delayed dismissal can tell it was shown again.
-	shows         int
+	shows int
+	// hides counts the hides by any route, so a keyboard lent away is not taken back after the summon ended.
+	hides         int
 	revealFrame   int
 	revealWaiting bool
 	// announcedNotice is the alert assistive technology was last told about.

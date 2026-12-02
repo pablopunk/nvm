@@ -5,7 +5,7 @@ import "strings"
 // Offers says which conversation tools outside programs this computer offers, so the prompt and the capability index
 // name only those.
 type Offers struct {
-	// SelectionRead is read_selection: the computer can read the selection of the text field the palette held.
+	// SelectionRead is read_selection: the computer can read the selection of the app the palette opened over.
 	SelectionRead bool
 	// ScreenRead is read_screen: the computer can capture the window the palette opened over and read its text.
 	ScreenRead bool

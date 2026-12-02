@@ -163,9 +163,12 @@ type App struct {
 	menuCancel  context.CancelFunc
 	pasteLeases *leasedPaster
 	aiWarm      *aiWarmup
-	// selectionSummons holds the text field each summon opened over (selection_source.go).
+	// selectionSummons records the app each summon opened over (selection_source.go); selectionEngine is the one
+	// selection reader Fix with AI, the extension API and read_selection share (extension_selection.go).
 	selectionSummons     *selection.Summons
 	selectionSummonsOnce sync.Once
+	selectionEngine      *selection.Engine
+	selectionEngineOnce  sync.Once
 	// screenTextSummons records the window each summon opened over (screen_source.go).
 	screenTextSummons *screentext.Summons
 	screenSummonsOnce sync.Once

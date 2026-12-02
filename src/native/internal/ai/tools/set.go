@@ -13,7 +13,7 @@ type Deps struct {
 	FS        platform.FS
 	Shell     platform.Shell
 	Clipboard platform.Clipboard
-	// Selection is the selected text of the text field the palette held when it opened, or nil where this computer
+	// Selection is the selected text of the app the palette opened over, or nil where this computer
 	// cannot read it; read_selection is offered only when it is set.
 	Selection Selection
 	// Screen is the text of the window the palette opened over, or nil where this computer cannot read it; read_screen

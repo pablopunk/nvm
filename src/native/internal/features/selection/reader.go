@@ -37,15 +37,17 @@ func NewReader(clock platform.Clock, clip platform.Clipboard, selection platform
 // Read returns the text selected in source, or "" when nothing was selected. The OS accessibility API answers first,
 // without touching the clipboard; an app that does not expose its selection (Electron apps such as Slack often do
 // not) is read through the copy gesture, and the clipboard is put back as it was. A clipboard without full snapshot
-// support refuses rich content it could not preserve.
+// support refuses rich content it could not preserve. A password or secure field is refused with ErrProtectedField
+// before any copy reaches it, where the OS can tell one.
 func (r *Reader) Read(source platform.FocusTarget) (text string, err error) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	if err := restoreSource(r.clock, r.focus, source); err != nil {
 		return "", err
 	}
-	if text := r.readAccessible(); text != "" {
-		return text, nil
+	text, err = r.readAccessible()
+	if text != "" || err != nil {
+		return text, err
 	}
 	snapshot, err := r.snapshot()
 	if err != nil {
@@ -57,23 +59,35 @@ func (r *Reader) Read(source platform.FocusTarget) (text string, err error) {
 		return "", err
 	}
 	if err := r.selection.CopySelection(""); err != nil {
-		return "", err
+		return "", protectedFieldError(err)
 	}
 	return r.awaitCopy(marker, &snapshot)
 }
 
-// readAccessible asks the accessibility API for the selection. Any failure is an empty answer: the copy gesture runs
-// next and reports what is still wrong, such as a missing permission.
-func (r *Reader) readAccessible() string {
+// readAccessible asks the accessibility API for the selection. A password field refuses the whole read, so no copy
+// gesture reaches it. Any other failure is an empty answer: the copy gesture runs next and reports what is still
+// wrong, such as a missing permission.
+func (r *Reader) readAccessible() (string, error) {
 	accessible, ok := r.selection.(platform.AccessibleSelection)
 	if !ok {
-		return ""
+		return "", nil
 	}
 	text, err := accessible.ReadAccessibleSelection()
-	if err != nil {
-		return ""
+	if errors.Is(err, platform.ErrProtectedTarget) {
+		return "", ErrProtectedField
 	}
-	return text
+	if err != nil {
+		return "", nil
+	}
+	return text, nil
+}
+
+// protectedFieldError says, in the user's words, that a copy gesture refused a password field.
+func protectedFieldError(err error) error {
+	if errors.Is(err, platform.ErrProtectedTarget) {
+		return ErrProtectedField
+	}
+	return err
 }
 
 // keyboardWait bounds the wait for the OS to report the source window as active after the keyboard is given back.

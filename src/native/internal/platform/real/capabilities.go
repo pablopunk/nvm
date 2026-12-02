@@ -64,9 +64,6 @@ func capabilitiesFor(goos string, getenv func(string) string, hasTool func(strin
 	if selectionCopySupported(goos, getenv, hasTool) {
 		supported = append(supported, platform.CapabilitySelectionCopy)
 	}
-	if goos == "darwin" {
-		supported = append(supported, platform.CapabilitySelectionTargetedRead)
-	}
 	supported = append(supported, platform.CapabilityWindowAlwaysOnTop)
 	if goos != "windows" {
 		supported = append(supported, platform.CapabilityWindowAllSpaces)

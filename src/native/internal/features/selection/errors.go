@@ -38,3 +38,8 @@ var ErrSourceChanged = errors.New("The focused window changed, so nothing was un
 //
 //lint:ignore ST1005 user-facing copy, shown as written
 var ErrConcealedContent = errors.New("This clipboard cannot keep this content out of history, so nothing was pasted")
+
+// ErrProtectedField is returned for a password or secure field: its text is never read or copied.
+//
+//lint:ignore ST1005 user-facing copy, shown as written
+var ErrProtectedField = errors.New("The selected field is a password field, so nothing was read")

@@ -15,6 +15,7 @@ const (
 	helperExitNoSelection   = 3
 	helperExitNotFrontmost  = 4
 	helperExitModifiersHeld = 5
+	helperExitProtected     = 6
 )
 
 // macSelectionTarget is the pid of the app in front, the process both operations act on. Nevermind itself is never a
@@ -53,6 +54,8 @@ func macSelectionCall(ctx context.Context, helper platform.Helper, binary, opera
 		return nil, fmt.Errorf("the source app lost focus: %w", platform.ErrConflict)
 	case helperExitModifiersHeld:
 		return nil, fmt.Errorf("the shortcut's modifier keys were still held: %w", platform.ErrConflict)
+	case helperExitProtected:
+		return nil, fmt.Errorf("selected text %s refused a password field: %w", operation, platform.ErrProtectedTarget)
 	}
 	return nil, fmt.Errorf("selected-text %s failed with status %d", operation, result.ExitCode)
 }

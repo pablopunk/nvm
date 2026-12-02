@@ -69,6 +69,7 @@ func TestSelectionHelperExitCodesBecomePortErrors(t *testing.T) {
 		helperExitDenied:        platform.ErrDenied,
 		helperExitNotFrontmost:  platform.ErrConflict,
 		helperExitModifiersHeld: platform.ErrConflict,
+		helperExitProtected:     platform.ErrProtectedTarget,
 	}
 	for code, want := range tests {
 		helper := scriptedSelection(t, 777, fake.HelperScript{ExitCode: code})

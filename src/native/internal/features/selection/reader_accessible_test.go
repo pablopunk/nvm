@@ -92,3 +92,22 @@ func TestReadRestoresAnEmptyClipboard(t *testing.T) {
 		t.Fatalf("clipboard = %q, want empty", got)
 	}
 }
+
+// TestReadRefusesAPasswordFieldWithoutACopy: a password field ends the read at the accessibility answer, so no copy
+// gesture reaches it and the clipboard is never touched.
+func TestReadRefusesAPasswordFieldWithoutACopy(t *testing.T) {
+	r := newReaderRig(t, nil)
+	_ = r.set.Clipboard.WriteText("keep me")
+	r.set.SelectedText.Select("hunter2")
+	r.set.SelectedText.Protect(true)
+
+	if got, err := r.reader.Read(fixSource); !errors.Is(err, ErrProtectedField) || got != "" {
+		t.Fatalf("Read = %q, %v; want ErrProtectedField", got, err)
+	}
+	if reqs := r.set.SelectedText.Requests(); len(reqs) != 0 {
+		t.Fatalf("copy gestures = %v, want none on a password field", reqs)
+	}
+	if got := clipboardText(t, r); got != "keep me" {
+		t.Fatalf("clipboard = %q, want it untouched", got)
+	}
+}

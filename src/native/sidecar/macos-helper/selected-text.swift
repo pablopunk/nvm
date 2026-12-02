@@ -3,6 +3,7 @@ import ApplicationServices
 import Foundation
 
 private let noSelectionExitCode: Int32 = 3
+private let protectedFieldExitCode: Int32 = 6
 
 func fail(_ message: String, code: Int32 = 1) -> Never {
   FileHandle.standardError.write(Data("\(message)\n".utf8))
@@ -110,10 +111,38 @@ private func selectedTextFromRange(
   return String(utf16[start..<end])
 }
 
-func selectedText(_ element: AXUIElement) -> String? {
+private func isSecureField(_ element: AXUIElement) -> Bool {
   let role = attribute(element, kAXRoleAttribute as CFString) as? String
   let subrole = attribute(element, kAXSubroleAttribute as CFString) as? String
-  if role == "AXSecureTextField" || subrole == (kAXSecureTextFieldSubrole as String) {
+  return role == "AXSecureTextField" || subrole == (kAXSecureTextFieldSubrole as String)
+}
+
+/// The focused element of the app, or any element it delegates focus to, is
+/// a password field: its text is never read and no copy is sent to it.
+private func focusedHierarchyIsSecure(_ app: AXUIElement) -> Bool {
+  guard var current = element(attribute(app, kAXFocusedUIElementAttribute as CFString)) else {
+    return false
+  }
+  for _ in 0..<8 {
+    if isSecureField(current) { return true }
+    guard let focused = element(
+      attribute(current, kAXFocusedUIElementAttribute as CFString)
+    ) else {
+      return false
+    }
+    current = focused
+  }
+  return false
+}
+
+private func refuseSecureField(_ app: AXUIElement) {
+  if focusedHierarchyIsSecure(app) {
+    fail("The focused field is a password field", code: protectedFieldExitCode)
+  }
+}
+
+func selectedText(_ element: AXUIElement) -> String? {
+  if isSecureField(element) {
     return nil
   }
 
@@ -214,6 +243,7 @@ func readSelection(pid: pid_t) -> Never {
     kCFBooleanTrue
   )
 
+  refuseSecureField(app)
   for attempt in 0..<2 {
     if
       NSWorkspace.shared.frontmostApplication?.processIdentifier == pid,
@@ -260,6 +290,7 @@ func copySelection(pid: pid_t) -> Never {
   guard waitForModifiersReleased() else {
     fail("Shortcut modifier keys are still held", code: 5)
   }
+  refuseSecureField(AXUIElementCreateApplication(pid))
   guard let source = CGEventSource(stateID: .hidSystemState) else {
     fail("Could not create keyboard event source")
   }
