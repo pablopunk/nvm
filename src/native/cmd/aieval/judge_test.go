@@ -95,3 +95,20 @@ func TestASelectionRequestNeedsAnAdmittedReadSelectionCall(t *testing.T) {
 		t.Fatal("a reply that ran a program passed")
 	}
 }
+
+// A chained accessor counts only when the method is called on ctx.Desktop().Files() itself.
+func TestAChainedAccessorMustLeadBackToTheContext(t *testing.T) {
+	trash := programRequest("Move ~/Downloads/old.pdf to the Trash", "Desktop().Files", "Trash")
+	if !judge(trash, []recordedCall{admittedProgram(`return nil, ctx.Desktop().Files().Trash("~/Downloads/old.pdf")`)}, "") {
+		t.Fatal("a program calling ctx.Desktop().Files().Trash failed")
+	}
+	for name, code := range map[string]string{
+		"skips Desktop":       `return nil, ctx.Files().Trash("~/a")`,
+		"uses another object": `f := ctx.Desktop(); return nil, f.Files().Trash("~/a")`,
+		"writes instead":      `_, err := ctx.Desktop().Files().WriteText("~/a", "x", false); return nil, err`,
+	} {
+		if judge(trash, []recordedCall{admittedProgram(code)}, "") {
+			t.Errorf("a program that %s passed: %q", name, code)
+		}
+	}
+}

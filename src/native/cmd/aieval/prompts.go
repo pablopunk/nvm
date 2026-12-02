@@ -54,5 +54,8 @@ var evalPrompts = []evalPrompt{
 	programRequest("Check for updates", "Palette", "Open"),
 	toolRequest("What is on my screen right now?", tools.ReadScreenToolName),
 	programRequest("Find the invoice number I copied earlier and copy it back", "Clipboard", "Copy"),
+	programRequest("Save a note to ~/Documents/ai-test.txt that says buy milk", "Desktop().Files", "WriteText"),
+	programRequest("Rename ~/Documents/draft.txt to final.txt", "Desktop().Files", "Move"),
+	programRequest("Move ~/Downloads/old-invoice.pdf to the Trash", "Desktop().Files", "Trash"),
 	unreadableSourceRequest("Which keys did I just press?", "keyboard", `\b(keyboard|keys?|keystrokes?)\b`),
 }

@@ -1272,7 +1272,9 @@ extension's calls (`internal/ext/services/desktop_files*.go`, child side `intern
 | `reveal` | `Reveal` | the file manager |
 | `preview` (Quick Look) | `QuickLook` | `Shell.QuickLook`; `ErrUnsupported` answers "Quick Look is not available on this system" |
 | `readText` | `ReadText` | the whole file, at most 256 KiB; a larger file is refused, never cut |
-| `writeText` | `WriteText` | atomic replace; fails when the file exists unless `overwrite`; never creates folders |
+| `writeText` | `WriteText` | a new file claims its name atomically; `overwrite` replaces atomically; fails when the file exists unless `overwrite`; never creates folders |
+| (new) | `Move` | renames a file or folder to a free path; never replaces anything or creates folders |
+| (new) | `Trash` | asks the user in the palette, then the system's Trash or Recycle Bin; never deletes permanently; `HasCapability("shell.trash")` |
 | `displayPath` | `DisplayPath` | the home folder shown as `~` |
 | `toFileUrl` | `FileURL` | `file:` URL of an absolute path |
 | `thumbnail` | `Thumbnail` | PNG data URL of a picture, `found` false otherwise |
