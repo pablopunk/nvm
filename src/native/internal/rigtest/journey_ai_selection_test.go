@@ -4,50 +4,62 @@ package rigtest
 
 import (
 	"os"
-	"strings"
+	"path/filepath"
 	"testing"
 
 	"github.com/pablopunk/nvm/native/internal/fixtures"
 )
 
-// The selection journey asks the built-in AI about text selected in another window on the rig's X11 desktop. Linux
-// cannot tie a selection to the window the palette opened over, so this computer omits the targeted selection read:
-// the request offers no read_selection tool and says the selected text cannot be read, and a model that calls it
-// anyway gets an unknown-tool failure, with no question and no text read.
+// The selection journey asks the built-in AI about text selected in mousepad, an app that exposes no selection to
+// Accessibility on X11, so the read goes through the copy gesture Fix with AI uses. The question names the app; after
+// a click on Allow the palette hands the keyboard back to mousepad, copies the selection, puts the user's clipboard
+// back and comes back over the same chat with the keyboard in its composer, where a follow-up question is typed.
 
 const (
+	selectionFile      = "selection.txt"
+	selectionWindow    = "selection\\.txt"
 	selectionInput     = "this are my selected sentence"
-	selectionAnswered  = "SELECTION-NOT-OFFERED-MARK"
-	selectionNotReadAs = "No tool reads the selected text"
+	selectionClipboard = "rig clipboard kept by the selection read"
+	selectionAsked     = "Read the text selected in"
+	selectionAnswered  = "SELECTION-READ-MARK"
+	selectionFollowUp  = "FOLLOW-UP-MARK"
 )
 
-// selectionScript calls read_selection although the request did not offer it, then answers.
+// selectionScript calls read_selection, answers, then answers the follow-up question.
 func selectionScript() []fixtures.ScriptedReply {
 	call := fixtures.ToolCall{ID: "call_read_selection", Name: "read_selection", Arguments: []string{"{}"}}
-	return scriptOf([]fixtures.ScriptedReply{fixtures.ToolCallReply("", call), fixtures.TextReply(selectionAnswered)})
+	return scriptOf(
+		[]fixtures.ScriptedReply{fixtures.ToolCallReply("", call), fixtures.TextReply(selectionAnswered)},
+		answerTurn(selectionFollowUp),
+	)
 }
 
-// TestJourneyAIDoesNotOfferTheSelectionWhereItCannotBeRead selects the text of a floating note, a window the rig box
-// has, opens the palette over it and asks about the selection.
-func TestJourneyAIDoesNotOfferTheSelectionWhereItCannotBeRead(t *testing.T) {
+// TestJourneyAIReadsTheSelectionOfAnAppWithoutAccessibility is the journey described above.
+func TestJourneyAIReadsTheSelectionOfAnAppWithoutAccessibility(t *testing.T) {
 	app, fake := launchSignedInWithScript(t, "", selectionScript())
-	createNoteWith(t, app, selectionInput)
+	must(t, app.ClipboardSet(selectionClipboard))
+	file := filepath.Join(t.TempDir(), selectionFile)
+	writeFile(t, file, selectionInput+"\n", 0o644)
 	display := os.Getenv("DISPLAY")
-	note := waitForWindowID(t, display, j21FloatingTitle)
-	must(t, activateWindow(display, note))
-	must(t, app.Key("ctrl+a"))
+	startEditor(t, file)
+	window := waitForWindowMatching(t, display, selectionWindow)
+	focusEditor(t, display, window)
+	must(t, editorKey(display, "ctrl+a"))
 
 	askFirstQuestion(t, app, "Is my selected text alright?")
-	waitForTurnEnd(t, app, selectionAnswered)
-	shoot(t, app, "ai-selection-not-offered")
-
-	bodies := chatRequestBodies(fake)
-	if len(bodies) == 0 {
-		t.Fatal("the fake backend received no chat request")
-	}
-	if first := bodies[0]; !strings.Contains(first, selectionNotReadAs) || strings.Contains(first, `"name":"read_selection"`) {
-		t.Fatalf("the first request offers read_selection or does not say the selection cannot be read: %q", tailOf(first, 600))
-	}
-	modelReceived(t, fake, "read_selection is not a registered tool")
+	waitForApproval(t, app, selectionAsked)
 	modelNeverReceived(t, fake, selectionInput)
+	shoot(t, app, "ai-selection-1-asked")
+
+	allowApproval(t, app)
+	waitForTurnEnd(t, app, selectionAnswered)
+	modelReceived(t, fake, selectionInput)
+	waitClipboardEquals(t, app, selectionClipboard)
+	_, err := app.WaitPalette(elementWait, "presented again with the keyboard", isVisibleAndFocused)
+	must(t, err)
+	shoot(t, app, "ai-selection-2-read")
+
+	askFollowUp(t, app, "Thanks")
+	waitForTurnEnd(t, app, selectionFollowUp)
+	shoot(t, app, "ai-selection-3-same-chat")
 }
