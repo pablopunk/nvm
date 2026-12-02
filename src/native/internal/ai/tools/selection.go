@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"strings"
 	"unicode/utf8"
 
 	"github.com/pablopunk/nvm/native/internal/ai/agent"
@@ -107,8 +108,8 @@ func (s selectionTools) prepareReplace(args json.RawMessage) (agent.Prepared, er
 		return agent.Prepared{}, err
 	}
 	return agent.Prepared{
-		Input: "Replace the text selected in " + agent.VisiblePayload(source.DisplayName()) + "?" + checkedTarget(source) +
-			" New text:\n" + agent.VisiblePayload(in.Text),
+		Input: "Replace the text selected in " + agent.VisiblePayload(source.DisplayName()) + " with:\n" +
+			agent.VisiblePayload(in.Text) + newlineBefore(strings.TrimSpace(checkedTarget(source))),
 		Target: "selection|" + sourceKey(source) + "|" + selection.DigestOf(in.Text),
 		Run:    s.replaceWith(in.Text),
 	}, nil
@@ -153,6 +154,14 @@ func checkedTarget(source platform.SelectionSource) string {
 		return " Nevermind checks its window, not the text field."
 	}
 	return " Nevermind checks the app, not its window or text field."
+}
+
+// newlineBefore puts note on a line of its own, or adds nothing for an empty note.
+func newlineBefore(note string) string {
+	if note == "" {
+		return ""
+	}
+	return "\n" + note
 }
 
 func sourceKey(source platform.SelectionSource) string {

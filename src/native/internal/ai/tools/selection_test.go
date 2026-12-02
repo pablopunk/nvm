@@ -126,7 +126,7 @@ func TestReplacingAsksWithTheWholeTextAndWritesThatText(t *testing.T) {
 	r := newSelectionRig(t, sel)
 	long := strings.Repeat("This is fine. ", 40)
 	asked, ends := r.turnEvents(true, callTurn("c1", "replace_selection", map[string]any{"text": long}))
-	if len(asked) != 1 || !strings.HasPrefix(asked[0], "Replace the text selected in Editor? New text:\n") || !strings.HasSuffix(asked[0], long) {
+	if len(asked) != 1 || !strings.HasPrefix(asked[0], "Replace the text selected in Editor with:\n") || !strings.HasSuffix(asked[0], long) {
 		t.Fatalf("asked %q; want the whole new text", asked)
 	}
 	if strings.Contains(asked[0], "checks") {
@@ -148,5 +148,14 @@ func TestARefusedOrFailedReplacementLeavesTheSelection(t *testing.T) {
 	_, ends := r.turnEvents(true, callTurn("c2", "replace_selection", map[string]any{"text": "new"}))
 	if len(ends) != 1 || !strings.Contains(ends[0].Result, selection.ErrSelectionChanged.Error()) {
 		t.Fatalf("ends = %+v; want the changed-selection message", ends)
+	}
+}
+
+func TestAReplacementQuestionShowsTheTextFirstAndThenWhatCannotBeChecked(t *testing.T) {
+	r := newSelectionRig(t, &recordingSelection{source: editorSource, known: true})
+	asked, _ := r.turnEvents(false, callTurn("c1", "replace_selection", map[string]any{"text": "This is fine."}))
+	want := "Replace the text selected in Editor with:\nThis is fine.\nNevermind checks its window, not the text field."
+	if len(asked) != 1 || asked[0] != want {
+		t.Fatalf("asked %q; want %q", asked, want)
 	}
 }

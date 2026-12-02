@@ -104,7 +104,7 @@ func (p *App) aiSelection() tools.Selection {
 			Clock:        p.ports.Clock,
 			Clipboard:    p.ports.Clipboard,
 			SelectedText: p.ports.SelectedText,
-			Paster:       p.ports.Paster,
+			Paster:       p.pasterForAVisitedSource(),
 			Focus:        p.focusOption(),
 			Sources:      p.ports.SelectionSources,
 			Recorded:     p.summonSource.load,
@@ -112,6 +112,16 @@ func (p *App) aiSelection() tools.Selection {
 		})
 	}
 	return p.summonSource.ai
+}
+
+// pasterForAVisitedSource is the paste port for a source that has the keyboard while the palette stays open. The
+// lease's rule that the palette is hidden gives way to the targeted selection's own check, made just before the paste,
+// that the recorded window has the keyboard.
+func (p *App) pasterForAVisitedSource() platform.Paster {
+	if p.pasteLeases != nil {
+		return p.pasteLeases.inner
+	}
+	return p.ports.Paster
 }
 
 // keepPaletteOpenWhileAway runs run while the keyboard visits the source app, with the palette kept open.

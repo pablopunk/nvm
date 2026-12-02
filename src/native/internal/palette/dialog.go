@@ -28,6 +28,7 @@ func (p *Palette) dialogClosed() {
 	if p.dialogs.Add(-1) != 0 || p.win == nil {
 		return
 	}
+	p.keyboardReturns.Add(1)
 	p.win.Update(func() {
 		if p.win.IsVisible() {
 			p.win.Focus()
