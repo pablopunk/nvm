@@ -12,15 +12,38 @@ import (
 	"github.com/pablopunk/nvm/native/internal/platform/fake"
 )
 
-var editorSource = platform.SelectionSource{AppName: "Editor", AppID: "editor", PID: 7, LaunchedAt: "1", WindowTitle: "Draft.txt"}
+var (
+	editorApp    = platform.WindowApp{PID: 7, BundleID: "editor", Name: "Editor"}
+	editorWindow = platform.FocusTarget{Window: "0x700", PID: 7}
+)
 
-// summonsOver is a palette summon over a fake field holding text.
-func summonsOver(text string) (*selection.Summons, *fake.SelectionSources) {
-	sources := fake.NewSelectionSources()
-	sources.Focus(editorSource, text)
-	summons := selection.NewSummons(sources)
-	summons.Begin(fake.FrontApp(editorSource))
-	return summons, sources
+// paletteAway stands in for the palette's handoff: it counts the reads it let run.
+type paletteAway struct{ reads int }
+
+func (p *paletteAway) WhileAway(_ context.Context, _ selection.Summon, read func() error) error {
+	p.reads++
+	return read()
+}
+
+// selectionWorld is a palette summon over an editor whose selected text the fake copy gesture puts on the clipboard.
+type selectionWorld struct {
+	set     *fake.Set
+	away    *paletteAway
+	summons *selection.Summons
+}
+
+func summonsOver(text string) selectionWorld {
+	set := fake.NewSet()
+	set.SelectedText.Select(text)
+	engine := selection.New(selection.Deps{Clock: set.Clock, Clipboard: set.Clipboard, SelectedText: set.SelectedText,
+		Focus: set.Focus, Source: func() platform.FocusTarget { return editorWindow }})
+	away := &paletteAway{}
+	summons := selection.NewSummons(engine, away, func(_ context.Context, summon selection.Summon) selection.Summon {
+		summon.Window, summon.WindowTitle = "7:700", "Draft.txt"
+		return summon
+	})
+	summons.Begin(editorApp, editorWindow)
+	return selectionWorld{set: set, away: away, summons: summons}
 }
 
 func newSelectionRig(t *testing.T, sel Selection) *rig {
@@ -62,8 +85,8 @@ func answer(allow bool) func() bool { return func() bool { return allow } }
 func readCall() agent.ScriptedTurn { return callTurn("c1", ReadSelectionToolName, map[string]any{}) }
 
 func TestReadingTheSelectionAsksNamingTheAppAndWindowThenMarksTheTurnPrivate(t *testing.T) {
-	summons, _ := summonsOver("this are fine")
-	r := newSelectionRig(t, summons)
+	world := summonsOver("this are fine")
+	r := newSelectionRig(t, world.summons)
 	asked, ends := r.turnEvents(answer(true), readCall())
 	if want := "Read the text selected in Editor, window “Draft.txt”?"; len(asked) != 1 || asked[0] != want {
 		t.Fatalf("asked %q; want %q", asked, want)
@@ -71,19 +94,22 @@ func TestReadingTheSelectionAsksNamingTheAppAndWindowThenMarksTheTurnPrivate(t *
 	if len(ends) != 1 || !ends[0].Private || !strings.Contains(ends[0].Result, "this are fine") {
 		t.Fatalf("ends = %+v; want one private result holding the selection", ends)
 	}
+	if world.away.reads != 1 {
+		t.Fatalf("the palette gave the keyboard away %d times; want once", world.away.reads)
+	}
 }
 
 func TestNothingIsReadBeforeTheUserAllows(t *testing.T) {
-	summons, sources := summonsOver("secret")
-	r := newSelectionRig(t, summons)
+	world := summonsOver("secret")
+	r := newSelectionRig(t, world.summons)
 	_, ends := r.turnEvents(func() bool {
-		if reads := sources.Holds()[0].Reads(); reads != 0 {
-			t.Errorf("the selection was read %d times before the answer", reads)
+		if world.away.reads != 0 || len(world.set.SelectedText.Requests()) != 0 {
+			t.Errorf("the selection was read before the answer")
 		}
 		return false
 	}, readCall())
-	if reads := sources.Holds()[0].Reads(); reads != 0 {
-		t.Fatalf("a refused read read the selection %d times", reads)
+	if world.away.reads != 0 || len(world.set.SelectedText.Requests()) != 0 || world.set.SelectedText.AccessibleReads() != 0 {
+		t.Fatal("a refused read read the selection")
 	}
 	if len(ends) != 1 || strings.Contains(ends[0].Result, "secret") {
 		t.Fatalf("ends = %+v", ends)
@@ -91,54 +117,49 @@ func TestNothingIsReadBeforeTheUserAllows(t *testing.T) {
 }
 
 func TestAnApprovalForOneSummonIsRefusedAfterTheNext(t *testing.T) {
-	summons, sources := summonsOver("from summon A")
-	r := newSelectionRig(t, summons)
+	world := summonsOver("from summon A")
+	r := newSelectionRig(t, world.summons)
 	_, ends := r.turnEvents(func() bool {
-		terminal := platform.SelectionSource{AppName: "Terminal", AppID: "terminal", PID: 9, LaunchedAt: "2"}
-		sources.Focus(terminal, "from summon B")
-		summons.Begin(fake.FrontApp(terminal))
+		world.summons.Begin(platform.WindowApp{PID: 9, Name: "Terminal"}, platform.FocusTarget{Window: "0x900", PID: 9})
 		return true
 	}, readCall())
 	if len(ends) != 1 || ends[0].Status != agent.CallFailed || !strings.Contains(ends[0].Result, selection.ErrSummonChanged.Error()) {
 		t.Fatalf("ends = %+v; want the summon-changed refusal", ends)
 	}
-	for i, hold := range sources.Holds() {
-		if hold.Reads() != 0 {
-			t.Fatalf("hold %d was read", i)
-		}
+	if world.away.reads != 0 || len(world.set.SelectedText.Requests()) != 0 {
+		t.Fatal("a read for an earlier summon reached an app")
 	}
 }
 
 func TestAProtectedFieldIsRefusedAfterTheApproval(t *testing.T) {
-	sources := fake.NewSelectionSources()
-	sources.Focus(editorSource, "hunter2").Protect()
-	summons := selection.NewSummons(sources)
-	summons.Begin(fake.FrontApp(editorSource))
-	r := newSelectionRig(t, summons)
+	world := summonsOver("hunter2")
+	world.set.SelectedText.Protect(true)
+	r := newSelectionRig(t, world.summons)
 	asked, ends := r.turnEvents(answer(true), readCall())
 	if len(asked) != 1 || len(ends) != 1 || ends[0].Status != agent.CallFailed || strings.Contains(ends[0].Result, "hunter2") {
 		t.Fatalf("asked %q, ends %+v; want a refusal that holds no text", asked, ends)
 	}
+	if !strings.Contains(ends[0].Result, selection.ErrProtectedField.Error()) || len(world.set.SelectedText.Requests()) != 0 {
+		t.Fatalf("result %q; copies %v", ends[0].Result, world.set.SelectedText.Requests())
+	}
 }
 
-func TestAFailedCaptureFailsBeforeAsking(t *testing.T) {
-	sources := fake.NewSelectionSources()
-	sources.Fail(platform.ErrNotFound)
-	summons := selection.NewSummons(sources)
-	summons.Begin(fake.FrontApp(editorSource))
-	r := newSelectionRig(t, summons)
+func TestNoRecordedAppFailsBeforeAsking(t *testing.T) {
+	world := summonsOver("words")
+	world.summons.End()
+	r := newSelectionRig(t, world.summons)
 	asked, ends := r.turnEvents(answer(true), readCall())
 	if len(asked) != 0 || len(ends) != 1 || ends[0].Status != agent.CallFailed {
 		t.Fatalf("asked %q, ends %+v; want a failure before any question", asked, ends)
 	}
 	if !strings.Contains(ends[0].Result, selection.ErrNoRecordedSource.Error()) {
-		t.Fatalf("result %q does not say no field was recorded", ends[0].Result)
+		t.Fatalf("result %q does not say no app was recorded", ends[0].Result)
 	}
 }
 
 func TestReadSelectionIsOfferedOnlyWhereTheSelectionCanBeRead(t *testing.T) {
-	summons, _ := summonsOver("")
-	for name, sel := range map[string]Selection{"supported": summons, "unsupported": nil} {
+	world := summonsOver("")
+	for name, sel := range map[string]Selection{"supported": world.summons, "unsupported": nil} {
 		r := newSelectionRig(t, sel)
 		tool, offered := r.set.Tools.Lookup(ReadSelectionToolName)
 		if offered != (sel != nil) {

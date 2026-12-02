@@ -1,6 +1,6 @@
 // Package selection reads the text selected in the app the palette was summoned from, replaces it there and sends
 // the undo gesture to that app. It is the one place the copy, paste and clipboard save-and-restore rules live, so
-// the extension API and the AI commands share them.
+// the extension API, the AI commands and the built-in AI's read_selection share them.
 //
 // Layer: features. The package imports platform, safego and the standard library.
 package selection
@@ -38,3 +38,24 @@ var ErrSourceChanged = errors.New("The focused window changed, so nothing was un
 //
 //lint:ignore ST1005 user-facing copy, shown as written
 var ErrConcealedContent = errors.New("This clipboard cannot keep this content out of history, so nothing was pasted")
+
+// ErrProtectedField is returned for a password or secure field: its text is never read or copied.
+//
+//lint:ignore ST1005 user-facing copy, shown as written
+var ErrProtectedField = errors.New("The selected field is a password field, so nothing was read")
+
+// ErrClipboardChanged is returned when the clipboard changed during a read in a way Nevermind cannot attribute to the
+// read's own copy, such as a copy of the user's. Nothing is read and that clipboard is left as it is.
+//
+//lint:ignore ST1005 user-facing copy, shown as written
+var ErrClipboardChanged = errors.New("The clipboard changed while the selection was read, so nothing was read. Ask again")
+
+// ErrCopiedNoText is returned when the copy put something other than text on the clipboard, such as an image.
+//
+//lint:ignore ST1005 user-facing copy, shown as written
+var ErrCopiedNoText = errors.New("The selection is not text, so nothing was read")
+
+// ErrFieldUnverified is returned when Nevermind cannot check the app, window and field a read was approved for.
+//
+//lint:ignore ST1005 user-facing copy, shown as written
+var ErrFieldUnverified = errors.New("Nevermind could not check the app, window and field this read was allowed for, so nothing was read")

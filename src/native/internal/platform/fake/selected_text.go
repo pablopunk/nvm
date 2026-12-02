@@ -31,11 +31,15 @@ type SelectedText struct {
 	accessible      string
 	accessibleReads int
 	modifiersHeld   bool
+	protected       bool
+
+	guarded guardedState
 }
 
 var (
 	_ platform.SelectedText        = (*SelectedText)(nil)
 	_ platform.AccessibleSelection = (*SelectedText)(nil)
+	_ platform.GuardedSelection    = (*SelectedText)(nil)
 )
 
 // NewSelectedText returns a selection that copies onto clip.
@@ -62,6 +66,9 @@ func (s *SelectedText) CopySelection(expectedAppID string) error {
 	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	if s.protected {
+		return fmt.Errorf("copy refused a password field: %w", platform.ErrProtectedTarget)
+	}
 	s.requests = append(s.requests, expectedAppID)
 	if s.modifiersHeld {
 		return fmt.Errorf("the shortcut's modifier keys were still held: %w", platform.ErrConflict)
@@ -79,6 +86,14 @@ func (s *SelectedText) SelectAccessible(text string) {
 	s.accessible = text
 }
 
+// Protect makes the focused field a password field, as macOS reports one: the accessibility read and the copy
+// gesture both refuse it with ErrProtectedTarget, and the copy records no request.
+func (s *SelectedText) Protect(protected bool) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.protected = protected
+}
+
 // HoldModifiers makes every copy gesture fail as the real port does when the shortcut's modifier keys never come up.
 func (s *SelectedText) HoldModifiers(held bool) {
 	s.mu.Lock()
@@ -94,6 +109,9 @@ func (s *SelectedText) ReadAccessibleSelection() (string, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	s.accessibleReads++
+	if s.protected {
+		return "", fmt.Errorf("accessibility read refused a password field: %w", platform.ErrProtectedTarget)
+	}
 	return s.accessible, nil
 }
 

@@ -17,3 +17,12 @@ var ErrDenied = errors.New("platform: denied by the user or the system")
 // ErrConflict is returned when the intent clashes with state the app does not own, such as a global
 // shortcut another program already holds.
 var ErrConflict = errors.New("platform: conflicts with existing state")
+
+// ErrProtectedTarget is returned for a password or secure field, whose text must not be read or copied.
+var ErrProtectedTarget = errors.New("platform: the focused field is a password or secure field")
+
+// ErrTargetGone is returned when a recorded app instance or window no longer exists.
+var ErrTargetGone = errors.New("platform: the recorded target is gone")
+
+// ErrUnverifiedTarget is returned when the focused element of a target cannot be checked to be safe to copy from.
+var ErrUnverifiedTarget = errors.New("platform: the focused field could not be checked")

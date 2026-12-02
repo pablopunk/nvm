@@ -1,5 +1,7 @@
 package platform
 
+import "context"
+
 // SelectedText is the intent "send the copy gesture to the app in front, so the text it has selected lands on the
 // clipboard". The port only sends the gesture: the caller gives the keyboard to the source app first and reads
 // the clipboard afterwards. Capability selection.copy reports whether the OS can send it.
@@ -8,6 +10,8 @@ package platform
 // or without xdotool; macOS sends Command+C through System Events with osascript and needs the Accessibility
 // permission (UNTESTED, see real/selected_text_darwin.go); other systems report ErrUnsupported and the capability
 // is omitted. When expectedAppID is set and another app is frontmost, the port returns ErrConflict and sends nothing.
+// Where the OS can tell that the focused field is a password or secure field (macOS), the port returns
+// ErrProtectedTarget and sends nothing.
 type SelectedText interface {
 	// CopySelection sends the copy gesture to the frontmost app if it is expectedAppID, or to any app when
 	// expectedAppID is "".
@@ -19,8 +23,28 @@ type SelectedText interface {
 // answer (many Electron apps do not expose their selection) falls back to the copy gesture.
 //
 // ReadAccessibleSelection returns "" with a nil error when the focused element has no selection or does not expose
-// one. It reports ErrUnsupported where the OS has no such API, ErrDenied without the permission, and ErrConflict when
-// the frontmost app is Nevermind itself.
+// one. It reports ErrUnsupported where the OS has no such API, ErrDenied without the permission, ErrConflict when
+// the frontmost app is Nevermind itself, and ErrProtectedTarget when the focused field is a password or secure field:
+// the caller then sends no copy gesture either.
 type AccessibleSelection interface {
 	ReadAccessibleSelection() (string, error)
+}
+
+// SelectionTarget is the app instance and window a read of the selection was approved for: the process and the
+// opaque key of its focused window, as the window system names it (WindowRecord.Key).
+type SelectionTarget struct {
+	PID    int
+	Window string
+}
+
+// GuardedSelection reads the selection of one approved target and of no other. Each operation checks, in the native
+// call and immediately before it acts, that target's app is in front with target's window focused; when either
+// changed it returns ErrConflict and reads or sends nothing. Capability selection.guarded-read reports it.
+type GuardedSelection interface {
+	// ReadSelectionOf reads target's selection through the accessibility API, as ReadAccessibleSelection does.
+	ReadSelectionOf(ctx context.Context, target SelectionTarget) (string, error)
+	// CopySelectionOf sends the copy gesture to target only after a positive check that its focused element exists
+	// and is not a password or secure field. A secure field is ErrProtectedTarget; a focus that cannot be checked is
+	// ErrUnverifiedTarget. Either way nothing is sent.
+	CopySelectionOf(ctx context.Context, target SelectionTarget) error
 }

@@ -10,10 +10,10 @@ import (
 	"github.com/pablopunk/nvm/native/internal/fixtures"
 )
 
-// The selection journey asks the built-in AI about text selected in another window on the rig's X11 desktop. Linux
-// cannot tie a selection to the window the palette opened over, so this computer omits the targeted selection read:
-// the request offers no read_selection tool and says the selected text cannot be read, and a model that calls it
-// anyway gets an unknown-tool failure, with no question and no text read.
+// The selection journey asks the built-in AI about text selected in another window on the rig's X11 desktop. X11 has
+// no check that the focused field is not a password field before a copy, so this computer omits the guarded
+// selection read: the request offers no read_selection tool and says the selected text cannot be read, and a model
+// that calls it anyway gets an unknown-tool failure, with no question and no text read.
 
 const (
 	selectionInput     = "this are my selected sentence"

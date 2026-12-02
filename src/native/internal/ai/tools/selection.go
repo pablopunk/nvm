@@ -10,8 +10,8 @@ import (
 	"github.com/pablopunk/nvm/native/internal/features/selection"
 )
 
-// Selection is the selected text of the text field the palette held when it opened. A call binds to the summon it was
-// asked in, and a read for a summon that ended reads nothing.
+// Selection is the selected text of the app the palette opened over. A call binds to the summon it was asked in, the
+// read gives that app the keyboard for a moment, and a read for a summon that ended reads nothing.
 type Selection interface {
 	Current() (selection.Summon, error)
 	Read(ctx context.Context, summon selection.Summon) (string, error)
@@ -23,7 +23,7 @@ const maxSelectionRunes = 100000
 // ReadSelectionToolName is the tool that reads the selected text, offered only where the computer can read it.
 const ReadSelectionToolName = "read_selection"
 
-// selectionTools is read_selection over the summon's held text field.
+// selectionTools is read_selection over the app the summon opened over.
 type selectionTools struct {
 	selection Selection
 }
@@ -33,7 +33,7 @@ func (s selectionTools) read() agent.Tool {
 	return agent.Tool{
 		Name: ReadSelectionToolName,
 		Description: "Read the text selected in the app the user opened Nevermind over. The user must allow each read. " +
-			"Call it when the user asks about their selection or selected text.",
+			"Call it when the user asks about their selection or selected text. Never for a password field.",
 		Label:            "Reading the selected text",
 		Schema:           json.RawMessage(`{"type":"object","properties":{},"additionalProperties":false}`),
 		Confirm:          true,
@@ -58,9 +58,9 @@ func (s selectionTools) prepareRead(json.RawMessage) (agent.Prepared, error) {
 
 // sourceLabel names the app, and the window where the system names one.
 func sourceLabel(summon selection.Summon) string {
-	label := agent.VisiblePayload(summon.Source.DisplayName())
-	if summon.Source.WindowTitle != "" {
-		label += ", window “" + agent.VisiblePayload(summon.Source.WindowTitle) + "”"
+	label := agent.VisiblePayload(summon.DisplayName())
+	if summon.WindowTitle != "" {
+		label += ", window “" + agent.VisiblePayload(summon.WindowTitle) + "”"
 	}
 	return label
 }
@@ -73,14 +73,14 @@ func (s selectionTools) runRead(ctx context.Context, args json.RawMessage) (agen
 	return prepared.Run(ctx, args)
 }
 
-// readFrom is the run that reads the field of the summon the user was asked about, and no other.
+// readFrom is the run that reads the app of the summon the user was asked about, and no other.
 func (s selectionTools) readFrom(summon selection.Summon) agent.RunFunc {
 	return func(ctx context.Context, _ json.RawMessage) (agent.Result, error) {
 		text, err := s.selection.Read(ctx, summon)
 		if err != nil {
 			return agent.Result{}, err
 		}
-		app := summon.Source.DisplayName()
+		app := summon.DisplayName()
 		if text == "" {
 			return agent.Result{Text: "No text is selected in " + app + ".", Outcome: "No selected text"}, nil
 		}

@@ -13,11 +13,11 @@ import (
 // evalOffers evaluates the conversation as a computer that can read the selected text and the screen offers it.
 var evalOffers = codemode.Offers{SelectionRead: true, ScreenRead: true}
 
-// evalSelection is a summon over a text field, so read_selection reaches the dry-run policy; it never reads.
+// evalSelection is a summon over an app, so read_selection reaches the dry-run policy; it never reads.
 type evalSelection struct{}
 
 func (evalSelection) Current() (selection.Summon, error) {
-	return selection.Summon{Generation: 1, Source: platform.SelectionSource{AppName: "TextEdit", PID: 1, LaunchedAt: "1"}}, nil
+	return selection.Summon{Generation: 1, App: platform.WindowApp{PID: 1, Name: "TextEdit"}}, nil
 }
 
 func (evalSelection) Read(context.Context, selection.Summon) (string, error) {

@@ -51,9 +51,14 @@ func (c *Clipboard) RestoreIfOwned(snapshot platform.ClipboardSnapshot, ownershi
 	if !ok || uint64(owner) != c.revision {
 		return nil
 	}
+	c.restoreLocked(want)
+	return nil
+}
+
+// restoreLocked puts every representation of want back as one change. The caller holds c.mu.
+func (c *Clipboard) restoreLocked(want clipboardSnapshot) {
 	c.text, c.png, c.html, c.rtf, c.files, c.concealed = want.text, bytes.Clone(want.png), want.html, want.rtf, slices.Clone(want.files), want.concealed
 	c.notifyLocked()
-	return nil
 }
 
 var _ platform.ClipboardSnapshotter = (*Clipboard)(nil)

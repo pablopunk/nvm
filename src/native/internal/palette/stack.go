@@ -90,6 +90,7 @@ func (p *Palette) hide() {
 	if p.opts.OnHiding != nil {
 		p.opts.OnHiding()
 	}
+	p.hides++
 	p.defaultEnter = nil
 	p.resetActionMenu()
 	p.actionPending = false
