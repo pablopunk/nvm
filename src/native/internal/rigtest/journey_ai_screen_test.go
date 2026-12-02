@@ -17,7 +17,7 @@ import (
 
 const (
 	screenAnswered   = "SCREEN-NOT-OFFERED-MARK"
-	screenNotReadAs  = "No tool reads the selected text, screen or keyboard"
+	screenNotReadAs  = "No tool reads the screen or keyboard"
 	screenUnregister = "read_screen is not a registered tool"
 )
 
