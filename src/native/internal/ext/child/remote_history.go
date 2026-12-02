@@ -22,6 +22,12 @@ func (h remoteHistory) Get(id string) (api.ClipboardEntry, bool, error) {
 	return result.Entry, result.Found, err
 }
 
+func (h remoteHistory) Copy(id string) (bool, error) {
+	var found bool
+	err := h.link.Call(protocol.ServiceClipboardHistory, protocol.OpCopy, protocol.KeyArgs{Key: id}, &found)
+	return found, err
+}
+
 func (h remoteHistory) Remove(ids []string) (int, error) {
 	var removed int
 	err := h.link.Call(protocol.ServiceClipboardHistory, protocol.OpRemove, protocol.IDsArgs{IDs: ids}, &removed)

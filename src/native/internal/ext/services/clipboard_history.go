@@ -18,7 +18,7 @@ const (
 	maxHistoryIDs      = 200
 )
 
-// serveClipboardHistory reads and removes Nevermind's clipboard history. The history never stores concealed copies,
+// serveClipboardHistory reads, copies back and removes Nevermind's clipboard history. The history never stores concealed copies,
 // so nothing here can return them. Removing and clearing need a confirmed palette action.
 func (h *Handler) serveClipboardHistory(ctx context.Context, call protocol.ServiceCall) (any, error) {
 	if err := h.require(api.CapabilityClipboardHistory); err != nil {
@@ -33,6 +33,8 @@ func (h *Handler) serveClipboardHistory(ctx context.Context, call protocol.Servi
 		return h.listHistory(history, call.Args)
 	case protocol.OpGet:
 		return h.getHistoryEntry(history, call.Args)
+	case protocol.OpCopy:
+		return h.copyHistoryEntry(history, call.Args)
 	case protocol.OpRemove:
 		return h.removeHistory(ctx, history, call.Args)
 	case protocol.OpClear:
@@ -178,4 +180,40 @@ func (h *Handler) attachImageHandles(out *api.ClipboardEntry, ref string) {
 		out.ImagePath = path
 		out.ThumbnailURL = fileURLFor(path)
 	}
+}
+
+// copyHistoryEntry puts a history entry back on the clipboard with its formats. It reports false when the entry is gone.
+func (h *Handler) copyHistoryEntry(history *clipboard.History, raw json.RawMessage) (bool, error) {
+	var args protocol.KeyArgs
+	if err := decodeArgs(raw, &args); err != nil {
+		return false, err
+	}
+	entry, found := history.Get(args.Key)
+	if !found {
+		return false, nil
+	}
+	return true, h.putHistoryEntry(entry)
+}
+
+func (h *Handler) putHistoryEntry(entry clipboard.Entry) error {
+	switch entry.Kind {
+	case clipboard.KindHTML:
+		return h.putHTML(entry.Original, entry.Text, false)
+	case clipboard.KindFiles:
+		return h.putFiles(entry.Paths, false)
+	case clipboard.KindImage:
+		return h.putHistoryImage(entry.ImageRef)
+	}
+	return h.putText(entry.Text, false)
+}
+
+func (h *Handler) putHistoryImage(ref string) error {
+	if h.deps.ClipboardImages == nil {
+		return unavailable("clipboard pictures are not available in this build")
+	}
+	path, err := h.deps.ClipboardImages.Path(ref)
+	if err != nil {
+		return fmt.Errorf("find the clipboard picture: %w", err)
+	}
+	return h.putImageFile(path, false)
 }

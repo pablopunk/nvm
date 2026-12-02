@@ -182,8 +182,9 @@ func toolCallReply(writer io.Writer, id, name string, args any) {
 // and RemoveAlias, and by 60 for a setting's Choices, Min and Max, and by 470 for the extensions service, and by 560
 // for the Preferences service, and by 40 for UpdateState.ReleaseNotes, and by 667 for extension AI tools
 // (Manifest.AITools, the tool entry points and the Tools service), and by 30 for the settings status row
-// (SettingRowStatus), and by 30 for ChatTool.ApprovalToken, the host's handle of a waiting tool's question.
-const turnRequestBudgetBytes = 49717 + 667 + 30 + 30
+// (SettingRowStatus), and by 30 for ChatTool.ApprovalToken, the host's handle of a waiting tool's question, and by 40
+// for ClipboardHistory.Copy, which puts a history item back on the clipboard through the host.
+const turnRequestBudgetBytes = 49717 + 667 + 30 + 30 + 40
 
 // TestBuilderTurnWritesWithThePreloadedReferenceAndBindsTheChat runs one builder turn end to end on the fake backend:
 // the model writes the extension through write_extension from the terse reference it was given, and then answers in a
