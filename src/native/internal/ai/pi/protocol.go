@@ -62,7 +62,11 @@ type hostEvent struct {
 	IsError   bool            `json:"isError"`
 	Message   string          `json:"message"`
 	Code      string          `json:"code"`
-	Usage     *struct {
+	// Status, RetryAfter and Body are the backend's answer to a model request it refused (code backend_response).
+	Status     int    `json:"status"`
+	RetryAfter string `json:"retryAfter"`
+	Body       string `json:"body"`
+	Usage      *struct {
 		InputTokens  int `json:"inputTokens"`
 		OutputTokens int `json:"outputTokens"`
 	} `json:"usage"`

@@ -107,3 +107,22 @@ func TestAStepThatSentTextIsNotSentAgain(t *testing.T) {
 		t.Fatalf("the backend got %d requests, want 2", got)
 	}
 }
+
+// A server failure that is not the provider's empty response, such as the AI kill switch or a typed error frame, is
+// never sent again.
+func TestOtherServerFailuresAreNotSentAgain(t *testing.T) {
+	typedFrame := `data: {"error":{"type":"server_error","message":"Internal server error"}}` + "\n\n"
+	for name, failure := range map[string]fixtures.ScriptedReply{
+		"kill switch":       {Status: 503, ErrorType: "ai_disabled"},
+		"typed error frame": recorded(typedFrame),
+	} {
+		t.Run(name, func(t *testing.T) {
+			script := fixtures.NewScriptedBackend(recorded(recordedClipboardCall), failure, fixtures.TextReply("never sent"))
+			f := newScriptedFixture(t, toolsOf(t, clipboardRead()), script)
+			askAboutTheClipboard(t, f)
+			if got := len(script.Requests()); got != 2 {
+				t.Fatalf("the backend got %d requests, want 2", got)
+			}
+		})
+	}
+}

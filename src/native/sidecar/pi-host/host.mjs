@@ -16,8 +16,9 @@
 //   {type:"step"}
 //   {type:"native_tool", phase:"start"|"end", callId, name, args, isError}   a tool this process runs itself
 //   {type:"tool_call", callId, name, arguments}                              a tool the app runs and judges
-//   {type:"done", usage} {type:"error", message, code} {type:"aborted"}
-//     code "model_failed": the model's last step ended in a provider error, after pi's own retries
+//   {type:"done", usage} {type:"error", message, code, status, retryAfter, body} {type:"aborted"}
+//     code "backend_response": the backend refused the last model request; status, retryAfter and body are its answer
+//     code "model_failed": the model's last step ended in a provider error, or empty after its resends
 
 import readline from 'node:readline';
 import path from 'node:path';
@@ -32,9 +33,13 @@ const WEB_TOOLS = ['web_search', 'fetch_content'];
 const THINKING_LEVELS = new Set(['off', 'minimal', 'low', 'medium', 'high', 'xhigh', 'max']);
 const ACTIVE_MODEL_TIMEOUT_MS = 15_000;
 // EMPTY_STEP_RESENDS bounds how often a model step is sent again after the provider ended it without sending anything,
-// as the app's own loop does (agent.EmptyStepResends). Pi's retry does not cover OpenRouter's wording for it.
+// as the app's own loop does (agent.EmptyStepResends). It is the only resend of a step: pi's own session retry is off,
+// because it also resends a step after text or a tool call reached the app.
 const EMPTY_STEP_RESENDS = 2;
+// EMPTY_RESPONSE is OpenRouter's wording for a step the provider ended with nothing (backend.CodeProviderEmptyResponse).
 const EMPTY_RESPONSE = /empty response/i;
+const EMPTY_FINISH_MESSAGE = 'The model sent an empty response.';
+const MAX_FAILURE_BODY_CHARS = 4096;
 
 function send(message) {
   process.stdout.write(`${JSON.stringify(message)}\n`);
@@ -137,15 +142,35 @@ async function registerBackend(modelRuntime, descriptor, model) {
     baseUrl: descriptor.baseUrl,
     models: [model],
     streamSimple(m, context, options) {
+      const owner = turn;
+      const recorded = { ...options, fetch: recordRefusals(options?.fetch, owner) };
       const openStep = () => {
-        if (native && nativeApis.has(m.api)) return native.streamSimple(m, context, options);
+        if (owner) owner.refusal = null;
+        if (native && nativeApis.has(m.api)) return native.streamSimple(m, context, recorded);
         const adapter = compatibility.getApiProvider(m.api);
         if (!adapter) throw new Error(`No pi API adapter is registered for "${m.api}".`);
-        return adapter.streamSimple(m, context, options);
+        return adapter.streamSimple(m, context, recorded);
       };
-      return resendEmptySteps(openStep, options?.signal);
+      return resendEmptySteps(openStep, () => Boolean(options?.signal?.aborted || owner?.aborted));
     },
   });
+}
+
+// recordRefusals wraps the fetch of a model request so the turn keeps the backend's answer when it refuses one: its
+// status, Retry-After and error body. The app then shows the same notice as for its own requests.
+function recordRefusals(baseFetch, owner) {
+  return async (input, init) => {
+    const response = await (baseFetch ?? globalThis.fetch)(input, init);
+    if (!owner) return response;
+    owner.refusal = response.ok ? null : await refusalOf(response);
+    return response;
+  };
+}
+
+// refusalOf is what the app needs of a refused model request to show its notice.
+async function refusalOf(response) {
+  const body = await response.clone().text().catch(() => '');
+  return { status: response.status, retryAfter: response.headers.get('retry-after') ?? '', body: body.slice(0, MAX_FAILURE_BODY_CHARS) };
 }
 
 // sendsOutput reports whether a step's event carries what the model sent: text, reasoning or a tool call.
@@ -153,14 +178,23 @@ function sendsOutput(event) {
   return /^(text|thinking|toolcall)_/.test(event.type);
 }
 
-// endsEmptyStep reports whether an event ends a step that sent nothing the way a provider's empty step ends.
-function endsEmptyStep(event) {
+// isEmptyStepEnd reports whether the last event of a step that sent nothing ends it as a provider's empty step: a clean
+// finish, or the provider's empty response.
+function isEmptyStepEnd(event) {
+  if (event.type === 'done') return true;
   return event.type === 'error' && event.error?.stopReason === 'error' && EMPTY_RESPONSE.test(event.error?.errorMessage ?? '');
 }
 
-// resendEmptySteps streams the step openStep opens, and opens it again, up to EMPTY_STEP_RESENDS times, while the
-// provider ends it with an empty response before sending anything. Nothing reached the model's history or the app.
-function resendEmptySteps(openStep, signal) {
+// emptyStepFailure is the error event of a step that stayed empty after its resends.
+function emptyStepFailure(event) {
+  if (event.type === 'error') return event;
+  return { type: 'error', reason: 'error', error: { ...event.message, stopReason: 'error', errorMessage: EMPTY_FINISH_MESSAGE } };
+}
+
+// resendEmptySteps streams the step openStep opens. A step the provider ends empty, before it sent any text, reasoning
+// or tool call, is opened again, up to EMPTY_STEP_RESENDS times, unless stopped() says the turn was stopped; a step
+// that stays empty ends with an error. Nothing of an empty step reached the model's history or the app.
+function resendEmptySteps(openStep, stopped) {
   const out = piAi.createAssistantMessageEventStream();
   (async () => {
     for (let resends = 0; ; resends++) {
@@ -169,8 +203,9 @@ function resendEmptySteps(openStep, signal) {
       let resend = false;
       for await (const event of openStep()) {
         sent ||= sendsOutput(event);
-        if (!sent && endsEmptyStep(event) && resends < EMPTY_STEP_RESENDS && !signal?.aborted) {
-          resend = true;
+        if (!sent && isEmptyStepEnd(event)) {
+          resend = resends < EMPTY_STEP_RESENDS && !stopped();
+          if (!resend) out.push(emptyStepFailure(event));
           break;
         }
         if (!sent && event.type === 'start') {
@@ -367,7 +402,8 @@ async function createSession(prompt) {
   await modelRuntime.setRuntimeApiKey(PROVIDER_ID, prompt.token);
   const settingsManager = pi.SettingsManager.inMemory({
     compaction: compactionSettings(model),
-    retry: { enabled: true, maxRetries: 2 },
+    // resendEmptySteps is the one resend of a step; pi's retry would also resend after output reached the app.
+    retry: { enabled: false },
   });
   const loader = await resourceLoader({ agentDir, workspaceDir, settingsManager, system: prompt.system });
   const customTools = hostTools(prompt.tools || []);
@@ -455,11 +491,12 @@ async function handlePrompt(prompt) {
   turn = { id: prompt.id, aborted: false, private: false };
   try {
     await ensureSession(prompt);
+    if (turn.aborted) return send({ type: 'aborted' });
     const text = prompt.history ? `${prompt.history}\n\n${prompt.text}` : prompt.text;
     await session.prompt(text, { images: images(prompt.images) });
     const failure = lastStepFailure(session);
     if (turn.aborted) send({ type: 'aborted' });
-    else if (failure) fail('model_failed', failure);
+    else if (failure) reportStepFailure(failure, turn.refusal);
     else send({ type: 'done', usage: usageOf(session) });
   } catch (error) {
     if (turn?.aborted || /abort/i.test(String(error?.name || error?.message))) send({ type: 'aborted' });
@@ -469,6 +506,13 @@ async function handlePrompt(prompt) {
     streamingArguments.clear();
     argumentTexts.clear();
   }
+}
+
+// reportStepFailure ends a reply whose last step failed: with the backend's answer when it refused the request, so the
+// app shows its notice, and as model_failed when the provider failed.
+function reportStepFailure(message, refusal) {
+  if (refusal) send({ type: 'error', code: 'backend_response', message, ...refusal });
+  else fail('model_failed', message);
 }
 
 function usageOf(active) {

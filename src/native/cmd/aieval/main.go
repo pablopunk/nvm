@@ -29,6 +29,7 @@ import (
 	"github.com/pablopunk/nvm/native/internal/ai/tools"
 	"github.com/pablopunk/nvm/native/internal/backend"
 	"github.com/pablopunk/nvm/native/internal/logx"
+	"github.com/pablopunk/nvm/native/internal/platform"
 	"github.com/pablopunk/nvm/native/internal/platform/real"
 )
 
@@ -94,13 +95,14 @@ func run(args []string, getenv func(string) string, stdout, stderr io.Writer) in
 		fmt.Fprintln(stderr, err)
 		return 2
 	}
-	client, err := newClient(opts)
+	roles := &roleRecorder{inner: real.NewPorts().HTTP}
+	client, err := newClient(opts, roles)
 	if err != nil {
 		fmt.Fprintln(stderr, err)
 		return 1
 	}
 	if opts.conversation {
-		if !runConversations(opts, client, stdout) {
+		if !runConversations(opts, client, roles, stdout) {
 			return 1
 		}
 		return 0
@@ -205,7 +207,7 @@ func drain(turn *agent.Turn) (reply string, attempts []backend.ToolCall, failure
 	return text.String(), attempts, failure
 }
 
-func newClient(opts options) (*backend.Client, error) {
+func newClient(opts options, transport platform.HTTP) (*backend.Client, error) {
 	raw, err := os.ReadFile(opts.tokenFile)
 	if err != nil {
 		return nil, fmt.Errorf("read the token: %w", err)
@@ -220,7 +222,7 @@ func newClient(opts options) (*backend.Client, error) {
 		return nil, err
 	}
 	env := backend.Environment{Kind: backend.EnvironmentProduction, BaseURL: opts.baseURL}
-	return backend.New(ports.HTTP, logger, env, staticToken(strings.TrimSpace(string(raw))), backend.WithClock(ports.Clock), backend.WithClientVersion(opts.version))
+	return backend.New(transport, logger, env, staticToken(strings.TrimSpace(string(raw))), backend.WithClock(ports.Clock), backend.WithClientVersion(opts.version))
 }
 
 type staticToken string

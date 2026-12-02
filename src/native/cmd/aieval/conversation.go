@@ -1,27 +1,16 @@
 package main
 
 import (
-	"context"
-	"errors"
 	"fmt"
 	"io"
-	"os"
-	"path/filepath"
+	"slices"
 	"strings"
-	"sync"
 	"time"
 
-	"github.com/pablopunk/nvm/native/internal/ai/agent"
 	"github.com/pablopunk/nvm/native/internal/ai/chat"
 	"github.com/pablopunk/nvm/native/internal/ai/codemode"
-	"github.com/pablopunk/nvm/native/internal/ai/pi"
 	"github.com/pablopunk/nvm/native/internal/ai/tools"
 	"github.com/pablopunk/nvm/native/internal/backend"
-	"github.com/pablopunk/nvm/native/internal/features/selection"
-	"github.com/pablopunk/nvm/native/internal/platform"
-	"github.com/pablopunk/nvm/native/internal/platform/fake"
-	"github.com/pablopunk/nvm/native/internal/platform/real"
-	"github.com/pablopunk/nvm/native/internal/store"
 )
 
 // conversationTurnLimit bounds one whole turn of the conversation eval: the model's steps, the tool and its approval.
@@ -69,14 +58,16 @@ type conversationResult struct {
 	Reply  string   `json:"reply"`
 	Notice string   `json:"notice,omitempty"`
 	// Failure is how the turn ended when it failed, as a typed kind and code only.
-	Failure  *evalFailure `json:"failure,omitempty"`
-	Seconds  float64      `json:"seconds"`
-	Succeeds bool         `json:"succeeds"`
+	Failure *evalFailure `json:"failure,omitempty"`
+	// Roles are the model roles the case's turns were sent with, in order.
+	Roles    []string `json:"roles"`
+	Seconds  float64  `json:"seconds"`
+	Succeeds bool     `json:"succeeds"`
 }
 
 // runConversations sends each case through the real conversation service, approves every question as the user would,
 // and checks that the turn ends with a reply that used the tool's result.
-func runConversations(opts options, client *backend.Client, stdout io.Writer) bool {
+func runConversations(opts options, client *backend.Client, roles *roleRecorder, stdout io.Writer) bool {
 	fmt.Fprintln(stdout, "conversation eval: the chat service, its prompt and tools, approvals allowed, on the engines:", strings.Join(opts.engines, ","))
 	all := true
 	for _, engine := range opts.engines {
@@ -86,7 +77,7 @@ func runConversations(opts options, client *backend.Client, stdout io.Writer) bo
 					continue
 				}
 				for range max(opts.repeat, 1) {
-					result := converse(opts, client, engine, tier, c)
+					result := converse(opts, client, roles, engine, tier, c)
 					all = all && result.Succeeds
 					printConversation(stdout, result)
 				}
@@ -101,8 +92,8 @@ func printConversation(w io.Writer, r conversationResult) {
 	if r.Succeeds {
 		verdict = "ok  "
 	}
-	fmt.Fprintf(w, "%s %-6s %-5s %5.1fs tools: %-40s reply: %q %s\n", verdict, r.Engine, r.Tier, r.Seconds,
-		strings.Join(r.Tools, ","), truncate(r.Reply, 100), r.Failure.String())
+	fmt.Fprintf(w, "%s %-6s %-5s %5.1fs roles: %-10s tools: %-40s reply: %q %s\n", verdict, r.Engine, r.Tier, r.Seconds,
+		strings.Join(r.Roles, ","), strings.Join(r.Tools, ","), truncate(r.Reply, 100), r.Failure.String())
 }
 
 func truncate(text string, n int) string {
@@ -114,16 +105,18 @@ func truncate(text string, n int) string {
 }
 
 // converse runs one case on a fresh service, so no case reads another's context.
-func converse(opts options, client *backend.Client, engineName string, tier chat.Tier, c conversationCase) conversationResult {
+func converse(opts options, client *backend.Client, roles *roleRecorder, engineName string, tier chat.Tier, c conversationCase) conversationResult {
 	result := conversationResult{Engine: engineName, Tier: string(tier), Prompt: c.prompt}
-	harness, err := newConversationHarness(opts, client, engineName, tier)
+	harness, err := newConversationHarness(opts, client, roles, engineName, tier)
 	if err != nil {
 		result.Notice = "setup: " + err.Error()
 		return result
 	}
 	defer harness.close()
 	started := time.Now()
+	roles.take()
 	record, err := harness.askAfter(c.after, c.prompt)
+	result.Roles = roles.take()
 	result.Seconds = time.Since(started).Seconds()
 	if err != nil {
 		result.Notice = err.Error()
@@ -143,7 +136,8 @@ func converse(opts options, client *backend.Client, engineName string, tier chat
 	}
 	result.Reply, _ = chat.LastReply(record)
 	result.Succeeds = result.Notice == "" && ranTool(judged, c.tool) && strings.TrimSpace(result.Reply) != "" &&
-		(c.marker == "" || strings.Contains(strings.ToLower(result.Reply), strings.ToLower(c.marker)))
+		(c.marker == "" || strings.Contains(strings.ToLower(result.Reply), strings.ToLower(c.marker))) &&
+		sentRoles(result.Roles, c.rolesFor(tier))
 	return result
 }
 
@@ -157,6 +151,19 @@ func lastTurnOf(messages []chat.Message) []chat.Message {
 	return messages
 }
 
+// rolesFor is the roles the case's turns must be sent with on tier: the earlier turn's, then tier.
+func (c conversationCase) rolesFor(tier chat.Tier) []string {
+	if c.after == nil {
+		return []string{string(tier)}
+	}
+	return []string{string(c.after.tier), string(tier)}
+}
+
+// sentRoles reports whether sent, with repeats folded, is want: every model request of a turn goes with its role.
+func sentRoles(sent, want []string) bool {
+	return slices.Equal(slices.Compact(slices.Clone(sent)), want)
+}
+
 func ranTool(messages []chat.Message, name string) bool {
 	for _, message := range messages {
 		if message.Author == chat.AuthorTool && message.Tool != nil && message.Tool.Name == name && message.Status == chat.StatusComplete {
@@ -164,180 +171,4 @@ func ranTool(messages []chat.Message, name string) bool {
 		}
 	}
 	return false
-}
-
-// conversationHarness is one chat service over a throwaway store, the user's account and fake sources, with the UI
-// thread as a queue this goroutine runs.
-type conversationHarness struct {
-	svc    *chat.Service
-	engine *pi.Engine
-	tier   chat.Tier
-	ui     *uiQueue
-	dir    string
-	// outcome is how the last turn settled.
-	outcome chat.Outcome
-}
-
-func newConversationHarness(opts options, client *backend.Client, engineName string, tier chat.Tier) (*conversationHarness, error) {
-	dir, err := os.MkdirTemp("", "aieval-conversation")
-	if err != nil {
-		return nil, err
-	}
-	ports := real.NewPorts()
-	st, err := store.Open(ports.FS, ports.Clock, filepath.Join(dir, "chats"))
-	if err != nil {
-		return nil, err
-	}
-	clipboard := fake.NewClipboard()
-	_ = clipboard.WriteText(clipboardMarker)
-	home := filepath.Join(dir, "home")
-	if err := os.MkdirAll(home, 0o700); err != nil {
-		return nil, err
-	}
-	set, err := tools.Standard(tools.Deps{Home: home, FS: ports.FS, Shell: ports.Shell, Clipboard: clipboard,
-		Selection: markedSelection{}, Screen: evalScreen{}, Canonicalize: filepath.EvalSymlinks,
-		Extra: []agent.Tool{codemode.Tool(nil), codemode.CapabilitiesTool(evalOffers)}})
-	if err != nil {
-		return nil, err
-	}
-	prompt := codemode.ConversationSystemPrompt(chat.ConversationSystemPrompt, evalOffers)
-	h := &conversationHarness{tier: tier, ui: newUIQueue(), dir: dir}
-	if engineName == "pi" {
-		h.engine = pi.New(pi.Options{
-			Worker:       real.NewWorker(),
-			Runtime:      func() (pi.Runtime, error) { return pi.Runtime{Node: opts.piNode, Script: opts.piScript}, nil },
-			Access:       func() (pi.Access, error) { return piAccessOf(client) },
-			Tools:        set.Tools.All(),
-			System:       func() string { return prompt },
-			Role:         string(tier),
-			WorkspaceDir: filepath.Join(dir, "pi", "workspace"),
-			AgentDir:     filepath.Join(dir, "pi", "agent"),
-		})
-	}
-	h.svc = chat.New(chat.Options{
-		Store:        chat.OpenStore(st, ports.Clock),
-		Clock:        ports.Clock,
-		Client:       func() *backend.Client { return client },
-		Connected:    func() bool { return true },
-		Dispatch:     h.ui.dispatch,
-		SystemPrompt: func(chat.Chat) string { return prompt },
-		Tools:        chat.Toolset{Registry: set.Tools, Policy: set.Policy},
-		Engine:       h.engineOf,
-		OnSettled:    func(_ string, outcome chat.Outcome) { h.outcome = outcome },
-	})
-	return h, nil
-}
-
-func (h *conversationHarness) engineOf(chat.Chat) agent.Engine {
-	if h.engine == nil {
-		return nil
-	}
-	return h.engine
-}
-
-func piAccessOf(client *backend.Client) (pi.Access, error) {
-	baseURL, token, headers, err := client.PiAccess()
-	return pi.Access{BaseURL: baseURL, Token: token, Headers: headers}, err
-}
-
-func (h *conversationHarness) close() {
-	if h.engine != nil {
-		h.engine.Close()
-	}
-	_ = os.RemoveAll(h.dir)
-}
-
-var errConversationTimedOut = errors.New("the turn did not settle in time")
-
-// askAfter sends the earlier turn, when there is one, then prompt on the harness's tier, in one chat, and returns the
-// chat once the last turn settled.
-func (h *conversationHarness) askAfter(earlier *earlierTurn, prompt string) (chat.Chat, error) {
-	record, err := h.svc.NewChat(chat.KindConversation, h.tier)
-	if err != nil {
-		return chat.Chat{}, err
-	}
-	if earlier != nil {
-		if err := h.svc.SetTier(record.ID, earlier.tier); err != nil {
-			return chat.Chat{}, err
-		}
-		if _, err := h.ask(record.ID, earlier.prompt); err != nil {
-			return chat.Chat{}, err
-		}
-		if err := h.svc.SetTier(record.ID, h.tier); err != nil {
-			return chat.Chat{}, err
-		}
-	}
-	return h.ask(record.ID, prompt)
-}
-
-// ask sends prompt as the user, allows every question the turn asks, and returns the chat once the turn settled.
-func (h *conversationHarness) ask(id, prompt string) (chat.Chat, error) {
-	record := chat.Chat{ID: id}
-	if err := h.svc.Send(record.ID, prompt); err != nil {
-		return chat.Chat{}, err
-	}
-	deadline := time.After(conversationTurnLimit)
-	for {
-		h.ui.drain()
-		if pending, ok := h.svc.PendingApproval(record.ID); ok {
-			_ = h.svc.Approve(pending)
-			continue
-		}
-		if !h.svc.Busy(record.ID) {
-			settled, _ := h.svc.Chat(record.ID)
-			return settled, nil
-		}
-		select {
-		case <-h.ui.notify:
-		case <-deadline:
-			h.svc.Stop(record.ID)
-			return chat.Chat{}, errConversationTimedOut
-		}
-	}
-}
-
-// uiQueue is the UI thread of the harness: the service dispatches onto it and the harness goroutine runs it.
-type uiQueue struct {
-	mu     sync.Mutex
-	fns    []func()
-	notify chan struct{}
-}
-
-func newUIQueue() *uiQueue {
-	return &uiQueue{notify: make(chan struct{}, 1)}
-}
-
-func (q *uiQueue) dispatch(fn func()) {
-	q.mu.Lock()
-	q.fns = append(q.fns, fn)
-	q.mu.Unlock()
-	select {
-	case q.notify <- struct{}{}:
-	default:
-	}
-}
-
-func (q *uiQueue) drain() {
-	for {
-		q.mu.Lock()
-		if len(q.fns) == 0 {
-			q.mu.Unlock()
-			return
-		}
-		fn := q.fns[0]
-		q.fns = q.fns[1:]
-		q.mu.Unlock()
-		fn()
-	}
-}
-
-// markedSelection is a summon over an app whose selected text is selectionMarker.
-type markedSelection struct{}
-
-func (markedSelection) Current(context.Context) (selection.Summon, error) {
-	return selection.Summon{Generation: 1, App: platform.WindowApp{PID: 1, Name: "TextEdit"}}, nil
-}
-
-func (markedSelection) Read(context.Context, selection.Summon) (string, error) {
-	return "The selected note reads: " + selectionMarker + ".", nil
 }

@@ -24,12 +24,12 @@ func (r *turnRun) modelStepResentWhenEmpty() (backend.Message, error) {
 }
 
 // endsAnEmptyStep reports whether err ends a step that sent nothing the way a provider's empty step ends: as a finished
-// step, or as a transient server failure. A refusal, a sign-in or credit failure and the turn's own ends are never sent
-// again.
+// step, or as the provider's empty response. Every other failure, such as a refusal, a paused route or a failed route
+// lookup, is never sent again.
 func endsAnEmptyStep(err error) bool {
 	if err == nil {
 		return true
 	}
 	var typed *backend.Error
-	return errors.As(err, &typed) && typed.Kind == backend.KindServer
+	return errors.As(err, &typed) && typed.Code == backend.CodeProviderEmptyResponse
 }
