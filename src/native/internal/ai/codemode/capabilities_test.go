@@ -1,0 +1,216 @@
+package codemode
+
+import (
+	"context"
+	"encoding/json"
+	"slices"
+	"strings"
+	"testing"
+
+	"github.com/pablopunk/nvm/native/internal/ai/chat"
+)
+
+// conversationTextBeforeTheIndexBytes is what a conversation sent about programs before the capability index: the system
+// prompt (572 bytes, which advertised run_program for notes only) and the run_program guidance (5613 bytes, with five
+// examples). The prompt, the guidance and the index tool together must not send more.
+const conversationTextBeforeTheIndexBytes = 572 + 5613
+
+// A gate service with no guide would be allowed but never advertised, and a guide with no gate service would advertise
+// calls the gate refuses.
+func TestEveryGateServiceHasAGuideAndEveryGuideHasGateRules(t *testing.T) {
+	guided := map[string]bool{}
+	for _, guide := range serviceGuides() {
+		guided[guide.service] = true
+		if len(methodsOf(guide.service)) == 0 {
+			t.Errorf("the guide of %s names a service the gate has no rule for", guide.service)
+		}
+	}
+	for k := range programRules() {
+		if !guided[k.service] {
+			t.Errorf("the gate allows %s.%s, but no guide tells the model about %s", k.service, k.op, k.service)
+		}
+	}
+}
+
+func TestThePromptAndTheGuidanceNameEveryGuidedService(t *testing.T) {
+	for _, guide := range serviceGuides() {
+		contains(t, ConversationPrompt(), guide.reach)
+		contains(t, guidance(), guide.reach, "ctx."+guide.accessor+"() "+guide.accessor)
+	}
+	contains(t, ConversationPrompt(), ToolName, CapabilitiesToolName, "selected text", "asks the user before a call deletes", "declines",
+		"web_search and fetch_content are refused", "opening a link still asks")
+	contains(t, guidance(), CapabilitiesToolName)
+}
+
+// The index lists exactly the (method, class) pairs the gate allows for each service, and each method is one the api
+// reference declares on that service's own type.
+func TestTheIndexListsExactlyTheGateMethodsWithTheirClasses(t *testing.T) {
+	for _, guide := range serviceGuides() {
+		var want []string
+		for _, m := range methodsOf(guide.service) {
+			want = append(want, guide.service+"."+m.method+"="+m.class)
+			if !strings.Contains(apiSectionOf(t, guide.accessor), "\n- "+m.method+"(") {
+				t.Errorf("%s.%s is allowed but the api reference of %s has no such method", guide.accessor, m.method, guide.accessor)
+			}
+		}
+		got := indexedMethodClasses(t, guide)
+		slices.Sort(want)
+		slices.Sort(got)
+		if !slices.Equal(got, want) {
+			t.Errorf("the index of %s lists %v; the gate allows %v", guide.accessor, got, want)
+		}
+	}
+	contains(t, indexOf(t, "Notes"), "destructive: Delete", "read: Get, List, Search")
+	contains(t, indexOf(t, "Tools"), "read: List", classDecidedByTheTool+": Call")
+}
+
+// indexedMethodClasses are the service.method=class triples the index text of one service lists.
+func indexedMethodClasses(t *testing.T, guide serviceGuide) []string {
+	t.Helper()
+	section, _, _ := strings.Cut(indexOf(t, guide.accessor), "\nExample, ")
+	_, lines, _ := strings.Cut(section, "## ctx."+guide.accessor+"()")
+	var triples []string
+	for _, line := range strings.Split(lines, "\n")[1:] {
+		class, methods, found := strings.Cut(line, ": ")
+		if !found || !slices.Contains(classesInIndexOrder, class) {
+			continue
+		}
+		for _, method := range strings.Split(methods, ", ") {
+			triples = append(triples, guide.service+"."+method+"="+class)
+		}
+	}
+	return triples
+}
+
+// apiSectionOf is the part of the api reference that declares the methods of the type an accessor returns.
+func apiSectionOf(t *testing.T, accessor string) string {
+	t.Helper()
+	_, section, found := strings.Cut(apiSubset, "\n### "+accessor+"\n")
+	if !found {
+		t.Fatalf("the api reference has no section for %s", accessor)
+	}
+	section, _, _ = strings.Cut(section, "\n### ")
+	return "\n" + section
+}
+
+func TestTheIndexToolReadsOneServiceOrRefusesAnUnknownOne(t *testing.T) {
+	tool := CapabilitiesTool()
+	if tool.Confirm || tool.ReadsPrivateData {
+		t.Fatal("the index reads only the gate's table, so it must not ask or be private")
+	}
+	result, err := tool.Run(context.Background(), json.RawMessage(`{"service":"Jobs"}`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	contains(t, result.Text, "## ctx.Jobs()", "setting: SetEnabled", "external: Run")
+	if strings.Contains(result.Text, "ctx.Notes()") {
+		t.Fatal("asking for Jobs returned other services")
+	}
+	if _, err := tool.Run(context.Background(), json.RawMessage(`{"service":"Selection"}`)); err == nil {
+		t.Fatal("an unknown service was answered")
+	}
+	all, err := tool.Run(context.Background(), json.RawMessage(`{}`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, accessor := range guidedAccessors() {
+		contains(t, all.Text, "## ctx."+accessor+"()")
+	}
+}
+
+// exampleCases run each service's index example against the real gate over the fake host and check it did what its
+// title says.
+var exampleCases = map[string]func(t *testing.T, example string){
+	"Notes": func(t *testing.T, example string) {
+		f := newFixture(t)
+		if result := f.run(example); result.Failed || len(f.noteIDs()) != 1 {
+			t.Fatalf("result = %+v", result)
+		}
+	},
+	"Shortcuts": func(t *testing.T, example string) {
+		table := newFakeShortcutTable()
+		f := newFixture(t, withShortcuts(table))
+		f.steps.decide = allow
+		if result := f.run(example); result.Failed || table.accelerator("clipboard") != "Command+Shift+V" {
+			t.Fatalf("result = %+v", result)
+		}
+	},
+	"Jobs": func(t *testing.T, example string) {
+		f, jobs := jobsFixture(t)
+		f.steps.decide = allow
+		if result := f.run(example); result.Failed || jobs.isEnabled() {
+			t.Fatalf("result = %+v", result)
+		}
+	},
+	"Extensions": func(t *testing.T, example string) {
+		f, _ := extensionsFixture(t)
+		result := f.run(example)
+		if result.Failed || !strings.Contains(result.Text, "Clock") || strings.Contains(result.Text, "Weather") {
+			t.Fatalf("result = %+v", result)
+		}
+	},
+	"Preferences": func(t *testing.T, example string) {
+		f, source := preferenceFixture(t)
+		f.steps.decide = allow
+		if result := f.run(example); result.Failed || source.clipboardLimit() != `"500"` {
+			t.Fatalf("result = %+v, size %s", result, source.clipboardLimit())
+		}
+	},
+	"Tools": func(t *testing.T, example string) {
+		f, source := toolsFixture(t)
+		result := f.run(example)
+		if result.Failed || !slices.Contains(source.calls(), "nevermind.snippets/search-snippets") {
+			t.Fatalf("result = %+v, calls %v", result, source.calls())
+		}
+	},
+}
+
+// Every catalog entry's example, read back from the index text, has a case that runs it against the gate.
+func TestEveryIndexExampleRunsAgainstTheGate(t *testing.T) {
+	for _, accessor := range guidedAccessors() {
+		runExample, found := exampleCases[accessor]
+		if !found {
+			t.Errorf("the catalog entry %s has no example case", accessor)
+			continue
+		}
+		t.Run(accessor, func(t *testing.T) { runExample(t, indexExample(t, accessor)) })
+	}
+	for accessor := range exampleCases {
+		if !slices.Contains(guidedAccessors(), accessor) {
+			t.Errorf("the example case %s has no catalog entry", accessor)
+		}
+	}
+}
+
+// The static text every conversation request carries about programs stays within what it carried before the index.
+func TestTheStaticProgramTextStaysWithinItsBudget(t *testing.T) {
+	index := CapabilitiesTool()
+	bytes := len(ConversationSystemPrompt(chat.ConversationSystemPrompt)) + len(guidance()) +
+		len(index.Name) + len(index.Description) + len(index.Schema)
+	t.Logf("system prompt %d, run_program guidance %d, index tool %d: %d bytes (before the index: %d)",
+		len(ConversationSystemPrompt(chat.ConversationSystemPrompt)), len(guidance()),
+		len(index.Name)+len(index.Description)+len(index.Schema), bytes, conversationTextBeforeTheIndexBytes)
+	if bytes > conversationTextBeforeTheIndexBytes {
+		t.Fatalf("a conversation now sends %d bytes about programs; it sent %d before the index", bytes, conversationTextBeforeTheIndexBytes)
+	}
+}
+
+func indexOf(t *testing.T, accessor string) string {
+	t.Helper()
+	text, err := capabilityIndex(accessor)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return text
+}
+
+// indexExample is the example program of a service as the index shows it to the model.
+func indexExample(t *testing.T, accessor string) string {
+	t.Helper()
+	_, afterTitle, found := strings.Cut(indexOf(t, accessor), "\nExample, ")
+	if !found {
+		t.Fatalf("the index of %s has no example", accessor)
+	}
+	_, body, _ := strings.Cut(afterTitle, ":\n")
+	return strings.TrimSpace(body)
+}

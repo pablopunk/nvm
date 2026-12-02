@@ -44,6 +44,7 @@ var layerRank = map[string]int{
 	"internal/palette":    8,
 	appKey:                9,
 	cmdKey:                10,
+	"cmd/aieval":          10,
 }
 
 func rankOf(pkg string) (int, bool) {

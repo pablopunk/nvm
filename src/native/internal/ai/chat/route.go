@@ -29,6 +29,12 @@ func (r *Route) Stream(ctx context.Context, messages []backend.Message) (agent.M
 	return r.model.Stream(ctx, messages, nil)
 }
 
+// Model is the route as the agent loop's model, which offers tools, for a tool that drives the loop outside a chat such
+// as cmd/aieval.
+func (r *Route) Model() agent.Model {
+	return &r.model
+}
+
 // Warm resolves the route of the tier without sending a reply, so the next call skips no lookup it would not have made.
 func (r *Route) Warm(ctx context.Context) error {
 	client := r.model.client()

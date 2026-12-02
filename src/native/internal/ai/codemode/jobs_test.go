@@ -80,7 +80,7 @@ func TestJobOperationsAreClassifiedByEffect(t *testing.T) {
 func TestTurningAJobOffAsksWithItsTitleAndRunsWhenAllowed(t *testing.T) {
 	f, jobs := jobsFixture(t)
 	f.steps.decide = allow
-	result := f.run(exampleBodies()["Turn off a background job (asks the user)"])
+	result := f.run(indexExample(t, "Jobs"))
 	if result.Failed || jobs.isEnabled() {
 		t.Fatalf("result = %+v, enabled %v", result, jobs.isEnabled())
 	}

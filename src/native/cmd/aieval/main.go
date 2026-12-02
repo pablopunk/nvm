@@ -1,0 +1,244 @@
+// Command aieval is a native-loop eval: it sends a fixed set of requests through the app's own agent loop with the
+// conversation's prompt and tools, on the Fast and Smart tiers of the signed-in account the token belongs to, and
+// records which tools each reply called and whether its programs pass source validation. The Pi engine is not covered.
+// Only the capability index runs; every other call is recorded and refused, so nothing changes. Replies are billed to
+// the account. It is opt-in and never runs in CI: use scripts/ai-eval.sh.
+//
+//	aieval -bill-my-account -token-file ~/token [-tiers fast,smart] [-out results.json]
+package main
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"flag"
+	"fmt"
+	"io"
+	"os"
+	"path/filepath"
+	"strings"
+	"time"
+
+	"github.com/pablopunk/nvm/native/internal/ai/agent"
+	"github.com/pablopunk/nvm/native/internal/ai/chat"
+	"github.com/pablopunk/nvm/native/internal/ai/codemode"
+	"github.com/pablopunk/nvm/native/internal/ai/tools"
+	"github.com/pablopunk/nvm/native/internal/backend"
+	"github.com/pablopunk/nvm/native/internal/logx"
+	"github.com/pablopunk/nvm/native/internal/platform/real"
+)
+
+func main() {
+	os.Exit(run(os.Args[1:], os.Getenv, os.Stdout, os.Stderr))
+}
+
+type options struct {
+	billMyAccount bool
+	tokenFile     string
+	baseURL       string
+	version       string
+	tiers         []chat.Tier
+	out           string
+}
+
+var errRefusedInCI = errors.New("aieval sends billed requests to a real account and never runs in CI")
+
+func parseOptions(args []string, getenv func(string) string, stderr io.Writer) (options, error) {
+	flags := flag.NewFlagSet("aieval", flag.ContinueOnError)
+	flags.SetOutput(stderr)
+	var opts options
+	var tiers string
+	flags.BoolVar(&opts.billMyAccount, "bill-my-account", false, "required: the replies are billed to the token's account")
+	flags.StringVar(&opts.tokenFile, "token-file", "", "file holding a Nevermind API token of the signed-in account (required)")
+	flags.StringVar(&opts.baseURL, "base-url", "", "backend origin; empty is production")
+	flags.StringVar(&opts.version, "client-version", "2026.1121.1", "desktop version the backend sees; it refuses versions it no longer supports")
+	flags.StringVar(&tiers, "tiers", string(chat.TierFast)+","+string(chat.TierSmart), "comma-separated tiers to evaluate")
+	flags.StringVar(&opts.out, "out", "", "file to write the JSON results to; empty writes none")
+	if err := flags.Parse(args); err != nil {
+		return opts, err
+	}
+	if getenv("CI") != "" {
+		return opts, errRefusedInCI
+	}
+	if !opts.billMyAccount || opts.tokenFile == "" {
+		return opts, errors.New("usage: aieval -bill-my-account -token-file FILE [-tiers fast,smart] [-out FILE]")
+	}
+	for _, tier := range strings.Split(tiers, ",") {
+		opts.tiers = append(opts.tiers, chat.Tier(strings.TrimSpace(tier)))
+	}
+	return opts, nil
+}
+
+func run(args []string, getenv func(string) string, stdout, stderr io.Writer) int {
+	opts, err := parseOptions(args, getenv, stderr)
+	if err != nil {
+		fmt.Fprintln(stderr, err)
+		return 2
+	}
+	client, err := newClient(opts)
+	if err != nil {
+		fmt.Fprintln(stderr, err)
+		return 1
+	}
+	fmt.Fprintln(stdout, nativeLoopLabel)
+	var results []promptResult
+	for _, tier := range opts.tiers {
+		for _, prompt := range evalPrompts {
+			result := evaluate(client, tier, prompt)
+			results = append(results, result)
+			printResult(stdout, result)
+		}
+	}
+	printSummary(stdout, results)
+	if opts.out != "" {
+		if err := writeResults(opts.out, results); err != nil {
+			fmt.Fprintln(stderr, err)
+			return 1
+		}
+	}
+	return 0
+}
+
+// nativeLoopLabel names what the eval covers, at the top of its output and its report.
+const nativeLoopLabel = "native-loop eval: the app's own agent loop and conversation tools; the Pi engine is not covered"
+
+// report is the JSON the eval writes.
+type report struct {
+	Evaluation string         `json:"evaluation"`
+	Results    []promptResult `json:"results"`
+}
+
+// promptResult is what one request did on one tier.
+type promptResult struct {
+	Tier     string         `json:"tier"`
+	Prompt   string         `json:"prompt"`
+	Want     string         `json:"want"`
+	Calls    []recordedCall `json:"calls"`
+	Reply    string         `json:"reply"`
+	Failure  *evalFailure   `json:"failure,omitempty"`
+	Seconds  float64        `json:"seconds"`
+	Succeeds bool           `json:"succeeds"`
+}
+
+// evaluate sends one request through the agent loop with the conversation's real prompt and tools under the dry-run
+// policy, records every call the model attempted, and judges the reply.
+func evaluate(client *backend.Client, tier chat.Tier, prompt evalPrompt) promptResult {
+	result := promptResult{Tier: string(tier), Prompt: prompt.text, Want: wantOf(prompt)}
+	policy := &dryRunPolicy{}
+	registry, err := conversationTools()
+	if err != nil {
+		result.Failure = &evalFailure{Kind: "setup"}
+		return result
+	}
+	started := time.Now()
+	history := []backend.Message{
+		{Role: backend.RoleSystem, Content: backend.TextContent(codemode.ConversationSystemPrompt(chat.ConversationSystemPrompt))},
+		{Role: backend.RoleUser, Content: backend.TextContent(prompt.text)},
+	}
+	route := chat.NewRoute(func() *backend.Client { return client }, tier)
+	turn := agent.Start(context.Background(), agent.Setup{Model: route.Model(), Tools: registry, Policy: policy, Clock: real.NewPorts().Clock}, history)
+	reply, attempts, failure := drain(turn)
+	result.Reply, result.Failure = reply, failure
+	result.Seconds = time.Since(started).Seconds()
+	result.Calls = policy.recordAttempts(attempts)
+	result.Succeeds = failure == nil && judge(prompt, result.Calls, result.Reply)
+	return result
+}
+
+// conversationTools are the conversation's tools as the app registers them. Their runs never start: the dry-run
+// policy refuses every call but the index, so run_program needs no runner and the home folder is an empty one.
+func conversationTools() (*agent.Registry, error) {
+	ports := real.NewPorts()
+	home, err := os.MkdirTemp("", "aieval-home")
+	if err != nil {
+		return nil, err
+	}
+	set, err := tools.Standard(tools.Deps{Home: home, FS: ports.FS, Shell: ports.Shell, Clipboard: ports.Clipboard,
+		Canonicalize: filepath.EvalSymlinks, Extra: []agent.Tool{codemode.Tool(nil), codemode.CapabilitiesTool()}})
+	return set.Tools, err
+}
+
+// drain reads a turn to its end and returns the reply text, every call the model attempted, and the failure, if any.
+// Nothing should ask, so any question is declined.
+func drain(turn *agent.Turn) (reply string, attempts []backend.ToolCall, failure *evalFailure) {
+	var text strings.Builder
+	for event := range turn.Events() {
+		switch event.Kind {
+		case agent.EventDelta:
+			text.WriteString(event.Text)
+		case agent.EventCalls:
+			attempts = append(attempts, event.Calls...)
+		case agent.EventApproval:
+			turn.Decide(event.Call.ID, false)
+		case agent.EventError:
+			failure = failureOf(event.Err)
+		case agent.EventAborted:
+			failure = &evalFailure{Kind: "aborted"}
+		}
+	}
+	return text.String(), attempts, failure
+}
+
+func newClient(opts options) (*backend.Client, error) {
+	raw, err := os.ReadFile(opts.tokenFile)
+	if err != nil {
+		return nil, fmt.Errorf("read the token: %w", err)
+	}
+	ports := real.NewPorts()
+	logDir, err := os.MkdirTemp("", "aieval-logs")
+	if err != nil {
+		return nil, err
+	}
+	logger, err := logx.New(ports.FS, ports.Clock, logDir, logx.Options{})
+	if err != nil {
+		return nil, err
+	}
+	env := backend.Environment{Kind: backend.EnvironmentProduction, BaseURL: opts.baseURL}
+	return backend.New(ports.HTTP, logger, env, staticToken(strings.TrimSpace(string(raw))), backend.WithClock(ports.Clock), backend.WithClientVersion(opts.version))
+}
+
+type staticToken string
+
+func (t staticToken) Get() (string, error) { return string(t), nil }
+
+func printResult(w io.Writer, result promptResult) {
+	verdict := "FAIL"
+	if result.Succeeds {
+		verdict = "ok  "
+	}
+	var names []string
+	for _, call := range result.Calls {
+		name := call.Tool
+		switch {
+		case !call.ReachedPolicy:
+			name += "(rejected before the policy)"
+		case call.Tool == codemode.ToolName && !call.SourceValid:
+			name += "(source invalid)"
+		}
+		names = append(names, name)
+	}
+	fmt.Fprintf(w, "%s %-5s %5.1fs %-60.60s calls: %s %s\n", verdict, result.Tier, result.Seconds, result.Prompt,
+		strings.Join(names, ", "), result.Failure.String())
+}
+
+func printSummary(w io.Writer, results []promptResult) {
+	passed := map[string]int{}
+	total := map[string]int{}
+	for _, result := range results {
+		total[result.Tier]++
+		if result.Succeeds {
+			passed[result.Tier]++
+		}
+	}
+	for tier, count := range total {
+		fmt.Fprintf(w, "%s: %d of %d succeeded\n", tier, passed[tier], count)
+	}
+}
+
+func writeResults(path string, results []promptResult) error {
+	data, err := json.MarshalIndent(report{Evaluation: nativeLoopLabel, Results: results}, "", "  ")
+	if err != nil {
+		return err
+	}
+	return os.WriteFile(path, data, 0o600)
+}

@@ -68,6 +68,8 @@ type App struct {
 	S       *Settings
 	// goos is the operating system whose labels and commands the app shows; the goldens pin the recorded one.
 	goos string
+	// conversationPrompt is a conversation's system prompt once programs are offered; empty until then.
+	conversationPrompt string
 
 	md   markdown.Options
 	exts extensionHost

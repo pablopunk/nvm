@@ -152,7 +152,7 @@ func TestSettingAShortcutAsksWithHostNamesAndRunsWhenAllowed(t *testing.T) {
 	table := newFakeShortcutTable()
 	f := newFixture(t, withShortcuts(table))
 	f.steps.decide = allow
-	result := f.run(exampleBodies()["Set a shortcut (asks the user)"])
+	result := f.run(indexExample(t, "Shortcuts"))
 	if result.Failed {
 		t.Fatalf("failed: %s", result.Text)
 	}
