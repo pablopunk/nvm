@@ -94,7 +94,7 @@ func TestAFileListQuestionListsEveryPathAndALongerListIsRefused(t *testing.T) {
 		t.Fatalf("the clipboard holds %d files", len(copied))
 	}
 	detail := lastRow(t, f.fixture, "Copying a clipboard item").detail
-	contains(t, detail, fmt.Sprintf("%d files", maxAICopyFiles), paths[0], paths[maxAICopyFiles-1])
+	contains(t, detail, fmt.Sprintf("%d files", maxAICopyFiles), strconv.Quote(paths[0]), strconv.Quote(paths[maxAICopyFiles-1]))
 	if strings.Contains(detail, "missing)") || strings.Contains(detail, "more") {
 		t.Fatalf("the file question looked at the files or left some out: %s", detail[:200])
 	}
