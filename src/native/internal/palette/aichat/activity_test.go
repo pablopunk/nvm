@@ -36,7 +36,7 @@ func TestCurrentToolReplacesEarlierActivityAndApprovalRemainsActionable(t *testi
 		t.Fatalf("running state = %+v", x.presentation)
 	}
 	messages[2].Status = chat.StatusAwaiting
-	x.SetSpec(ExtensionChatSpec{Messages: messages, Allow: allowNothing})
+	x.SetSpec(ExtensionChatSpec{Messages: messages, Allow: allowNothing, KeyboardAllow: true})
 	if x.streaming() || !x.awaitingAnswer() || x.canSend("") {
 		t.Fatalf("approval state = %+v", x.presentation)
 	}
@@ -93,7 +93,7 @@ func TestLiveActivityChatGoldens(t *testing.T) {
 				messages[3].Status = chat.StatusComplete
 				messages = append(messages, chat.Message{Author: chat.AuthorAssistant, Text: "The Tailscale toggle is ready.", Status: chat.StatusComplete})
 			}
-			x.SetSpec(ExtensionChatSpec{Title: "Tailscale toggle", Messages: messages, Allow: allowNothing})
+			x.SetSpec(ExtensionChatSpec{Title: "Tailscale toggle", Messages: messages, Allow: allowNothing, KeyboardAllow: true})
 			r.open(x.View())
 			golden.AssertMatrix(t, "tool-activity-"+state, r.palette.View, pageGoldens)
 		})

@@ -21,15 +21,17 @@ import (
 // picker. Attach with PickImages shows the picture control. Side returns the page drawn beside the
 // transcript, or nil for none. Actions are the view's action panel rows. Placeholder is the composer's prompt, and Draft the text it starts with.
 type ExtensionChatSpec struct {
-	Title         string
-	Messages      []chat.Message
-	Placeholder   string
-	Draft         string
-	Tier          chat.Tier
-	Attach        bool
-	PickImages    func(done func([]chat.Image))
-	Send          func(h search.Host, text string, images []chat.Image)
-	Allow         func(h search.Host, token string)
+	Title       string
+	Messages    []chat.Message
+	Placeholder string
+	Draft       string
+	Tier        chat.Tier
+	Attach      bool
+	PickImages  func(done func([]chat.Image))
+	Send        func(h search.Host, text string, images []chat.Image)
+	Allow       func(h search.Host, token string)
+	// KeyboardAllow offers Allow on its own shortcut too. Without it Allow is a click, and its button shows no key.
+	KeyboardAllow bool
 	QuestionWaits func(token string) bool
 	Stop          func(h search.Host)
 	ChooseTier    func(h search.Host, tier chat.Tier)
@@ -345,7 +347,7 @@ func (x *ExtensionChat) primaryKey() *design.KeyHint {
 	case x.canAllow():
 		token := x.waitingQuestionToken()
 		x.footerRun = func() { x.allowQuestion(x.host, token) }
-		hint := allowHint(token)
+		hint := x.allowHint(token)
 		return &hint
 	}
 	return nil

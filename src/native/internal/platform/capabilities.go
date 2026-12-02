@@ -60,6 +60,9 @@ const (
 	CapabilityAppQuit               Capability = "apps.quit"
 	CapabilityAppHide               Capability = "apps.hide"
 	CapabilityAppUninstall          Capability = "apps.uninstall"
+	// CapabilityKeyPressApartFromRepeat tells a key pressed anew from the auto-repeat of a key held down, even one held
+	// before the window took focus, so a held shortcut can never answer a question asked after it went down.
+	CapabilityKeyPressApartFromRepeat Capability = "keyboard.press-apart-from-repeat"
 )
 
 // AllCapabilities lists every capability, sorted by name.
@@ -73,7 +76,7 @@ func AllCapabilities() []Capability {
 		CapabilitySystemLock, CapabilitySystemLogOut, CapabilitySystemRestart, CapabilitySystemSettings,
 		CapabilitySystemShutDown, CapabilitySystemSleep, CapabilityTrayMenu, CapabilityWindowManagement,
 		CapabilityWindowPlacement, CapabilityTextRecognize, CapabilityScreenCapture, CapabilityScreenWindowCapture,
-		CapabilityWebView, CapabilityCameraPreview, CapabilityCameraDevices, CapabilityKeyboardTypeText, CapabilityAppRunning, CapabilityAppQuit, CapabilityAppHide,
+		CapabilityWebView, CapabilityCameraPreview, CapabilityCameraDevices, CapabilityKeyboardTypeText, CapabilityKeyPressApartFromRepeat, CapabilityAppRunning, CapabilityAppQuit, CapabilityAppHide,
 		CapabilityAppUninstall, CapabilityWindowAlwaysOnTop, CapabilityWindowAllSpaces, CapabilityWindowFrameRestore,
 		CapabilityWindowDisplayRecovery,
 	}

@@ -3,8 +3,10 @@
 package rigtest
 
 import (
+	"fmt"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/pablopunk/nvm/native/internal/fixtures"
 	"github.com/pablopunk/nvm/native/internal/palette"
@@ -14,8 +16,12 @@ import (
 // refuse key is the palette's modifier with D.
 var approvalWaiting = "Waiting for you. " + palette.KeyLabel("⌃D") + " refuses it."
 
-// allowKey is Allow's own shortcut, the palette's modifier with Enter. Enter alone never allows.
+// allowKey is Allow's shortcut where the system tells a fresh press from a held key's repeat, the palette's modifier
+// with Enter. X11 cannot, so on the rig it allows nothing and Allow is a click. Enter alone never allows.
 const allowKey = "ctrl+Return"
+
+// allowButtonKey starts the automation key of every Allow button: each is keyed by the question it answers.
+const allowButtonKey = `"allow:`
 
 // The words the scripted model answers with.
 const (
@@ -38,12 +44,13 @@ func chatRequestBodies(fake *FakeBackend) []string {
 	return bodies
 }
 
-// TestJourneyJ32ApprovalRowAllowsWithCtrlEnterAndRefusesWithCtrlD is J32: a tool that asks for approval waits in the
-// chat with its Allow button and keys shown. Enter in the empty composer answers nothing; Ctrl+Enter (⌘Enter on macOS)
-// allows the read, and the clipboard text reaches the model's next request. Ctrl+D (⌘D on macOS) refuses the next
+// TestJourneyJ32ApprovalRowAllowsWithAClickAndRefusesWithCtrlD is J32: a tool that asks for approval waits in the
+// chat with its Allow button and keys shown. Enter in the empty composer answers nothing, and on X11 neither does
+// Ctrl+Enter, nor does Allow show it; a click on Allow allows the read, and the clipboard text reaches the model's
+// next request. Ctrl+D (⌘D on macOS) refuses the next
 // read, and the model's next request carries the refusal instead. The model is scripted with the fake backend's reply
 // queue. list_folder never asks, so the tool is read_clipboard, which does.
-func TestJourneyJ32ApprovalRowAllowsWithCtrlEnterAndRefusesWithCtrlD(t *testing.T) {
+func TestJourneyJ32ApprovalRowAllowsWithAClickAndRefusesWithCtrlD(t *testing.T) {
 	fake := StartFakeBackend(t)
 	fake.SetScript(
 		fixtures.ToolCallReply("", fixtures.ToolCall{ID: "call_allow", Name: "read_clipboard", Arguments: []string{"{}"}}),
@@ -67,11 +74,12 @@ func TestJourneyJ32ApprovalRowAllowsWithCtrlEnterAndRefusesWithCtrlD(t *testing.
 	}
 	_, err = app.WaitFor(approvalWaiting, elementWait)
 	must(t, err)
-	must(t, app.Key(allowKey))
+	assertCtrlEnterDoesNotAllow(t, app, fake)
+	clickAllow(t, app)
 	_, err = app.WaitFor(approvalAllowedAnswer, streamWait)
 	must(t, err)
 	if bodies := chatRequestBodies(fake); len(bodies) < 2 || !strings.Contains(bodies[1], approvalClipboardText) {
-		t.Fatalf("after Ctrl+Enter the model did not receive the clipboard text (%d chat requests)", len(bodies))
+		t.Fatalf("after a click on Allow the model did not receive the clipboard text (%d chat requests)", len(bodies))
 	}
 	assertNoRow(t, app, approvalWaiting)
 	assertNoRow(t, app, "Result")
@@ -90,4 +98,48 @@ func TestJourneyJ32ApprovalRowAllowsWithCtrlEnterAndRefusesWithCtrlD(t *testing.
 	assertNoRow(t, app, approvalWaiting)
 	assertNoRow(t, app, "Result")
 	shoot(t, app, "j32-3-refused")
+}
+
+// assertCtrlEnterDoesNotAllow checks that on X11 Allow shows no shortcut and Ctrl+Enter leaves the question waiting: X11
+// cannot tell a fresh press from the repeat of a key held before the palette took focus.
+func assertCtrlEnterDoesNotAllow(t *testing.T, app *App, fake *FakeBackend) {
+	t.Helper()
+	if paletteShows(t, app, palette.KeyLabel("⌃↵")) {
+		t.Fatal("Allow shows the Ctrl+Enter shortcut on X11")
+	}
+	requests := len(chatRequestBodies(fake))
+	must(t, app.Key(allowKey))
+	if _, err := app.WaitFor(approvalAllowedAnswer, elementWait); err == nil || len(chatRequestBodies(fake)) != requests {
+		t.Fatal("Ctrl+Enter allowed the question on X11")
+	}
+	_, err := app.WaitFor(approvalWaiting, elementWait)
+	must(t, err)
+}
+
+// clickAllow clicks the Allow button of the waiting question with the pointer, as a user does.
+func clickAllow(t *testing.T, app *App) {
+	t.Helper()
+	button, err := waitForAllowButton(app, elementWait)
+	must(t, err)
+	must(t, app.ClickNode(button))
+}
+
+// waitForAllowButton polls the palette until an Allow button is drawn, and returns it.
+func waitForAllowButton(app *App, timeout time.Duration) (Node, error) {
+	deadline := time.Now().Add(timeout)
+	for {
+		tree, err := app.Tree()
+		if err != nil {
+			return Node{}, err
+		}
+		for _, node := range tree.Nodes {
+			if node.Role == "button" && strings.HasPrefix(string(node.Key), allowButtonKey) {
+				return node, nil
+			}
+		}
+		if time.Now().After(deadline) {
+			return Node{}, fmt.Errorf("no Allow button within %s", timeout)
+		}
+		time.Sleep(pollInterval)
+	}
 }

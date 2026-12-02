@@ -16,8 +16,9 @@ func awaitingToolSpec(sent, allowed *[]string) ExtensionChatSpec {
 			{Author: chat.AuthorUser, Text: "Read my clipboard"},
 			{Author: chat.AuthorTool, Status: chat.StatusAwaiting, Tool: &chat.ToolRun{CallID: "c1", Name: "read_clipboard", Label: "read_clipboard", ApprovalToken: "q1"}},
 		},
-		Send:  func(_ search.Host, text string, _ []chat.Image) { *sent = append(*sent, text) },
-		Allow: func(_ search.Host, token string) { *allowed = append(*allowed, token) },
+		Send:          func(_ search.Host, text string, _ []chat.Image) { *sent = append(*sent, text) },
+		Allow:         func(_ search.Host, token string) { *allowed = append(*allowed, token) },
+		KeyboardAllow: true,
 	}
 }
 

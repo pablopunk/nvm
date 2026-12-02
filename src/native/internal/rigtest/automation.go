@@ -53,6 +53,8 @@ type Window struct {
 	Focused bool   `json:"focused"`
 	Visible bool   `json:"visible"`
 	Bounds  Rect   `json:"bounds"`
+	// ContentBounds is the frame of the window's content on screen, which the elements' bounds are relative to.
+	ContentBounds Rect `json:"contentBounds"`
 }
 
 // Node is an element of a window's last frame, the parts of it the journeys match on.
@@ -66,6 +68,7 @@ type Node struct {
 	Placeholder string          `json:"placeholder"`
 	Description string          `json:"description"`
 	States      []string        `json:"states"`
+	Bounds      Rect            `json:"bounds"`
 }
 
 // Tree is the `tree` answer: the elements of one window.

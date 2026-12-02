@@ -127,19 +127,29 @@ func TestAHeldAllowShortcutAllowsOneQuestion(t *testing.T) {
 	}
 }
 
-// A second ⌘Enter allows the next question even when no frame saw ⌘ let go between the two presses, as when a loaded
-// machine handles the release of ⌘ and the next press together.
-func TestAllowShortcutPressedAgainBeforeAFrameSeesTheModifierReleased(t *testing.T) {
+// Where the system cannot tell a fresh press from a held key's repeat, Allow is a click: ⌘Enter allows nothing, and
+// neither the row nor the footer shows a key for Allow.
+func TestWithoutKeyboardAllowOnlyAClickAllows(t *testing.T) {
 	q := newQuestionChat(chat.StatusAwaiting, "q1")
+	q.clickOnly = true
+	q.show(chat.StatusAwaiting, "q1")
 	tester := q.tester(t)
-	tester.HoldModifiers(palette.Mod)
 	tester.Key(palette.Mod, ui.KeyEnter)
 	tester.Frame()
-	q.show(chat.StatusAwaiting, "q2")
+	if len(q.allowed) != 0 {
+		t.Fatalf("⌘Enter allowed %q without a keyboard Allow", q.allowed)
+	}
+	if hint := q.x.primaryKey(); hint == nil || hint.Title != allowTitle || hint.Key != "" {
+		t.Fatalf("the footer offers %+v; want Allow with no key", hint)
+	}
+	if tester.HasText(palette.KeyLabel(allowKeyLabel)) {
+		t.Fatal("the chat shows Allow's shortcut without a keyboard Allow")
+	}
+	if err := tester.Click(allowTitle); err != nil {
+		t.Fatal(err)
+	}
 	tester.Frame()
-	tester.Key(palette.Mod, ui.KeyEnter)
-	tester.Frame()
-	if !slices.Equal(q.allowed, []string{"q1", "q2"}) {
-		t.Fatalf("two ⌘Enter presses allowed %q; want q1 then q2", q.allowed)
+	if !slices.Equal(q.allowed, []string{"q1"}) {
+		t.Fatalf("a click on Allow allowed %q; want q1", q.allowed)
 	}
 }

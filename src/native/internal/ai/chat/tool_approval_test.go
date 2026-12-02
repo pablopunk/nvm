@@ -1,9 +1,11 @@
 package chat
 
 import (
+	"slices"
 	"strings"
 	"sync/atomic"
 	"testing"
+	"time"
 
 	"github.com/pablopunk/nvm/native/internal/fixtures"
 )
@@ -221,8 +223,8 @@ func awaitingToken(messages []Message) string {
 	return ""
 }
 
-// TestRetentionKeepsTheQuestionAChatWaitsOn checks that expiring old chats leaves an open chat's waiting question
-// answerable: its row keeps the approval token the saved transcript never holds.
+// TestRetentionKeepsTheQuestionAChatWaitsOn checks that expiring old chats evicts them and leaves an open chat's waiting
+// question answerable: its row keeps the approval token the saved transcript never holds, and that token allows it.
 func TestRetentionKeepsTheQuestionAChatWaitsOn(t *testing.T) {
 	var runs atomic.Int32
 	backend := fixtures.NewScriptedBackend(
@@ -230,25 +232,40 @@ func TestRetentionKeepsTheQuestionAChatWaitsOn(t *testing.T) {
 		fixtures.TextReply("Deleted."),
 	)
 	f := newScriptedFixture(t, toolsOf(t, deleteTool(&runs)), backend)
+	expired := recordedChat("expired", KindConversation, f.set.Clock.Now())
+	mustInsert(t, f.store, expired)
+	f.svc.Reload()
+	f.set.Clock.Advance(RetentionWindow + time.Minute)
 	chat := f.newChat()
 	if err := f.svc.Send(chat.ID, "delete old"); err != nil {
 		t.Fatal(err)
 	}
+	t.Cleanup(func() { f.svc.Stop(chat.ID); f.awaitTurn(chat.ID) })
 	f.awaitState(func(messages []Message) bool { return hasToolWith(messages, StatusAwaiting) })
-	if _, err := f.svc.Expire(); err != nil {
+
+	removed, err := f.svc.Expire()
+	if err != nil {
 		t.Fatal(err)
 	}
-	if token := waitingApprovalToken(f.messages(chat.ID)); token == "" {
-		t.Fatal("the waiting row lost its approval token when old chats expired")
+	if _, kept := f.svc.Chat(expired.ID); kept || !slices.Contains(removed, expired.ID) {
+		t.Fatalf("removed = %v; the expired chat was not evicted", removed)
+	}
+	allowAfterExpiry(t, f, chat.ID, awaitingToken(f.messages(chat.ID)))
+	f.awaitTurn(chat.ID)
+	if runs.Load() != 1 || !hasToolWith(f.messages(chat.ID), StatusComplete) {
+		t.Fatalf("runs = %d after allowing with the token the row kept", runs.Load())
 	}
 }
 
-// waitingApprovalToken returns the approval token of the row that waits, or empty when none has one.
-func waitingApprovalToken(messages []Message) string {
-	for _, m := range messages {
-		if m.Status == StatusAwaiting && m.Tool != nil {
-			return m.Tool.ApprovalToken
-		}
+// allowAfterExpiry allows the question of the row's token, as the chat page does: the store's question must be the one
+// the row shows.
+func allowAfterExpiry(t *testing.T, f *fixture, chatID, token string) {
+	t.Helper()
+	pending, waiting := f.svc.PendingApproval(chatID)
+	if token == "" || !waiting || pending.Token != token {
+		t.Fatalf("the waiting row carries the token %q after expiry; the store waits on %+v", token, pending)
 	}
-	return ""
+	if err := f.svc.Approve(pending); err != nil {
+		t.Fatalf("Approve: %v", err)
+	}
 }

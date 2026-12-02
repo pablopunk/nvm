@@ -14,7 +14,7 @@ import (
 // The AI program journeys drive the built-in AI's run_program tool on the rig. The fake backend plays the model: it
 // answers each question with a run_program call whose Go the journey wrote, then with a text that marks the turn's end.
 // The program runs in the app's real child, the gate asks in the chat's real approval row, and the journey answers
-// with Ctrl+Enter or Ctrl+D as a user does. Each journey then checks the change in the app's own pages.
+// with a click on Allow or Ctrl+D as a user does. Each journey then checks the change in the app's own pages.
 
 const (
 	programRunWait = 30 * time.Second
@@ -85,8 +85,8 @@ func waitForApproval(t *testing.T, app *App, question string) {
 	must(t, err)
 }
 
-// allowApproval answers the row with Allow's own shortcut, Ctrl+Enter; refuseApproval with Ctrl+D.
-func allowApproval(t *testing.T, app *App)  { t.Helper(); must(t, app.Key(allowKey)) }
+// allowApproval answers the row with a click on its Allow: X11 offers no Allow shortcut. refuseApproval uses Ctrl+D.
+func allowApproval(t *testing.T, app *App)  { t.Helper(); clickAllow(t, app) }
 func refuseApproval(t *testing.T, app *App) { t.Helper(); must(t, app.Key("ctrl+d")) }
 
 // waitForTurnEnd waits for the scripted text that ends the turn, and checks no approval row is left.

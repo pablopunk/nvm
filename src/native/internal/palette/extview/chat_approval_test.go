@@ -54,6 +54,17 @@ func builtInChatSession(chats ChatPages) *Session {
 	return NewSession(Deps{Chats: chats, Invoke: invoke}, aichats.ID, waitingChatView())
 }
 
+// The page offers Allow's shortcut only where the host says the system tells a fresh press from a held key's repeat.
+func TestTheChatPageOffersTheAllowShortcutOnlyWhereTheHostDoes(t *testing.T) {
+	invoke := func(string, api.Invocation, func(api.Result, *api.Failure)) {}
+	for _, keyboard := range []bool{false, true} {
+		s := NewSession(Deps{Chats: &approvalChats{}, Invoke: invoke, KeyboardAllow: keyboard}, aichats.ID, waitingChatView())
+		if got := s.chatSpec().KeyboardAllow; got != keyboard {
+			t.Fatalf("the page's keyboard Allow = %v; the host offers %v", got, keyboard)
+		}
+	}
+}
+
 // The page's Allow answers exactly the question whose token its transcript row showed.
 func TestTheChatPageAllowsTheCallItShows(t *testing.T) {
 	chats := &approvalChats{pending: chat.Approval{ChatID: "c1", Turn: 1, CallID: "d1", Token: "q1"}, waiting: true}

@@ -162,6 +162,7 @@ func (p *App) extensionViewDeps(m *manager.Manager) extview.Deps {
 		Reply:               p.drawReply,
 		PickImages:          p.chooseChatImages,
 		Chats:               extensionChatPages{p: p},
+		KeyboardAllow:       ports.Capabilities.Supported(platform.CapabilityKeyPressApartFromRepeat),
 		Review:              p.builderReview,
 	}
 }
