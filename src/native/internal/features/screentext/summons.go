@@ -1,8 +1,8 @@
 // Package screentext reads the text of the window the palette opened over, for the built-in AI.
 //
-// Layer: features. A summon records only which window was in front, never its pixels. A read captures that window
-// alone, reads its text on this machine and removes the picture; it runs only for a call bound to the summon still
-// running, so a question asked before the palette closed or opened again reads nothing.
+// Layer: features. A summon records only which exact window was in front, never its pixels. A read captures that
+// window alone, reads its text on this machine and removes the picture; it runs only for a call bound to the summon
+// still running, so a question asked before the palette closed or opened again reads nothing.
 package screentext
 
 import (
@@ -13,11 +13,10 @@ import (
 
 	"github.com/pablopunk/nvm/native/internal/features/ocr"
 	"github.com/pablopunk/nvm/native/internal/platform"
-	"github.com/pablopunk/nvm/native/internal/safego"
 )
 
-// identifyTimeout bounds the naming of one summon's window; a summon that takes longer records none.
-const identifyTimeout = 2 * time.Second
+// sampleTimeout bounds the summon's sampling of its window; a summon that takes longer records none.
+const sampleTimeout = 300 * time.Millisecond
 
 // readTimeout bounds one capture and its recognition.
 const readTimeout = 30 * time.Second
@@ -43,48 +42,40 @@ type Summons struct {
 	current *summonRecord
 }
 
-// summonRecord is one summon's window. settled closes once window or err is known; ending cancels ctx, which stops the
-// naming and every read still running for it.
+// summonRecord is one summon's window, or why it has none. reads are the cancels of the reads running for it; ending
+// the summon calls each one before End returns.
 type summonRecord struct {
 	generation uint64
-	ctx        context.Context
-	cancel     context.CancelFunc
-	settled    chan struct{}
 	window     platform.ScreenWindow
 	err        error
 	ended      bool
+	reads      map[uint64]context.CancelFunc
+	nextRead   uint64
 }
 
-// NewSummons returns summons that name windows with windows and read them with reader.
+// NewSummons returns summons that sample windows with windows and read them with reader.
 func NewSummons(windows platform.ScreenWindows, reader WindowReader) *Summons {
 	return &Summons{windows: windows, reader: reader}
 }
 
-// Begin ends the previous summon and names the window of hint, off the caller's thread, so the palette's first paint
-// never waits for the window system. A read waits for the naming.
-func (s *Summons) Begin(hint platform.ScreenWindowHint) {
-	ctx, cancel := context.WithCancel(context.Background())
+// Begin ends the previous summon and samples the exact window in front of app before it returns, from the window list
+// alone, so the window named later is the one in front at the summon and no other.
+func (s *Summons) Begin(app platform.WindowApp) {
+	ctx, cancel := context.WithTimeout(context.Background(), sampleTimeout)
+	defer cancel()
 	s.mu.Lock()
 	s.endLocked()
-	s.next++
-	summon := &summonRecord{generation: s.next, ctx: ctx, cancel: cancel, settled: make(chan struct{})}
-	s.current = summon
 	s.mu.Unlock()
-	safego.Go("screentext.summon", func(context.Context) { s.identify(summon, hint) })
-}
-
-func (s *Summons) identify(summon *summonRecord, hint platform.ScreenWindowHint) {
-	ctx, cancel := context.WithTimeout(summon.ctx, identifyTimeout)
-	defer cancel()
-	window, err := s.windows.Identify(ctx, hint)
+	window, err := s.windows.Front(ctx, app)
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	summon.window, summon.err = window, err
-	close(summon.settled)
+	s.endLocked()
+	s.next++
+	s.current = &summonRecord{generation: s.next, window: window, err: err, reads: map[uint64]context.CancelFunc{}}
 }
 
-// End ends the running summon at once: calls bound to it are refused from now on and its reads are cancelled. It never
-// waits for the window system.
+// End ends the running summon at once: calls bound to it are refused from now on, and every read running for it is
+// cancelled before End returns. It never waits for the window system.
 func (s *Summons) End() {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -96,37 +87,32 @@ func (s *Summons) endLocked() {
 		return
 	}
 	s.current.ended = true
-	s.current.cancel()
+	for _, cancel := range s.current.reads {
+		cancel()
+	}
+	clear(s.current.reads)
 }
 
-// Current returns the running summon and the window it recorded, waiting for a naming still running.
+// Current returns the running summon and the exact window it recorded.
 func (s *Summons) Current() (Summon, error) {
-	summon := s.running()
-	if summon == nil {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.current == nil || s.current.ended || s.current.err != nil {
 		return Summon{}, ErrNoRecordedWindow
 	}
-	window, err := s.awaitWindow(summon)
-	if err != nil {
-		return Summon{}, ErrNoRecordedWindow
-	}
-	return Summon{Generation: summon.generation, Window: window}, nil
+	return Summon{Generation: s.current.generation, Window: s.current.window}, nil
 }
 
 // Read captures the window of summon, once it is still the running one, and returns the text it shows. Text that
 // arrives after the summon ended is dropped.
 func (s *Summons) Read(ctx context.Context, summon Summon) (string, error) {
-	current := s.running()
-	if current == nil || current.generation != summon.Generation {
-		return "", ErrSummonChanged
-	}
-	window, err := s.awaitWindow(current)
+	record, readCtx, release, err := s.admitRead(ctx, summon)
 	if err != nil {
 		return "", err
 	}
-	readCtx, cancel := boundToSummon(ctx, current.ctx)
-	defer cancel()
-	result, err := s.reader.Window(readCtx, window, ocr.Options{Timeout: readTimeout})
-	if s.hasEnded(current) {
+	defer release()
+	result, err := s.reader.Window(readCtx, record.window, ocr.Options{Timeout: readTimeout})
+	if s.hasEnded(record) {
 		return "", ErrSummonChanged
 	}
 	if err != nil {
@@ -135,46 +121,34 @@ func (s *Summons) Read(ctx context.Context, summon Summon) (string, error) {
 	return result.Text, nil
 }
 
-// boundToSummon is ctx, ended with the summon.
-func boundToSummon(ctx, summon context.Context) (context.Context, context.CancelFunc) {
+// admitRead registers a read of summon under the summon's lock, so an End that returns has cancelled it.
+func (s *Summons) admitRead(ctx context.Context, summon Summon) (*summonRecord, context.Context, func(), error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	record := s.current
+	if record == nil || record.ended || record.generation != summon.Generation {
+		return nil, nil, nil, ErrSummonChanged
+	}
+	if record.err != nil {
+		return nil, nil, nil, ErrNoRecordedWindow
+	}
 	readCtx, cancel := context.WithCancel(ctx)
-	stopFollowing := context.AfterFunc(summon, cancel)
-	return readCtx, func() {
-		stopFollowing()
+	record.nextRead++
+	id := record.nextRead
+	record.reads[id] = cancel
+	release := func() {
+		s.mu.Lock()
+		delete(record.reads, id)
+		s.mu.Unlock()
 		cancel()
 	}
+	return record, readCtx, release, nil
 }
 
-func (s *Summons) running() *summonRecord {
+func (s *Summons) hasEnded(record *summonRecord) bool {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	return s.current
-}
-
-func (s *Summons) hasEnded(summon *summonRecord) bool {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	return summon.ended
-}
-
-// awaitWindow waits for summon's naming and returns its window, or ErrSummonChanged once the summon ended.
-func (s *Summons) awaitWindow(summon *summonRecord) (platform.ScreenWindow, error) {
-	select {
-	case <-summon.settled:
-	case <-summon.ctx.Done():
-		return platform.ScreenWindow{}, ErrSummonChanged
-	case <-time.After(identifyTimeout):
-		return platform.ScreenWindow{}, ErrNoRecordedWindow
-	}
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	if summon.ended {
-		return platform.ScreenWindow{}, ErrSummonChanged
-	}
-	if summon.err != nil {
-		return platform.ScreenWindow{}, ErrNoRecordedWindow
-	}
-	return summon.window, nil
+	return record.ended
 }
 
 // readError says, in the user's words, why the window's text could not be read.
@@ -184,6 +158,8 @@ func readError(err error) error {
 		return ErrScreenDenied
 	case errors.Is(err, platform.ErrTargetGone):
 		return ErrWindowGone
+	case errors.Is(err, platform.ErrTargetChanged):
+		return ErrWindowChanged
 	case errors.Is(err, platform.ErrUnsupported):
 		return ErrScreenUnsupported
 	case errors.Is(err, context.Canceled), errors.Is(err, context.DeadlineExceeded):

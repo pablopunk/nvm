@@ -51,9 +51,10 @@ func (s screenTools) prepareRead(json.RawMessage) (agent.Prepared, error) {
 		return agent.Prepared{}, err
 	}
 	return agent.Prepared{
-		Input:  "Read the text on screen in " + windowLabel(summon) + "?",
-		Target: fmt.Sprintf("screen|%d", summon.Generation),
-		Run:    s.readFrom(summon),
+		Input:        "Read the text on screen in " + windowLabel(summon) + "?",
+		Target:       fmt.Sprintf("screen|%d", summon.Generation),
+		Run:          s.readFrom(summon),
+		PrivateInput: true,
 	}, nil
 }
 

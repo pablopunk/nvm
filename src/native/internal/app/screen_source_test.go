@@ -9,11 +9,11 @@ import (
 	"github.com/pablopunk/nvm/native/internal/platform/fake"
 )
 
-var summonedTerminal = platform.ScreenWindow{AppName: "Terminal", AppID: "terminal", PID: 9, Key: "9:12", Title: "build"}
+var summonedTerminal = platform.ScreenWindow{AppName: "Terminal", AppID: "terminal", PID: 9, Launch: 1700, Number: 12, Title: "build"}
 
 var terminalInFront = platform.WindowApp{PID: 9, BundleID: "terminal"}
 
-// A summon names the window the palette opened over and captures nothing of it.
+// A summon samples the exact window the palette opened over and captures nothing of it.
 func TestASummonRecordsTheWindowAndCapturesNothing(t *testing.T) {
 	set := fake.NewSet()
 	set.ScreenWindows.Show(summonedTerminal)
@@ -25,8 +25,8 @@ func TestASummonRecordsTheWindowAndCapturesNothing(t *testing.T) {
 	if err != nil || summon.Window != summonedTerminal {
 		t.Fatalf("recorded %+v, %v; want the terminal's window", summon, err)
 	}
-	if hints := set.ScreenWindows.Hints(); len(hints) != 1 || hints[0].App != terminalInFront {
-		t.Fatalf("hints = %+v; want the app in front", hints)
+	if apps := set.ScreenWindows.Apps(); len(apps) != 1 || apps[0] != terminalInFront {
+		t.Fatalf("sampled %+v; want the app in front", apps)
 	}
 	if len(set.ScreenWindows.Captures()) != 0 || len(set.Text.Calls()) != 0 || len(set.Capture.Captures()) != 0 {
 		t.Fatal("the summon captured the screen")
@@ -65,7 +65,7 @@ func TestWithoutWindowCaptureOrRecognitionTheScreenIsNotOffered(t *testing.T) {
 		set.ScreenWindows.Show(summonedTerminal)
 		p := &App{ports: set.Ports()}
 		p.beginScreenSummon(terminalInFront)
-		if p.aiScreen() != nil || p.conversationOffers().ScreenRead || len(set.ScreenWindows.Hints()) != 0 {
+		if p.aiScreen() != nil || p.conversationOffers().ScreenRead || len(set.ScreenWindows.Apps()) != 0 {
 			t.Fatalf("without %s the screen read is offered or a window recorded", missing)
 		}
 	}

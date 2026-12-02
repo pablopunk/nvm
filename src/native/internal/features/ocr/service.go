@@ -55,12 +55,14 @@ func Availability(caps platform.Capabilities) Features {
 }
 
 // Deps are the ports and folders a Service is built from. TempDir holds the screen captures while they are read.
+// WindowCaptureDir is the app's private folder for window captures (see Window); it is never a shared temporary folder.
 type Deps struct {
-	Text    platform.TextRecognizer
-	Capture platform.ScreenCapturer
-	Windows platform.ScreenWindows
-	FS      platform.FS
-	TempDir string
+	Text             platform.TextRecognizer
+	Capture          platform.ScreenCapturer
+	Windows          platform.ScreenWindows
+	FS               platform.FS
+	TempDir          string
+	WindowCaptureDir string
 }
 
 // Service reads text from image files and from the screen. It holds no state between calls, so it is safe to use from
@@ -83,7 +85,7 @@ func (s *Service) Availability(caps platform.Capabilities) Features {
 	support := Availability(caps)
 	support.Image = support.Image && s.deps.Text != nil
 	support.Screen = support.Screen && support.Image && s.deps.Capture != nil && s.deps.FS != nil
-	support.Window = support.Window && support.Image && s.deps.Windows != nil && s.deps.FS != nil
+	support.Window = support.Window && support.Image && s.deps.Windows != nil && s.deps.FS != nil && s.deps.WindowCaptureDir != ""
 	return support
 }
 
@@ -140,16 +142,6 @@ func (s *Service) Region(ctx context.Context, region platform.Rect, opts Options
 		return platform.TextResult{}, ErrEmptyRegion
 	}
 	return s.screen(ctx, &region, opts)
-}
-
-// Window reads the text that window shows, captured alone: no other window, the palette included, is in the picture.
-func (s *Service) Window(ctx context.Context, window platform.ScreenWindow, opts Options) (platform.TextResult, error) {
-	if s == nil || s.deps.Windows == nil {
-		return platform.TextResult{}, platform.ErrUnsupported
-	}
-	return s.captured(ctx, opts, func(ctx context.Context, dst string) error {
-		return s.deps.Windows.CaptureWindow(ctx, window, dst)
-	})
 }
 
 // screen captures the screen or a region to a new file and reads it.

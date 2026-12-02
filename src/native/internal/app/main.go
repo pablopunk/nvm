@@ -292,6 +292,7 @@ func (p *App) ready() {
 	p.syncCompatibilityAccount()
 	p.runMenubarScheduler()
 	p.startFiles()
+	p.clearScreenReadResidue()
 	p.serveActionCommands()
 	log.Println("ready")
 }

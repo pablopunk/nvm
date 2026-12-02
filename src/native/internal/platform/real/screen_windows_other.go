@@ -1,10 +1,10 @@
-//go:build !darwin && !linux
+//go:build !darwin
 
 package real
 
 import "github.com/pablopunk/nvm/native/internal/platform"
 
-// newScreenWindows is nil: this system has no capture of one window, and CapabilityScreenWindowCapture is omitted.
+// newScreenWindows is nil: only macOS captures one window alone, and CapabilityScreenWindowCapture is omitted here.
 func newScreenWindows(platform.Helper) platform.ScreenWindows {
 	return nil
 }

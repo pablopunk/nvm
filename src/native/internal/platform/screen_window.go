@@ -1,15 +1,21 @@
 package platform
 
-import "context"
+import (
+	"context"
+	"errors"
+)
 
-// ScreenWindow names one window of another app that a summon opened over. It never holds any pixels.
+// ScreenWindow names exactly one window of another app that a summon opened over. It never holds any pixels.
 type ScreenWindow struct {
 	AppName string
-	// AppID is the app's stable identity: the bundle ID on macOS, the WM_CLASS class on X11.
+	// AppID is the app's stable identity: the bundle ID on macOS.
 	AppID string
 	PID   int
-	// Key is the window port's key for the window, "<PID>:<system window number>".
-	Key   string
+	// Launch is when the owning process started, so a later process given the same PID never matches.
+	Launch int64
+	// Number is the system's number for the window.
+	Number uint32
+	// Title is the window's title as the user was asked about it; a read refuses once the title is another.
 	Title string
 }
 
@@ -24,26 +30,25 @@ func (w ScreenWindow) DisplayName() string {
 	return "the app in front"
 }
 
-// ScreenWindowHint is what the palette knew of the window it opened over: the app in front and, where the palette
-// itself took the keyboard from a window (X11), that window's system number.
-type ScreenWindowHint struct {
-	App    WindowApp
-	Window string
-}
+// ErrTargetChanged is returned when the target still exists but no longer matches what the user was asked about,
+// such as a window whose title changed.
+var ErrTargetChanged = errors.New("platform: the target changed after the user was asked")
 
-// ScreenWindows is the intent "record the window the palette opens over, so the text it shows can be read later from
-// that window alone".
+// ScreenWindows is the intent "record the exact window the palette opens over, so the text it shows can be read later
+// from that window alone".
 //
-// Per-OS contract: macOS names the focused window of the app found in front and captures it by window number with the
-// system screenshot tool, which draws that window alone, so no other window, the palette included, is in the picture;
-// Screen Recording access is needed. Linux X11 names the window that had the keyboard before the palette took it and
-// captures it by window ID; any part of a Nevermind window that lies over it is painted out before the picture is
-// written. Wayland sessions and Windows return ErrUnsupported and omit CapabilityScreenWindowCapture.
+// Per-OS contract: macOS samples the frontmost on-screen window of the app in front from the system window list, with
+// no Accessibility wait, and captures it by window number with the system screenshot tool, which draws that window
+// alone, so no other window, the palette included, is in the picture; Screen Recording access is needed. Linux,
+// Windows and every other system return nil and omit CapabilityScreenWindowCapture: an X11 capture cannot keep other
+// windows' pixels out of the picture on a server without compositing.
 type ScreenWindows interface {
-	// Identify names the window of hint without reading any pixels. It fails when hint names no app or names
-	// Nevermind (ErrConflict), and when the app has no window (ErrNotFound).
-	Identify(ctx context.Context, hint ScreenWindowHint) (ScreenWindow, error)
-	// CaptureWindow writes a PNG of window alone to dst, which the caller chose and removes. It returns ErrTargetGone
-	// when the window no longer exists or another process owns it, and ErrDenied when the OS refuses screen capture.
+	// Front names the frontmost on-screen window of app at once, without reading any pixels. It fails when app is none
+	// or Nevermind (ErrConflict), and when the app shows no window on screen (ErrNotFound).
+	Front(ctx context.Context, app WindowApp) (ScreenWindow, error)
+	// CaptureWindow writes a PNG of window alone to dst, an empty file the caller created and removes. It first checks
+	// that the window still exists for the same process launch and is on screen (ErrTargetGone otherwise), that its title
+	// is still window.Title (ErrTargetChanged otherwise), and that Screen Recording is granted (ErrDenied otherwise).
+	// Just before the capture starts it returns ctx's error once ctx is done.
 	CaptureWindow(ctx context.Context, window ScreenWindow, dst string) error
 }

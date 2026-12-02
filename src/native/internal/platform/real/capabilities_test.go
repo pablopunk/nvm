@@ -96,18 +96,10 @@ func TestScreenCaptureIsOnMacOSAndOnLinuxWithATool(t *testing.T) {
 	}
 }
 
-func TestOneWindowIsCapturedOnMacOSAndOnX11WithTheWindowToolsAndImport(t *testing.T) {
-	x11 := environment(map[string]string{"DISPLAY": ":0"})
-	all := func(string) bool { return true }
-	withoutImport := func(name string) bool { return name != x11ImportBinary }
-	if !screenWindowCaptureCapable("darwin", x11, withoutImport) || screenWindowCaptureCapable("windows", x11, all) {
-		t.Fatal("macOS always captures one window and Windows never does")
-	}
-	if !screenWindowCaptureCapable("linux", x11, all) || screenWindowCaptureCapable("linux", x11, withoutImport) {
-		t.Fatal("X11 captures one window only with import")
-	}
-	wayland := environment(map[string]string{"WAYLAND_DISPLAY": "wayland-0", "DISPLAY": ":0"})
-	if screenWindowCaptureCapable("linux", wayland, all) {
-		t.Fatal("a Wayland session never captures another app's window")
+func TestOneWindowIsCapturedOnMacOSOnly(t *testing.T) {
+	for goos, want := range map[string]bool{"darwin": true, "linux": false, "windows": false} {
+		if got := screenWindowCaptureCapable(goos); got != want {
+			t.Fatalf("screenWindowCaptureCapable(%s) = %v", goos, got)
+		}
 	}
 }

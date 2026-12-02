@@ -12,7 +12,7 @@ import (
 	"github.com/pablopunk/nvm/native/internal/platform/testpath"
 )
 
-var terminalWindow = platform.ScreenWindow{AppName: "Terminal", AppID: "terminal", PID: 9, Key: "9:12", Title: "build — zsh"}
+var terminalWindow = platform.ScreenWindow{AppName: "Terminal", AppID: "terminal", PID: 9, Launch: 1700, Number: 12, Title: "build — zsh"}
 
 // screenOver is a palette summon over a fake window whose text recognition reads text.
 func screenOver(window platform.ScreenWindow, text string) (*screentext.Summons, *fake.ScreenWindows) {
@@ -20,9 +20,9 @@ func screenOver(window platform.ScreenWindow, text string) (*screentext.Summons,
 	windows.Show(window)
 	recognizer := fake.NewTextRecognizer()
 	recognizer.ScriptEvery(platform.TextResult{Text: text})
-	reader := ocr.New(ocr.Deps{Text: recognizer, Windows: windows, FS: fake.NewFS(), TempDir: testpath.Abs("tmp")})
+	reader := ocr.New(ocr.Deps{Text: recognizer, Windows: windows, FS: fake.NewFS(), WindowCaptureDir: testpath.Abs("cache", "screen-reads")})
 	summons := screentext.NewSummons(windows, reader)
-	summons.Begin(platform.ScreenWindowHint{App: platform.WindowApp{PID: window.PID}})
+	summons.Begin(platform.WindowApp{PID: window.PID})
 	return summons, windows
 }
 
@@ -77,7 +77,7 @@ func TestAScreenApprovalForOneSummonIsRefusedAfterTheNext(t *testing.T) {
 	r := newScreenRig(t, summons)
 	_, ends := r.turnEvents(func() bool {
 		summons.End()
-		summons.Begin(platform.ScreenWindowHint{App: platform.WindowApp{PID: terminalWindow.PID}})
+		summons.Begin(platform.WindowApp{PID: terminalWindow.PID})
 		return true
 	}, readScreenCall())
 	if len(ends) != 1 || ends[0].Status != agent.CallFailed || !strings.Contains(ends[0].Result, screentext.ErrSummonChanged.Error()) {
@@ -118,5 +118,28 @@ func TestReadScreenIsOfferedOnlyWhereTheScreenCanBeRead(t *testing.T) {
 		if offered && (!tool.Confirm || !tool.ReadsPrivateData) {
 			t.Fatalf("read_screen must ask every time and read private data: %+v", tool)
 		}
+	}
+}
+
+func TestAWindowRetitledAfterTheQuestionIsNotReadAndTheUserIsAskedAgain(t *testing.T) {
+	summons, windows := screenOver(terminalWindow, "secret")
+	r := newScreenRig(t, summons)
+	_, ends := r.turnEvents(func() bool {
+		windows.Retitle("passwords.txt — zsh")
+		return true
+	}, readScreenCall())
+	if len(ends) != 1 || ends[0].Status != agent.CallFailed || !strings.Contains(ends[0].Result, screentext.ErrWindowChanged.Error()) {
+		t.Fatalf("ends = %+v; want the window-changed refusal", ends)
+	}
+	if len(windows.Captures()) != 0 {
+		t.Fatal("a retitled window was captured")
+	}
+}
+
+func TestTheScreenQuestionNamesTheWindowAsPrivateInput(t *testing.T) {
+	summons, _ := screenOver(terminalWindow, "")
+	prepared, err := screenTools{screen: summons}.prepareRead(nil)
+	if err != nil || !prepared.PrivateInput {
+		t.Fatalf("prepared = %+v, %v; want a private input", prepared, err)
 	}
 }

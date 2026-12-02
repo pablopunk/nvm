@@ -91,7 +91,7 @@ func capabilitiesFor(goos string, getenv func(string) string, hasTool func(strin
 		supported = append(supported, platform.CapabilityMicrophone)
 	}
 	supported = append(supported, textCapabilities(ocrAssetsAvailable(), screenCaptureCapable(goos, getenv, hasTool))...)
-	if screenWindowCaptureCapable(goos, getenv, hasTool) {
+	if screenWindowCaptureCapable(goos) {
 		supported = append(supported, platform.CapabilityScreenWindowCapture)
 	}
 	return platform.NewCapabilities(supported...)
@@ -172,19 +172,10 @@ func frontmostAppCapable(goos string, getenv func(string) string, hasTool func(s
 	return false
 }
 
-// x11ImportBinary is ImageMagick's capture tool; with -window it saves one window by ID.
-const x11ImportBinary = "import"
-
-// screenWindowCaptureCapable reports whether one window can be named and captured alone: always on macOS, and on Linux
-// in an X11 session with the window tools and ImageMagick's import. Wayland gives no app another app's window.
-func screenWindowCaptureCapable(goos string, getenv func(string) string, hasTool func(string) bool) bool {
-	switch goos {
-	case "darwin":
-		return true
-	case "linux":
-		return windowManagementCapable(goos, getenv, hasTool) && hasTool(x11ImportBinary)
-	}
-	return false
+// screenWindowCaptureCapable reports whether one window can be named and captured alone: on macOS only. An X11 capture
+// of one window holds whatever overlaps it on a server without compositing, so Linux omits it, as Wayland and Windows do.
+func screenWindowCaptureCapable(goos string) bool {
+	return goos == "darwin"
 }
 
 // notificationsCapable is false on Windows: the 1.x desktop inventory has no

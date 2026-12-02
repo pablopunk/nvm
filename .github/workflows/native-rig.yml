@@ -33,9 +33,6 @@ jobs:
       - name: Build rig image
         run: scripts/rig/rig.sh build
 
-      - name: Fetch OCR runtime and models
-        run: bash scripts/natives/fetch-ocr.sh linux amd64
-
       - name: Run journeys in the rig
         env:
           RIG_ARTIFACTS: ${{ runner.temp }}/rig-artifacts

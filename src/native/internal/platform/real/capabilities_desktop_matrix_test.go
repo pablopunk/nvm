@@ -33,7 +33,6 @@ var x11OnlyCapabilities = []platform.Capability{
 	platform.CapabilityFrontmostApp,
 	platform.CapabilityWindowPlacement,
 	platform.CapabilityWindowManagement,
-	platform.CapabilityScreenWindowCapture,
 }
 
 // sessionIndependentCapabilities are supported on every desktop session the matrix covers, through MyGo or the

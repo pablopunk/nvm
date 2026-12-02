@@ -28,7 +28,7 @@ func (evalSelection) Read(context.Context, selection.Summon) (string, error) {
 type evalScreen struct{}
 
 func (evalScreen) Current() (screentext.Summon, error) {
-	return screentext.Summon{Generation: 1, Window: platform.ScreenWindow{AppName: "Terminal", PID: 1, Key: "1:1"}}, nil
+	return screentext.Summon{Generation: 1, Window: platform.ScreenWindow{AppName: "Terminal", PID: 1, Launch: 1, Number: 1}}, nil
 }
 
 func (evalScreen) Read(context.Context, screentext.Summon) (string, error) {

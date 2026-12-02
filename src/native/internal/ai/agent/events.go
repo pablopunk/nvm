@@ -47,6 +47,8 @@ type CallInfo struct {
 	Name     string
 	Label    string
 	Input    string
+	// PrivateInput marks Input as live-only from the call's first write on (see Prepared.PrivateInput).
+	PrivateInput bool
 }
 
 // Event is one item of a turn's stream. Only the fields of its Kind are set.

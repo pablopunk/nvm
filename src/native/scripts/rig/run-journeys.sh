@@ -35,11 +35,5 @@ if [ "${#tests[@]}" -eq 0 ]; then
 fi
 
 go build -tags automation -o "$NVM_RIG_BIN" ./cmd/nvm
-# The OCR runtime and models (scripts/natives/fetch-ocr.sh) go next to the binary, where a packaged app keeps its
-# resources, so the journeys see text recognition as a release build does. Without them the app omits OCR.
-ocr_resources="$native_dir/resources/linux-$(go env GOARCH)"
-if [ -d "$ocr_resources/lib" ] && [ -d "$ocr_resources/ocr" ]; then
-  cp -R "$ocr_resources/lib" "$ocr_resources/ocr" "$(dirname "$NVM_RIG_BIN")/"
-fi
 # The full journey suite runs longer than go test's default 10m; the CI job's own timeout stays the outer bound.
 go test -count=1 -timeout "${RIG_TEST_TIMEOUT:-25m}" -tags rig ./internal/rigtest/ "${tests[@]}"

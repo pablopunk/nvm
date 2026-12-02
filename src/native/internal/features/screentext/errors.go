@@ -18,6 +18,11 @@ var ErrSummonChanged = errors.New("The palette closed or opened again after this
 //lint:ignore ST1005 user-facing copy, shown as written
 var ErrWindowGone = errors.New("The window the palette opened over is gone, so nothing was read")
 
+// ErrWindowChanged is returned when the window's title is no longer the one the user was asked about.
+//
+//lint:ignore ST1005 user-facing copy, shown as written
+var ErrWindowChanged = errors.New("The window shows another title than the one you were asked about, so nothing was read. Ask again")
+
 // ErrScreenDenied is returned when the system refused Nevermind the screen capture.
 //
 //lint:ignore ST1005 user-facing copy, shown as written
