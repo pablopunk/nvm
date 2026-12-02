@@ -22,8 +22,7 @@ func (p *App) extensionsViewFor(ctl func() extensionController) *palette.View {
 		Title: extensionsViewTitle, Placeholder: "Search Extensions",
 		Search: func(q string) []search.Item {
 			rows := []search.Item{
-				{Title: "Create Extension with AI", Subtitle: "Describe it; an extension is written, checked and installed", Icon: "zap", Tone: "yellow", Prominent: true,
-					Actions: []search.Action{{Title: "Create", Run: func(h search.Host) { h.Push(p.startedChatView("builder", "", "")) }}}},
+				p.createExtensionWithAIRow(),
 				{Title: "Reload Extensions", Icon: "rotate-ccw", Tone: "gray",
 					Actions: []search.Action{{Title: "Reload", Dismiss: search.DismissNever, Run: func(h search.Host) {
 						reloadExtensions(h, ctl())
@@ -38,6 +37,15 @@ func (p *App) extensionsViewFor(ctl func() extensionController) *palette.View {
 			return search.RankScored(rows, q, search.ItemTexts)
 		},
 	}
+}
+
+// createExtensionWithAITitle names the Extensions page's entry that opens a new builder chat.
+const createExtensionWithAITitle = "Create Extension with AI"
+
+// createExtensionWithAIRow is the builder's new extension entry.
+func (p *App) createExtensionWithAIRow() search.Item {
+	return search.Item{Title: createExtensionWithAITitle, Subtitle: "Describe it; an extension is written, checked and installed", Icon: "zap", Tone: "yellow", Prominent: true,
+		Actions: []search.Action{{Title: "Create", Run: func(h search.Host) { h.Push(p.builderComposerView("")) }}}}
 }
 
 // reloadExtensions rescans the folder and reports the count. It runs on the UI thread, so the scan is the only

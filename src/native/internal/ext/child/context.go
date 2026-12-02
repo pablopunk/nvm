@@ -181,6 +181,10 @@ func (c hostContext) Tools() api.Tools {
 	return remoteTools{link: c.link}
 }
 
+func (c hostContext) Palette() api.Palette {
+	return remotePalette{link: c.link}
+}
+
 func (c hostContext) Windows() api.Windows {
 	return childWindows{}
 }

@@ -33,9 +33,14 @@ func matchingCommandRows(p *App, m *manager.Manager, result manager.CommandResul
 		if commandTakesShortcuts(command) {
 			row = p.withShortcutActions(row, actionID, bound)
 		}
-		out = append(out, guardRootExtensionActions(m, result.ExtensionID, result.Origin, p.withAuthoringActions(row, result.ExtensionID, command.ID)))
+		out = append(out, p.guardedCommandRow(m, result, row, command))
 	}
 	return out
+}
+
+// guardedCommandRow is a command's row with the authoring actions and the guard every root row of an extension has.
+func (p *App) guardedCommandRow(m *manager.Manager, result manager.CommandResult, row search.Item, command api.Command) search.Item {
+	return guardRootExtensionActions(m, result.ExtensionID, result.Origin, p.withAuthoringActions(row, result.ExtensionID, command.ID))
 }
 
 // commandRow is the row of one command of an extension, at score. Its Run action runs the command.

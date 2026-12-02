@@ -68,7 +68,7 @@ func commandRows(p *App, in *rootInput, q string) []search.Item {
 		}
 		cmd := cmd
 		it := search.Item{Kind: search.KindCommands, Title: cmd.Title, Subtitle: cmd.Subtitle, Icon: cmd.Icon, Tone: cmd.Tone, LearnKey: "cmd:" + cmd.Title,
-			Names: slices.Concat(strings.Fields(cmd.Keywords), in.aliases[commandShortcutID(cmd)]), Actions: []search.Action{{Title: cmd.Title, Run: p.trackedRun(cmd), Dismiss: cmd.Dismiss}}}
+			Names: slices.Concat(strings.Fields(cmd.Keywords), in.aliases[commandShortcutID(cmd)]), Actions: []search.Action{p.hostCommandAction(cmd)}}
 		it.Actions = append(it.Actions, cmd.extraActions...)
 		if commandShortcutID(cmd) != "" {
 			it = p.withShortcutActions(it, commandShortcutID(cmd), in.shortcuts)
@@ -93,4 +93,9 @@ func commandRows(p *App, in *rootInput, q string) []search.Item {
 		}
 	}
 	return out
+}
+
+// hostCommandAction is the primary action of a command's row: what selecting it runs.
+func (p *App) hostCommandAction(cmd command) search.Action {
+	return search.Action{Title: cmd.Title, Run: p.trackedRun(cmd), Dismiss: cmd.Dismiss}
 }

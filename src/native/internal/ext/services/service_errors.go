@@ -44,3 +44,7 @@ func failureOf(err error) api.Failure {
 	}
 	return failure
 }
+
+// errPaletteIsHostOnly refuses an extension's palette call: only the built-in AI's gate reaches the palette, and it
+// asks the user before every open.
+var errPaletteIsHostOnly = unavailable("the palette service is host-only; extensions cannot search or open palette items")

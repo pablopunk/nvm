@@ -40,12 +40,13 @@ type gate struct {
 	extensions   services.ExtensionsEditor
 	tools        services.AIToolHost
 	history      func() *clipboard.History
+	palette      PaletteHost
 	clock        platform.Clock
 	runCtx       context.Context
 	steps        agent.SubCalls
 	maxCalls     int
 	approvalWait time.Duration
-	// handles are the turn's opaque names of the clipboard items its programs found.
+	// handles are the turn's opaque names of the clipboard items and palette items its programs found.
 	handles *agent.Handles
 
 	mu      sync.Mutex
@@ -77,6 +78,7 @@ type gateConfig struct {
 	extensions   services.ExtensionsEditor
 	tools        services.AIToolHost
 	history      func() *clipboard.History
+	palette      PaletteHost
 	clock        platform.Clock
 	runCtx       context.Context
 	steps        agent.SubCalls
@@ -105,7 +107,7 @@ func newGate(cfg gateConfig) *gate {
 	}
 	return &gate{rules: cfg.rules, notes: cfg.notes, shortcuts: cfg.shortcuts, aliases: cfg.aliases, jobs: cfg.jobs, extensions: cfg.extensions, clock: cfg.clock, runCtx: cfg.runCtx, steps: cfg.steps,
 		maxCalls: cfg.maxCalls, approvalWait: cfg.approvalWait, answers: cfg.answers, titles: map[string]string{}, preferences: cfg.preferences, tools: cfg.tools,
-		privateData: cfg.privateData, history: cfg.history, handles: cfg.handles}
+		privateData: cfg.privateData, history: cfg.history, palette: cfg.palette, handles: cfg.handles}
 }
 
 // Serve is the supervisor's service handler for the program.
@@ -131,7 +133,7 @@ func (g *gate) Serve(ctx context.Context, call protocol.ServiceCall) protocol.Se
 	if g.startsExtensionCodeAfterPrivateRead(r) {
 		return g.refuseAfterPrivateRead(r, call, step)
 	}
-	if verdict := g.verdict(r, answerScope(k, scope, call), step, disclosure); verdict != outcomeRan {
+	if verdict := g.verdict(r, r.answerScope(k, scope, call), step, disclosure); verdict != outcomeRan {
 		return g.finishWithoutRunning(r, call, step, verdict)
 	}
 	reply := g.run(ctx, r, k, call)
@@ -152,7 +154,7 @@ func (g *gate) verdict(r rule, scope string, step agent.SubCall, disclosure bool
 	if disclosure {
 		return g.ask(step)
 	}
-	if !r.class.asks() {
+	if !r.asks() {
 		return outcomeRan
 	}
 	if allowed, answered := g.earlierAnswer(scope); answered {

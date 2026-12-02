@@ -31,8 +31,17 @@ func serviceGuides() []serviceGuide {
 		{protocol.ServicePreferences, "Preferences", "every extension's settings, Nevermind's own included", "Change a setting found by words (asks the user)", changeSettingExample},
 		{protocol.ServiceClipboardHistory, "Clipboard", "clipboard history", "Copy a found item back (asks the user)", copyClipboardItemExample},
 		{protocol.ServiceTools, "Tools", "the AI tools extensions add, such as snippets and quicklinks", "Call an extension's tool", callExtensionToolExample},
+		{protocol.ServicePalette, "Palette", "palette items", "Open Clipboard History (asks the user)", openClipboardHistoryExample},
 	}
 }
+
+// indexNotes are what a service's index entry says beyond its classes and api, such as how long a ref lives.
+var indexNotes = map[string]string{"Palette": paletteNote}
+
+// paletteNote is what the index says about opening palette items beyond their classes.
+const paletteNote = "Open selects an item as the user would, on the page they allowed it from; OpenWithPrompt opens the " +
+	"builder's new extension entry (TakesPrompt) with its message box filled in, which the user still sends. A ref works " +
+	"only in the chat turn whose Search returned it. After a private read, an item that runs an extension is refused.\n"
 
 // guidedAccessors are the accessors of every guided service.
 func guidedAccessors() []string {
@@ -70,7 +79,10 @@ func methodsOf(service string) []methodClass {
 			continue
 		}
 		class := string(r.class)
-		if r.classify != nil {
+		switch {
+		case r.indexClass != "":
+			class = r.indexClass
+		case r.classify != nil:
 			class = classDecidedByTheTool
 		}
 		methods = append(methods, methodClass{method: methodName(k.op), class: class})
@@ -85,7 +97,7 @@ func methodsOf(service string) []methodClass {
 }
 
 var classesInIndexOrder = []string{string(ClassRead), string(ClassSensitiveRead), string(ClassWrite), string(ClassSetting),
-	string(ClassExternal), string(ClassDestructive), classDecidedByTheTool}
+	string(ClassExternal), string(ClassDestructive), classDecidedByTheTool, classOfThePaletteItem}
 
 func classOrder(class string) int {
 	for index, known := range classesInIndexOrder {
@@ -152,4 +164,11 @@ return items[0].Text, err`
 	}
 }
 return "no such tool", nil`
+
+	openClipboardHistoryExample = `for _, item := range ctx.Palette().Search("clipboard history") {
+	if item.Title == "Clipboard History" {
+		return item.Title, ctx.Palette().Open(item.Ref)
+	}
+}
+return "not in the palette", nil`
 )

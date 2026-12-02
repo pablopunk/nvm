@@ -218,6 +218,7 @@
       "Notes",
       "OCR",
       "Ownership",
+      "Palette",
       "Preferences",
       "Scheduler",
       "Secrets",
@@ -496,6 +497,17 @@
       "CanWrite",
       "FilesForChat",
       "OwnerOf"
+    ]
+  },
+  {
+    "interface": "Palette",
+    "kind": "service",
+    "package": "child",
+    "implementation": "remotePalette",
+    "methods": [
+      "Open",
+      "OpenWithPrompt",
+      "Search"
     ]
   },
   {

@@ -61,6 +61,9 @@ type Options struct {
 	History         func() *clipboard.History
 	Clipboard       platform.Clipboard
 	ClipboardImages services.ClipboardImages
+	// Palette finds and opens the palette's commands and views, which only this gate reaches. Nil leaves them
+	// unavailable.
+	Palette PaletteHost
 	// MaxServiceCalls and ApprovalWait bound a run; zero selects DefaultMaxServiceCalls and DefaultApprovalWait.
 	MaxServiceCalls int
 	ApprovalWait    time.Duration
@@ -98,7 +101,7 @@ func (r *Runner) Run(ctx context.Context, body string) (agent.Result, error) {
 		clock: r.opts.Supervisor.Clock, runCtx: ctx, steps: agent.SubCallsFrom(ctx), answers: agent.AnswersFrom(ctx), privateData: agent.PrivateDataFrom(ctx),
 		maxCalls: r.opts.MaxServiceCalls, approvalWait: r.opts.ApprovalWait,
 		preferences: r.opts.Preferences, tools: r.opts.Tools,
-		history: r.opts.History, handles: agent.HandlesFrom(ctx),
+		history: r.opts.History, palette: r.opts.Palette, handles: agent.HandlesFrom(ctx),
 	})
 	handler := services.New(services.Deps{Clock: r.opts.Supervisor.Clock, Notes: r.opts.Notes, Confirm: g.confirm,
 		Shortcuts: r.opts.Shortcuts, ShortcutEditor: r.opts.ShortcutEditor, AliasEditor: r.opts.AliasEditor, Jobs: r.opts.Jobs, Extensions: r.opts.Extensions,

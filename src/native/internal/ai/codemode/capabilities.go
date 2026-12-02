@@ -108,6 +108,7 @@ func serviceIndex(guide serviceGuide) string {
 	if api := gatedAPI(guide); api != "" {
 		entry.WriteString("API:\n" + api)
 	}
+	entry.WriteString(indexNotes[guide.accessor])
 	fmt.Fprintf(&entry, "Example, %s:\n%s\n", guide.exampleTitle, guide.example)
 	return entry.String()
 }

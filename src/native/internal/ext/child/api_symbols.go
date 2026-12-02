@@ -290,6 +290,10 @@ func init() {
 		"OperationSystemSettings":       reflect.ValueOf(api.OperationSystemSettings),
 		"OperationSystemShutDown":       reflect.ValueOf(api.OperationSystemShutDown),
 		"OperationSystemSleep":          reflect.ValueOf(api.OperationSystemSleep),
+		"PaletteCommand":                reflect.ValueOf(api.PaletteCommand),
+		"PaletteExtensionCommand":       reflect.ValueOf(api.PaletteExtensionCommand),
+		"PaletteNewExtension":           reflect.ValueOf(api.PaletteNewExtension),
+		"PaletteUpdate":                 reflect.ValueOf(api.PaletteUpdate),
 		"Panel":                         reflect.ValueOf(api.Panel),
 		"PanelHidden":                   reflect.ValueOf(api.PanelHidden),
 		"PanelMenu":                     reflect.ValueOf(api.PanelMenu),
@@ -596,6 +600,9 @@ func init() {
 		"Option":                  reflect.ValueOf((*api.Option)(nil)),
 		"Ownership":               reflect.ValueOf((*api.Ownership)(nil)),
 		"Pagination":              reflect.ValueOf((*api.Pagination)(nil)),
+		"Palette":                 reflect.ValueOf((*api.Palette)(nil)),
+		"PaletteItem":             reflect.ValueOf((*api.PaletteItem)(nil)),
+		"PaletteItemKind":         reflect.ValueOf((*api.PaletteItemKind)(nil)),
 		"PanelVisibility":         reflect.ValueOf((*api.PanelVisibility)(nil)),
 		"PasteOptions":            reflect.ValueOf((*api.PasteOptions)(nil)),
 		"PatchMode":               reflect.ValueOf((*api.PatchMode)(nil)),
@@ -728,6 +735,7 @@ func init() {
 		"_Notes":             reflect.ValueOf((*_github_com_pablopunk_nvm_native_internal_ext_api_Notes)(nil)),
 		"_OCR":               reflect.ValueOf((*_github_com_pablopunk_nvm_native_internal_ext_api_OCR)(nil)),
 		"_Ownership":         reflect.ValueOf((*_github_com_pablopunk_nvm_native_internal_ext_api_Ownership)(nil)),
+		"_Palette":           reflect.ValueOf((*_github_com_pablopunk_nvm_native_internal_ext_api_Palette)(nil)),
 		"_Preferences":       reflect.ValueOf((*_github_com_pablopunk_nvm_native_internal_ext_api_Preferences)(nil)),
 		"_RootProvider":      reflect.ValueOf((*_github_com_pablopunk_nvm_native_internal_ext_api_RootProvider)(nil)),
 		"_RowActionProvider": reflect.ValueOf((*_github_com_pablopunk_nvm_native_internal_ext_api_RowActionProvider)(nil)),
@@ -1158,6 +1166,7 @@ type _github_com_pablopunk_nvm_native_internal_ext_api_Context struct {
 	WNotes       func() api.Notes
 	WOCR         func() api.OCR
 	WOwnership   func() api.Ownership
+	WPalette     func() api.Palette
 	WPreferences func() api.Preferences
 	WScheduler   func() api.Scheduler
 	WSecrets     func() api.Secrets
@@ -1248,6 +1257,9 @@ func (W _github_com_pablopunk_nvm_native_internal_ext_api_Context) OCR() api.OCR
 }
 func (W _github_com_pablopunk_nvm_native_internal_ext_api_Context) Ownership() api.Ownership {
 	return W.WOwnership()
+}
+func (W _github_com_pablopunk_nvm_native_internal_ext_api_Context) Palette() api.Palette {
+	return W.WPalette()
 }
 func (W _github_com_pablopunk_nvm_native_internal_ext_api_Context) Preferences() api.Preferences {
 	return W.WPreferences()
@@ -1806,6 +1818,24 @@ func (W _github_com_pablopunk_nvm_native_internal_ext_api_Ownership) FilesForCha
 }
 func (W _github_com_pablopunk_nvm_native_internal_ext_api_Ownership) OwnerOf(extensionFile string) (chatID string, found bool) {
 	return W.WOwnerOf(extensionFile)
+}
+
+// _github_com_pablopunk_nvm_native_internal_ext_api_Palette is an interface wrapper for Palette type
+type _github_com_pablopunk_nvm_native_internal_ext_api_Palette struct {
+	IValue          interface{}
+	WOpen           func(ref string) error
+	WOpenWithPrompt func(ref string, prompt string) error
+	WSearch         func(query string) []api.PaletteItem
+}
+
+func (W _github_com_pablopunk_nvm_native_internal_ext_api_Palette) Open(ref string) error {
+	return W.WOpen(ref)
+}
+func (W _github_com_pablopunk_nvm_native_internal_ext_api_Palette) OpenWithPrompt(ref string, prompt string) error {
+	return W.WOpenWithPrompt(ref, prompt)
+}
+func (W _github_com_pablopunk_nvm_native_internal_ext_api_Palette) Search(query string) []api.PaletteItem {
+	return W.WSearch(query)
 }
 
 // _github_com_pablopunk_nvm_native_internal_ext_api_Preferences is an interface wrapper for Preferences type

@@ -17,8 +17,8 @@ const ID = "nevermind.timers"
 
 // Command IDs. Cancel Timer is listed only while a timer runs.
 const (
-	startCommandID  = "start"
-	cancelCommandID = "cancel"
+	StartCommandID  = "start"
+	CancelCommandID = "cancel"
 )
 
 // Refs of the actions the root row and the scheduled run run. The args carry the timer's duration.
@@ -60,7 +60,7 @@ func (Extension) Manifest() api.Manifest {
 // Commands lists Start Timer, and Cancel Timer while a timer runs. Both are found by a typed query only.
 func (Extension) Commands(ctx api.Context) ([]api.Command, error) {
 	commands := []api.Command{{
-		ID: startCommandID, Title: "Start Timer", Subtitle: "Type e.g. “timer 5m”", Icon: "timer",
+		ID: StartCommandID, Title: "Start Timer", Subtitle: "Type e.g. “timer 5m”", Icon: "timer",
 		Keywords: []string{"timer", "countdown", "alarm"}, Appearance: &api.Appearance{Foreground: api.ColorOrange},
 		Placement: []api.Placement{api.PlacementSearch}, Section: search.KindCommands, LearnKey: "cmd:Start Timer",
 	}}
@@ -70,7 +70,7 @@ func (Extension) Commands(ctx api.Context) ([]api.Command, error) {
 	}
 	if running {
 		commands = append(commands, api.Command{
-			ID: cancelCommandID, Title: "Cancel Timer", Icon: "timer",
+			ID: CancelCommandID, Title: "Cancel Timer", Icon: "timer",
 			Keywords: []string{"timer", "cancel", "stop"}, Appearance: &api.Appearance{Foreground: api.ColorOrange},
 			Placement: []api.Placement{api.PlacementSearch}, Section: search.KindCommands, LearnKey: "cmd:Cancel Timer",
 			DismissAfterRun: true,
@@ -115,12 +115,12 @@ func (Extension) MenuBars(ctx api.Context) ([]api.MenuBar, error) {
 // RunAction starts, cancels and finishes the timer, and runs the Start Timer command.
 func (Extension) RunAction(ctx api.Context, in api.Invocation) (api.Result, error) {
 	switch in.Ref.ID {
-	case startCommandID:
+	case StartCommandID:
 		query := api.SetQuery("Start Timer", "timer 5m")
 		return api.Result{Next: &query}, nil
 	case refStartDuration:
 		return api.Result{}, startTimer(ctx, in.Ref.Args[argDuration])
-	case cancelCommandID:
+	case CancelCommandID:
 		_, err := ctx.Scheduler().Cancel(timerKey)
 		ctx.Views().RefreshMenuBar()
 		return api.Result{}, err

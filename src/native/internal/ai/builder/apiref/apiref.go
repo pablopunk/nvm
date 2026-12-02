@@ -222,10 +222,33 @@ func (index *pkgIndex) referencedTypes(name string) []string {
 		if field, ok := node.(*ast.Field); ok && hiddenField(field) {
 			return false
 		}
-		if ident, ok := node.(*ast.Ident); ok && ast.IsExported(ident.Name) {
+		if ident, ok := node.(*ast.Ident); ok && ast.IsExported(ident.Name) && !index.hiddenServices()[ident.Name] {
 			names = append(names, ident.Name)
 		}
 		return true
 	})
 	return names
+}
+
+// hiddenServices are the types Context's hidden accessors return, such as Palette. No other type reaches them, even by
+// a method of the same name, so the extension reference leaves them out; a subset that names them as roots still
+// renders them.
+func (index *pkgIndex) hiddenServices() map[string]bool {
+	hidden := map[string]bool{}
+	context, ok := index.types[contextType].Type.(*ast.InterfaceType)
+	if !ok {
+		return hidden
+	}
+	for _, field := range context.Methods.List {
+		signature, isMethod := field.Type.(*ast.FuncType)
+		if !isMethod || !hiddenField(field) || signature.Results == nil {
+			continue
+		}
+		for _, result := range signature.Results.List {
+			if ident, named := result.Type.(*ast.Ident); named {
+				hidden[ident.Name] = true
+			}
+		}
+	}
+	return hidden
 }

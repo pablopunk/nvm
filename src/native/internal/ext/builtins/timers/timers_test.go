@@ -150,7 +150,7 @@ func TestStartTimerCommandSetsTheQueryAndCancelTimerIsListedOnlyWhileOneRuns(t *
 	if err != nil || len(cmds) != 1 || cmds[0].Title != "Start Timer" || cmds[0].Placement[0] != api.PlacementSearch {
 		t.Fatalf("idle commands = %+v, %v", cmds, err)
 	}
-	result, err := New().RunAction(ctx, api.Invocation{Ref: api.ActionRef{ID: startCommandID}})
+	result, err := New().RunAction(ctx, api.Invocation{Ref: api.ActionRef{ID: StartCommandID}})
 	if err != nil || result.Next == nil || result.Next.Kind != api.ActionSetQuery || result.Next.Query != "timer 5m" {
 		t.Fatalf("Start Timer result = %+v, %v", result, err)
 	}
@@ -164,7 +164,7 @@ func TestStartTimerCommandSetsTheQueryAndCancelTimerIsListedOnlyWhileOneRuns(t *
 func TestCancelTimerDropsTheRunAndClearsTheMenuBar(t *testing.T) {
 	ctx := newContext()
 	ctx.scheduler.pending = true
-	if _, err := New().RunAction(ctx, api.Invocation{Ref: api.ActionRef{ID: cancelCommandID}}); err != nil {
+	if _, err := New().RunAction(ctx, api.Invocation{Ref: api.ActionRef{ID: CancelCommandID}}); err != nil {
 		t.Fatal(err)
 	}
 	if ctx.scheduler.pending || *ctx.refreshes != 1 {

@@ -20,10 +20,9 @@ func ConversationSystemPrompt(base string, offers Offers) string {
 func ConversationPrompt(offers Offers) string {
 	return "For Nevermind's own data use " + ToolName + ": " + reachList() + ". " +
 		"Use the other tools for files, apps, web links" + otherToolSources(offers) + ". " +
-		"Before a program for a service, call " + CapabilitiesToolName + " for its methods and an example. " +
-		"Reads and note edits run at once; a sensitive read asks once per exact call per turn. " +
+		"Before a program, call " + CapabilitiesToolName + " for the service's methods and an example. " +
 		"Nevermind asks the user before a call deletes, changes a setting, shortcut, alias or " +
-		"extension, runs a job, or uses a tool whose class asks; if the user declines, stop and say so. " +
+		"extension, runs a job, opens a palette item, or uses a tool whose class asks; if the user declines, stop and say so. " +
 		"After a turn reads private data, note edits and sends ask each time; extension code, " +
 		"web_search and fetch_content are refused for the turn; opening a link still asks. " +
 		"No tool reads the " + unreadableSources(offers) + ": say you cannot do that yet."

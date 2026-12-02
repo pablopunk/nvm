@@ -34,6 +34,7 @@ func everyService() map[string]any {
 		"extensions":       remoteExtensions{link: link},
 		"preferences":      remotePreferences{link: link},
 		"tools":            remoteTools{link: link},
+		"palette":          remotePalette{link: link},
 		"keyboard":         remoteKeyboard{link: link},
 		"selection":        remoteSelection{link: link},
 		"self":             remoteSelf{link: link},
