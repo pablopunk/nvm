@@ -50,8 +50,6 @@ var ErrNoRecordedSource = errors.New("Nevermind did not record which app the pal
 var ErrTargetChanged = errors.New("The app or text field the palette was opened over is no longer in front, so nothing was read or replaced")
 
 // ErrNothingRead is returned by a replacement that no read of the same source came before.
-//
-//lint:ignore ST1005 user-facing copy, shown as written
 var ErrNothingRead = errors.New("Read the selected text first; only a selection that was read can be replaced")
 
 // ErrSelectionChanged is returned when the selection no longer holds the text that was read.

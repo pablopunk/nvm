@@ -41,7 +41,7 @@ func (m macSelectionSources) Current(ctx context.Context) (platform.SelectionSou
 		return platform.SelectionSource{}, platform.ErrNotFound
 	}
 	if app.PID == m.ownPID {
-		return platform.SelectionSource{}, fmt.Errorf("Nevermind is in front: %w", platform.ErrConflict)
+		return platform.SelectionSource{}, fmt.Errorf("the app in front is Nevermind: %w", platform.ErrConflict)
 	}
 	source := platform.SelectionSource{AppID: app.BundleID, PID: app.PID, Control: m.focusedControl(ctx, app.PID)}
 	if match := lsappinfoName.FindStringSubmatch(info); match != nil {

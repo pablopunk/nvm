@@ -18,11 +18,11 @@ Generated source is validated, persisted, and activated as one immediate trusted
 
 The private-turn rules protect against one threat: an AI that a prompt injection steers, or that makes a mistake, moving private data off the device or into extension code without the user's approval. They do not protect against trusted host code keeping data on the same user's disk, such as temporary files and local logs, and they do not protect against the user or an extension changing extension source files on disk, because local extensions are trusted code with file system access.
 
-A chat turn reads private data when it reads the clipboard or its history, a file, a sensitive read, or any result of a folder extension's tool or of one that declares `clipboard.history` or `secrets`, including what such a tool reads through other tools. From then to its end the turn is private:
+A chat turn reads private data when it reads the clipboard or its history, the selected text, a file, a sensitive read, or any result of a folder extension's tool or of one that declares `clipboard.history` or `secrets`, including what such a tool reads through other tools. From then to its end the turn is private:
 
 - No extension code runs: no extension tool or job, no menu bar item renderer, and no setting delivered to an extension. An extension tool's own nested call to another tool, a setting change, a job or a menu bar item is refused before it runs once anything under that tool read private data. The host's own reads still run.
 - The pi host's web search and page fetch do not run.
-- Changing a note, and sending data out, such as opening a link or copying text, ask every time, and the question says it may disclose private data.
+- Changing a note, and sending data out, such as opening a link, copying text or replacing the selected text, ask every time, and the question says it may disclose private data.
 - Everything the turn produces is live-only. The model and the open chat read it in that turn; the saved chat keeps stubs, with call IDs the host writes and the catalog's tool names, so later turns, forks, retries and copies never carry it. An extension that reads the chat through `AI().Chats().Get` gets the stubs too, while the turn runs and after it.
 - A failure of the turn, and the diagnostics report of an AI tool's failure, which can leave the device when technical diagnostics are on, carry codes only.
 
