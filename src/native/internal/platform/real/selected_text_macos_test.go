@@ -14,7 +14,8 @@ import (
 const testHelperBinary = "/unused/macos-selected-text"
 
 // scriptedSelection scripts lsappinfo for a frontmost Slack (pid 777), then the helper's own answer.
-func scriptedSelection(pid int, answer fake.HelperScript) *fake.Helper {
+func scriptedSelection(t *testing.T, pid int, answer fake.HelperScript) *fake.Helper {
+	withoutInProcessFrontmost(t)
 	helper := fake.NewHelper()
 	helper.Script(lsappinfoPath,
 		fake.HelperScript{Stdout: []byte("ASN:0x0-0x1234:")},
@@ -25,7 +26,7 @@ func scriptedSelection(pid int, answer fake.HelperScript) *fake.Helper {
 }
 
 func TestAccessibleSelectionReadsTheFrontmostAppThroughTheHelper(t *testing.T) {
-	helper := scriptedSelection(777, fake.HelperScript{Stdout: []byte("hello")})
+	helper := scriptedSelection(t, 777, fake.HelperScript{Stdout: []byte("hello")})
 	got, err := macAccessibleSelection(context.Background(), helper, testHelperBinary)
 	if err != nil || got != "hello" {
 		t.Fatalf("macAccessibleSelection = %q, %v", got, err)
@@ -38,7 +39,7 @@ func TestAccessibleSelectionReadsTheFrontmostAppThroughTheHelper(t *testing.T) {
 }
 
 func TestAccessibleSelectionIsEmptyWhenTheAppExposesNone(t *testing.T) {
-	helper := scriptedSelection(777, fake.HelperScript{ExitCode: helperExitNoSelection})
+	helper := scriptedSelection(t, 777, fake.HelperScript{ExitCode: helperExitNoSelection})
 	if got, err := macAccessibleSelection(context.Background(), helper, testHelperBinary); err != nil || got != "" {
 		t.Fatalf("macAccessibleSelection = %q, %v; want empty and no error", got, err)
 	}
@@ -47,7 +48,7 @@ func TestAccessibleSelectionIsEmptyWhenTheAppExposesNone(t *testing.T) {
 // TestCopySelectionAsksTheHelperNotSystemEvents: the helper posts Command+C with exactly the Command flag after the
 // shortcut's modifiers are up; an osascript keystroke would inherit the held Control and Alt.
 func TestCopySelectionAsksTheHelperNotSystemEvents(t *testing.T) {
-	helper := scriptedSelection(777, fake.HelperScript{})
+	helper := scriptedSelection(t, 777, fake.HelperScript{})
 	if err := macCopySelection(context.Background(), helper, testHelperBinary); err != nil {
 		t.Fatalf("macCopySelection: %v", err)
 	}
@@ -70,19 +71,19 @@ func TestSelectionHelperExitCodesBecomePortErrors(t *testing.T) {
 		helperExitModifiersHeld: platform.ErrConflict,
 	}
 	for code, want := range tests {
-		helper := scriptedSelection(777, fake.HelperScript{ExitCode: code})
+		helper := scriptedSelection(t, 777, fake.HelperScript{ExitCode: code})
 		if err := macCopySelection(context.Background(), helper, testHelperBinary); !errors.Is(err, want) {
 			t.Errorf("exit %d: error = %v, want %v", code, err, want)
 		}
 	}
-	helper := scriptedSelection(777, fake.HelperScript{ExitCode: 1})
+	helper := scriptedSelection(t, 777, fake.HelperScript{ExitCode: 1})
 	if err := macCopySelection(context.Background(), helper, testHelperBinary); err == nil {
 		t.Error("exit 1: want an error")
 	}
 }
 
 func TestSelectionNeverTargetsNevermindItself(t *testing.T) {
-	helper := scriptedSelection(os.Getpid(), fake.HelperScript{})
+	helper := scriptedSelection(t, os.Getpid(), fake.HelperScript{})
 	if err := macCopySelection(context.Background(), helper, testHelperBinary); !errors.Is(err, platform.ErrConflict) {
 		t.Fatalf("error = %v, want ErrConflict", err)
 	}
