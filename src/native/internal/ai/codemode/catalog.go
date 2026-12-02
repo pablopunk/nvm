@@ -29,7 +29,8 @@ func serviceGuides() []serviceGuide {
 		{protocol.ServiceJobs, "Jobs", "background jobs", "Turn off a background job (asks the user)", turnOffJobExample},
 		{protocol.ServiceExtensions, "Extensions", "installed extensions", "List the enabled extensions", listEnabledExtensionsExample},
 		{protocol.ServicePreferences, "Preferences", "every extension's settings, Nevermind's own included", "Change a setting found by words (asks the user)", changeSettingExample},
-		{protocol.ServiceTools, "Tools", "the AI tools extensions add, such as snippets, quicklinks and clipboard history", "Call an extension's tool", callExtensionToolExample},
+		{protocol.ServiceClipboardHistory, "Clipboard", "clipboard history", "Copy a found item back (asks the user)", copyClipboardItemExample},
+		{protocol.ServiceTools, "Tools", "the AI tools extensions add, such as snippets and quicklinks", "Call an extension's tool", callExtensionToolExample},
 	}
 }
 
@@ -139,6 +140,11 @@ return titles, nil`
 	return saved.Value, err
 }
 return "no such setting", nil`
+
+	copyClipboardItemExample = `items, err := ctx.Clipboard().List(api.ClipboardQuery{Text: "invoice", Limit: 5})
+if err != nil || len(items) == 0 { return "nothing found", err }
+_, err = ctx.Clipboard().Copy(items[0].ID)
+return items[0].Text, err`
 
 	callExtensionToolExample = `for _, t := range ctx.Tools().List("snippets") {
 	if t.Name == "search-snippets" {

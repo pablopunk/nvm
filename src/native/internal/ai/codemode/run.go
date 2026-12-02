@@ -15,6 +15,7 @@ import (
 	"github.com/pablopunk/nvm/native/internal/ext/protocol"
 	"github.com/pablopunk/nvm/native/internal/ext/services"
 	"github.com/pablopunk/nvm/native/internal/ext/supervisor"
+	"github.com/pablopunk/nvm/native/internal/features/clipboard"
 	"github.com/pablopunk/nvm/native/internal/features/notes"
 	"github.com/pablopunk/nvm/native/internal/platform"
 )
@@ -24,18 +25,18 @@ import (
 var Identity = api.Identity{ID: "nevermind.assistant.program", Title: "Assistant program"}
 
 // capabilities are the areas of the extension api a program may reach. Everything else, including secrets, network,
-// files, apps, the shell, the clipboard and system settings, is absent: the services refuse it, and the gate has no rule
-// for it either.
+// files, apps, the shell, the system clipboard and system settings, is absent: the services refuse it, and the gate has
+// no rule for it either. The clipboard history is reached only through the gate's own clipboard rules.
 var capabilities = []api.Capability{api.CapabilityNotes, api.CapabilityShortcuts, api.CapabilityShortcutsWrite, api.CapabilityJobs,
 	api.CapabilityExtensions, api.CapabilityExtensionsWrite,
-	api.CapabilityPreferences, api.CapabilityPreferencesWrite, api.CapabilityTools}
+	api.CapabilityPreferences, api.CapabilityPreferencesWrite, api.CapabilityTools, api.CapabilityClipboardHistory}
 
 // Options is what a Runner runs on.
 type Options struct {
 	// Supervisor configures the throwaway child: the worker, clock, executable, memory limits and the budget of
 	// protocol.MethodProgram, which counts the program's own computing and not the host's answers to its calls.
 	Supervisor supervisor.Config
-	// Files stages the program source. StageRoot is the folder each run makes its own folder in.
+	// Files stages the program source and sizes the files a clipboard question names. StageRoot is the folder each run makes its own folder in.
 	Files     platform.FS
 	StageRoot string
 	// Notes is the user's notes, which the notes service answers from. It returns nil while they are not open.
@@ -53,6 +54,11 @@ type Options struct {
 	Preferences services.PreferenceEditor
 	// Tools lists and runs the AI tools enabled extensions declare. Nil leaves them unavailable.
 	Tools services.AIToolHost
+	// History is the clipboard history, Clipboard the system clipboard a copy writes, and ClipboardImages the files of
+	// its pictures. A nil History leaves the clipboard history unavailable.
+	History         func() *clipboard.History
+	Clipboard       platform.Clipboard
+	ClipboardImages services.ClipboardImages
 	// MaxServiceCalls and ApprovalWait bound a run; zero selects DefaultMaxServiceCalls and DefaultApprovalWait.
 	MaxServiceCalls int
 	ApprovalWait    time.Duration
@@ -90,10 +96,12 @@ func (r *Runner) Run(ctx context.Context, body string) (agent.Result, error) {
 		clock: r.opts.Supervisor.Clock, runCtx: ctx, steps: agent.SubCallsFrom(ctx), answers: agent.AnswersFrom(ctx), privateData: agent.PrivateDataFrom(ctx),
 		maxCalls: r.opts.MaxServiceCalls, approvalWait: r.opts.ApprovalWait,
 		preferences: r.opts.Preferences, tools: r.opts.Tools,
+		history: r.opts.History, files: r.opts.Files, handles: agent.HandlesFrom(ctx),
 	})
 	handler := services.New(services.Deps{Clock: r.opts.Supervisor.Clock, Notes: r.opts.Notes, Confirm: g.confirm,
 		Shortcuts: r.opts.Shortcuts, ShortcutEditor: r.opts.ShortcutEditor, AliasEditor: r.opts.AliasEditor, Jobs: r.opts.Jobs, Extensions: r.opts.Extensions,
-		Preferences: r.opts.Preferences, Tools: r.opts.Tools},
+		Preferences: r.opts.Preferences, Tools: r.opts.Tools,
+		History: r.opts.History, Clipboard: r.opts.Clipboard, ClipboardImages: r.opts.ClipboardImages},
 		api.Manifest{Identity: Identity, Capabilities: capabilities})
 	defer func() { _ = handler.Close() }()
 	g.inner = handler

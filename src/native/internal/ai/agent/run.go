@@ -29,11 +29,11 @@ func (r *turnRun) run(tool Tool, arguments json.RawMessage, info CallInfo) callR
 	return outcome
 }
 
-// toolContext is what a tool runs under: the turn's context, the port for its nested calls, the turn's answers and its
-// record of private data read.
+// toolContext is what a tool runs under: the turn's context, the port for its nested calls, the turn's answers, its
+// record of private data read and the handles it issued.
 func (r *turnRun) toolContext(tool Tool, info CallInfo) context.Context {
 	steps := &callScope{run: r, parent: info, stepsArePrivate: tool.ReadsPrivateData}
-	return WithPrivateData(WithAnswers(WithSubCalls(r.ctx, steps), &r.answers), &r.private)
+	return WithHandles(WithPrivateData(WithAnswers(WithSubCalls(r.ctx, steps), &r.answers), &r.private), &r.handles)
 }
 
 // toolTimeout is the wall-clock limit of a tool's run: its own, the turn's default, or none for a tool that bounds its

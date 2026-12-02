@@ -12,8 +12,9 @@ import (
 
 // conversationTextBeforeTheIndexBytes is what a conversation sent about programs before the capability index: the system
 // prompt (572 bytes, which advertised run_program for notes only) and the run_program guidance (5613 bytes, with five
-// examples). The prompt, the guidance and the index tool together must not send more.
-const conversationTextBeforeTheIndexBytes = 572 + 5613
+// examples). The prompt, the guidance and the index tool together must not send more. The clipboard history service added
+// 910 (see MaxGuidanceBytes), the one service the static text grew by since the index.
+const conversationTextBeforeTheIndexBytes = 572 + 5613 + 910
 
 // A gate service with no guide would be allowed but never advertised, and a guide with no gate service would advertise
 // calls the gate refuses.
@@ -83,6 +84,7 @@ func TestTheIndexListsExactlyTheGateMethodsWithTheirClasses(t *testing.T) {
 	}
 	contains(t, indexOf(t, "Notes"), "destructive: Delete", "read: Get, List, Search")
 	contains(t, indexOf(t, "Tools"), "read: List", classDecidedByTheTool+": Call")
+	contains(t, indexOf(t, "Clipboard"), "sensitive-read: List", "external: Copy", "destructive: Remove")
 }
 
 // indexedMethodClasses are the service.method=class triples the index text of one service lists.
@@ -103,11 +105,14 @@ func indexedMethodClasses(t *testing.T, guide serviceGuide) []string {
 	return triples
 }
 
-// apiSectionOf is the part of the api reference that declares the methods of the type an accessor returns.
+// apiSectionOf is the part of the api reference that declares the methods of the type an accessor returns, such as
+// ClipboardHistory for ctx.Clipboard().
 func apiSectionOf(t *testing.T, accessor string) string {
 	t.Helper()
-	_, section, found := strings.Cut(apiSubset, "\n### "+accessor+"\n")
-	if !found {
+	_, afterAccessor, found := strings.Cut(apiSubset, "ctx."+accessor+"() ")
+	returned, _, _ := strings.Cut(afterAccessor, "\n")
+	_, section, declared := strings.Cut(apiSubset, "\n### "+returned+"\n")
+	if !found || !declared {
 		t.Fatalf("the api reference has no section for %s", accessor)
 	}
 	section, _, _ = strings.Cut(section, "\n### ")
@@ -175,6 +180,14 @@ var exampleCases = map[string]func(t *testing.T, example string){
 		f.steps.decide = allow
 		if result := f.run(example); result.Failed || source.clipboardLimit() != `"500"` {
 			t.Fatalf("result = %+v, size %s", result, source.clipboardLimit())
+		}
+	},
+	"Clipboard": func(t *testing.T, example string) {
+		f := newClipboardFixture(t)
+		f.remember("invoice 4471")
+		f.steps.decide = allow
+		if result := f.run(example); result.Failed || f.clipboardText() != "invoice 4471" {
+			t.Fatalf("result = %+v, clipboard %q", result, f.clipboardText())
 		}
 	},
 	"Tools": func(t *testing.T, example string) {

@@ -8,8 +8,10 @@ import (
 
 // MaxGuidanceBytes bounds the text the model reads about run_program in every request: the contract and the generated
 // api reference. The examples moved to the capability index, which the model fetches on demand, so the budget went down
-// from 5613 bytes when they left and the approval rules moved to the conversation's prompt.
-const MaxGuidanceBytes = 4480
+// from 5613 bytes when they left and the approval rules moved to the conversation's prompt. The clipboard history service
+// (its accessor, ClipboardHistory, ClipboardEntry, ClipboardQuery and the rule that IDs are turn handles) added 870: it
+// replaces the clipboard extension's tools, so search, copy and delete run as host code in one turn.
+const MaxGuidanceBytes = 4480 + 870
 
 // contract is the part of the guidance that is not the api: what a program is, what it can use, and how it ends.
 const contract = `Runs a short Go program that reads or changes the user's Nevermind data: REACH. Use it for any request about them.
@@ -22,7 +24,8 @@ Send only the statements of func Main(ctx api.Context) (any, error): no package 
 A call the user declines returns an error: stop and say so. ` +
 	`The result lists what the host really did; report that, not what you meant to do. Update returns true when the note changed since you read it, and then saves nothing. ` +
 	`Find ids by title in Shortcuts().Bindable(), Jobs().List(), Extensions().List() and Preferences().List(words). ` +
-	`Call an extension's tool found in Tools().List(words) with Tools().Call(t.ExtensionID, t.Name, args), args a map[string]any that fits t.InputSchema. ` +
+	`Tools().Call(t.ExtensionID, t.Name, args) takes args as a map[string]any fitting t.InputSchema. ` +
+	`Clipboard().List gives each item's ID as a handle that Copy and Remove take, in this turn only. ` +
 	`Only the user enables an extension, in the review OpenReview shows. Shortcuts().Set takes the canonical form, such as Command+Alt+K; Preferences().Set takes a choice's value, or a bool, number or string. ` +
 	`The interpreter cannot return a computed bool directly: write ok := a < b, then return ok, nil. ` +
 	`CAPABILITIES gives each method's class and an example.

@@ -25,7 +25,7 @@ const (
 
 // conversationProgramTools is run_program, the one tool through which a conversation reads and changes Nevermind's own
 // data, and the capability index that says what run_program reaches. It runs the model's program in a throwaway child of the extension runtime, over the notes the notes extension
-// shows, the user's global shortcuts and aliases, the background jobs, every extension's settings and the AI tools extensions declare. Builder chats do not get it: they keep their own tools. Without an executable to start the child from, the
+// shows, the user's global shortcuts and aliases, the background jobs, every extension's settings, the clipboard history and the AI tools extensions declare. Builder chats do not get it: they keep their own tools. Without an executable to start the child from, the
 // conversation simply goes without it.
 func (p *App) conversationProgramTools() []agent.Tool {
 	exe, err := os.Executable()
@@ -44,16 +44,19 @@ func (p *App) conversationProgramTools() []agent.Tool {
 			StartTimeout:  programStartTimeout,
 			Log:           logx.Default(),
 		},
-		Files:          ports.FS,
-		StageRoot:      filepath.Join(dataDir(), "programs"),
-		Notes:          p.extensionNotes,
-		Shortcuts:      p.extensionShortcuts(),
-		ShortcutEditor: p.extensionShortcutEditor(),
-		AliasEditor:    p.extensionAliasEditor(),
-		Jobs:           jobsSurface{p: p},
-		Extensions:     p.extensionsEditor(),
-		Preferences:    p.extensionPreferenceEditor(),
-		Tools:          p.extensionAITools(),
+		Files:           ports.FS,
+		StageRoot:       filepath.Join(dataDir(), "programs"),
+		Notes:           p.extensionNotes,
+		Shortcuts:       p.extensionShortcuts(),
+		ShortcutEditor:  p.extensionShortcutEditor(),
+		AliasEditor:     p.extensionAliasEditor(),
+		Jobs:            jobsSurface{p: p},
+		Extensions:      p.extensionsEditor(),
+		Preferences:     p.extensionPreferenceEditor(),
+		Tools:           p.extensionAITools(),
+		History:         p.extensionHistory,
+		Clipboard:       ports.Clipboard,
+		ClipboardImages: p.extensionClipboardImages(),
 	})
 	offers := p.conversationOffers()
 	p.conversationPrompt = codemode.ConversationSystemPrompt(chat.ConversationSystemPrompt, offers)

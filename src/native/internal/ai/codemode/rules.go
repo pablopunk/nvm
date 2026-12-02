@@ -45,7 +45,7 @@ type rule struct {
 	startsExtensionCode func(g *gate) bool
 	// dispatch, when set, runs the call the gate allowed in place of the extension services: the host runs the plan it
 	// asked about, as for an extension's AI tool, and nothing plans it again.
-	dispatch func(g *gate, ctx context.Context) protocol.ServiceReply
+	dispatch func(g *gate, ctx context.Context, call protocol.ServiceCall) protocol.ServiceReply
 	// disclosesInPrivateTurn marks a durable write of host content, such as a note, that can keep private data the turn
 	// read. Once the turn has read private data it asks every time, and its question says it may disclose that data.
 	disclosesInPrivateTurn bool
@@ -59,6 +59,7 @@ func programRules() map[key]rule {
 	maps.Copy(rules, jobRules())
 	maps.Copy(rules, extensionRules())
 	maps.Copy(rules, toolRules())
+	maps.Copy(rules, clipboardRules())
 	return rules
 }
 

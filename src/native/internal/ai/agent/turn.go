@@ -99,6 +99,7 @@ type turnRun struct {
 	usage    Usage
 	answers  Answers
 	private  PrivateData
+	handles  Handles
 	finished bool
 	started  time.Time
 	// waited is the time the turn spent waiting for the user's answers, in nanoseconds. A running tool adds to it from

@@ -10,6 +10,7 @@ import (
 	"github.com/pablopunk/nvm/native/internal/ext/api"
 	"github.com/pablopunk/nvm/native/internal/ext/protocol"
 	"github.com/pablopunk/nvm/native/internal/ext/services"
+	"github.com/pablopunk/nvm/native/internal/features/clipboard"
 	"github.com/pablopunk/nvm/native/internal/features/notes"
 	"github.com/pablopunk/nvm/native/internal/platform"
 )
@@ -38,11 +39,15 @@ type gate struct {
 	jobs         services.JobsSurface
 	extensions   services.ExtensionsEditor
 	tools        services.AIToolHost
+	history      func() *clipboard.History
+	files        platform.FS
 	clock        platform.Clock
 	runCtx       context.Context
 	steps        agent.SubCalls
 	maxCalls     int
 	approvalWait time.Duration
+	// handles are the turn's opaque names of the clipboard items its programs found.
+	handles *agent.Handles
 
 	mu      sync.Mutex
 	inner   serviceHandler
@@ -72,10 +77,13 @@ type gateConfig struct {
 	jobs         services.JobsSurface
 	extensions   services.ExtensionsEditor
 	tools        services.AIToolHost
+	history      func() *clipboard.History
+	files        platform.FS
 	clock        platform.Clock
 	runCtx       context.Context
 	steps        agent.SubCalls
 	answers      *agent.Answers
+	handles      *agent.Handles
 	privateData  *agent.PrivateData
 	maxCalls     int
 	approvalWait time.Duration
@@ -94,9 +102,12 @@ func newGate(cfg gateConfig) *gate {
 	if cfg.privateData == nil {
 		cfg.privateData = &agent.PrivateData{}
 	}
+	if cfg.handles == nil {
+		cfg.handles = &agent.Handles{}
+	}
 	return &gate{rules: cfg.rules, notes: cfg.notes, shortcuts: cfg.shortcuts, aliases: cfg.aliases, jobs: cfg.jobs, extensions: cfg.extensions, clock: cfg.clock, runCtx: cfg.runCtx, steps: cfg.steps,
 		maxCalls: cfg.maxCalls, approvalWait: cfg.approvalWait, answers: cfg.answers, titles: map[string]string{}, preferences: cfg.preferences, tools: cfg.tools,
-		privateData: cfg.privateData}
+		privateData: cfg.privateData, history: cfg.history, files: cfg.files, handles: cfg.handles}
 }
 
 // Serve is the supervisor's service handler for the program.
@@ -185,7 +196,7 @@ func (g *gate) run(ctx context.Context, r rule, k key, call protocol.ServiceCall
 	if ctx.Err() != nil || g.runCtx.Err() != nil {
 		return failure(api.CodeCancelled, "the chat was stopped before this call ran")
 	}
-	return r.dispatch(g, ctx)
+	return r.dispatch(g, ctx, call)
 }
 
 // execute lets the extension services answer one call the gate allowed. The allowance is for exactly this call and is
