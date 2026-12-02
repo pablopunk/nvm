@@ -80,3 +80,11 @@ type RichClipboard interface {
 	// WriteFiles replaces the clipboard with a list of absolute file paths, as a file manager copy does.
 	WriteFiles(paths []string) error
 }
+
+// RTFClipboard is an optional extension of Clipboard: put formatted text on the clipboard as RTF next to its plain text,
+// so apps that read RTF keep the formatting and others get the text. A system whose clipboard cannot offer RTF to other
+// apps does not implement it, and callers put the plain text there instead.
+type RTFClipboard interface {
+	// WriteRTF replaces the clipboard with plain text and its RTF markup.
+	WriteRTF(text, rtf string) error
+}

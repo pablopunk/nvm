@@ -255,6 +255,22 @@ func TestPreviewOpensTheCopyFullPalette(t *testing.T) {
 	}
 }
 
+func TestRichAndFileRowsCopyThroughTheHostAndDismissThePalette(t *testing.T) {
+	for _, entry := range []api.ClipboardEntry{
+		{ID: "h", Type: kindHTML, Text: "bold", HTML: "<b>bold</b>"},
+		{ID: "r", Type: kindRTF, Text: "bold"},
+		{ID: "f", Type: kindFiles, FilePath: "/a", FilePaths: []string{"/a"}},
+	} {
+		primary := copyRow(entry, 0, rowLook{Now: testNow}).Primary
+		if primary == nil || primary.Kind != api.ActionRun || primary.Ref == nil || primary.Ref.ID != refCopy || primary.Ref.Args[argID] != entry.ID {
+			t.Fatalf("%s row copy = %+v, want the host copy back of its entry", entry.Type, primary)
+		}
+		if !primary.DismissAfterRun {
+			t.Fatalf("%s row copy keeps the palette open", entry.Type)
+		}
+	}
+}
+
 func TestCopyAsksTheHostToCopyTheEntryBack(t *testing.T) {
 	c := newFakeContext(api.ClipboardEntry{ID: "h", Type: kindHTML, Text: "bold", HTML: "<b>bold</b>"})
 	if result, err := copyEntry(c, "h"); err != nil || result.Toast != nil {

@@ -198,7 +198,9 @@ type ClipboardEntry struct {
 type ClipboardHistory interface {
 	List(query ClipboardQuery) ([]ClipboardEntry, error)
 	Get(id string) (entry ClipboardEntry, found bool, err error)
-	// Copy puts an entry back on the clipboard with its formats; found is false once it left history.
+	// Copy puts an entry back on the clipboard with its formats; found is false once it left history. It writes the
+	// system clipboard, so the extension declares desktop.clipboard next to clipboard.history, and it runs only from
+	// RunAction, never while rows render in RootItems, SearchItems or LoadItems.
 	Copy(id string) (found bool, err error)
 	Remove(ids []string) (removed int, err error)
 	// Clear removes entries matching the optional types and age filter.

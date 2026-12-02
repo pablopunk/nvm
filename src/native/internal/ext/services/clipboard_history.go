@@ -34,7 +34,7 @@ func (h *Handler) serveClipboardHistory(ctx context.Context, call protocol.Servi
 	case protocol.OpGet:
 		return h.getHistoryEntry(history, call.Args)
 	case protocol.OpCopy:
-		return h.copyHistoryEntry(history, call.Args)
+		return h.copyHistoryEntry(ctx, history, call.Args)
 	case protocol.OpRemove:
 		return h.removeHistory(ctx, history, call.Args)
 	case protocol.OpClear:
@@ -183,7 +183,14 @@ func (h *Handler) attachImageHandles(out *api.ClipboardEntry, ref string) {
 }
 
 // copyHistoryEntry puts a history entry back on the clipboard with its formats. It reports false when the entry is gone.
-func (h *Handler) copyHistoryEntry(history *clipboard.History, raw json.RawMessage) (bool, error) {
+// It writes the system clipboard, so it needs the clipboard write capability too, and runs only from an action.
+func (h *Handler) copyHistoryEntry(ctx context.Context, history *clipboard.History, raw json.RawMessage) (bool, error) {
+	if err := h.require(api.CapabilityDesktopClipboard); err != nil {
+		return false, err
+	}
+	if err := requireRun(protocol.RequestMethodOf(ctx), "copying a clipboard history item"); err != nil {
+		return false, err
+	}
 	var args protocol.KeyArgs
 	if err := decodeArgs(raw, &args); err != nil {
 		return false, err
@@ -199,6 +206,8 @@ func (h *Handler) putHistoryEntry(entry clipboard.Entry) error {
 	switch entry.Kind {
 	case clipboard.KindHTML:
 		return h.putHTML(entry.Original, entry.Text, false)
+	case clipboard.KindRTF:
+		return h.putRTF(entry.Original, entry.Text)
 	case clipboard.KindFiles:
 		return h.putFiles(entry.Paths, false)
 	case clipboard.KindImage:

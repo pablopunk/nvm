@@ -44,6 +44,7 @@ type Clipboard struct {
 var (
 	_ platform.Clipboard     = (*Clipboard)(nil)
 	_ platform.RichClipboard = (*Clipboard)(nil)
+	_ platform.RTFClipboard  = (*Clipboard)(nil)
 )
 
 // NewClipboard returns an empty clipboard.
@@ -152,6 +153,15 @@ func (c *Clipboard) WriteRich(text, html string) error {
 	defer c.mu.Unlock()
 	c.setTextLocked(text, false)
 	c.html = html
+	return nil
+}
+
+// WriteRTF replaces the clipboard with plain text and RTF markup.
+func (c *Clipboard) WriteRTF(text, rtf string) error {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	c.setTextLocked(text, false)
+	c.rtf = rtf
 	return nil
 }
 

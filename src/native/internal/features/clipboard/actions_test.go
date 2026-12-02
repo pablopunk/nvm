@@ -260,6 +260,34 @@ func TestCopyFilesWritesThePathList(t *testing.T) {
 	}
 }
 
+func TestCopyRTFWritesTheMarkupWithItsText(t *testing.T) {
+	h := newHarness(t)
+	entry := Entry{ID: RTFID(`{\rtf1 \b bold\b0}`), Kind: KindRTF, Text: "bold", Original: `{\rtf1 \b bold\b0}`}
+	if err := h.actions.Copy(entry); err != nil {
+		t.Fatalf("Copy(rtf) = %v", err)
+	}
+	rtf, _ := h.clip.ReadRTF()
+	text, _ := h.clip.ReadText()
+	if rtf != entry.Original || text != "bold" {
+		t.Fatalf("clipboard = rtf %q, text %q", rtf, text)
+	}
+}
+
+func TestCopyRTFWritesPlainTextWhereTheClipboardCannotOfferRTF(t *testing.T) {
+	h := newHarness(t)
+	plainOnly := struct{ platform.Clipboard }{h.clip}
+	actions := NewActions(plainOnly, orderPaster{log: &[]string{}}, h.images, h.history, h.watcher)
+	if err := actions.Copy(Entry{ID: RTFID(`{\rtf1 x}`), Kind: KindRTF, Text: "x", Original: `{\rtf1 x}`}); err != nil {
+		t.Fatalf("Copy(rtf) = %v", err)
+	}
+	if rtf, _ := h.clip.ReadRTF(); rtf != "" {
+		t.Fatalf("rtf = %q, want plain text only", rtf)
+	}
+	if text, _ := h.clip.ReadText(); text != "x" {
+		t.Fatalf("text = %q", text)
+	}
+}
+
 // TestCopyMarksEntryUsed records the use time, which informs ranking later.
 func TestCopyMarksEntryUsed(t *testing.T) {
 	h := newHarness(t)
