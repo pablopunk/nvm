@@ -2,6 +2,9 @@ package codemode
 
 import (
 	"fmt"
+	"os"
+	"path/filepath"
+	"strconv"
 	"strings"
 	"testing"
 
@@ -80,7 +83,7 @@ func TestAFileListQuestionListsEveryPathAndALongerListIsRefused(t *testing.T) {
 	f := newClipboardFixture(t)
 	paths := make([]string, maxAICopyFiles)
 	for i := range paths {
-		paths[i] = fmt.Sprintf("/nowhere/missing-%03d.txt", i)
+		paths[i] = absoluteTestPath(fmt.Sprintf("missing-%03d.txt", i))
 	}
 	f.rememberEntry(clipboard.Entry{ID: clipboard.FilesID(paths), Kind: clipboard.KindFiles, Text: strings.Join(paths, "\n"), Paths: paths})
 	f.steps.decide = allow
@@ -95,7 +98,7 @@ func TestAFileListQuestionListsEveryPathAndALongerListIsRefused(t *testing.T) {
 	if strings.Contains(detail, "missing)") || strings.Contains(detail, "more") {
 		t.Fatalf("the file question looked at the files or left some out: %s", detail[:200])
 	}
-	longer := append(paths, "/nowhere/one-more.txt")
+	longer := append(paths, absoluteTestPath("one-more.txt"))
 	f.rememberEntry(clipboard.Entry{ID: clipboard.FilesID(longer), Kind: clipboard.KindFiles, Text: strings.Join(longer, "\n"), Paths: longer})
 	result := f.run(copyNewest)
 	if !result.Failed {
@@ -126,7 +129,7 @@ func TestTheListQuestionShowsTheWholeEffectiveQuery(t *testing.T) {
 // name another file. Paths that differ only by a trailing space read differently in the question.
 func TestAFilePathThatIsNotValidTextIsRefusedAndPathsAreQuoted(t *testing.T) {
 	f := newClipboardFixture(t)
-	invalid := []string{"/tmp/caf\xe9.txt"}
+	invalid := []string{absoluteTestPath("caf\xe9.txt")}
 	f.rememberEntry(clipboard.Entry{ID: clipboard.FilesID(invalid), Kind: clipboard.KindFiles, Text: invalid[0], Paths: invalid})
 	f.steps.decide = allow
 	if result := f.run(copyNewest); !result.Failed || !strings.Contains(result.Text, "not valid text") {
@@ -135,10 +138,16 @@ func TestAFilePathThatIsNotValidTextIsRefusedAndPathsAreQuoted(t *testing.T) {
 	if copied, _ := f.clipboard.ReadFilePaths(); len(copied) != 0 {
 		t.Fatalf("the clipboard holds %q", copied)
 	}
-	spaced := []string{"/tmp/a.txt", "/tmp/a.txt "}
+	spaced := []string{absoluteTestPath("a.txt"), absoluteTestPath("a.txt ")}
 	f.rememberEntry(clipboard.Entry{ID: clipboard.FilesID(spaced), Kind: clipboard.KindFiles, Text: strings.Join(spaced, "\n"), Paths: spaced})
 	if result := f.run(copyNewest); result.Failed {
 		t.Fatalf("result %+v", result)
 	}
-	contains(t, lastRow(t, f.fixture, "Copying a clipboard item").detail, `"/tmp/a.txt"`, `"/tmp/a.txt "`)
+	contains(t, lastRow(t, f.fixture, "Copying a clipboard item").detail, strconv.Quote(spaced[0]), strconv.Quote(spaced[1]))
+}
+
+// absoluteTestPath is an absolute path on any platform for a file that does not exist: the copy checks paths are
+// absolute, and nothing looks at the file.
+func absoluteTestPath(name string) string {
+	return filepath.Join(filepath.VolumeName(os.TempDir())+string(filepath.Separator), "nowhere", name)
 }
