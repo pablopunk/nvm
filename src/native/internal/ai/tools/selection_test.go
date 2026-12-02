@@ -19,7 +19,7 @@ func summonsOver(text string) (*selection.Summons, *fake.SelectionSources) {
 	sources := fake.NewSelectionSources()
 	sources.Focus(editorSource, text)
 	summons := selection.NewSummons(sources)
-	summons.Begin()
+	summons.Begin(fake.FrontApp(editorSource))
 	return summons, sources
 }
 
@@ -94,8 +94,9 @@ func TestAnApprovalForOneSummonIsRefusedAfterTheNext(t *testing.T) {
 	summons, sources := summonsOver("from summon A")
 	r := newSelectionRig(t, summons)
 	_, ends := r.turnEvents(func() bool {
-		sources.Focus(platform.SelectionSource{AppName: "Terminal", PID: 9, LaunchedAt: "2"}, "from summon B")
-		summons.Begin()
+		terminal := platform.SelectionSource{AppName: "Terminal", AppID: "terminal", PID: 9, LaunchedAt: "2"}
+		sources.Focus(terminal, "from summon B")
+		summons.Begin(fake.FrontApp(terminal))
 		return true
 	}, readCall())
 	if len(ends) != 1 || ends[0].Status != agent.CallFailed || !strings.Contains(ends[0].Result, selection.ErrSummonChanged.Error()) {
@@ -112,7 +113,7 @@ func TestAProtectedFieldIsRefusedAfterTheApproval(t *testing.T) {
 	sources := fake.NewSelectionSources()
 	sources.Focus(editorSource, "hunter2").Protect()
 	summons := selection.NewSummons(sources)
-	summons.Begin()
+	summons.Begin(fake.FrontApp(editorSource))
 	r := newSelectionRig(t, summons)
 	asked, ends := r.turnEvents(answer(true), readCall())
 	if len(asked) != 1 || len(ends) != 1 || ends[0].Status != agent.CallFailed || strings.Contains(ends[0].Result, "hunter2") {
@@ -124,7 +125,7 @@ func TestAFailedCaptureFailsBeforeAsking(t *testing.T) {
 	sources := fake.NewSelectionSources()
 	sources.Fail(platform.ErrNotFound)
 	summons := selection.NewSummons(sources)
-	summons.Begin()
+	summons.Begin(fake.FrontApp(editorSource))
 	r := newSelectionRig(t, summons)
 	asked, ends := r.turnEvents(answer(true), readCall())
 	if len(asked) != 0 || len(ends) != 1 || ends[0].Status != agent.CallFailed {

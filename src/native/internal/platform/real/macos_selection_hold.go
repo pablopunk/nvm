@@ -9,7 +9,7 @@ import (
 	"io"
 	"strconv"
 	"strings"
-	"sync"
+	"sync/atomic"
 
 	"github.com/pablopunk/nvm/native/internal/platform"
 )
@@ -23,8 +23,9 @@ const helperExitProtected = 6
 // maxHeldSelectionBytes bounds one reply; the helper cuts the selection below it.
 const maxHeldSelectionBytes = 1 << 20
 
-// holdPipes are the command and reply pipes of one running hold. stop ends the process and returns its exit code; it
-// is safe to call more than once.
+// holdPipes are the command and reply pipes of one running hold. stop closes the commands pipe, kills a helper that
+// outlives the grace, waits for the one waiter that reaps it and returns its exit status. It is safe to call more than
+// once and from any goroutine.
 type holdPipes struct {
 	commands io.Writer
 	replies  *bufio.Reader
@@ -48,25 +49,48 @@ type heldSourceLine struct {
 	Window   string `json:"window"`
 }
 
-// HoldFocused starts a hold and waits for the helper to name what it holds. Any failure stops the helper.
-func (m macSelectionSources) HoldFocused(ctx context.Context) (platform.HeldSelection, error) {
-	pipes, err := m.start(m.binary, []string{selectionHoldSubcommand})
+// HoldFocused starts a hold over expected, the app the palette was summoned over, and waits for the helper to name
+// what it holds. The helper refuses when another app is in front; any failure, or a named instance that is not
+// expected, stops the helper.
+func (m macSelectionSources) HoldFocused(ctx context.Context, expected platform.WindowApp) (platform.HeldSelection, error) {
+	if expected.PID <= 0 || expected.BundleID == "" {
+		return nil, fmt.Errorf("no app was in front at the summon: %w", platform.ErrNotFound)
+	}
+	if expected.PID == m.ownPID {
+		return nil, fmt.Errorf("the app in front is Nevermind: %w", platform.ErrConflict)
+	}
+	pipes, err := m.start(m.binary, holdArgs(expected))
 	if err != nil {
 		return nil, fmt.Errorf("the selection hold could not start: %w", err)
 	}
-	line, err := withinContext(ctx, pipes.stop, func() (string, error) { return pipes.replies.ReadString('\n') })
+	line, err := withinContext(ctx, func() { pipes.stop() }, func() (string, error) { return pipes.replies.ReadString('\n') })
 	if err != nil {
+		if ctx.Err() != nil {
+			return nil, ctx.Err()
+		}
 		return nil, holdStartError(pipes.stop(), err)
 	}
 	source, err := parseHeldSource(line)
-	if err == nil && source.PID == m.ownPID {
-		err = fmt.Errorf("the app in front is Nevermind: %w", platform.ErrConflict)
+	if err == nil {
+		err = requireExpectedInstance(source, expected)
 	}
 	if err != nil {
 		pipes.stop()
 		return nil, err
 	}
-	return &macHeldSelection{source: source, pipes: pipes}, nil
+	return newMacHeldSelection(source, pipes), nil
+}
+
+func holdArgs(expected platform.WindowApp) []string {
+	return []string{selectionHoldSubcommand, strconv.Itoa(expected.PID), expected.BundleID}
+}
+
+// requireExpectedInstance refuses a hold whose helper named an app other than the one in front at the summon.
+func requireExpectedInstance(source platform.SelectionSource, expected platform.WindowApp) error {
+	if source.PID != expected.PID || source.AppID != expected.BundleID {
+		return fmt.Errorf("the selection hold named %s, not the app in front at the summon: %w", source.DisplayName(), platform.ErrConflict)
+	}
+	return nil
 }
 
 func parseHeldSource(line string) (platform.SelectionSource, error) {
@@ -84,47 +108,88 @@ func holdStartError(exitCode int, cause error) error {
 	switch exitCode {
 	case helperExitDenied:
 		return fmt.Errorf("the selection hold was refused (Accessibility permission?): %w", platform.ErrDenied)
-	case helperExitNoSelection, helperExitNotFrontmost:
+	case helperExitNoSelection:
 		return fmt.Errorf("no focused element to hold: %w", platform.ErrNotFound)
+	case helperExitNotFrontmost:
+		return fmt.Errorf("another app came in front before the hold: %w", platform.ErrConflict)
 	case helperExitProtected:
 		return platform.ErrProtectedTarget
 	}
 	return fmt.Errorf("the selection hold ended with status %d: %w", exitCode, cause)
 }
 
-// macHeldSelection is one running hold. Reads are serialized; a read cut off by its context ends the hold.
+// macHeldSelection is one running hold. One read runs at a time; a read cut off by its context ends the hold, and
+// Release never waits for a read or for the helper to exit.
 type macHeldSelection struct {
 	source   platform.SelectionSource
-	mu       sync.Mutex
 	pipes    holdPipes
-	released bool
+	turn     chan struct{}
+	released atomic.Bool
+}
+
+func newMacHeldSelection(source platform.SelectionSource, pipes holdPipes) *macHeldSelection {
+	return &macHeldSelection{source: source, pipes: pipes, turn: make(chan struct{}, 1)}
 }
 
 func (h *macHeldSelection) Source() platform.SelectionSource { return h.source }
 
-// ReadSelectedText asks the helper to classify the held element again and read its selection.
+// ReadSelectedText asks the helper to check the held instance and element, read the selection and check both again.
 func (h *macHeldSelection) ReadSelectedText(ctx context.Context) (string, error) {
-	h.mu.Lock()
-	defer h.mu.Unlock()
-	if h.released {
-		return "", platform.ErrTargetGone
+	if err := h.takeTurn(ctx); err != nil {
+		return "", err
 	}
+	defer h.giveTurnBack()
 	if _, err := io.WriteString(h.pipes.commands, "read\n"); err != nil {
-		h.releaseLocked()
-		return "", platform.ErrTargetGone
+		return "", h.endedHoldError()
 	}
-	text, err := withinContext(ctx, h.pipes.stop, func() (string, error) { return readHeldReply(h.pipes.replies) })
-	if err != nil && !isHoldVerdict(err) {
-		h.releaseLocked()
+	text, err := withinContext(ctx, h.Release, func() (string, error) { return readHeldReply(h.pipes.replies) })
+	switch {
+	case errors.Is(err, errHoldEnded):
+		return "", h.endedHoldError()
+	case err != nil && !isHoldVerdict(err):
+		h.Release()
+		return "", err
+	case err == nil && h.released.Load():
+		return "", platform.ErrTargetGone
 	}
 	return text, err
 }
+
+func (h *macHeldSelection) takeTurn(ctx context.Context) error {
+	if h.released.Load() {
+		return platform.ErrTargetGone
+	}
+	select {
+	case h.turn <- struct{}{}:
+	case <-ctx.Done():
+		return ctx.Err()
+	}
+	if h.released.Load() {
+		h.giveTurnBack()
+		return platform.ErrTargetGone
+	}
+	return nil
+}
+
+func (h *macHeldSelection) giveTurnBack() { <-h.turn }
+
+// endedHoldError reaps a helper that stopped answering and names why: status 2 is a refused Accessibility access.
+func (h *macHeldSelection) endedHoldError() error {
+	h.released.Store(true)
+	if h.pipes.stop() == helperExitDenied {
+		return fmt.Errorf("the selection hold was refused (Accessibility permission?): %w", platform.ErrDenied)
+	}
+	return platform.ErrTargetGone
+}
+
+// errHoldEnded is a reply pipe that closed: the helper exited or was stopped.
+var errHoldEnded = errors.New("the selection hold ended")
 
 // readHeldReply reads one reply: "text <bytes>" and the bytes, or one word for an outcome without text.
 func readHeldReply(replies *bufio.Reader) (string, error) {
 	line, err := replies.ReadString('\n')
 	if err != nil {
-		return "", platform.ErrTargetGone
+		return "", errHoldEnded
 	}
 	status, size, _ := strings.Cut(strings.TrimSpace(line), " ")
 	switch status {
@@ -149,7 +214,7 @@ func readHeldText(replies *bufio.Reader, size string) (string, error) {
 	}
 	body := make([]byte, length)
 	if _, err := io.ReadFull(replies, body); err != nil {
-		return "", platform.ErrTargetGone
+		return "", errHoldEnded
 	}
 	return string(body), nil
 }
@@ -159,22 +224,16 @@ func isHoldVerdict(err error) bool {
 	return errors.Is(err, platform.ErrProtectedTarget) || errors.Is(err, platform.ErrDenied)
 }
 
-// Release closes the hold; the helper lets the element go and exits.
+// Release lets the element go at once: later reads return ErrTargetGone, and the helper is stopped and reaped on its
+// own goroutine, so a caller on the UI thread never waits for it.
 func (h *macHeldSelection) Release() {
-	h.mu.Lock()
-	defer h.mu.Unlock()
-	h.releaseLocked()
-}
-
-func (h *macHeldSelection) releaseLocked() {
-	if !h.released {
-		h.released = true
-		h.pipes.stop()
+	if h.released.CompareAndSwap(false, true) {
+		go h.pipes.stop()
 	}
 }
 
-// withinContext runs read until it returns or ctx ends; on ctx's end it stops the process, which ends the read.
-func withinContext(ctx context.Context, stop func() int, read func() (string, error)) (string, error) {
+// withinContext runs read until it returns or ctx ends; on ctx's end it calls cancel, which must end the read.
+func withinContext(ctx context.Context, cancel func(), read func() (string, error)) (string, error) {
 	type outcome struct {
 		text string
 		err  error
@@ -188,7 +247,7 @@ func withinContext(ctx context.Context, stop func() int, read func() (string, er
 	case result := <-done:
 		return result.text, result.err
 	case <-ctx.Done():
-		stop()
+		cancel()
 		return "", ctx.Err()
 	}
 }

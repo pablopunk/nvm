@@ -39,14 +39,14 @@ if CommandLine.arguments.count == 2 && CommandLine.arguments[1] == "permissions"
   _ = attribute(AXUIElementCreateSystemWide(), kAXFocusedApplicationAttribute as CFString)
   exit(0)
 }
-if CommandLine.arguments.count == 2 && CommandLine.arguments[1] == "selection-hold" {
-  holdFocusedSelection()
+if CommandLine.arguments.count == 4 && CommandLine.arguments[1] == "selection-hold" {
+  holdFocusedSelection(Array(CommandLine.arguments.dropFirst(2)))
 }
 guard
   CommandLine.arguments.count == 3,
   let pid = pid_t(CommandLine.arguments[2])
 else {
-  fail("Usage: macos-selected-text <read|copy|replace> <pid> | permissions | selection-hold")
+  fail("Usage: macos-selected-text <read|copy|replace> <pid> | permissions | selection-hold <pid> <bundle>")
 }
 
 switch CommandLine.arguments[1] {

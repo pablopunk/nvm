@@ -212,6 +212,7 @@ func (p *App) newPalette(clock platform.Clock, synchronous bool) {
 		OnShow:       p.onPaletteShown,
 		OnPresented:  p.recordPalettePresentation,
 		OnNavigation: p.recordPaletteNavigation,
+		OnHiding:     p.endSelectionSummon,
 		OnHide:       p.onPaletteHide,
 		History:      p.history,
 		Learner:      p.learn,

@@ -20,16 +20,27 @@ func (p *App) summons() *selection.Summons {
 	return p.selectionSummons
 }
 
-// beginSelectionSummon holds the text field the palette opens over. A palette shown again over itself keeps the
-// summon it has.
-func (p *App) beginSelectionSummon() {
+// beginSelectionSummon holds the text field of front, the app in front as the palette opens. A palette shown again
+// over itself keeps the summon it has.
+func (p *App) beginSelectionSummon(front platform.WindowApp) {
 	if !p.selectionReadable() || (p.Palette != nil && p.Presented()) {
 		return
 	}
-	p.summons().Begin()
+	p.summons().Begin(front)
 }
 
-// endSelectionSummon lets the summon's text field go; questions asked in it read nothing from now on.
+// frontAppAtSummon is the app the palette's summon capture found in front, or none. The selection hold refuses any
+// other app, so focus moving before the hold starts never moves what it reads.
+func (p *App) frontAppAtSummon() platform.WindowApp {
+	record := p.windowFocus.load()
+	if !record.known {
+		return platform.WindowApp{}
+	}
+	return platform.WindowApp{PID: record.target.PID, BundleID: record.target.BundleID}
+}
+
+// endSelectionSummon ends the summon as the palette starts to hide, before its window goes: questions asked in it
+// read nothing from now on, and its field is let go without waiting for the OS.
 func (p *App) endSelectionSummon() {
 	if p.selectionReadable() {
 		p.summons().End()

@@ -3,6 +3,7 @@ package app
 import (
 	"errors"
 	"testing"
+	"time"
 
 	"github.com/pablopunk/nvm/native/internal/features/selection"
 	"github.com/pablopunk/nvm/native/internal/platform"
@@ -20,7 +21,7 @@ func TestASummonHoldsTheFieldAndReadsNothing(t *testing.T) {
 	}
 	p := &App{ports: set.Ports()}
 
-	p.beginSelectionSummon()
+	p.beginSelectionSummon(fake.FrontApp(summonedEditor))
 	summon, err := p.aiSelection().Current()
 
 	if err != nil || summon.Source != summonedEditor {
@@ -39,13 +40,16 @@ func TestTheEndOfASummonLetsTheFieldGo(t *testing.T) {
 	set := fake.NewSet()
 	set.SelectionSources.Focus(summonedEditor, "words")
 	p := &App{ports: set.Ports()}
-	p.beginSelectionSummon()
+	p.beginSelectionSummon(fake.FrontApp(summonedEditor))
 	if _, err := p.aiSelection().Current(); err != nil {
 		t.Fatal(err)
 	}
 	p.endSelectionSummon()
-	if !set.SelectionSources.Holds()[0].Released() {
-		t.Fatal("the hide kept the field held")
+	hold := set.SelectionSources.Holds()[0]
+	for deadline := time.Now().Add(2 * time.Second); !hold.Released(); time.Sleep(time.Millisecond) {
+		if time.Now().After(deadline) {
+			t.Fatal("the hide kept the field held")
+		}
 	}
 	if _, err := p.aiSelection().Current(); !errors.Is(err, selection.ErrNoRecordedSource) {
 		t.Fatalf("Current after the hide = %v", err)
@@ -64,7 +68,7 @@ func TestWithoutTheCapabilityTheSelectionIsNotOffered(t *testing.T) {
 	set.Capabilities = platform.NewCapabilities(others...)
 	set.SelectionSources.Focus(summonedEditor, "words")
 	p := &App{ports: set.Ports()}
-	p.beginSelectionSummon()
+	p.beginSelectionSummon(fake.FrontApp(summonedEditor))
 	if p.aiSelection() != nil || p.conversationOffers().SelectionRead || len(set.SelectionSources.Holds()) != 0 {
 		t.Fatalf("selection offered without the capability: holds %d", len(set.SelectionSources.Holds()))
 	}

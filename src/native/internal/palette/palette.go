@@ -47,6 +47,9 @@ type Options struct {
 	OnPresented func()
 	// OnNavigation reports the category of each newly presented stack destination.
 	OnNavigation NavigationCallback
+	// OnHiding runs first in each hide, by any route, before the window hides: the host ends what must not outlive the
+	// summon. It may run more than once per show, so it must be idempotent and must not block.
+	OnHiding func()
 	// OnHide runs each time the palette is hidden, by any route; the host stops what only a visible palette needs.
 	// It may run more than once per show, so it must be idempotent.
 	OnHide func()

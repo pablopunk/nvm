@@ -16,6 +16,6 @@ func newSelectionSources(platform.Helper) platform.SelectionSources {
 	return unsupportedSelectionSources{}
 }
 
-func (unsupportedSelectionSources) HoldFocused(context.Context) (platform.HeldSelection, error) {
+func (unsupportedSelectionSources) HoldFocused(context.Context, platform.WindowApp) (platform.HeldSelection, error) {
 	return nil, platform.ErrUnsupported
 }
