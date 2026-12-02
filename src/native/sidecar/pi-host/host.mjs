@@ -29,15 +29,25 @@ const require = createRequire(import.meta.url);
 
 const PROVIDER_ID = 'nevermind';
 const COMPACTION_RESERVE_TOKENS = 16_384;
-const WEB_TOOLS = ['web_search', 'fetch_content'];
+// NEVERMIND_PI_WEB=off loads no web extension and offers no web tools, for an evaluation that must reach nothing but
+// the backend.
+const WEB_OFF = process.env.NEVERMIND_PI_WEB === 'off';
+const WEB_TOOLS = WEB_OFF ? [] : ['web_search', 'fetch_content'];
+// FETCH_HOOK_APIS are the adapters that accept a custom fetch; the Google adapters refuse one.
+// REFUSAL_STATUS finds a 4xx status in a provider error, as pi-ai writes it ("429: ..." or "(429)"), for the adapters
+// whose requests the host cannot see.
+const REFUSAL_STATUS = /(?:^|\()4\d\d(?:\)|:)/;
+const TIMEOUT = /timed? ?out|timeout/i;
+const FETCH_HOOK_APIS = new Set([
+  'openai-completions', 'openai-responses', 'azure-openai-responses', 'openai-codex-responses', 'anthropic-messages',
+  'mistral-conversations',
+]);
 const THINKING_LEVELS = new Set(['off', 'minimal', 'low', 'medium', 'high', 'xhigh', 'max']);
 const ACTIVE_MODEL_TIMEOUT_MS = 15_000;
 // EMPTY_STEP_RESENDS bounds how often a model step is sent again after the provider ended it without sending anything,
 // as the app's own loop does (agent.EmptyStepResends). It is the only resend of a step: pi's own session retry is off,
 // because it also resends a step after text or a tool call reached the app.
 const EMPTY_STEP_RESENDS = 2;
-// EMPTY_RESPONSE is OpenRouter's wording for a step the provider ended with nothing (backend.CodeProviderEmptyResponse).
-const EMPTY_RESPONSE = /empty response/i;
 const EMPTY_FINISH_MESSAGE = 'The model sent an empty response.';
 const MAX_FAILURE_BODY_CHARS = 4096;
 
@@ -143,7 +153,7 @@ async function registerBackend(modelRuntime, descriptor, model) {
     models: [model],
     streamSimple(m, context, options) {
       const owner = turn;
-      const recorded = { ...options, fetch: recordRefusals(options?.fetch, owner) };
+      const recorded = FETCH_HOOK_APIS.has(m.api) ? { ...options, fetch: recordRefusals(options?.fetch, owner) } : options;
       const openStep = () => {
         if (owner) owner.refusal = null;
         if (native && nativeApis.has(m.api)) return native.streamSimple(m, context, recorded);
@@ -151,7 +161,10 @@ async function registerBackend(modelRuntime, descriptor, model) {
         if (!adapter) throw new Error(`No pi API adapter is registered for "${m.api}".`);
         return adapter.streamSimple(m, context, recorded);
       };
-      return resendEmptySteps(openStep, () => Boolean(options?.signal?.aborted || owner?.aborted));
+      return resendEmptySteps(openStep, {
+        stopped: () => Boolean(options?.signal?.aborted || owner?.aborted),
+        refused: (event) => Boolean(owner?.refusal) || REFUSAL_STATUS.test(event.error?.errorMessage ?? ''),
+      });
     },
   });
 }
@@ -173,16 +186,21 @@ async function refusalOf(response) {
   return { status: response.status, retryAfter: response.headers.get('retry-after') ?? '', body: body.slice(0, MAX_FAILURE_BODY_CHARS) };
 }
 
-// sendsOutput reports whether a step's event carries what the model sent: text, reasoning or a tool call.
+// sendsOutput reports whether a step's event carries what the model sent: a piece of text or reasoning that is not
+// empty, or a tool call. An opened block with nothing in it, such as an empty message item, is no output.
 function sendsOutput(event) {
-  return /^(text|thinking|toolcall)_/.test(event.type);
+  if (event.type === 'text_delta' || event.type === 'thinking_delta') return event.delta !== '';
+  return event.type.startsWith('toolcall_');
 }
 
-// isEmptyStepEnd reports whether the last event of a step that sent nothing ends it as a provider's empty step: a clean
-// finish, or the provider's empty response.
-function isEmptyStepEnd(event) {
+// isEmptyStepEnd reports whether the last event of a step that sent nothing ends it in a way worth sending again: a
+// clean finish with nothing, or a failure of the stream itself, such as the provider's empty response, a stream that
+// ended without a finish or a dropped connection. A request the backend refused (refused(event)), a timeout, which
+// would only make the user wait again, and a stop are final.
+function isEmptyStepEnd(event, refused) {
   if (event.type === 'done') return true;
-  return event.type === 'error' && event.error?.stopReason === 'error' && EMPTY_RESPONSE.test(event.error?.errorMessage ?? '');
+  const message = event.error?.errorMessage ?? '';
+  return event.type === 'error' && event.error?.stopReason === 'error' && !refused(event) && !TIMEOUT.test(message);
 }
 
 // emptyStepFailure is the error event of a step that stayed empty after its resends.
@@ -191,10 +209,11 @@ function emptyStepFailure(event) {
   return { type: 'error', reason: 'error', error: { ...event.message, stopReason: 'error', errorMessage: EMPTY_FINISH_MESSAGE } };
 }
 
-// resendEmptySteps streams the step openStep opens. A step the provider ends empty, before it sent any text, reasoning
-// or tool call, is opened again, up to EMPTY_STEP_RESENDS times, unless stopped() says the turn was stopped; a step
-// that stays empty ends with an error. Nothing of an empty step reached the model's history or the app.
-function resendEmptySteps(openStep, stopped) {
+// resendEmptySteps streams the step openStep opens. A step that ends empty or fails, before it sent any text, reasoning
+// or tool call, is opened again, up to EMPTY_STEP_RESENDS times, unless stopped() says the turn was stopped or
+// refused() says the backend refused the request; a step that stays empty ends with an error. Nothing of such a step
+// reached the model's history or the app.
+function resendEmptySteps(openStep, { stopped, refused }) {
   const out = piAi.createAssistantMessageEventStream();
   (async () => {
     for (let resends = 0; ; resends++) {
@@ -203,7 +222,7 @@ function resendEmptySteps(openStep, stopped) {
       let resend = false;
       for await (const event of openStep()) {
         sent ||= sendsOutput(event);
-        if (!sent && isEmptyStepEnd(event)) {
+        if (!sent && isEmptyStepEnd(event, refused)) {
           resend = resends < EMPTY_STEP_RESENDS && !stopped();
           if (!resend) out.push(emptyStepFailure(event));
           break;
@@ -365,12 +384,12 @@ function recordArgumentsText(update) {
 }
 
 async function resourceLoader({ agentDir, workspaceDir, settingsManager, system }) {
-  const webAccess = path.dirname(require.resolve('pi-web-access/package.json'));
+  const webAccess = WEB_OFF ? [] : [path.dirname(require.resolve('pi-web-access/package.json'))];
   const loader = new pi.DefaultResourceLoader({
     agentDir,
     cwd: workspaceDir,
     settingsManager,
-    additionalExtensionPaths: [webAccess],
+    additionalExtensionPaths: webAccess,
     extensionFactories: [{ name: 'nevermind-tool-guard', factory: guardToolCalls, hidden: true }],
     disabledBuiltinExtensions: ['codemode', 'mcp', 'tool-search'],
     noExtensions: true,

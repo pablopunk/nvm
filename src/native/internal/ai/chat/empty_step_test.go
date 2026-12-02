@@ -108,13 +108,14 @@ func TestAStepThatSentTextIsNotSentAgain(t *testing.T) {
 	}
 }
 
-// A server failure that is not the provider's empty response, such as the AI kill switch or a typed error frame, is
-// never sent again.
-func TestOtherServerFailuresAreNotSentAgain(t *testing.T) {
-	typedFrame := `data: {"error":{"type":"server_error","message":"Internal server error"}}` + "\n\n"
+// An answer of the backend to the request, such as the AI kill switch, a credit limit or a rate limit, is never sent
+// again.
+func TestTheBackendsRefusalsAreNotSentAgain(t *testing.T) {
 	for name, failure := range map[string]fixtures.ScriptedReply{
-		"kill switch":       {Status: 503, ErrorType: "ai_disabled"},
-		"typed error frame": recorded(typedFrame),
+		"kill switch":  {Status: 503, ErrorType: "ai_disabled"},
+		"credits":      {Status: 402, ErrorType: "insufficient_credits"},
+		"rate limited": {Status: 429, ErrorType: "rate_limited"},
+		"forbidden":    {Status: 403, ErrorType: "forbidden"},
 	} {
 		t.Run(name, func(t *testing.T) {
 			script := fixtures.NewScriptedBackend(recorded(recordedClipboardCall), failure, fixtures.TextReply("never sent"))
@@ -122,6 +123,23 @@ func TestOtherServerFailuresAreNotSentAgain(t *testing.T) {
 			askAboutTheClipboard(t, f)
 			if got := len(script.Requests()); got != 2 {
 				t.Fatalf("the backend got %d requests, want 2", got)
+			}
+		})
+	}
+}
+
+// A stream that fails before any output, with a typed error frame or cut before its end marker, is sent again.
+func TestAStreamThatFailsBeforeOutputIsSentAgain(t *testing.T) {
+	typedFrame := `data: {"error":{"type":"server_error","message":"Internal server error"}}` + "\n\n"
+	cut := `data: {"object":"chat.completion.chunk","choices":[{"index":0,"delta":{"role":"assistant"}}]}` + "\n\n"
+	for name, failure := range map[string]string{"typed error frame": typedFrame, "cut stream": cut} {
+		t.Run(name, func(t *testing.T) {
+			script := fixtures.NewScriptedBackend(recorded(recordedClipboardCall), recorded(failure),
+				fixtures.TextReply("Your clipboard says "+clipboardText+"."))
+			f := newScriptedFixture(t, toolsOf(t, clipboardRead()), script)
+			settled := askAboutTheClipboard(t, f)
+			if reply, _ := LastReply(settled); !strings.Contains(reply, clipboardText) || len(script.Requests()) != 3 {
+				t.Fatalf("reply %q after %d requests, want the clipboard after 3", reply, len(script.Requests()))
 			}
 		})
 	}

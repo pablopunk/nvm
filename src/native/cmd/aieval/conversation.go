@@ -107,7 +107,7 @@ func truncate(text string, n int) string {
 // converse runs one case on a fresh service, so no case reads another's context.
 func converse(opts options, client *backend.Client, roles *roleRecorder, engineName string, tier chat.Tier, c conversationCase) conversationResult {
 	result := conversationResult{Engine: engineName, Tier: string(tier), Prompt: c.prompt}
-	harness, err := newConversationHarness(opts, client, roles, engineName, tier)
+	harness, err := newConversationHarness(opts, client, engineName, tier)
 	if err != nil {
 		result.Notice = "setup: " + err.Error()
 		return result
@@ -116,7 +116,7 @@ func converse(opts options, client *backend.Client, roles *roleRecorder, engineN
 	started := time.Now()
 	roles.take()
 	record, err := harness.askAfter(c.after, c.prompt)
-	result.Roles = roles.take()
+	result.Roles = append(roles.take(), piRolesIn(harness.piRoles)...)
 	result.Seconds = time.Since(started).Seconds()
 	if err != nil {
 		result.Notice = err.Error()

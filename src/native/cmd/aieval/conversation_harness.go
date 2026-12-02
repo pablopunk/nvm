@@ -28,6 +28,8 @@ type conversationHarness struct {
 	tier    chat.Tier
 	ui      *uiQueue
 	dir     string
+	// piRoles is the file the offline pi host notes the role of each model request in.
+	piRoles string
 	// outcome is how the last turn settled.
 	outcome chat.Outcome
 }
@@ -35,7 +37,7 @@ type conversationHarness struct {
 // harnessHome is the home folder of the fake file system.
 const harnessHome = "/home/eval"
 
-func newConversationHarness(opts options, client *backend.Client, roles *roleRecorder, engineName string, tier chat.Tier) (*conversationHarness, error) {
+func newConversationHarness(opts options, client *backend.Client, engineName string, tier chat.Tier) (*conversationHarness, error) {
 	dir, err := os.MkdirTemp("", "aieval-conversation")
 	if err != nil {
 		return nil, err
@@ -54,15 +56,19 @@ func newConversationHarness(opts options, client *backend.Client, roles *roleRec
 		return nil, err
 	}
 	prompt := codemode.ConversationSystemPrompt(chat.ConversationSystemPrompt, evalOffers)
-	h := &conversationHarness{tier: tier, ui: newUIQueue(), dir: dir}
+	h := &conversationHarness{tier: tier, ui: newUIQueue(), dir: dir, piRoles: filepath.Join(dir, "pi-roles")}
 	if engineName == "pi" {
-		host, err := offlinePiHost(dir, opts.piScript, client)
+		access, err := piAccessOf(client)
+		if err != nil {
+			return nil, err
+		}
+		host, err := offlinePiHost(dir, opts.piScript, h.piRoles, access.BaseURL)
 		if err != nil {
 			return nil, err
 		}
 		h.engines = map[chat.Tier]agent.Engine{}
 		h.newPi = func(tier chat.Tier) agent.Engine {
-			engine := pi.New(pi.Options{
+			return pi.New(pi.Options{
 				Worker:       real.NewWorker(),
 				Runtime:      func() (pi.Runtime, error) { return pi.Runtime{Node: opts.piNode, Script: host}, nil },
 				Access:       func() (pi.Access, error) { return piAccessOf(client) },
@@ -72,7 +78,6 @@ func newConversationHarness(opts options, client *backend.Client, roles *roleRec
 				WorkspaceDir: filepath.Join(dir, "pi", string(tier), "workspace"),
 				AgentDir:     filepath.Join(dir, "pi", string(tier), "agent"),
 			})
-			return roleNotingEngine{engine: engine, role: string(tier), roles: roles}
 		}
 	}
 	h.svc = chat.New(chat.Options{
@@ -122,7 +127,7 @@ func piAccessOf(client *backend.Client) (pi.Access, error) {
 
 func (h *conversationHarness) close() {
 	for _, engine := range h.engines {
-		engine.(roleNotingEngine).engine.Close()
+		engine.(*pi.Engine).Close()
 	}
 	_ = os.RemoveAll(h.dir)
 }

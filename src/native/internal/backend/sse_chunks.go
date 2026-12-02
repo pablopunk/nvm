@@ -9,6 +9,10 @@ import (
 // error frame without a type: {"code":502,"message":"Provider returned an empty response"}.
 const CodeProviderEmptyResponse = "provider_empty_response"
 
+// CodeModelFailed is the code of a reply whose model step stayed empty or failed after it was sent again, in the app's
+// loop or the pi host. It is a server failure: nothing the user did caused it.
+const CodeModelFailed = "model_failed"
+
 // doneMarker is the data payload that ends a successful stream.
 const doneMarker = "[DONE]"
 

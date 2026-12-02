@@ -6,6 +6,7 @@ import (
 
 	"github.com/pablopunk/nvm/native/internal/ai/agent"
 	"github.com/pablopunk/nvm/native/internal/ai/chat"
+	"github.com/pablopunk/nvm/native/internal/ai/pi"
 	"github.com/pablopunk/nvm/native/internal/backend"
 	"github.com/pablopunk/nvm/native/internal/platform/fake"
 )
@@ -59,13 +60,13 @@ func TestEachTierGetsItsOwnEngine(t *testing.T) {
 	made := map[chat.Tier]int{}
 	h := &conversationHarness{engines: map[chat.Tier]agent.Engine{}, newPi: func(tier chat.Tier) agent.Engine {
 		made[tier]++
-		return roleNotingEngine{role: string(tier)}
+		return pi.New(pi.Options{Role: string(tier)})
 	}}
 	fast := h.engineOf(chat.Chat{Tier: chat.TierFast})
 	smart := h.engineOf(chat.Chat{Tier: chat.TierSmart})
 	again := h.engineOf(chat.Chat{Tier: chat.TierFast})
-	if fast.(roleNotingEngine).role != "fast" || smart.(roleNotingEngine).role != "smart" || again != fast || made[chat.TierFast] != 1 {
-		t.Fatalf("engines: fast %v, smart %v, again %v, made %v", fast, smart, again, made)
+	if fast == smart || again != fast || made[chat.TierFast] != 1 || made[chat.TierSmart] != 1 {
+		t.Fatalf("engines: fast %p, smart %p, again %p, made %v", fast, smart, again, made)
 	}
 }
 

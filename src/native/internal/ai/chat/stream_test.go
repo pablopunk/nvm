@@ -1,10 +1,12 @@
 package chat
 
 import (
+	"errors"
 	"io"
 	"testing"
 
 	"github.com/pablopunk/nvm/native/internal/ai/agent"
+	"github.com/pablopunk/nvm/native/internal/backend"
 	"github.com/pablopunk/nvm/native/internal/fixtures"
 	"github.com/pablopunk/nvm/native/internal/platform/fake"
 )
@@ -98,8 +100,8 @@ func TestStoppingBeforeTheFirstWordRemovesTheEmptyReply(t *testing.T) {
 	}
 }
 
-// TestFinishedReplyWithoutTextIsAFailure checks a reply that ends with no text says so, rather than showing an
-// empty answer, once the step was sent again as often as the loop sends an empty step.
+// TestFinishedReplyWithoutTextIsAFailure checks a reply that ends with no text fails as the model's failure, rather
+// than showing an empty answer, once the step was sent again as often as the loop sends an empty step.
 func TestFinishedReplyWithoutTextIsAFailure(t *testing.T) {
 	f, transport := pipeFixture(t)
 	chat := f.newChat()
@@ -108,7 +110,11 @@ func TestFinishedReplyWithoutTextIsAFailure(t *testing.T) {
 		writeFrames(t, nextReply(t, transport), []string{fixtures.DoneFrame})
 	}
 	f.awaitTurn(chat.ID)
-	if notice := lastNotice(t, f, chat.ID); notice.Title != "No reply" {
-		t.Fatalf("notice = %+v, want the no-reply notice", notice)
+	if notice := lastNotice(t, f, chat.ID); notice.Title != "Reply failed" {
+		t.Fatalf("notice = %+v, want the failed-reply notice", notice)
+	}
+	var typed *backend.Error
+	if len(f.settled) != 1 || !errors.As(f.settled[0].Err, &typed) || typed.Code != backend.CodeModelFailed {
+		t.Fatalf("the turn settled as %+v, want the model_failed failure", f.settled)
 	}
 }

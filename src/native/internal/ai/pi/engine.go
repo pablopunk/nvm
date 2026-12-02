@@ -27,7 +27,7 @@ const abortGrace = 5 * time.Second
 const (
 	freeSpendCapCode    = "free_spend_cap_reached"
 	paymentRequired     = 402
-	modelFailedCode     = "model_failed"
+	modelFailedCode     = backend.CodeModelFailed
 	backendResponseCode = "backend_response"
 )
 
