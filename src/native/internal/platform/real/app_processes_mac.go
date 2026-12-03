@@ -40,12 +40,13 @@ func (m macAppProcesses) Running(ctx context.Context) ([]platform.AppProcess, er
 }
 
 // ForceQuit asks the helper to force terminate the instance that still matches process: its ID, program, launch time,
-// bundle and bundle identifier.
+// bundle path, bundle identifier and the bundle's identity on disk.
 func (m macAppProcesses) ForceQuit(ctx context.Context, process platform.AppProcess) error {
 	if !process.Complete() || nevermindIdentity().owns(process) {
 		return platform.ErrNotFound
 	}
-	result, err := m.runApps(ctx, "force-quit", strconv.Itoa(process.PID), process.Executable, process.Started, process.AppPath, process.BundleID)
+	result, err := m.runApps(ctx, "force-quit", strconv.Itoa(process.PID), process.Executable, process.Started,
+		process.AppPath, process.BundleID, process.BundleFile)
 	switch {
 	case err != nil:
 		return err
@@ -100,7 +101,10 @@ func parseMacAppProcesses(stdout []byte, self selfIdentity) ([]platform.AppProce
 	}
 	var out []platform.AppProcess
 	for _, record := range records {
-		process := platform.AppProcess{PID: record.PID, Executable: record.Executable, Started: record.Started, AppPath: record.App, BundleID: record.BundleID}
+		process := platform.AppProcess{
+			PID: record.PID, Executable: record.Executable, Started: record.Started,
+			AppPath: record.App, BundleID: record.BundleID, BundleFile: bundleFileIdentity(record.App),
+		}
 		if process.Complete() && !self.owns(process) {
 			out = append(out, process)
 		}

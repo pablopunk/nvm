@@ -199,8 +199,8 @@ func TestTabOpensAskAIOnlyAtTheRootWithAQuery(t *testing.T) {
 	}
 }
 
-// TestTabTellsAskAIWhetherTheHumanTypedTheQuery: text an extension put in the field is not the user's until they edit
-// it. The prefill and the typing share a frame: the field must edit the prefilled text, not the one it showed before.
+// TestTabTellsAskAIWhetherTheHumanTypedTheQuery: text an extension put in the field stays the host's, even edited, until
+// the field is cleared. The prefill and the typing share a frame: the field continues the prefill at its end.
 func TestTabTellsAskAIWhetherTheHumanTypedTheQuery(t *testing.T) {
 	var ran []string
 	var asked []string
@@ -226,7 +226,16 @@ func TestTabTellsAskAIWhetherTheHumanTypedTheQuery(t *testing.T) {
 	h.p.SetQuery("quit Notes")
 	h.typeText(" now")
 	h.key(0, ui.KeyTab)
-	want := []string{`"force quit every app" typed=false`, `"quit Slack" typed=true`, `"quit Notes now" typed=true`}
+	backToTheRoot()
+	h.p.SetQuery("quit Mail")
+	h.frame()
+	h.key(Mod, ui.KeyA)
+	h.key(0, ui.KeyBackspace)
+	h.typeText("quit Mail")
+	h.key(0, ui.KeyTab)
+	want := []string{
+		`"force quit every app" typed=false`, `"quit Slack" typed=true`, `"quit Notes now" typed=false`, `"quit Mail" typed=true`,
+	}
 	if !slices.Equal(asked, want) {
 		t.Fatalf("Ask AI got %v; want %v", asked, want)
 	}

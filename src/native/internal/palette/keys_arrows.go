@@ -27,21 +27,14 @@ func (p *Palette) onSearchKey(k ui.TextKey) bool {
 		return false
 	}
 	if k.Key == ui.KeyEnter {
-		if text := k.Text(); text != p.queryText() {
-			p.query.commitFieldText(text)
-		}
 		p.onEnter()
-		p.syncSearchField(k, k.Text())
 		return true
 	}
 	if k.Key == ui.KeyDown || k.Key == ui.KeyUp {
-		handled, syncField := p.arrowOnArrival(k.Key, k.Text())
-		if syncField {
-			p.syncSearchField(k, k.Text())
-		}
+		handled, _ := p.arrowOnArrival(k.Key, k.Text())
 		return handled
 	}
-	if k.Text() != p.queryText() {
+	if !p.searchSpanIsCurrent() {
 		return false
 	}
 	start := p.searchSpan[0]
@@ -56,20 +49,6 @@ func (p *Palette) onSearchKey(k ui.TextKey) bool {
 		return false
 	}
 	return true
-}
-
-// syncSearchField applies a replaced query and its caret before the next queued key reaches the field.
-func (p *Palette) syncSearchField(k ui.TextKey, text string) {
-	query := p.queryText()
-	if text != query {
-		k.SetText(query)
-		p.query.noteHostWrite()
-	}
-	if p.caretToEnd {
-		p.caretToEnd = false
-		end := utf8.RuneCountInString(query)
-		k.SetTextSelection(end, end)
-	}
 }
 
 // arrowOnArrival moves the choice for ArrowUp or ArrowDown as the key arrives, whatever the field holds. Enter acts on
@@ -162,4 +141,10 @@ func (p *Palette) runSearchEdge(edge searchEdge) {
 	default:
 		p.Pop()
 	}
+}
+
+// searchSpanIsCurrent reports whether the selection the last frame drew still describes the field: no edit has reached
+// the buffer since. A key typed ahead of the frame leaves the arrow to the field, which knows its own caret.
+func (p *Palette) searchSpanIsCurrent() bool {
+	return p.query.buffer.Version() == p.searchSpanVersion
 }

@@ -50,7 +50,10 @@ func bundles(t *testing.T, names ...string) []string {
 }
 
 func instanceOf(pid int, bundle string) platform.AppProcess {
-	return platform.AppProcess{PID: pid, Executable: filepath.Join(bundle, "Contents", "MacOS", "app"), Started: "500", AppPath: bundle}
+	return platform.AppProcess{
+		PID: pid, Executable: filepath.Join(bundle, "Contents", "MacOS", "app"), Started: "500", AppPath: bundle,
+		BundleID: "com.example." + filepath.Base(bundle), BundleFile: "1:" + filepath.Base(bundle),
+	}
 }
 
 func TestAppInstancesComeFromTheSnapshotByBundle(t *testing.T) {

@@ -13,19 +13,21 @@ type AppProcess struct {
 	Executable string
 	Started    string
 	AppPath    string
-	// BundleID is the app's bundle identifier where it has one. The final check of a force quit compares it too.
-	BundleID string
+	// BundleID is the app's bundle identifier, and BundleFile the identity of its bundle on disk (device and file
+	// number). The final check of a force quit compares both, so a bundle replaced while the user was asked is refused.
+	BundleID   string
+	BundleFile string
 }
 
 // Key is the process's identity as one string.
 func (p AppProcess) Key() string {
-	return strconv.Itoa(p.PID) + "|" + p.Executable + "|" + p.Started
+	return strconv.Itoa(p.PID) + "|" + p.Executable + "|" + p.Started + "|" + p.AppPath + "|" + p.BundleID + "|" + p.BundleFile
 }
 
 // Complete reports whether the process carries every identity field. A process missing one cannot be checked again,
 // so it is never offered for a force quit.
 func (p AppProcess) Complete() bool {
-	return p.PID > 1 && p.Executable != "" && p.Started != "" && p.AppPath != ""
+	return p.PID > 1 && p.Executable != "" && p.Started != "" && p.AppPath != "" && p.BundleID != "" && p.BundleFile != ""
 }
 
 // AppProcesses is the intent "force quit exactly the app processes the user saw". Running is the one snapshot of every

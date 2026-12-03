@@ -16,7 +16,7 @@ func TestPinnedActionsRemainPresentedUntilRedraw(t *testing.T) {
 			}
 			view := &View{Title: "Root"}
 			p := New(Options{Root: view})
-			p.query.setByHost("q", false)
+			p.query.setByHost("q")
 			rows := []search.Item{{ID: "other"}, {ID: "chosen", Actions: []search.Action{action("shown")}}}
 			p.showRows(view, "q", rows, true, false)
 			p.Choose(1)
@@ -51,7 +51,7 @@ func TestExplicitMoveUsesNewChoiceRatherThanPriorPresentedAction(t *testing.T) {
 	var ran string
 	view := &View{Title: "Root"}
 	p := New(Options{Root: view})
-	p.query.setByHost("q", false)
+	p.query.setByHost("q")
 	var rows []search.Item
 	for _, title := range []string{"first", "second"} {
 		rows = append(rows, search.Item{ID: title, Actions: []search.Action{{Title: title, Dismiss: search.DismissNever, Run: func(search.Host) { ran = title }}}})

@@ -8,17 +8,14 @@ import (
 	"github.com/pablopunk/nvm/native/internal/search"
 )
 
-// TestAKeyQueuedAfterArrowDownEditsTheRestoredDraft: ArrowDown past the newest query restores the draft as the key
-// arrives, and a key queued behind it, before any frame, edits that draft and keeps it the human's.
+// TestAKeyQueuedAfterArrowDownEditsTheRestoredDraft: ArrowUp recalls, ArrowDown restores the draft, and a key queued
+// behind them, all before any frame, edits that draft at its end and keeps it the human's.
 func TestAKeyQueuedAfterArrowDownEditsTheRestoredDraft(t *testing.T) {
 	var ran []string
 	history := NewQueryHistory([]string{"earlier question"}, nil)
 	h := newHarness(t, rowsView("Root", &ran, "Alpha"), true, func(o *Options) { o.History = history })
 	h.typeText("quit Slack")
-	h.key(0, ui.KeyUp)
-	if h.p.Query() != "earlier question" {
-		t.Fatalf("ArrowUp recalled %q; want the earlier question", h.p.Query())
-	}
+	h.tt.Key(0, ui.KeyUp)
 	h.tt.Key(0, ui.KeyDown)
 	h.tt.Type("!")
 	h.frame()
@@ -27,8 +24,8 @@ func TestAKeyQueuedAfterArrowDownEditsTheRestoredDraft(t *testing.T) {
 	}
 }
 
-// TestRetypingAPrefillIsTheHumansText: deleting a prefill and typing the same words again makes them the human's, as
-// any edit does, whatever the text ends up being.
+// TestRetypingAPrefillIsTheHumansText: clearing a prefill makes the field clean, so the same words typed again are the
+// human's.
 func TestRetypingAPrefillIsTheHumansText(t *testing.T) {
 	var ran []string
 	var typed []bool
@@ -47,5 +44,20 @@ func TestRetypingAPrefillIsTheHumansText(t *testing.T) {
 	h.key(0, ui.KeyTab)
 	if h.p.Top() != ai || len(typed) != 1 || !typed[0] {
 		t.Fatalf("Ask AI typed = %v (query %q); want the retyped words as the human's", typed, h.p.Query())
+	}
+}
+
+// TestArrowLeftAfterAnUnframedKeyStaysInTheField: in an empty page, a character typed and ArrowLeft pressed before any
+// frame move the caret; the span the last frame drew is stale, so the arrow never leaves the page.
+func TestArrowLeftAfterAnUnframedKeyStaysInTheField(t *testing.T) {
+	var ran []string
+	h := newHarness(t, rowsView("Root", &ran, "Alpha"), true)
+	h.p.Push(rowsView("Sub", &ran, "Gamma"))
+	h.frame()
+	h.tt.Type("a")
+	h.tt.Key(0, ui.KeyLeft)
+	h.frame()
+	if h.p.Top().Title != "Sub" || h.p.Query() != "a" {
+		t.Fatalf("top %q, query %q; want the page kept and the typed text in the field", h.p.Top().Title, h.p.Query())
 	}
 }

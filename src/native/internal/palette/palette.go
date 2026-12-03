@@ -1,7 +1,6 @@
 package palette
 
 import (
-	"strings"
 	"sync/atomic"
 
 	"github.com/egoist/mygo/ui"
@@ -106,10 +105,8 @@ type Palette struct {
 	// returns focus instead of exposing the root underneath it.
 	entryBoundary int
 	query         queryState
-	// draftTyped is the provenance of the field's text when a history walk began, so ending the walk restores it.
-	draftTyped bool
-	// caretToEnd is set when the query was replaced: the input takes the caret to the end of the text once.
-	caretToEnd    bool
+	// draftTainted is the field's taint when a history walk began, so ending the walk restores it.
+	draftTainted  bool
 	results       []search.Item
 	chosen        int
 	choicePinned  bool
@@ -175,6 +172,8 @@ type Palette struct {
 	// searchSpan is the search field's selection as the last frame drew it, and edge the arrow the field let go of
 	// at its end, which the next frame acts on (keys_arrows.go).
 	searchSpan [2]int
+	// searchSpanVersion is the query buffer's version that frame read: the span holds only while it is current.
+	searchSpanVersion uint64
 	// searchFocused is whether the search field has the keyboard focus in the frame being built, and searchFocusedLast
 	// whether it had it in the frame before.
 	searchFocused, searchFocusedLast bool
@@ -234,26 +233,18 @@ func (p *Palette) SetQuery(q string) {
 // replaceQuery puts text the palette did not type into the search field, with the caret after its last rune. The
 // text is there to be continued, as a field's value is in Electron, so typing appends to it.
 func (p *Palette) replaceQuery(q string) {
-	p.query.setByHost(q, false)
-	p.caretToEnd = true
+	p.query.setByHost(q)
 }
 
 // clearQuery empties the search field as navigation and reopening do: what the human types next is theirs.
 func (p *Palette) clearQuery() {
-	p.query.setByHost("", false)
-	p.draftTyped = false
+	p.query.setByHost("")
+	p.draftTainted = false
 }
 
 // queryTypedByHuman reports whether the search field holds text the human typed or edited since the host last set it.
 func (p *Palette) queryTypedByHuman() bool {
-	return strings.TrimSpace(p.queryText()) != "" && p.query.typed()
-}
-
-// takeCaretToEnd reports whether the caret moves to the end of the search text in this frame, and clears the request.
-func (p *Palette) takeCaretToEnd() bool {
-	atEnd := p.caretToEnd
-	p.caretToEnd = false
-	return atEnd
+	return p.query.typed()
 }
 
 // Choose moves the cursor to row i, clamped to the rows that exist.
