@@ -32,7 +32,8 @@ func TestImportPreviewSlugsIDsAndMovesLiteralSecrets(t *testing.T) {
 		t.Fatalf("ids = %+v", preview.Servers)
 	}
 	github := ids["GitHub Tools"]
-	if len(github.MovedSecrets) != 1 || github.MovedSecrets[0].Slot != "github-token" || github.Config.Env["GITHUB_TOKEN"] != "${secret:github-token}" || github.Config.Env["MODE"] != "x" {
+	if len(github.MovedSecrets) != 1 || !strings.HasPrefix(github.MovedSecrets[0].Slot, "github-token-") ||
+		github.Config.Env["GITHUB_TOKEN"] != "${secret:"+github.MovedSecrets[0].Slot+"}" || github.Config.Env["MODE"] != "x" {
 		t.Fatalf("github = %+v", github)
 	}
 	if github.Plan == nil || len(github.NeedsValues) != 0 {
@@ -41,7 +42,7 @@ func TestImportPreviewSlugsIDsAndMovesLiteralSecrets(t *testing.T) {
 	if echo := ids["echo"]; len(echo.NeedsValues) != 1 || echo.NeedsValues[0] != tokenReference {
 		t.Fatalf("echo needs = %v, want the token slot", echo.NeedsValues)
 	}
-	if linear := ids["Linear"]; linear.Config.Headers["Authorization"] != "${secret:authorization}" || linear.Plan == nil {
+	if linear := ids["Linear"]; !strings.HasPrefix(linear.Config.Headers["Authorization"], "${secret:authorization-") || linear.Plan == nil {
 		t.Fatalf("linear = %+v", linear)
 	}
 	if missing := ids["Missing"]; missing.Plan != nil || missing.PlanError == "" {
@@ -70,7 +71,7 @@ func TestSaveImportWritesConfigKeychainAndApprovals(t *testing.T) {
 	if strings.Contains(string(data), "_literal") || !strings.Contains(string(data), "x-top-level") || !strings.Contains(string(data), `"github-tools-2"`) {
 		t.Fatalf("mcp.json = %s", data)
 	}
-	if item, err := readCredentialItem(h.keychain, "github-tools/github-token"); err != nil || item.Value != "ghp_literal" {
+	if item, err := readCredentialItem(h.keychain, "github-tools/"+movedSlot(t, preview, "github-tools")); err != nil || item.Value != "ghp_literal" {
 		t.Fatalf("keychain = %+v, %v", item, err)
 	}
 	if _, err := h.host.Start(ctx, "github-tools"); err != nil {
@@ -82,9 +83,21 @@ func TestSaveImportWritesConfigKeychainAndApprovals(t *testing.T) {
 	if _, ok := h.ledger.LaunchApproval("missing"); ok {
 		t.Fatal("a server without a plan was approved")
 	}
-	if err := SaveImport(ctx, stores, preview); !errors.Is(err, ErrImportStale) {
-		t.Fatalf("second save = %v, want ErrImportStale", err)
+	if err := SaveImport(ctx, stores, preview); err != nil {
+		t.Fatalf("saving the same preview again = %v, want it to complete", err)
 	}
+}
+
+// movedSlot is the slot the preview moved a server's only literal secret to.
+func movedSlot(t *testing.T, preview ImportPreview, serverID string) string {
+	t.Helper()
+	for _, server := range preview.Servers {
+		if server.ID == serverID && len(server.MovedSecrets) == 1 {
+			return server.MovedSecrets[0].Slot
+		}
+	}
+	t.Fatalf("no single moved secret for %q", serverID)
+	return ""
 }
 
 func TestImportSourcesInvalidMissingAndVSCode(t *testing.T) {
@@ -212,7 +225,7 @@ func TestSaveImportFailingOnTheSecondServerCanBeRetried(t *testing.T) {
 	if err := SaveImport(ctx, stores, preview); err != nil {
 		t.Fatalf("retry = %v", err)
 	}
-	if item, err := readCredentialItem(h.keychain, "two/two-token"); err != nil || item.Value != "2" {
+	if item, err := readCredentialItem(h.keychain, "two/"+movedSlot(t, preview, "two")); err != nil || item.Value != "2" {
 		t.Fatalf("second secret = %+v, %v", item, err)
 	}
 	if _, err := h.host.Start(ctx, "two"); err != nil {
@@ -279,7 +292,7 @@ func TestConcurrentPreviewsStageTheirOwnSecrets(t *testing.T) {
 	if err := SaveImport(ctx, stores, second); !errors.Is(err, ErrImportStale) {
 		t.Fatalf("second save = %v, want ErrImportStale", err)
 	}
-	if item, err := readCredentialItem(h.keychain, "gh/gh-token"); err != nil || item.Value != "first" {
+	if item, err := readCredentialItem(h.keychain, "gh/"+movedSlot(t, first, "gh")); err != nil || item.Value != "first" {
 		t.Fatalf("winner's secret = %+v, %v", item, err)
 	}
 }

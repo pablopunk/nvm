@@ -59,7 +59,8 @@ type ImportedServer struct {
 }
 
 // ImportPreview is everything an import would save. Nothing activates until SaveImport. Its
-// nonce names the keychain items it stages, so two previews never write the same item.
+// nonce ends every slot it moves a secret to and names the keychain items it stages, so two previews of the same
+// source never write the same item, and a second save of one preview is told apart from another preview's entry.
 type ImportPreview struct {
 	Source  ImportSource
 	Servers []ImportedServer
@@ -99,9 +100,9 @@ func PreviewImport(ctx context.Context, programs platform.LocalPrograms, source 
 	for _, server := range existing.Servers {
 		taken[server.ID] = true
 	}
-	preview := ImportPreview{Source: source, nonce: randomSuffix()}
+	preview := ImportPreview{Source: source, nonce: randomSuffix()[:6]}
 	for _, key := range sortedKeys(entries) {
-		imported, err := previewServer(ctx, programs, key, entries[key], taken)
+		imported, err := previewServer(ctx, programs, key, entries[key], taken, preview.nonce)
 		if err != nil {
 			return ImportPreview{}, err
 		}
@@ -111,9 +112,9 @@ func PreviewImport(ctx context.Context, programs platform.LocalPrograms, source 
 	return preview, nil
 }
 
-func previewServer(ctx context.Context, programs platform.LocalPrograms, key string, raw json.RawMessage, taken map[string]bool) (ImportedServer, error) {
+func previewServer(ctx context.Context, programs platform.LocalPrograms, key string, raw json.RawMessage, taken map[string]bool, nonce string) (ImportedServer, error) {
 	id := uniqueServerID(SlugServerID(key), taken)
-	entry, moved, err := moveLiteralSecrets(raw)
+	entry, moved, err := moveLiteralSecrets(raw, nonce)
 	if err != nil {
 		return ImportedServer{}, fmt.Errorf("%w: server %q: %v", ErrInvalidConfig, key, err)
 	}
@@ -142,7 +143,7 @@ var secretFieldRules = []struct {
 
 // moveLiteralSecrets replaces literal credentials in every case variant of env and headers by ${secret:<slot>}, each
 // under a slot no other value of the server uses, and returns them.
-func moveLiteralSecrets(raw json.RawMessage) (json.RawMessage, []MovedSecret, error) {
+func moveLiteralSecrets(raw json.RawMessage, nonce string) (json.RawMessage, []MovedSecret, error) {
 	var fields map[string]json.RawMessage
 	if err := json.Unmarshal(raw, &fields); err != nil {
 		return nil, nil, err
@@ -157,7 +158,7 @@ func moveLiteralSecrets(raw json.RawMessage) (json.RawMessage, []MovedSecret, er
 			if !strings.EqualFold(key, rule.key) {
 				continue
 			}
-			rewritten, found, err := moveFieldSecrets(fields[key], rule.kind, rule.isSecret, slots)
+			rewritten, found, err := moveFieldSecrets(fields[key], rule.kind, rule.isSecret, slots, nonce)
 			if err != nil {
 				return nil, nil, fmt.Errorf("%s: %w", key, err)
 			}
@@ -169,7 +170,7 @@ func moveLiteralSecrets(raw json.RawMessage) (json.RawMessage, []MovedSecret, er
 	return entry, moved, err
 }
 
-func moveFieldSecrets(raw json.RawMessage, kind SinkKind, isSecret func(string) bool, slots map[string]bool) (json.RawMessage, []MovedSecret, error) {
+func moveFieldSecrets(raw json.RawMessage, kind SinkKind, isSecret func(string) bool, slots map[string]bool, nonce string) (json.RawMessage, []MovedSecret, error) {
 	values := map[string]string{}
 	if err := json.Unmarshal(raw, &values); err != nil {
 		return nil, nil, errors.New("must be an object of strings")
@@ -180,7 +181,7 @@ func moveFieldSecrets(raw json.RawMessage, kind SinkKind, isSecret func(string) 
 		if !isSecret(name) || value == "" || referencePattern.MatchString(value) {
 			continue
 		}
-		slot := uniqueSlot(secretSlotName(name), slots)
+		slot := uniqueSlot(secretSlotName(name)+"-"+nonce, slots)
 		moved = append(moved, MovedSecret{Slot: slot, Sink: Sink{Kind: kind, Name: name}, value: value})
 		values[name] = Reference{Kind: ReferenceSecret, Name: slot}.String()
 	}
