@@ -36,7 +36,8 @@ func (p *App) attachUpdater() {
 }
 
 // scheduledUpdateCheck is the update check job's work: one check of updates. A check or a download already holding the
-// updater skips the run, and a check that could not reach the feed fails it.
+// updater skips the run, and a check that could not reach the feed fails it as an expected failure, which the job history
+// keeps but exception reporting does not, since being offline is not a bug.
 func scheduledUpdateCheck(updates *update.Service) func(ctx context.Context) error {
 	return func(ctx context.Context) error {
 		state, owned := updates.CheckOwned(ctx)
@@ -44,7 +45,7 @@ func scheduledUpdateCheck(updates *update.Service) func(ctx context.Context) err
 		case !owned:
 			return jobs.Skipped{Reason: "another update check or download is in progress"}
 		case state.Status == update.StatusFailed && state.Stage == update.StageCheck:
-			return errors.New(update.Message(state))
+			return jobs.ExpectedFailure{Err: errors.New(update.Message(state))}
 		}
 		return nil
 	}

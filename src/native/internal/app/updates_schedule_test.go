@@ -26,9 +26,9 @@ func TestScheduledUpdateCheckSucceedsWhenUpToDate(t *testing.T) {
 func TestScheduledUpdateCheckFailsWhenTheFeedCannotBeReached(t *testing.T) {
 	updates := newCompletionUpdater(t, updatefake.NewEngine([]updatefake.Check{{Err: errors.New("offline")}}))
 	err := scheduledUpdateCheck(updates)(context.Background())
-	var skipped jobs.Skipped
-	if err == nil || errors.As(err, &skipped) {
-		t.Fatalf("check = %v, want a failure", err)
+	var expected jobs.ExpectedFailure
+	if !errors.As(err, &expected) {
+		t.Fatalf("check = %v, want an expected failure that is not reported as an exception", err)
 	}
 }
 

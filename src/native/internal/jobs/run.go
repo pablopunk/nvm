@@ -96,21 +96,28 @@ func (s *Scheduler) execute(def Definition, run Run) {
 			finishObservation = done
 		}
 	}
-	var skippedOutcome *Skipped
+	var unreported error
 	err := safego.Run("jobs."+def.ID, func(ctx context.Context) error {
 		err := def.Run(ctx, run)
-		var skipped Skipped
-		if errors.As(err, &skipped) {
-			skippedOutcome = &skipped
+		if isUnreportedOutcome(err) {
+			unreported = err
 			return nil
 		}
 		return err
 	}, s.safegoOptions(safego.WithContext(ctx), safego.WithClock(s.clock), safego.WithTimeout(def.Budget.timeout()))...)
-	if err == nil && skippedOutcome != nil {
-		err = *skippedOutcome
+	if err == nil && unreported != nil {
+		err = unreported
 	}
 	finishObservation(observedOutcome(err))
 	s.finish(def.ID, run, err)
+}
+
+// isUnreportedOutcome reports whether a run's error is a skip or an expected failure, which the history records but the
+// failure reporter never hears about.
+func isUnreportedOutcome(err error) bool {
+	var skipped Skipped
+	var expected ExpectedFailure
+	return errors.As(err, &skipped) || errors.As(err, &expected)
 }
 
 func observedOutcome(err error) RunOutcome {

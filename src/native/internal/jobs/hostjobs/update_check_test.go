@@ -109,6 +109,7 @@ func TestSlowUpdateCheckNeverOverlapsAndTheNextComesOnTheFollowingTick(t *testin
 
 	clock.AwaitTimerDueIn(UpdateCheckEvery)
 	clock.Advance(UpdateCheckEvery)
+	awaitTickHandled(t, sched, clock.Now().Add(UpdateCheckEvery))
 	if !findJob(t, sched, UpdateCheckID).Running {
 		t.Fatal("the slow check no longer holds the job")
 	}
@@ -175,5 +176,21 @@ func TestJobControlsCannotTurnAutomaticUpdateChecksOff(t *testing.T) {
 	}
 	if snap := findJob(t, sched, UpdateCheckID); !snap.Enabled || snap.Status == jobs.StatusDisabled {
 		t.Fatalf("snapshot = %+v", snap)
+	}
+}
+
+// awaitTickHandled waits until the update check's next run moved to next. The scheduler moves it only after it started
+// or dropped the tick, so the tick's decision is made once this returns.
+func awaitTickHandled(t *testing.T, sched *jobs.Scheduler, next time.Time) {
+	t.Helper()
+	changes, cancel := sched.Subscribe()
+	defer cancel()
+	deadline := time.After(10 * time.Second)
+	for !findJob(t, sched, UpdateCheckID).NextRunAt.Equal(next) {
+		select {
+		case <-changes:
+		case <-deadline:
+			t.Fatalf("the tick was not handled; next run %v, want %v", findJob(t, sched, UpdateCheckID).NextRunAt, next)
+		}
 	}
 }

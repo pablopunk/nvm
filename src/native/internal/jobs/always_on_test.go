@@ -85,3 +85,43 @@ func TestOnlyHostJobsThatStartEnabledMayBeAlwaysOn(t *testing.T) {
 		}
 	}
 }
+
+func TestEnablingARunningJobKeepsItsTriggerDeadline(t *testing.T) {
+	h := newHarness(t)
+	st := newStepper()
+	mustRegister(t, h, Definition{ID: "e", Title: "E", Triggers: []Trigger{{Kind: TriggerInterval, Every: time.Hour, Delay: 10 * time.Second}}, Run: st.fn})
+	h.clock.AwaitTimerDueIn(10 * time.Second)
+	h.clock.Advance(5 * time.Second)
+	for range 3 {
+		if err := h.sched.SetEnabled("e", true); err != nil {
+			t.Fatal(err)
+		}
+	}
+	h.advanceWhenDue(5 * time.Second)
+	if run := h.nextRun(st); run.Reason != ReasonInterval {
+		t.Fatalf("reason = %q", run.Reason)
+	}
+}
+
+func TestAlwaysOnJobForgetsAHaltSavedBeforeItBecameAlwaysOn(t *testing.T) {
+	h := newHarness(t)
+	st := newStepper()
+	plain := alwaysOnInterval(st, HaltPolicy{Failures: 1, Within: time.Hour})
+	plain.AlwaysOn = false
+	mustRegister(t, h, plain)
+	st.results <- errBoom
+	if err := h.sched.RunNow("always"); err != nil {
+		t.Fatal(err)
+	}
+	h.nextRun(st)
+	h.awaitJob("always", func(s Snapshot) bool { return s.Halted != "" })
+
+	h.restart()
+	mustRegister(t, h, alwaysOnInterval(st, HaltPolicy{Failures: 1, Within: time.Hour}))
+	snap := h.jobNamed("always")
+	if snap.Halted != "" || snap.Status == StatusDisabled || snap.Failures != 1 || len(snap.History) != 1 {
+		t.Fatalf("snapshot after restart = %+v", snap)
+	}
+	h.advanceWhenDue(time.Hour)
+	h.nextRun(st)
+}

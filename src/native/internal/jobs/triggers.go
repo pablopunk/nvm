@@ -85,14 +85,16 @@ func (s *Scheduler) intervalLoop(id string, trigger Trigger, firstTick platform.
 	}
 }
 
-// tick moves the next-run time one period ahead and asks for an interval run.
+// tick asks for an interval run, then moves the next-run time one period ahead and tells the subscribers. The move comes
+// after the run was started or dropped, so a view that sees the new time knows this tick was handled.
 func (s *Scheduler) tick(id string, every time.Duration) {
+	_ = s.start(id, ReasonInterval, nil, false)
 	s.mu.Lock()
+	defer s.mu.Unlock()
 	if r, ok := s.jobs[id]; ok {
 		r.nextAt = s.clock.Now().Add(every)
+		s.notifyLocked()
 	}
-	s.mu.Unlock()
-	_ = s.start(id, ReasonInterval, nil, false)
 }
 
 // startAfter runs the job once for reason after delay, unless stop closes first.
