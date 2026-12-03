@@ -32,6 +32,10 @@ if CommandLine.arguments.count >= 2 && CommandLine.arguments[1] == "menus" {
   runMenusCommand(Array(CommandLine.arguments.dropFirst(2)))
 }
 
+if CommandLine.arguments.count >= 2 && CommandLine.arguments[1] == "frontmost" {
+  runFrontmostCommand(Array(CommandLine.arguments.dropFirst(2)))
+}
+
 guard AXIsProcessTrusted() else {
   fail("Nevermind does not have Accessibility access", code: 2)
 }

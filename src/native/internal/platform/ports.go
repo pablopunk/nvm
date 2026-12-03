@@ -26,16 +26,18 @@ type Ports struct {
 	Processes    Processes
 	Helper       Helper
 	// Commands runs the programs extensions ask the shell helpers to run.
-	Commands     Commands
-	Hotkeys      Hotkeys
-	Focus        Focus
-	Tray         TrayHost
-	Autostart    Autostart
-	System       System
-	Permissions  Permissions
-	Windows      WindowManager
-	Desktops     DesktopSwitcher
-	Capabilities Capabilities
+	Commands    Commands
+	Hotkeys     Hotkeys
+	Focus       Focus
+	Tray        TrayHost
+	Autostart   Autostart
+	System      System
+	Permissions Permissions
+	Windows     WindowManager
+	// FrontmostChanges reports each app that comes to the front. It is nil where the platform cannot tell.
+	FrontmostChanges FrontmostChanges
+	Desktops         DesktopSwitcher
+	Capabilities     Capabilities
 	// Microphone records PCM for dictation; Opus encodes it. Both are used only by the dictation service.
 	Microphone Microphone
 	Opus       OpusCodec

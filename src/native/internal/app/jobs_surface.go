@@ -36,12 +36,17 @@ func (s jobsSurface) Run(id string) error {
 	return s.p.background.RunNow(id)
 }
 
-// SetEnabled turns a job on or off.
+// SetEnabled turns a job on or off, and asks the trigger sync to follow, so host watches that serve only enabled jobs
+// start or stop with them.
 func (s jobsSurface) SetEnabled(id string, enabled bool) error {
 	if s.p.background == nil {
 		return errJobsNotStarted
 	}
-	return s.p.background.SetEnabled(id, enabled)
+	if err := s.p.background.SetEnabled(id, enabled); err != nil {
+		return err
+	}
+	s.p.extensionsChanged()
+	return nil
 }
 
 // ClearError forgets the last error of a job.

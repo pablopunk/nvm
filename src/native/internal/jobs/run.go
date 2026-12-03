@@ -45,6 +45,8 @@ func (s *Scheduler) startLocked(id, reason string, payload Payload, manual bool)
 	}
 	now := s.clock.Now()
 	switch {
+	case r.running && manual && r.def.Continuous:
+		return ErrAlreadyRunning
 	case r.running:
 		s.queueLocked(r, reason, payload)
 		return nil
@@ -77,20 +79,26 @@ func (s *Scheduler) queueLocked(r *record, reason string, payload Payload) {
 // beginLocked marks the job running and hands its function to a goroutine.
 func (s *Scheduler) beginLocked(r *record, reason string, payload Payload, now time.Time) {
 	r.running = true
+	s.lastRunToken++
+	r.runToken = s.lastRunToken
+	token := r.runToken
 	r.lastReason = reason
 	r.lastStarted = now
 	r.startTimes = append(prune(r.startTimes, now, r.def.Budget.Window), now)
 	run := Run{ID: r.def.ID, Reason: reason, Payload: payload, StartedAt: now}
 	def := r.def
+	ctx := s.ctx
+	if def.Continuous {
+		ctx, r.cancelRun = context.WithCancel(s.ctx)
+	}
 	s.goGuarded("jobs.run."+def.ID, func() {
-		s.execute(def, run)
+		s.execute(ctx, token, def, run)
 	})
 	s.notifyLocked()
 }
 
 // execute calls the job's function under safego with its budget and reports the outcome to finish.
-func (s *Scheduler) execute(def Definition, run Run) {
-	ctx := s.ctx
+func (s *Scheduler) execute(ctx context.Context, token uint64, def Definition, run Run) {
 	finishObservation := func(RunOutcome) {}
 	if s.runObserver != nil {
 		observedCtx, done := s.runObserver.BeginRun(ctx)
@@ -109,12 +117,20 @@ func (s *Scheduler) execute(def Definition, run Run) {
 			return nil
 		}
 		return err
-	}, s.safegoOptions(safego.WithContext(ctx), safego.WithClock(s.clock), safego.WithTimeout(def.Budget.timeout()))...)
+	}, s.safegoOptions(safego.WithContext(ctx), safego.WithClock(s.clock), safego.WithTimeout(runTimeout(def)))...)
 	if err == nil && unreported != nil {
 		err = unreported
 	}
 	finishObservation(observedOutcome(err))
-	s.finish(def.ID, run, err)
+	s.finish(def.ID, token, run, err)
+}
+
+// runTimeout is the definition's budget, or none for a continuous job, whose run lasts until it is stopped.
+func runTimeout(def Definition) time.Duration {
+	if def.Continuous {
+		return 0
+	}
+	return def.Budget.timeout()
 }
 
 // isUnreportedOutcome reports whether a run's error is a skip or an expected failure, which the history records but the
@@ -143,16 +159,18 @@ func observedOutcome(err error) RunOutcome {
 }
 
 // finish records the outcome of a run, halts the job when its policy says so, and starts the run queued behind it.
-func (s *Scheduler) finish(id string, run Run, err error) {
+func (s *Scheduler) finish(id string, token uint64, run Run, err error) {
 	s.mu.Lock()
 	r, ok := s.jobs[id]
-	if !ok {
+	if !ok || r.runToken != token {
 		s.mu.Unlock()
 		return
 	}
+	r.runToken = 0
 	now := s.clock.Now()
 	entry := HistoryEntry{StartedAt: run.StartedAt, FinishedAt: now, Duration: now.Sub(run.StartedAt), Reason: run.Reason, Outcome: OutcomeSucceeded}
 	r.running = false
+	endContinuousRunLocked(r)
 	var skipped Skipped
 	if errors.As(err, &skipped) {
 		entry.Outcome, entry.Error = OutcomeSkipped, skipped.Reason
@@ -161,6 +179,9 @@ func (s *Scheduler) finish(id string, run Run, err error) {
 		}
 	} else if err != nil {
 		entry.Outcome, entry.Error = OutcomeFailed, err.Error()
+		if r.def.Continuous && entry.Duration >= ContinuousHealthyRun {
+			forgetFailureStreakLocked(r)
+		}
 		s.noteFailureLocked(r, now, err)
 	} else {
 		noteSuccessLocked(r)
@@ -177,11 +198,21 @@ func (s *Scheduler) finish(id string, run Run, err error) {
 	halted := !r.runnable()
 	if halted {
 		s.stopLocked(r)
+	} else if r.def.Continuous && entry.Outcome == OutcomeFailed {
+		s.armRetryLocked(r)
 	}
 	s.notifyLocked()
 	s.mu.Unlock()
 	if queued != nil && !halted {
 		_ = s.start(id, queued.reason, queued.payload, false)
+	}
+}
+
+// endContinuousRunLocked cancels the context of a continuous job's run in progress, if any. The caller holds s.mu.
+func endContinuousRunLocked(r *record) {
+	if r.cancelRun != nil {
+		r.cancelRun()
+		r.cancelRun = nil
 	}
 }
 
@@ -199,6 +230,13 @@ func (s *Scheduler) noteFailureLocked(r *record, now time.Time, err error) {
 	}
 	r.halted = fmt.Sprintf("Stopped after %d failures within %s. Last error: %s", len(r.failureTimes), within, err)
 	s.log.Warn("jobs.halted", logx.F{"job": r.def.ID, "failures": len(r.failureTimes)})
+}
+
+// forgetFailureStreakLocked starts the job's failure count afresh: no streak, no backoff, an empty halt window.
+func forgetFailureStreakLocked(r *record) {
+	r.consecutive = 0
+	r.backoffUntil = time.Time{}
+	r.failureTimes = nil
 }
 
 // noteSuccessLocked counts a successful run and clears the failure streak.

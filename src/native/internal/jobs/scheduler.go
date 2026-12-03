@@ -56,6 +56,8 @@ type Scheduler struct {
 	state   State
 	subs    map[int]chan struct{}
 	nextSub int
+	// lastRunToken numbers the runs, so a finishing run touches only the record that started it.
+	lastRunToken uint64
 }
 
 // New starts a scheduler on cfg. Triggers start when jobs are registered, and wake detection starts now.
@@ -97,7 +99,8 @@ func positiveOr(value, fallback time.Duration) time.Duration {
 }
 
 // Register adds a job or replaces the definition of one with the same ID. The job keeps its saved state: whether the
-// user enabled it, its history and any halt. Its triggers are installed when it is enabled.
+// user enabled it, its history and any halt. Its triggers are installed when it is enabled, and kept as they are when
+// the new definition schedules the job the same way.
 func (s *Scheduler) Register(def Definition) error {
 	if err := def.validate(); err != nil {
 		return err
@@ -111,6 +114,11 @@ func (s *Scheduler) Register(def Definition) error {
 		return ErrClosed
 	}
 	r, ok := s.jobs[def.ID]
+	if ok && sameSchedule(r.def, def) {
+		r.def = def
+		s.notifyLocked()
+		return nil
+	}
 	if ok {
 		r.def = def
 	} else {
@@ -135,7 +143,17 @@ func (s *Scheduler) forgetOffAndHaltLocked(r *record) {
 	s.saveLocked(r)
 }
 
-// Unregister removes a job and stops its triggers. A run already in progress finishes, and its result is dropped.
+// sameSchedule reports whether a new definition starts the job exactly as the installed one does. Registering it
+// again then keeps the job's timers and pending events, so a periodic re-registration never drops a debounced event
+// or restarts a startup delay.
+func sameSchedule(installed, next Definition) bool {
+	return installed.StartDisabled == next.StartDisabled && installed.Continuous == next.Continuous &&
+		installed.AlwaysOn == next.AlwaysOn &&
+		slices.Equal(installed.Triggers, next.Triggers)
+}
+
+// Unregister removes a job and stops its triggers. A run already in progress finishes, and its result is dropped; the
+// run of a continuous job is cancelled.
 func (s *Scheduler) Unregister(id string) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -144,6 +162,7 @@ func (s *Scheduler) Unregister(id string) {
 		return
 	}
 	s.stopLocked(r)
+	endContinuousRunLocked(r)
 	delete(s.jobs, id)
 	s.notifyLocked()
 }

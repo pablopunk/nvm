@@ -5,10 +5,14 @@ import (
 	"errors"
 	"slices"
 	"sync"
+	"sync/atomic"
 	"testing"
+	"time"
 
 	"github.com/pablopunk/nvm/native/internal/ext/api"
 	"github.com/pablopunk/nvm/native/internal/jobs"
+	"github.com/pablopunk/nvm/native/internal/platform"
+	"github.com/pablopunk/nvm/native/internal/platform/fake"
 )
 
 // recordingRegistry keeps what the adapter registers, removes and emits, without running any job.
@@ -40,71 +44,264 @@ func (r *recordingRegistry) Emit(event string, _ jobs.Payload) {
 	r.emitted = append(r.emitted, event)
 }
 
-// frontmostFake answers the front app the test sets, or the error it sets.
-type frontmostFake struct {
-	app string
-	err error
+// frontmostSession is what one Watch of the scripted source reports: its apps, then the error it stops with after
+// ran has passed, or nothing until it is cancelled when stop is nil.
+type frontmostSession struct {
+	apps []platform.WindowApp
+	ran  time.Duration
+	stop error
 }
 
-func (f *frontmostFake) read(context.Context) (string, error) { return f.app, f.err }
-
-func newFrontmostAdapter(reg *recordingRegistry, front *frontmostFake) *Adapter {
-	return New(context.Background(), Config{Registry: reg, Frontmost: front.read})
+// scriptedFrontmost is a fake event stream. Each Watch takes the next session, as a restarted helper would.
+type scriptedFrontmost struct {
+	clock     *fake.Clock
+	sessions  chan frontmostSession
+	live      chan platform.WindowApp
+	watches   atomic.Int32
+	cancelled chan struct{}
+	// exitAfterCancel, when set, holds a cancelled watch until it is closed, as a slow helper exit would.
+	exitAfterCancel chan struct{}
 }
 
-func TestPollEmitsOnceForEachChangeOfFrontApp(t *testing.T) {
-	reg := &recordingRegistry{}
-	front := &frontmostFake{app: "com.apple.Notes"}
-	adapter := newFrontmostAdapter(reg, front)
-	ctx := context.Background()
+func newScriptedFrontmost(clock *fake.Clock, sessions ...frontmostSession) *scriptedFrontmost {
+	s := &scriptedFrontmost{clock: clock, sessions: make(chan frontmostSession, 8), live: make(chan platform.WindowApp, 8), cancelled: make(chan struct{}, 8)}
+	for _, session := range sessions {
+		s.sessions <- session
+	}
+	return s
+}
 
-	for _, app := range []string{"com.apple.Notes", "com.apple.Notes", "com.apple.Safari", "com.apple.Safari", "com.apple.Notes"} {
-		front.app = app
-		if err := adapter.pollFrontmost(ctx); err != nil {
-			t.Fatal(err)
+func (s *scriptedFrontmost) Watch(ctx context.Context, changed func(platform.WindowApp)) error {
+	s.watches.Add(1)
+	select {
+	case session := <-s.sessions:
+		for _, app := range session.apps {
+			changed(app)
 		}
+		if session.stop != nil {
+			s.clock.Advance(session.ran)
+			return session.stop
+		}
+	case <-ctx.Done():
+		return s.exitCancelled()
+	}
+	for {
+		select {
+		case app := <-s.live:
+			changed(app)
+		case <-ctx.Done():
+			return s.exitCancelled()
+		}
+	}
+}
+
+func (s *scriptedFrontmost) exitCancelled() error {
+	s.cancelled <- struct{}{}
+	if s.exitAfterCancel != nil {
+		<-s.exitAfterCancel
+	}
+	return nil
+}
+
+func (s *scriptedFrontmost) awaitCancel(t *testing.T) {
+	t.Helper()
+	select {
+	case <-s.cancelled:
+	case <-time.After(watchdog):
+		t.Fatal("the watch was not cancelled")
+	}
+}
+
+func apps(bundleIDs ...string) []platform.WindowApp {
+	out := make([]platform.WindowApp, 0, len(bundleIDs))
+	for _, id := range bundleIDs {
+		out = append(out, platform.WindowApp{BundleID: id})
+	}
+	return out
+}
+
+func newWatchAdapter(reg *recordingRegistry, source *scriptedFrontmost) *Adapter {
+	return New(context.Background(), Config{Registry: reg, FrontmostChanges: source})
+}
+
+func TestWatchEmitsTheFirstAppThenOnceForEachChange(t *testing.T) {
+	reg := &recordingRegistry{}
+	source := newScriptedFrontmost(fake.NewClock(), frontmostSession{apps: apps("com.apple.Notes", "com.apple.Notes", "com.apple.Safari", "com.apple.Safari", "com.apple.Notes"), stop: errors.New("helper crashed")})
+	err := newWatchAdapter(reg, source).watchFrontmost(context.Background())
+	if err == nil {
+		t.Fatal("a quick stop of the source did not fail the run")
 	}
 	if !slices.Equal(reg.emitted, []string{FrontmostChangedEvent, FrontmostChangedEvent, FrontmostChangedEvent}) {
 		t.Fatalf("emitted %v, want one event per change", reg.emitted)
 	}
 }
 
-func TestFailedOrEmptyReadEmitsNothingAndFailsNoJob(t *testing.T) {
+func TestAppsWithoutIdentityAreSkipped(t *testing.T) {
 	reg := &recordingRegistry{}
-	front := &frontmostFake{err: errors.New("busy")}
-	adapter := newFrontmostAdapter(reg, front)
-
-	if err := adapter.pollFrontmost(context.Background()); err != nil {
-		t.Fatalf("a failed read failed the job: %v", err)
-	}
-	front.err, front.app = nil, ""
-	if err := adapter.pollFrontmost(context.Background()); err != nil || len(reg.emitted) != 0 {
-		t.Fatalf("empty read: err %v, emitted %v", err, reg.emitted)
+	source := newScriptedFrontmost(fake.NewClock(), frontmostSession{apps: []platform.WindowApp{{PID: 4}, {Name: "Finder"}, {Name: "Finder", PID: 9}}, stop: errors.New("stop")})
+	_ = newWatchAdapter(reg, source).watchFrontmost(context.Background())
+	if len(reg.emitted) != 1 {
+		t.Fatalf("emitted %v, want only the named app", reg.emitted)
 	}
 }
 
-func TestPollRunsOnlyWhileACommandListensForFrontmostChanges(t *testing.T) {
+func TestARestartedSourceDoesNotRepeatTheFrontApp(t *testing.T) {
 	reg := &recordingRegistry{}
-	adapter := newFrontmostAdapter(reg, &frontmostFake{app: "x"})
-
-	adapter.syncFrontmostPoll(true)
-	adapter.syncFrontmostPoll(true)
-	if !slices.Equal(reg.registered, []string{FrontmostPollJobID}) {
-		t.Fatalf("registered %v, want the poll once", reg.registered)
-	}
-	adapter.syncFrontmostPoll(false)
-	adapter.syncFrontmostPoll(false)
-	if !slices.Equal(reg.unregistered, []string{FrontmostPollJobID}) {
-		t.Fatalf("unregistered %v, want the poll once", reg.unregistered)
+	source := newScriptedFrontmost(fake.NewClock(),
+		frontmostSession{apps: apps("com.apple.Notes"), stop: errors.New("helper crashed")},
+		frontmostSession{apps: apps("com.apple.Notes", "com.apple.Safari"), stop: errors.New("helper crashed")},
+	)
+	adapter := newWatchAdapter(reg, source)
+	_ = adapter.watchFrontmost(context.Background())
+	_ = adapter.watchFrontmost(context.Background())
+	if len(reg.emitted) != 2 {
+		t.Fatalf("emitted %v, want Notes then Safari", reg.emitted)
 	}
 }
 
-func TestNoPollWithoutAPlatformReader(t *testing.T) {
+func TestNoWatchWithoutAPlatformSource(t *testing.T) {
 	reg := &recordingRegistry{}
-	adapter := New(context.Background(), Config{Registry: reg})
-	adapter.syncFrontmostPoll(true)
+	New(context.Background(), Config{Registry: reg}).syncFrontmostWatch(true)
 	if len(reg.registered) != 0 {
-		t.Fatalf("registered %v without a reader", reg.registered)
+		t.Fatalf("registered %v without a source", reg.registered)
+	}
+}
+
+// frontmostRig is the trigger rig with a scripted frontmost source.
+func frontmostRig(t *testing.T, sessions ...frontmostSession) (*rig, *scriptedFrontmost) {
+	t.Helper()
+	r := newRig(t)
+	source := newScriptedFrontmost(r.clock, sessions...)
+	r.adapter = New(context.Background(), Config{
+		Host: func() Host { return r.host }, Registry: r.sched, Files: r.files, Home: homeFolder,
+		FrontmostChanges: source,
+	})
+	t.Cleanup(r.adapter.Close)
+	return r, source
+}
+
+func frontmostCommand() api.Command {
+	return backgroundCommand("switched", api.Trigger{Type: api.TriggerAppFrontmostChange})
+}
+
+func TestWatchRunsOnlyWhileARunnableJobListens(t *testing.T) {
+	r, source := frontmostRig(t, frontmostSession{apps: apps("com.apple.Notes")})
+	subscriber := JobPrefix + extensionID + ".switched"
+
+	r.sync(frontmostCommand())
+	if snap, ok := r.job(FrontmostWatchJobID); !ok || snap.Title != "Frontmost App Watch" {
+		t.Fatalf("watch job = %+v, %v", snap, ok)
+	}
+	r.nextInvocation()
+
+	if err := r.sched.SetEnabled(subscriber, false); err != nil {
+		t.Fatal(err)
+	}
+	r.sync(frontmostCommand())
+	source.awaitCancel(t)
+	if _, ok := r.job(FrontmostWatchJobID); ok {
+		t.Fatal("the watch stayed registered with its only subscriber off")
+	}
+
+	source.sessions <- frontmostSession{apps: apps("com.apple.Notes")}
+	if err := r.sched.SetEnabled(subscriber, true); err != nil {
+		t.Fatal(err)
+	}
+	r.sync(frontmostCommand())
+	r.nextInvocation()
+	time.Sleep(20 * time.Millisecond)
+	r.noInvocation()
+	if got := source.watches.Load(); got != 2 {
+		t.Fatalf("watched %d times, want 2", got)
+	}
+}
+
+func TestTurningTheWatchOffStopsItAndTheSyncKeepsItOff(t *testing.T) {
+	r, source := frontmostRig(t)
+	r.sync(frontmostCommand())
+	waitUntil(t, "the watch", func() bool { return source.watches.Load() == 1 })
+
+	if err := r.sched.SetEnabled(FrontmostWatchJobID, false); err != nil {
+		t.Fatal(err)
+	}
+	source.awaitCancel(t)
+	r.sync(frontmostCommand())
+	time.Sleep(20 * time.Millisecond)
+	if snap, _ := r.job(FrontmostWatchJobID); snap.Enabled || source.watches.Load() != 1 {
+		t.Fatalf("watch enabled %v after %d watches, want it to stay off", snap.Enabled, source.watches.Load())
+	}
+}
+
+func TestACrashedWatchRestartsAfterItsBackoff(t *testing.T) {
+	r, source := frontmostRig(t, frontmostSession{stop: errors.New("helper crashed")})
+	r.sync(frontmostCommand())
+	waitUntil(t, "the failed run", func() bool {
+		snap, _ := r.job(FrontmostWatchJobID)
+		return snap.Status == jobs.StatusBackingOff
+	})
+	r.clock.AwaitTimerDueIn(frontmostRestartFirst)
+	r.clock.Advance(frontmostRestartFirst)
+	waitUntil(t, "the restart", func() bool { return source.watches.Load() == 2 })
+	if snap, _ := r.job(FrontmostWatchJobID); snap.LastError != "helper crashed" {
+		t.Fatalf("last error %q, want the helper's", snap.LastError)
+	}
+}
+
+func TestResubscribingBeforeTheOldWatchExitsKeepsTheNewWatch(t *testing.T) {
+	r, source := frontmostRig(t, frontmostSession{apps: apps("com.apple.Notes")})
+	source.exitAfterCancel = make(chan struct{})
+	subscriber := JobPrefix + extensionID + ".switched"
+	r.sync(frontmostCommand())
+	r.nextInvocation()
+
+	if err := r.sched.SetEnabled(subscriber, false); err != nil {
+		t.Fatal(err)
+	}
+	r.sync(frontmostCommand())
+	source.awaitCancel(t)
+	source.sessions <- frontmostSession{apps: apps("com.apple.Notes")}
+	if err := r.sched.SetEnabled(subscriber, true); err != nil {
+		t.Fatal(err)
+	}
+	r.sync(frontmostCommand())
+	r.nextInvocation()
+
+	close(source.exitAfterCancel)
+	time.Sleep(20 * time.Millisecond)
+	source.live <- platform.WindowApp{BundleID: "com.apple.Safari"}
+	r.nextInvocation()
+	if snap, _ := r.job(FrontmostWatchJobID); !snap.Running {
+		t.Fatalf("the new watch stopped: %+v", snap)
+	}
+}
+
+func TestRemovingTheFrontmostCommandStopsTheWatch(t *testing.T) {
+	r, source := frontmostRig(t)
+	other := backgroundCommand("fetch")
+	r.sync(frontmostCommand(), other)
+	waitUntil(t, "the watch", func() bool { return source.watches.Load() == 1 })
+
+	r.sync(other)
+	source.awaitCancel(t)
+	if _, ok := r.job(JobPrefix + extensionID + ".switched"); ok {
+		t.Fatal("the removed command kept its job")
+	}
+	if _, ok := r.job(FrontmostWatchJobID); ok {
+		t.Fatal("the watch stayed registered without a subscriber")
+	}
+	if _, ok := r.job(JobPrefix + extensionID + ".fetch"); !ok {
+		t.Fatal("the remaining command lost its job")
+	}
+}
+
+func waitUntil(t *testing.T, what string, done func() bool) {
+	t.Helper()
+	deadline := time.Now().Add(watchdog)
+	for !done() {
+		if time.Now().After(deadline) {
+			t.Fatalf("timed out waiting for %s", what)
+		}
+		time.Sleep(time.Millisecond)
 	}
 }
 
@@ -113,8 +310,5 @@ func TestFrontmostTriggerMapsToTheChangeEvent(t *testing.T) {
 	p, ok := planFor(extensionID, command, "/home/acme")
 	if !ok || len(p.def.Triggers) != 1 || p.def.Triggers[0].Event != FrontmostChangedEvent {
 		t.Fatalf("plan = %+v, ok %v", p.def.Triggers, ok)
-	}
-	if !declaresFrontmost(command) {
-		t.Fatal("the command does not declare the frontmost trigger")
 	}
 }

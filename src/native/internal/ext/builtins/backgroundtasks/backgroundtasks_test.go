@@ -175,6 +175,16 @@ func TestRunNowFailureShowsItsReasonAsAPage(t *testing.T) {
 	}
 }
 
+func TestRunNowOfARunningWatchIsAToastNotAFailure(t *testing.T) {
+	jobs := fixtureJobs()
+	jobs.jobs[0].Running = true
+	jobs.refusal = errors.New("jobs: the job is already running")
+	result := act(t, jobs, runAction, map[string]string{argID: jobs.jobs[0].ID})
+	if result.View != nil || result.Toast == nil || result.Toast.Message != jobs.jobs[0].Title+" is already running" {
+		t.Fatalf("result = %+v", result)
+	}
+}
+
 func TestEnableAndDisableReportTheNewState(t *testing.T) {
 	jobs := fixtureJobs()
 	disabled := act(t, jobs, toggleAction, map[string]string{argID: "extension.acme.feed.fetch", argEnabled: "false"})

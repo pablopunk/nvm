@@ -77,6 +77,7 @@ type Job struct {
 
 // Jobs lists the background jobs and changes them. Listing needs no declaration. Running a job, enabling or disabling it,
 // and clearing its error change the host's work, so they need the jobs declaration. Each returns the reason it refused.
+// Run refuses a job that runs until it is stopped, such as a watch, while it is already running.
 type Jobs interface {
 	List() []Job
 	Run(id string) error

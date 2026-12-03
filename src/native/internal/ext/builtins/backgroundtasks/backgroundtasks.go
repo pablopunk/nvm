@@ -86,13 +86,18 @@ func showPage(ctx api.Context, message string) api.Result {
 	return api.Result{View: &view, Navigation: api.NavReplace, Toast: &api.Toast{Message: message}}
 }
 
-// runResult runs a job now. A run that fails shows the reason as a page, as the native page does.
+// runResult runs a job now. A run that fails shows the reason as a page, as the native page does. A refusal of a job
+// that is running, such as a watch, is a toast: nothing failed.
 func runResult(ctx api.Context, id string) api.Result {
 	job, ok := findJob(ctx, id)
 	if !ok {
 		return unknownJob(id)
 	}
-	if err := ctx.Jobs().Run(id); err != nil {
+	err := ctx.Jobs().Run(id)
+	if err != nil && job.Running {
+		return api.Result{Toast: &api.Toast{Message: job.Title + " is already running", Tone: "error"}}
+	}
+	if err != nil {
 		view := api.PreviewView(job.Title+" Failed", "# "+job.Title+" Failed\n\n"+err.Error())
 		return api.Result{View: &view}
 	}

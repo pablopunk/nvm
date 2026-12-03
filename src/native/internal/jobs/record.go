@@ -1,6 +1,7 @@
 package jobs
 
 import (
+	"context"
 	"slices"
 	"time"
 )
@@ -28,7 +29,10 @@ type record struct {
 	stop        chan struct{}
 	events      map[int]*pendingEvent
 	retryArmed  bool
-	nextAt      time.Time
+	// runToken names the run in progress; zero when none runs. cancelRun ends it when the job is continuous.
+	runToken  uint64
+	cancelRun context.CancelFunc
+	nextAt    time.Time
 
 	backoffUntil time.Time
 	startTimes   []time.Time

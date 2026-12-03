@@ -311,7 +311,7 @@ The palette-first rule stands: prefer `Input().Prompt` for two or three short va
 | `interval` | `Every` (duration string) | At least one second. A number of milliseconds is not accepted. |
 | `files.changed` | `Roots`, `DebounceMs`, `IncludeHidden`, `Extensions`, `FileKind` (file, image, video, media), `Ignore` | The host expands `~`, debounces, and bounds `Launch.Files` and `Launch.ChangedPaths`. |
 | `clipboard.changed` | `DebounceMs` | Fires after Nevermind records a change. Needs `clipboard.history`. |
-| `app.frontmost.changed` | `DebounceMs` | Host poller. Needs `desktop.apps`. |
+| `app.frontmost.changed` | `DebounceMs` | Fires when another app comes to the front: on macOS from system activation events, on X11 from a 5 s read; not available on Windows or Wayland. Needs `desktop.apps`. |
 | `wake`, `login` | none | |
 
 Background mode per command: `view` (default), `noView`, `background`. The host owns scheduling, enablement, no-overlap, backoff and diagnostics. A background command never shows the palette.
@@ -1064,7 +1064,7 @@ An editor view draws plain text unless it has `format: markdown` (the default ma
 Code: `internal/jobs` (scheduler, persisted state, wake detection), `internal/jobs/extjobs` (extension triggers and folder watches), `internal/jobs/hostjobs` (host jobs), `internal/palette/background` (the Background Tasks page). The API types in section 9 are unchanged; the host runs them.
 
 - **One scheduler.** Host jobs and extension commands are jobs on the same scheduler, so the Background Tasks page lists both. A job's ID is `extension.<extension id>.<command id>` for extensions.
-- **Triggers.** `startup`, `interval` (first run after `delayMs`, else one period), `files.changed` (folder watches, filtered by hidden, extension, kind and ignore on the file name), `clipboard.changed`, `app.frontmost.changed`, `wake` and `login`. The frontmost trigger is served by a host job, `frontmost.poll`, that reads the front app every 5 s. It is registered only while an enabled command declares the trigger, and it emits once per change of front app.
+- **Triggers.** `startup`, `interval` (first run after `delayMs`, else one period), `files.changed` (folder watches, filtered by hidden, extension, kind and ignore on the file name), `clipboard.changed`, `app.frontmost.changed`, `wake` and `login`. The frontmost trigger is served by a continuous host job, `frontmost.poll` (Frontmost App Watch in Background Tasks), that runs only while an enabled job listens for the trigger: macOS follows the system's app activations, X11 reads the front app every 5 s. It emits for the app in front when the watch starts, then once per change of front app, and restarts with backoff when its source stops.
 - **Which commands become jobs.** A command with a trigger the host runs, or a `background` or `noView` mode, becomes a job. A `view` command without triggers stays a palette command.
 - **Runs.** One run at a time per job. A period that falls due during a run is dropped; an event that arrives during a run runs once after it, with the merged payload. A run has a timeout (one minute by default); its context is cancelled when the timeout passes, and the job stays busy until its function returns.
 - **Failures.** A failed run starts an exponential backoff (30 s, doubling to 15 min). Three failures within a minute halt the job until the user enables it again. The halt reason is shown in the palette and survives a restart.
