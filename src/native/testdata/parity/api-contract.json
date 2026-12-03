@@ -230,6 +230,7 @@
       "Storage",
       "System",
       "Text",
+      "ToolServers",
       "Tools",
       "Updates",
       "Views",
@@ -564,6 +565,27 @@
       "Delete",
       "Edit",
       "List"
+    ]
+  },
+  {
+    "interface": "ToolServers",
+    "kind": "service",
+    "package": "child",
+    "implementation": "remoteToolServers",
+    "methods": [
+      "Approve",
+      "Entry",
+      "Grants",
+      "ImportSources",
+      "List",
+      "PreviewImport",
+      "Remove",
+      "ReplaceEntry",
+      "RevokeGrant",
+      "SaveImport",
+      "SetEnabled",
+      "Tools",
+      "UseExistingCredential"
     ]
   },
   {

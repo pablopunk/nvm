@@ -56,6 +56,7 @@ func init() {
 		"ActionShortcut":                reflect.ValueOf(api.ActionShortcut),
 		"ActionSystem":                  reflect.ValueOf(api.ActionSystem),
 		"ActionToggleSetting":           reflect.ValueOf(api.ActionToggleSetting),
+		"ActionToolServerCredential":    reflect.ValueOf(api.ActionToolServerCredential),
 		"ActionTrash":                   reflect.ValueOf(api.ActionTrash),
 		"ActionTypeText":                reflect.ValueOf(api.ActionTypeText),
 		"ActionUnavailable":             reflect.ValueOf(api.ActionUnavailable),
@@ -366,6 +367,7 @@ func init() {
 		"SelectionUnsupported":          reflect.ValueOf(api.SelectionUnsupported),
 		"SerializableTypes":             reflect.ValueOf(api.SerializableTypes),
 		"SetQuery":                      reflect.ValueOf(api.SetQuery),
+		"SetToolServerCredential":       reflect.ValueOf(api.SetToolServerCredential),
 		"SettingBoolean":                reflect.ValueOf(constant.MakeFromLiteral("\"boolean\"", token.STRING, 0)),
 		"SettingNumber":                 reflect.ValueOf(constant.MakeFromLiteral("\"number\"", token.STRING, 0)),
 		"SettingRowAction":              reflect.ValueOf(api.SettingRowAction),
@@ -396,6 +398,20 @@ func init() {
 		"ToneMuted":                     reflect.ValueOf(api.ToneMuted),
 		"ToneSuccess":                   reflect.ValueOf(api.ToneSuccess),
 		"ToneWarning":                   reflect.ValueOf(api.ToneWarning),
+		"ToolServerChanged":             reflect.ValueOf(api.ToolServerChanged),
+		"ToolServerCredentialEnv":       reflect.ValueOf(constant.MakeFromLiteral("\"env\"", token.STRING, 0)),
+		"ToolServerCredentialSecret":    reflect.ValueOf(constant.MakeFromLiteral("\"secret\"", token.STRING, 0)),
+		"ToolServerDisabled":            reflect.ValueOf(api.ToolServerDisabled),
+		"ToolServerFailed":              reflect.ValueOf(api.ToolServerFailed),
+		"ToolServerIdle":                reflect.ValueOf(api.ToolServerIdle),
+		"ToolServerNeedsApproval":       reflect.ValueOf(api.ToolServerNeedsApproval),
+		"ToolServerNeedsBinding":        reflect.ValueOf(api.ToolServerNeedsBinding),
+		"ToolServerNeedsCredential":     reflect.ValueOf(api.ToolServerNeedsCredential),
+		"ToolServerReady":               reflect.ValueOf(api.ToolServerReady),
+		"ToolServerSourcePasted":        reflect.ValueOf(constant.MakeFromLiteral("\"pasted\"", token.STRING, 0)),
+		"ToolServerSourceTyped":         reflect.ValueOf(constant.MakeFromLiteral("\"typed\"", token.STRING, 0)),
+		"ToolServerStarting":            reflect.ValueOf(api.ToolServerStarting),
+		"ToolServerUnavailable":         reflect.ValueOf(api.ToolServerUnavailable),
 		"Trash":                         reflect.ValueOf(api.Trash),
 		"TriggerAppFrontmostChange":     reflect.ValueOf(api.TriggerAppFrontmostChange),
 		"TriggerAppLaunched":            reflect.ValueOf(api.TriggerAppLaunched),
@@ -683,6 +699,16 @@ func init() {
 		"Text":                    reflect.ValueOf((*api.Text)(nil)),
 		"Toast":                   reflect.ValueOf((*api.Toast)(nil)),
 		"Tone":                    reflect.ValueOf((*api.Tone)(nil)),
+		"ToolServer":              reflect.ValueOf((*api.ToolServer)(nil)),
+		"ToolServerCredential":    reflect.ValueOf((*api.ToolServerCredential)(nil)),
+		"ToolServerGrant":         reflect.ValueOf((*api.ToolServerGrant)(nil)),
+		"ToolServerImportEntry":   reflect.ValueOf((*api.ToolServerImportEntry)(nil)),
+		"ToolServerImportPreview": reflect.ValueOf((*api.ToolServerImportPreview)(nil)),
+		"ToolServerImportSource":  reflect.ValueOf((*api.ToolServerImportSource)(nil)),
+		"ToolServerSlot":          reflect.ValueOf((*api.ToolServerSlot)(nil)),
+		"ToolServerStatus":        reflect.ValueOf((*api.ToolServerStatus)(nil)),
+		"ToolServerTool":          reflect.ValueOf((*api.ToolServerTool)(nil)),
+		"ToolServers":             reflect.ValueOf((*api.ToolServers)(nil)),
 		"Tools":                   reflect.ValueOf((*api.Tools)(nil)),
 		"Trigger":                 reflect.ValueOf((*api.Trigger)(nil)),
 		"TriggerType":             reflect.ValueOf((*api.TriggerType)(nil)),
@@ -773,6 +799,7 @@ func init() {
 		"_System":            reflect.ValueOf((*_github_com_pablopunk_nvm_native_internal_ext_api_System)(nil)),
 		"_SystemClipboard":   reflect.ValueOf((*_github_com_pablopunk_nvm_native_internal_ext_api_SystemClipboard)(nil)),
 		"_Text":              reflect.ValueOf((*_github_com_pablopunk_nvm_native_internal_ext_api_Text)(nil)),
+		"_ToolServers":       reflect.ValueOf((*_github_com_pablopunk_nvm_native_internal_ext_api_ToolServers)(nil)),
 		"_Tools":             reflect.ValueOf((*_github_com_pablopunk_nvm_native_internal_ext_api_Tools)(nil)),
 		"_Updates":           reflect.ValueOf((*_github_com_pablopunk_nvm_native_internal_ext_api_Updates)(nil)),
 		"_Views":             reflect.ValueOf((*_github_com_pablopunk_nvm_native_internal_ext_api_Views)(nil)),
@@ -1203,6 +1230,7 @@ type _github_com_pablopunk_nvm_native_internal_ext_api_Context struct {
 	WStorage     func() api.Storage
 	WSystem      func() api.System
 	WText        func() api.Text
+	WToolServers func() api.ToolServers
 	WTools       func() api.Tools
 	WUpdates     func() api.Updates
 	WViews       func() api.Views
@@ -1316,6 +1344,9 @@ func (W _github_com_pablopunk_nvm_native_internal_ext_api_Context) System() api.
 }
 func (W _github_com_pablopunk_nvm_native_internal_ext_api_Context) Text() api.Text {
 	return W.WText()
+}
+func (W _github_com_pablopunk_nvm_native_internal_ext_api_Context) ToolServers() api.ToolServers {
+	return W.WToolServers()
 }
 func (W _github_com_pablopunk_nvm_native_internal_ext_api_Context) Tools() api.Tools {
 	return W.WTools()
@@ -2220,6 +2251,64 @@ type _github_com_pablopunk_nvm_native_internal_ext_api_Text struct {
 
 func (W _github_com_pablopunk_nvm_native_internal_ext_api_Text) Template(input string, options api.TemplateOptions) (api.TemplateResult, error) {
 	return W.WTemplate(input, options)
+}
+
+// _github_com_pablopunk_nvm_native_internal_ext_api_ToolServers is an interface wrapper for ToolServers type
+type _github_com_pablopunk_nvm_native_internal_ext_api_ToolServers struct {
+	IValue                 interface{}
+	WApprove               func(serverID string) error
+	WEntry                 func(serverID string) (string, error)
+	WGrants                func(serverID string) ([]api.ToolServerGrant, error)
+	WImportSources         func() ([]api.ToolServerImportSource, error)
+	WList                  func() ([]api.ToolServer, error)
+	WPreviewImport         func(source string, text string) (api.ToolServerImportPreview, error)
+	WRemove                func(serverID string) error
+	WReplaceEntry          func(serverID string, entry string) error
+	WRevokeGrant           func(serverID string, grant api.ToolServerGrant) error
+	WSaveImport            func(token string) ([]string, error)
+	WSetEnabled            func(serverID string, enabled bool) error
+	WTools                 func(serverID string) ([]api.ToolServerTool, error)
+	WUseExistingCredential func(serverID string, kind string, name string) error
+}
+
+func (W _github_com_pablopunk_nvm_native_internal_ext_api_ToolServers) Approve(serverID string) error {
+	return W.WApprove(serverID)
+}
+func (W _github_com_pablopunk_nvm_native_internal_ext_api_ToolServers) Entry(serverID string) (string, error) {
+	return W.WEntry(serverID)
+}
+func (W _github_com_pablopunk_nvm_native_internal_ext_api_ToolServers) Grants(serverID string) ([]api.ToolServerGrant, error) {
+	return W.WGrants(serverID)
+}
+func (W _github_com_pablopunk_nvm_native_internal_ext_api_ToolServers) ImportSources() ([]api.ToolServerImportSource, error) {
+	return W.WImportSources()
+}
+func (W _github_com_pablopunk_nvm_native_internal_ext_api_ToolServers) List() ([]api.ToolServer, error) {
+	return W.WList()
+}
+func (W _github_com_pablopunk_nvm_native_internal_ext_api_ToolServers) PreviewImport(source string, text string) (api.ToolServerImportPreview, error) {
+	return W.WPreviewImport(source, text)
+}
+func (W _github_com_pablopunk_nvm_native_internal_ext_api_ToolServers) Remove(serverID string) error {
+	return W.WRemove(serverID)
+}
+func (W _github_com_pablopunk_nvm_native_internal_ext_api_ToolServers) ReplaceEntry(serverID string, entry string) error {
+	return W.WReplaceEntry(serverID, entry)
+}
+func (W _github_com_pablopunk_nvm_native_internal_ext_api_ToolServers) RevokeGrant(serverID string, grant api.ToolServerGrant) error {
+	return W.WRevokeGrant(serverID, grant)
+}
+func (W _github_com_pablopunk_nvm_native_internal_ext_api_ToolServers) SaveImport(token string) ([]string, error) {
+	return W.WSaveImport(token)
+}
+func (W _github_com_pablopunk_nvm_native_internal_ext_api_ToolServers) SetEnabled(serverID string, enabled bool) error {
+	return W.WSetEnabled(serverID, enabled)
+}
+func (W _github_com_pablopunk_nvm_native_internal_ext_api_ToolServers) Tools(serverID string) ([]api.ToolServerTool, error) {
+	return W.WTools(serverID)
+}
+func (W _github_com_pablopunk_nvm_native_internal_ext_api_ToolServers) UseExistingCredential(serverID string, kind string, name string) error {
+	return W.WUseExistingCredential(serverID, kind, name)
 }
 
 // _github_com_pablopunk_nvm_native_internal_ext_api_Tools is an interface wrapper for Tools type
