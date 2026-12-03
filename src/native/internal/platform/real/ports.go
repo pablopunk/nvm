@@ -30,6 +30,7 @@ func NewPorts() platform.Ports {
 		Keychain:         keychain{},
 		DeepLinks:        deepLinks{},
 		Processes:        processes{},
+		AppProcesses:     newAppProcesses(helper{}),
 		Helper:           helper{},
 		Commands:         commandPort,
 		Desktops:         NewDesktopSwitcher(env.goos, commandPort),

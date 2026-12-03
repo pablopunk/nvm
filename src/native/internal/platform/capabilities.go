@@ -61,8 +61,11 @@ const (
 	CapabilityKeyboardTypeText     Capability = "keyboard.type-text"
 	CapabilityAppRunning           Capability = "apps.running"
 	CapabilityAppQuit              Capability = "apps.quit"
-	CapabilityAppHide              Capability = "apps.hide"
-	CapabilityAppUninstall         Capability = "apps.uninstall"
+	// CapabilityAppForceQuit is ending an app's running instances at once, where the system ties each process to its
+	// app positively (macOS today). Elsewhere force quit is unavailable rather than guessed.
+	CapabilityAppForceQuit Capability = "apps.force-quit"
+	CapabilityAppHide      Capability = "apps.hide"
+	CapabilityAppUninstall Capability = "apps.uninstall"
 	// CapabilityKeyPressApartFromRepeat tells a key pressed anew from the auto-repeat of a key held down, even one held
 	// before the window took focus, so a held shortcut can never answer a question asked after it went down.
 	CapabilityKeyPressApartFromRepeat Capability = "keyboard.press-apart-from-repeat"
@@ -81,7 +84,7 @@ func AllCapabilities() []Capability {
 		CapabilityWindowPlacement, CapabilityTextRecognize, CapabilityScreenCapture, CapabilityScreenWindowCapture,
 		CapabilityWebView, CapabilityCameraPreview, CapabilityCameraDevices, CapabilityKeyboardTypeText, CapabilityKeyPressApartFromRepeat, CapabilityAppRunning, CapabilityAppQuit, CapabilityAppHide,
 		CapabilityAppLifecycle,
-		CapabilityAppUninstall, CapabilityWindowAlwaysOnTop, CapabilityWindowAllSpaces, CapabilityWindowFrameRestore,
+		CapabilityAppForceQuit, CapabilityAppUninstall, CapabilityWindowAlwaysOnTop, CapabilityWindowAllSpaces, CapabilityWindowFrameRestore,
 		CapabilityWindowDisplayRecovery,
 	}
 	slices.Sort(list)

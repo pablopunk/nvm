@@ -59,7 +59,7 @@ func (p *Palette) RefreshSearch(query string) {
 // where it is, as for Refresh.
 func (p *Palette) runSearchRefresh() {
 	queries := p.refresh.take()
-	if !p.win.IsVisible() || !queries[strings.TrimSpace(p.query)] {
+	if !p.win.IsVisible() || !queries[strings.TrimSpace(p.queryText())] {
 		return
 	}
 	p.search()

@@ -13,11 +13,11 @@ var _ search.Host = (*Palette)(nil)
 // with providers runs them on its coordinator: rows that are ready now are shown now, and the others arrive
 // through applySnapshot.
 func (p *Palette) search() {
-	if p.actionPending && len(p.stack) == 1 && p.actionQuery != p.query {
+	if p.actionPending && len(p.stack) == 1 && p.actionQuery != p.queryText() {
 		p.cancelAction()
 	}
 	v := p.cur()
-	q := strings.TrimSpace(p.query)
+	q := strings.TrimSpace(p.queryText())
 	if v.SingleSnapshot && q != "" && p.shownView == v && p.shownQuery == q {
 		p.revalidateShownResult(v, q)
 		return
@@ -94,7 +94,7 @@ func (p *Palette) applySnapshot(v *View, s search.Snapshot) {
 		p.carrySupersededRows(v, s)
 	}
 	p.showRows(v, s.Query, s.Items, s.Settled, s.Pending)
-	if v.revalidateShown && s.Settled && s.Query == strings.TrimSpace(p.query) {
+	if v.revalidateShown && s.Settled && s.Query == strings.TrimSpace(p.queryText()) {
 		v.revalidateShown = false
 		p.revalidateShownResult(v, s.Query)
 	}

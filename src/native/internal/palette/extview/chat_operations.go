@@ -20,13 +20,13 @@ func (s *Session) chatOperation(action api.Action, title string) search.Action {
 	payload := *action.Chat
 	switch action.Op {
 	case api.ChatNew:
-		return s.startChat(title, kindConversation, payload.Prompt, "", payload.Replace)
+		return s.startChat(title, kindConversation, payload.Prompt, "", payload.Replace, payload.TypedByUser)
 	case api.ChatContinue:
 		if payload.Message == "" && len(payload.Images) == 0 {
 			return search.Action{Title: title, Dismiss: search.DismissNever, Run: func(search.Host) {}}
 		}
 		return s.chatStep(title, payload.ChatID, func() error {
-			err := s.deps.Chats.Send(payload.ChatID, payload.Message, chatImages(payload.Images))
+			err := s.deps.Chats.Send(payload.ChatID, payload.Message, chatImages(payload.Images), payload.TypedByUser)
 			s.settleSend(err != nil)
 			return err
 		})
@@ -87,9 +87,9 @@ func (s *Session) builderOperation(action api.Action, title string) search.Actio
 	payload := *action.Builder
 	switch action.Op {
 	case api.BuilderStart:
-		return s.startChat(title, kindBuilder, payload.Prompt, "", false)
+		return s.startChat(title, kindBuilder, payload.Prompt, "", false, false)
 	case api.BuilderTweak:
-		return s.startChat(title, kindBuilder, "", payload.ExtensionID, false)
+		return s.startChat(title, kindBuilder, "", payload.ExtensionID, false, false)
 	case api.BuilderList:
 		return search.Action{Title: title, Dismiss: search.DismissNever, Run: func(h search.Host) { s.runBuiltIn(h, aichats.HistoryRef(), false) }}
 	case api.BuilderReview:
@@ -115,9 +115,9 @@ func (s *Session) reviewExtension(h search.Host, extension string) {
 }
 
 // startChat starts a chat of kind and shows it. The new chat replaces the page it runs from when replace is set.
-func (s *Session) startChat(title, kind, prompt, extension string, replace bool) search.Action {
+func (s *Session) startChat(title, kind, prompt, extension string, replace, typedByUser bool) search.Action {
 	return search.Action{Title: title, Dismiss: search.DismissNever, Run: func(h search.Host) {
-		id, err := s.deps.Chats.Start(kind, prompt, extension)
+		id, err := s.deps.Chats.Start(kind, prompt, extension, typedByUser)
 		if err != nil {
 			h.Toast(err.Error())
 			return

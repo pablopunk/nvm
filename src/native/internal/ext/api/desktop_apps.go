@@ -22,6 +22,14 @@ const MaxRunningPaths = 30
 
 // Apps lists, launches and controls applications from the host index. Every path must name an app the index lists;
 // any other path is refused, so an extension cannot act on an arbitrary binary.
+//
+// Desktop effects follow the host's execution policy, which the extension cannot change. An effect that may lose the
+// user's work, ForceQuit and QuitAll, asks the user in the palette before each call: the question names the exact
+// effect and its target, which for ForceQuit is the app's live processes. The call ends exactly those processes, and
+// only if the host finds them unchanged after the answer. Such a call fails with a permission failure when the user
+// declines, when the target changed while the question showed, and in background work: a job (Run now included), a
+// trigger, a scheduled run, a view refresh, a follow-up action, a search, a load or a render. Do not ask again in the
+// extension; call the effect from the action the user chose. Quit and Hide never ask and run in the background too.
 type Apps interface {
 	// Frontmost names the app in front. ID is its bundle id (its window class on X11). Path is set when the installed
 	// index lists the app, which is the path Icon takes; it is empty otherwise.
@@ -37,10 +45,18 @@ type Apps interface {
 	// Quit asks the app to quit. On macOS the app is asked itself, so it may decline, for example to save first; the
 	// result says whether it went within the grace period. Elsewhere its processes are signalled.
 	Quit(path string) (QuitResult, error)
-	// ForceQuit ends the app at once, without asking it.
+	// ForceQuittable lists the running apps ForceQuit can end: those whose processes the host can tell apart from every
+	// other app's. Nevermind is never listed. Offer force quit from this list, not from Running. The built-in Force Quit
+	// command offers it, so the extension reference leaves it out.
+	//apiref:hidden
+	ForceQuittable() ([]App, error)
+	// ForceQuit ends the app's running processes at once, without asking the app. The host asks the user first, each
+	// time, listing every process, and refuses it in a run nobody started by hand. Only a system that ties each process
+	// to its app for certain offers it, macOS today; elsewhere it answers ErrNotAvailable.
 	ForceQuit(path string) (QuitResult, error)
 	// QuitAll asks every running app to quit except Nevermind and the desktop's own apps. It needs the apps.control
-	// declaration as well as desktop.apps. It returns the apps it asked.
+	// declaration as well as desktop.apps. The host asks the user first, each time, and refuses it in a run nobody
+	// started by hand. It returns the apps it asked.
 	QuitAll() ([]App, error)
 	// Hide hides the app's windows. Platform: macOS only (see PlatformOperations). An extension whose source calls it
 	// is not run on another OS.

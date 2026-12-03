@@ -1,6 +1,7 @@
 package palette
 
 import (
+	"strings"
 	"sync/atomic"
 
 	"github.com/egoist/mygo/ui"
@@ -39,8 +40,9 @@ type Options struct {
 	// Icon returns the decoded picture a row shows for a file, or nil when it has none. picture is true for a thumbnail of
 	// the file's content, which fills the row's tile like an image; otherwise the bitmap is the file's system icon.
 	Icon func(path string) (bitmap *ui.Bitmap, picture bool)
-	// AskAI returns the view that Tab opens at the root for the query. Nil disables Tab.
-	AskAI func(q string) *View
+	// AskAI returns the view that Tab opens at the root for the query. typed is true only when the human edited the
+	// search field since anything else, such as an extension's SetQuery, last put text there. Nil disables Tab.
+	AskAI func(q string, typed bool) *View
 	// OnShow runs each time the palette is shown, after its state is reset; the host loads what its rows need.
 	OnShow func()
 	// OnPresented runs after a newly shown window reveals its fresh content frame.
@@ -103,9 +105,9 @@ type Palette struct {
 	// entryBoundary is the first view opened by an independent shortcut. Escape at that view
 	// returns focus instead of exposing the root underneath it.
 	entryBoundary int
-	query         string
-	// caretToEnd is set when the query was replaced: the input takes the caret to the end of the text once.
-	caretToEnd    bool
+	query         queryState
+	// draftTainted is the field's taint when a history walk began, so ending the walk restores it.
+	draftTainted  bool
 	results       []search.Item
 	chosen        int
 	choicePinned  bool
@@ -171,6 +173,8 @@ type Palette struct {
 	// searchSpan is the search field's selection as the last frame drew it, and edge the arrow the field let go of
 	// at its end, which the next frame acts on (keys_arrows.go).
 	searchSpan [2]int
+	// searchSpanVersion is the query buffer's version that frame read: the span holds only while it is current.
+	searchSpanVersion uint64
 	// searchFocused is whether the search field has the keyboard focus in the frame being built, and searchFocusedLast
 	// whether it had it in the frame before.
 	searchFocused, searchFocusedLast bool
@@ -216,7 +220,10 @@ func New(opts Options) *Palette {
 func (p *Palette) Attach(w Window) { p.win = w }
 
 // Query returns the text of the search field (search.Host).
-func (p *Palette) Query() string { return p.query }
+func (p *Palette) Query() string { return p.queryText() }
+
+// queryText is the search field's text.
+func (p *Palette) queryText() string { return p.query.text() }
 
 // SetQuery replaces the text of the search field and searches again (search.Host).
 func (p *Palette) SetQuery(q string) {
@@ -227,15 +234,18 @@ func (p *Palette) SetQuery(q string) {
 // replaceQuery puts text the palette did not type into the search field, with the caret after its last rune. The
 // text is there to be continued, as a field's value is in Electron, so typing appends to it.
 func (p *Palette) replaceQuery(q string) {
-	p.query = q
-	p.caretToEnd = true
+	p.query.setByHost(q)
 }
 
-// takeCaretToEnd reports whether the caret moves to the end of the search text in this frame, and clears the request.
-func (p *Palette) takeCaretToEnd() bool {
-	atEnd := p.caretToEnd
-	p.caretToEnd = false
-	return atEnd
+// clearQuery empties the search field as navigation and reopening do: what the human types next is theirs.
+func (p *Palette) clearQuery() {
+	p.query.setByHost("")
+	p.draftTainted = false
+}
+
+// queryTypedByHuman reports whether the search field holds text the human typed or edited since the host last set it.
+func (p *Palette) queryTypedByHuman() bool {
+	return strings.TrimSpace(p.queryText()) != "" && p.query.typed()
 }
 
 // Choose moves the cursor to row i, clamped to the rows that exist.

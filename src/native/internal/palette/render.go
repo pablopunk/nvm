@@ -23,7 +23,7 @@ func (p *Palette) View(c *ui.Context) {
 	theme.Background = ui.Transparent
 	ui.Themed(c, theme).Fill().Children(func() { p.viewThemed(c) })
 	p.recordPresentedChoice()
-	p.resolveDefaultEnter(p.cur(), strings.TrimSpace(p.query), p.shownView == p.cur() && p.shownQuery == strings.TrimSpace(p.query) && p.settled)
+	p.resolveDefaultEnter(p.cur(), strings.TrimSpace(p.queryText()), p.shownView == p.cur() && p.shownQuery == strings.TrimSpace(p.queryText()) && p.settled)
 	p.revealRenderedWindow()
 	if p.opts.OnNavigation != nil {
 		p.reportNavigationFrame(frame)
@@ -31,6 +31,7 @@ func (p *Palette) View(c *ui.Context) {
 }
 
 func (p *Palette) viewThemed(c *ui.Context) {
+	p.query.noteFieldState()
 	v := p.cur()
 	p.keys(c, v)
 	c.Root().Background(ui.Transparent)
@@ -76,14 +77,13 @@ func (p *Palette) header(c *ui.Context, v *View) {
 // searchRow is the field at the top of the pane; the design package draws it and reports what happened.
 func (p *Palette) searchRow(c *ui.Context, v *View) {
 	data := design.SearchData{
-		HideInput:  v.HideInput,
-		Back:       len(p.stack) > 1,
-		Query:      &p.query,
-		Input:      &p.input,
-		CaretAtEnd: p.takeCaretToEnd(),
-		AIHint:     len(p.stack) == 1 && strings.TrimSpace(p.query) != "",
-		Concealed:  v.Concealed,
-		OnKey:      p.onSearchInputKey,
+		HideInput: v.HideInput,
+		Back:      len(p.stack) > 1,
+		Buffer:    &p.query.buffer,
+		Input:     &p.input,
+		AIHint:    len(p.stack) == 1 && strings.TrimSpace(p.queryText()) != "",
+		Concealed: v.Concealed,
+		OnKey:     p.onSearchInputKey,
 	}
 	if v.HideInput {
 		data.Title = v.Title
@@ -97,7 +97,7 @@ func (p *Palette) searchRow(c *ui.Context, v *View) {
 		}
 	}
 	events := design.SearchRow(c, data)
-	p.searchSpan = events.Selection
+	p.searchSpan, p.searchSpanVersion = events.Selection, p.query.buffer.Version()
 	p.searchFocused = events.Focused
 	if events.Back {
 		p.Pop()

@@ -51,7 +51,7 @@ func TestEmptyPartialSearchKeepsRowsWithoutRunningStaleActions(t *testing.T) {
 
 func TestSettledEmptySearchReplacesRetainedRows(t *testing.T) {
 	h := newHarness(t, rowsView("Root", nil, "Old result"), true)
-	h.p.query = "no match"
+	h.p.query.setByHost("no match")
 	h.p.showRows(h.p.cur(), "no match", nil, false, false)
 	if len(h.p.Results()) != 1 {
 		t.Fatal("partial empty result removed the old list")
@@ -74,7 +74,7 @@ func TestSupersededQueryKeepsOnlyRowsOfProvidersStillWorking(t *testing.T) {
 	h := newHarness(t, rowsView("Root", nil, "alpha"), true)
 	v := h.p.cur()
 	h.p.showRows(v, "alpha", []search.Item{{ID: "alpha", Title: "alpha"}, {ID: "slow", Title: "slow row"}}, true, false)
-	h.p.query = "alphazzz"
+	h.p.query.setByHost("alphazzz")
 	h.p.coordinator(v).Cancel()
 	gen := v.coord.Gen()
 	h.p.applySnapshot(v, search.Snapshot{Gen: gen, Query: "alphazzz", Pending: true, Carried: []search.Item{{ID: "slow", Title: "slow row"}}})

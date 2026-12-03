@@ -309,7 +309,7 @@ func (p *App) askExtensionConfirmation(ctx context.Context, question services.Qu
 // stopped extension, is taken off the palette and refused.
 func awaitQuestion(ctx context.Context, onUI func(func()), pal questionPresenter, question services.Question) (bool, error) {
 	answers := make(chan bool, 1)
-	detail := fmt.Sprintf("Requested by %s. This cannot be undone.", question.Extension)
+	detail := questionDetail(question)
 	var view *palette.View
 	var wasVisible bool
 	onUI(func() {
@@ -317,7 +317,7 @@ func awaitQuestion(ctx context.Context, onUI func(func()), pal questionPresenter
 		if !wasVisible {
 			pal.Show()
 		}
-		view = palette.Decide(question.Action, detail, func(confirmed bool) { answers <- confirmed })
+		view = palette.DecideCovering(question.Action, detail, question.Covers, func(confirmed bool) { answers <- confirmed })
 		pal.Push(view)
 	})
 	restore := func() {
@@ -336,6 +336,16 @@ func awaitQuestion(ctx context.Context, onUI func(func()), pal questionPresenter
 		restore()
 		return false, ctx.Err()
 	}
+}
+
+// questionDetail names the extension that asked and what the user may lose: the question's own warning, or that the
+// change cannot be undone.
+func questionDetail(question services.Question) string {
+	warning := question.Detail
+	if warning == "" {
+		warning = "This cannot be undone."
+	}
+	return fmt.Sprintf("Requested by %s. %s", question.Extension, warning)
 }
 
 // userHomeDir is the folder a leading "~" in extension shell arguments stands for. Empty when the system has none.

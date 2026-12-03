@@ -108,6 +108,7 @@
     "implementation": "remoteApps",
     "methods": [
       "ForceQuit",
+      "ForceQuittable",
       "Frontmost",
       "Hide",
       "Icon",

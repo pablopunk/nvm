@@ -93,6 +93,9 @@ type Message struct {
 	// until the chat's next turn starts; what is saved, replayed, forked, copied or exported is its durable form (see DurableMessages).
 	Private bool      `json:"private,omitempty"`
 	At      time.Time `json:"at"`
+	// TypedByUser is live-only: the human typed this user message into the palette or the chat composer, so the turn it
+	// started was the user's. It is never saved, so a reloaded, regenerated or forked chat never counts as typed.
+	TypedByUser bool `json:"-"`
 }
 
 // Chat is one conversation: its kind and tier, its transcript and when it was last changed. A builder chat names the

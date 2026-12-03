@@ -12,14 +12,15 @@ import (
 	"reflect"
 	"sort"
 	"strings"
+	"syscall"
 	"testing"
 	"time"
 )
 
 // J22 (PLAN.md 3.1): quit an app, then uninstall it through a reviewed list. The app is a fake desktop entry in the
 // isolated HOME whose program is feh, linked under the name fakeapp-sleeper, so the process is named like the entry
-// and owns a real X window with its own PID, as a GUI app does. feh exits on SIGTERM, so Quit is observed as the
-// process ending. The uninstall moves only the entry and its own data folder, into a temp Trash that XDG_DATA_HOME
+// and owns a real X window with its own PID, as a GUI app does. Linux cannot tie a process to its app, so Force Quit
+// Apps fails closed there and the test ends the app itself with SIGTERM, which feh exits on. The uninstall moves only the entry and its own data folder, into a temp Trash that XDG_DATA_HOME
 // points at, so the real Trash is never touched.
 
 const (
@@ -32,6 +33,9 @@ const (
 	actionMenuKey   = "ctrl+k"
 	uninstallIndex  = 1 // Open, then Uninstall: the app is not running by then
 )
+
+// automateForceQuit is the row a "force quit" search always shows, so its presence means the results have settled.
+const automateForceQuit = `Automate "force quit"`
 
 // seedFakeApp writes the desktop entry, its program and its own data folder, and one unrelated folder that the
 // uninstall must not touch. It returns the program path.
@@ -61,8 +65,9 @@ func writeFile(t *testing.T, path, content string, mode os.FileMode) {
 	}
 }
 
-// startSleeper runs the fake program and returns a channel that receives when it has exited and been reaped.
-func startSleeper(t *testing.T, program string) <-chan error {
+// startSleeper runs the fake program and returns its process and a channel that receives when it has exited and been
+// reaped.
+func startSleeper(t *testing.T, program string) (*os.Process, <-chan error) {
 	t.Helper()
 	image := filepath.Join(filepath.Dir(program), fakeAppImage)
 	cmd := exec.Command(program, "--title", fakeAppTitle, "-g", "320x200+400+300", image)
@@ -82,7 +87,20 @@ func startSleeper(t *testing.T, program string) <-chan error {
 			_ = cmd.Process.Kill()
 		}
 	})
-	return exited
+	return cmd.Process, exited
+}
+
+// assertNoElementWithText fails the test when any palette element has text in its label, value, placeholder or
+// description.
+func assertNoElementWithText(t *testing.T, app *App, text string) {
+	t.Helper()
+	tree, err := app.Tree()
+	must(t, err)
+	for _, node := range tree.Nodes {
+		if nodeHasText(node, text) {
+			t.Fatalf("the palette shows %q (%+v), but it must be hidden here", text, node)
+		}
+	}
 }
 
 // treeSnapshot maps every path under root to its kind and content digest. Three places are left out: the app's own
@@ -156,16 +174,17 @@ func diffTrees(before, after map[string]string) (removed, added, changed []strin
 	return removed, added, changed
 }
 
-// TestJourneyJ22QuitAndUninstallFakeApp is J22: the running fake app shows as running, Force Quit Apps quits it
-// (the process exits), and the uninstall review lists only its entry and its own data folder; confirming
-// moves exactly those into the temp Trash and nothing else under HOME changes.
-// Not covered by the rig: a real GUI application, Quit All Apps, the keyboard-only pass, macOS and Windows
-// discovery (those are untested), and the escalation to SIGKILL after the grace period.
+// TestJourneyJ22QuitAndUninstallFakeApp is J22: the running fake app shows as running, a search for "force quit"
+// does not offer Force Quit Apps (the apps.force-quit capability fails closed on Linux), the test ends the app with
+// SIGTERM, and the uninstall review lists only its entry and its own data folder; confirming moves exactly those into
+// the temp Trash and nothing else under HOME changes.
+// Not covered by the rig: a real GUI application, Force Quit Apps and Quit All Apps, the keyboard-only pass, macOS and
+// Windows discovery (those are untested), and the escalation to SIGKILL after the grace period.
 func TestJourneyJ22QuitAndUninstallFakeApp(t *testing.T) {
 	app := Launch(t, Options{})
 	home := app.Home()
 	program := seedFakeApp(t, home)
-	exited := startSleeper(t, program)
+	sleeper, exited := startSleeper(t, program)
 
 	must(t, app.SummonPalette())
 	must(t, app.Type("fake rig"))
@@ -175,31 +194,23 @@ func TestJourneyJ22QuitAndUninstallFakeApp(t *testing.T) {
 	must(t, err)
 	shoot(t, app, "j22-1-running")
 
-	// Force quit through Force Quit Apps: Enter asks for the Force Quit confirmation, and the confirmation force quits.
 	must(t, app.DismissWithEscape())
 	must(t, app.SummonPalette())
 	must(t, app.Type("force quit"))
-	_, err = app.WaitFor("Force Quit Apps", elementWait)
+	_, err = app.WaitFor(automateForceQuit, elementWait)
 	must(t, err)
-	must(t, app.Key("Return"))
-	_, err = app.WaitFor("Search running apps", elementWait)
-	must(t, err)
-	_, err = app.WaitFor(fakeAppName, elementWait)
-	must(t, err)
-	shoot(t, app, "j22-2-force-quit-view")
-	must(t, app.Key("Return"))
-	_, err = app.WaitFor("Force Quit", elementWait)
-	must(t, err)
-	must(t, app.Key("Return"))
+	assertNoElementWithText(t, app, "Force Quit Apps")
+	shoot(t, app, "j22-2-no-force-quit-on-linux")
+
+	must(t, sleeper.Signal(syscall.SIGTERM))
 	select {
 	case <-exited:
 	case <-time.After(sleeperExitWait):
-		t.Fatalf("%s is still running %s after Force Quit was confirmed", fakeAppName, sleeperExitWait)
+		t.Fatalf("%s is still running %s after SIGTERM", fakeAppName, sleeperExitWait)
 	}
-	t.Logf("%s exited after Force Quit", fakeAppName)
+	t.Logf("%s exited after SIGTERM", fakeAppName)
 
 	// Uninstall through the action menu of the (now idle) app's row.
-	must(t, app.Key("Escape"))
 	must(t, app.DismissWithEscape())
 	must(t, app.SummonPalette())
 	must(t, app.Type("fake rig"))

@@ -34,7 +34,7 @@ func TestAppAdmissionStopsCancelledAndClosedCalls(t *testing.T) {
 		for _, op := range []string{protocol.OpLaunch, protocol.OpQuit, protocol.OpForceQuit, protocol.OpQuitAll, protocol.OpHideApp, protocol.OpRunning} {
 			t.Run(op+map[bool]string{false: "-cancelled", true: "-closed"}[closed], func(t *testing.T) {
 				port := &admissionApps{lifecycleRecorder: &lifecycleRecorder{}}
-				h, _, _ := lifecycleTestHandler(t, port, platform.CapabilityAppQuit, platform.CapabilityAppHide, platform.CapabilityAppRunning)
+				h, _, _ := lifecycleTestHandler(t, port, platform.CapabilityAppQuit, platform.CapabilityAppForceQuit, platform.CapabilityAppHide, platform.CapabilityAppRunning)
 				ctx, cancel := context.WithCancel(context.Background())
 				defer cancel()
 				if closed {

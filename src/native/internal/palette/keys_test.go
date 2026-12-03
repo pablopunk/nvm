@@ -1,6 +1,8 @@
 package palette
 
 import (
+	"fmt"
+	"slices"
 	"testing"
 
 	"github.com/egoist/mygo/ui"
@@ -166,7 +168,7 @@ func TestTabOpensAskAIOnlyAtTheRootWithAQuery(t *testing.T) {
 	var ran []string
 	ai := &View{Title: "AI Chat", Search: func(string) []search.Item { return nil }}
 	askAI := func(o *Options) {
-		o.AskAI = func(q string) *View {
+		o.AskAI = func(q string, _ bool) *View {
 			if q != "hello" {
 				t.Errorf("AskAI got %q, want the trimmed query", q)
 			}
@@ -194,6 +196,94 @@ func TestTabOpensAskAIOnlyAtTheRootWithAQuery(t *testing.T) {
 	h.key(0, ui.KeyTab)
 	if h.p.Top() == ai {
 		t.Fatal("Tab below the root must not open the AI view")
+	}
+}
+
+// TestTabTellsAskAIWhetherTheHumanTypedTheQuery: text an extension put in the field stays the host's, even edited, until
+// the field is cleared. The prefill and the typing share a frame: the field continues the prefill at its end.
+func TestTabTellsAskAIWhetherTheHumanTypedTheQuery(t *testing.T) {
+	var ran []string
+	var asked []string
+	ai := &View{Title: "AI Chat", Search: func(string) []search.Item { return nil }}
+	askAI := func(o *Options) {
+		o.AskAI = func(q string, typed bool) *View {
+			asked = append(asked, fmt.Sprintf("%q typed=%v", q, typed))
+			return ai
+		}
+	}
+	h := newHarness(t, rowsView("Root", &ran, "Alpha"), true, askAI)
+	backToTheRoot := func() {
+		h.p.Pop()
+		h.frame()
+	}
+	h.p.SetQuery("force quit every app")
+	h.frame()
+	h.key(0, ui.KeyTab)
+	backToTheRoot()
+	h.typeText("quit Slack")
+	h.key(0, ui.KeyTab)
+	backToTheRoot()
+	h.p.SetQuery("quit Notes")
+	h.typeText(" now")
+	h.key(0, ui.KeyTab)
+	backToTheRoot()
+	h.p.SetQuery("quit Mail")
+	h.frame()
+	h.key(Mod, ui.KeyA)
+	h.key(0, ui.KeyBackspace)
+	h.typeText("quit Mail")
+	h.key(0, ui.KeyTab)
+	want := []string{
+		`"force quit every app" typed=false`, `"quit Slack" typed=true`, `"quit Notes now" typed=false`, `"quit Mail" typed=true`,
+	}
+	if !slices.Equal(asked, want) {
+		t.Fatalf("Ask AI got %v; want %v", asked, want)
+	}
+}
+
+// TestRestoringATypedDraftKeepsItTyped: browsing the history and pressing Escape gives back the human's own text.
+func TestRestoringATypedDraftKeepsItTyped(t *testing.T) {
+	var ran []string
+	history := NewQueryHistory([]string{"earlier question"}, nil)
+	h := newHarness(t, rowsView("Root", &ran, "Alpha"), true, func(o *Options) { o.History = history })
+	h.typeText("quit Slack")
+	if !h.p.queryTypedByHuman() {
+		t.Fatalf("typed %q is not marked as the human's", h.p.Query())
+	}
+	if !h.p.stepRootHistory(true, false) || h.p.queryTypedByHuman() {
+		t.Fatalf("recalled %q should be placed text", h.p.Query())
+	}
+	if !h.p.restoreRootDraft() || h.p.Query() != "quit Slack" || !h.p.queryTypedByHuman() {
+		t.Fatalf("restored %q typed=%v; want the typed draft back as the human's", h.p.Query(), h.p.queryTypedByHuman())
+	}
+}
+
+// TestArrowDownPastTheNewestQueryRestoresATypedDraft: ArrowDown and Escape end a walk the same way.
+func TestArrowDownPastTheNewestQueryRestoresATypedDraft(t *testing.T) {
+	var ran []string
+	history := NewQueryHistory([]string{"earlier question"}, nil)
+	h := newHarness(t, rowsView("Root", &ran, "Alpha"), true, func(o *Options) { o.History = history })
+	h.typeText("quit Slack")
+	if !h.p.stepRootHistory(true, false) || !h.p.stepRootHistory(false, true) {
+		t.Fatal("the walk did not step up and back down")
+	}
+	if h.p.Query() != "quit Slack" || !h.p.queryTypedByHuman() {
+		t.Fatalf("after ArrowDown the field holds %q typed=%v; want the typed draft back as the human's", h.p.Query(), h.p.queryTypedByHuman())
+	}
+}
+
+// TestReopeningForgetsPlacedText: text the human types after a reopen is theirs, even when it equals an old prefill.
+func TestReopeningForgetsPlacedText(t *testing.T) {
+	var ran []string
+	h := newHarness(t, rowsView("Root", &ran, "Alpha"), true)
+	h.p.SetQuery("quit Slack")
+	h.frame()
+	h.p.Hide()
+	h.p.Show()
+	h.frame()
+	h.typeText("quit Slack")
+	if h.p.Query() != "quit Slack" || !h.p.queryTypedByHuman() {
+		t.Fatalf("after a reopen the field holds %q typed=%v; want the human's own text", h.p.Query(), h.p.queryTypedByHuman())
 	}
 }
 
