@@ -53,7 +53,7 @@ func TestPromptFixtureOpensItsFieldsAsAFormAction(t *testing.T) {
 	if primary == nil || primary.Kind != api.ActionPushView || primary.View == nil {
 		t.Fatalf("primary = %+v; want a push-view action", primary)
 	}
-	if primary.View.Kind != api.ViewForm || primary.View.Form.SubmitTitle != "Create" {
+	if primary.View.Kind != api.ViewForm || primary.View.Form.SubmitTitle != "Create" || primary.View.Form.Composer {
 		t.Fatalf("prompt view = %+v; want a form titled to submit as Create", primary.View)
 	}
 	if got := primary.View.Form.Fields[0]; got.Type != api.FieldDescription || got.Description == "" {
@@ -61,6 +61,32 @@ func TestPromptFixtureOpensItsFieldsAsAFormAction(t *testing.T) {
 	}
 	if err := primary.Validate(); err != nil {
 		t.Fatalf("the prompt action does not validate: %v", err)
+	}
+}
+
+func TestProjectPromptFixtureCarriesTheDraftThroughTheChild(t *testing.T) {
+	first := runFixtureCommand(t, "acme.form", "compose").View
+	if first == nil || first.Form == nil || !first.Form.Composer {
+		t.Fatalf("first step = %+v, want the native composer", first)
+	}
+	const draft = "Keep the draft.\nAdd coverage."
+	_, responses := exchange(t, "acme.form", protocol.Request{ID: 1, Method: protocol.MethodRun, Invocation: &api.Invocation{
+		Ref: *first.Form.Submit.Ref, Form: api.FormValues{"message": api.TextValue(draft)},
+	}})
+	if len(responses) != 1 || responses[0].Failure != nil {
+		t.Fatalf("submit responses = %+v, want a project picker", responses)
+	}
+	var result api.Result
+	if err := json.Unmarshal(responses[0].Data, &result); err != nil {
+		t.Fatal(err)
+	}
+	if result.View == nil || result.View.Kind != api.ViewList || result.View.ContextLine == "" || result.Navigation != api.NavPush {
+		t.Fatalf("submit result = %+v, want a pushed list with prompt context", result)
+	}
+	for _, row := range result.View.Items {
+		if row.Primary == nil || row.Primary.Ref == nil || row.Primary.Ref.Args["message"] != draft {
+			t.Fatalf("project %q did not carry the original multiline draft", row.ID)
+		}
 	}
 }
 

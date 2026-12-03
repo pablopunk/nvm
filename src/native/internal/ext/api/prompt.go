@@ -9,7 +9,7 @@ func NewInput() Input {
 	return promptInput{}
 }
 
-// Prompt builds the action that opens the prompt. A non-empty Message becomes a description row above the fields.
+// Prompt builds the action that opens the prompt. A non-empty Message appears above the input.
 func (promptInput) Prompt(spec PromptSpec) Action {
 	fields := spec.Fields
 	if spec.Message != "" {
@@ -17,9 +17,11 @@ func (promptInput) Prompt(spec PromptSpec) Action {
 		fields = append([]Field{message}, fields...)
 	}
 	submit := spec.Action
+	form := FormSpec{Fields: fields, Submit: &submit, SubmitTitle: spec.SubmitTitle}
+	form.Composer = len(spec.Fields) == 1 && form.validComposer()
 	view := View{
 		Kind: ViewForm, Title: spec.Title,
-		Form: &FormSpec{Fields: fields, Submit: &submit, SubmitTitle: spec.SubmitTitle},
+		Form: &form,
 	}
 	return Action{Kind: ActionPushView, Title: spec.Title, View: &view}
 }

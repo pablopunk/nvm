@@ -42,7 +42,7 @@ func (p *Palette) viewThemed(c *ui.Context) {
 		ui.Column(c).Grow(1).MinHeight(0).Clip().Children(func() {
 			p.splitBody(c, v, func() {
 				if v.Body != nil {
-					v.Body(c, p)
+					p.drawBody(c, v)
 				} else {
 					p.listBody(c)
 				}
@@ -70,7 +70,19 @@ func (p *Palette) header(c *ui.Context, v *View) {
 	}
 	p.searchRow(c, v)
 	p.noticeRow(c)
+	if v.ContextLine != "" {
+		listContext(c, v.ContextLine)
+	}
 	design.Etched(c)
+}
+
+func listContext(c *ui.Context, text string) {
+	k := design.Tokens(c)
+	line := ui.Row(c).Margin(0, design.Inset, design.Inset).Padding(design.Inset, design.ControlPad).
+		Radius(design.ControlRadius)
+	design.Lens(line, k).Children(func() {
+		ui.Text(c, text).FontSize(12).TextColor(k.Secondary).SingleLine().MinWidth(0).Grow(1)
+	})
 }
 
 // searchRow is the field at the top of the pane; the design package draws it and reports what happened.

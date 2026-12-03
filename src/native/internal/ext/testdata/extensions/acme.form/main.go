@@ -24,6 +24,7 @@ func Commands(ctx api.Context) ([]api.Command, error) {
 	return []api.Command{
 		{ID: "form", Title: "Form fixture"},
 		{ID: "prompt", Title: "Prompt fixture"},
+		{ID: "compose", Title: "Dev UI · Project Prompt"},
 		{ID: "preferences", Title: "Preferences fixture"},
 	}, nil
 }
@@ -44,6 +45,23 @@ func RunAction(ctx api.Context, in api.Invocation) (api.Result, error) {
 		})
 		view := api.ListView("Prompt fixture", api.Item{ID: "ask", Title: "Ask for a name", Primary: api.Primary(prompt)})
 		return api.Result{View: &view}, nil
+	case "compose":
+		field := api.FieldOf("message", api.FieldTextarea, "Prompt")
+		field.Placeholder = "What should we work on?"
+		field.Required = true
+		field.Rules = &api.Rules{MaxLength: 280}
+		prompt := ctx.Input().Prompt(api.PromptSpec{
+			Title: "Project Prompt", Fields: []api.Field{field},
+			SubmitTitle: "Choose Project", Action: api.Run("projects", "Choose Project", nil),
+		})
+		prompt.View.Actions = []api.Action{{Kind: api.ActionPop, Title: "Cancel"}}
+		return api.Result{View: prompt.View}, nil
+	case "projects":
+		view := projects(in.Form["message"].Text)
+		return api.Result{View: &view, Navigation: api.NavPush}, nil
+	case "start-project":
+		text := fmt.Sprintf("%s · %s", in.Ref.Args["project"], in.Ref.Args["message"])
+		return api.Result{Toast: &api.Toast{Message: text}}, nil
 	case "preferences":
 		theme := api.FieldOf("theme", api.FieldDropdown, "Theme")
 		theme.Value = api.TextValue("system")
@@ -59,6 +77,22 @@ func RunAction(ctx api.Context, in api.Invocation) (api.Result, error) {
 		return api.Result{View: &view}, nil
 	}
 	return api.Result{}, fmt.Errorf("unknown command %q", in.Ref.ID)
+}
+
+func projects(message string) api.View {
+	view := api.ListView("Choose Project",
+		projectItem("nvm", "Nevermind", message),
+		projectItem("t3", "T3 Code", message),
+		projectItem("site", "Personal Site", message),
+	)
+	view.Placeholder = "Find a project…"
+	view.ContextLine = "Prompt  " + message
+	return view
+}
+
+func projectItem(id, title, message string) api.Item {
+	action := api.Run("start-project", "Start Thread", map[string]string{"project": title, "message": message})
+	return api.Item{ID: id, Title: title, Icon: "folder", Primary: api.Primary(action)}
 }
 
 func allFields() []api.Field {

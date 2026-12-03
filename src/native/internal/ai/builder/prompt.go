@@ -36,6 +36,8 @@ Rules:
 - Features differ per OS: check ctx.System().HasCapability first.
 - Entry points are optional; use the exact signatures in the reference.
 - SearchItems runs on every keystroke: return nil unless the query is relevant, and be fast.
+- For one multiline prompt, return the View from ctx.Input().Prompt with a single enabled api.FieldTextarea, a descriptive placeholder, and SubmitTitle naming the next step. Read the value from Invocation.Form in the submit handler.
+- If the user then needs to pick a project or another known item, have the submit handler return a searchable api.ListView. Set its Placeholder and optionally ContextLine to a short, non-sensitive preview of the prompt. Start the task only from the chosen row's primary action. Put the prompt's exact text or a draft reference in the row action's args.
 - Keep the extension's id and its commands' ids stable when you change it.
 `
 

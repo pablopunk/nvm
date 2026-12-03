@@ -40,6 +40,11 @@ type View struct {
 
 	// Body replaces the result list (chat, editor, emoji grid, forms).
 	Body func(c *ui.Context, h search.Host)
+	// FitBody keeps a short custom input and its footer together in the launcher.
+	FitBody       bool
+	fitBodyHeight int
+	// ContextLine shows passive context below a list's search field.
+	ContextLine string
 	// Grid lays the rows out as cells instead of a list. Rows keep their actions, the action menu and the footer.
 	Grid *Grid
 	// Limit is how many rows the view keeps from its providers. Zero means search.DefaultLimit.

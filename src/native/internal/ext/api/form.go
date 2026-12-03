@@ -112,20 +112,27 @@ func ListValue(items ...string) FormValue { return FormValue{Kind: FormList, Lis
 // FormValues maps field ids to submitted values. The host injects it into the submit action.
 type FormValues map[string]FormValue
 
-// FormSpec is a structured multi-field view. The host shows fields as searchable rows; Submit
+// FormSpec is a structured input view. The host shows fields as searchable rows or a compact composer. Submit
 // runs with Invocation.Form holding every field's value.
 type FormSpec struct {
 	Fields []Field `json:"fields"`
 	Submit *Action `json:"submit,omitempty"`
-	// SubmitTitle labels the prominent submit row and persistent Command-Enter footer action. Empty means "Save".
+	// SubmitTitle labels the submit action. Empty means "Save".
 	SubmitTitle string `json:"submitTitle,omitempty"`
 	// SaveOnChange suits settings: Submit runs whenever a field's value changes, with no save row or shortcut. The
 	// form stays open; only the result's toast is shown.
 	SaveOnChange bool `json:"saveOnChange,omitempty"`
+	// Composer opens directly in a multiline input. Input.Prompt sets it for a single enabled textarea.
+	//
+	//apiref:hidden
+	Composer bool `json:"composer,omitempty"`
 }
 
 // Validate checks field ids and types. Value validation is ValidateFieldValue.
 func (f FormSpec) Validate() error {
+	if f.Composer && !f.validComposer() {
+		return errors.New("a composer requires one enabled textarea, an optional description, and a Run submit action without confirmation")
+	}
 	seen := map[string]bool{}
 	for _, field := range f.Fields {
 		if field.ID == "" {
@@ -140,4 +147,13 @@ func (f FormSpec) Validate() error {
 		}
 	}
 	return nil
+}
+
+func (f FormSpec) validComposer() bool {
+	if f.SaveOnChange || f.Submit == nil || f.Submit.Kind != ActionRun || f.Submit.Ref == nil || f.Submit.Confirm != nil ||
+		len(f.Fields) == 0 || len(f.Fields) > 2 {
+		return false
+	}
+	field := f.Fields[len(f.Fields)-1]
+	return field.Type == FieldTextarea && !field.Disabled && (len(f.Fields) == 1 || f.Fields[0].Type == FieldDescription)
 }

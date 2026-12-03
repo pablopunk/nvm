@@ -45,6 +45,8 @@ func (p *Palette) desiredSize() (width, height int) {
 		return SidePreviewWidth, SidePreviewHeight
 	case v.Presentation == Preview || v.sideNow() != nil:
 		return SplitWidth, SplitHeight
+	case v.FitBody && p.opts.Layout == LayoutLauncher && !p.actionsOpen:
+		return DefaultWidth, fittedBodyHeight(v)
 	}
 	return DefaultWidth, DefaultHeight
 }
@@ -52,6 +54,10 @@ func (p *Palette) desiredSize() (width, height int) {
 // syncPresentation resizes the window to the top view's presentation when it changed, and keeps the window placed where
 // the host puts its palette. It runs on the UI thread.
 func (p *Palette) syncPresentation() {
+	p.resizePresentation(true)
+}
+
+func (p *Palette) resizePresentation(reposition bool) {
 	if p.opts.Resize == nil || p.win == nil {
 		return
 	}
@@ -61,7 +67,7 @@ func (p *Palette) syncPresentation() {
 	}
 	p.windowWidth, p.windowHeight = width, height
 	p.opts.Resize(width, height)
-	if p.opts.Position != nil {
+	if reposition && p.opts.Position != nil {
 		x, y := p.opts.Position(width, height)
 		p.win.SetPosition(x, y)
 	}
