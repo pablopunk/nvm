@@ -77,8 +77,11 @@ func (r *record) restoreLastRun() {
 	}
 }
 
-// enabled is the user's choice, or the definition's default when the user has not chosen.
+// enabled is the user's choice, or the definition's default when the user has not chosen. An always-on job is on.
 func (r *record) enabled() bool {
+	if r.def.AlwaysOn {
+		return true
+	}
 	if r.userEnabled != nil {
 		return *r.userEnabled
 	}
@@ -121,6 +124,7 @@ func (r *record) snapshot(now time.Time) Snapshot {
 		Scope:        r.def.Scope,
 		Status:       r.status(now),
 		Enabled:      r.enabled(),
+		AlwaysOn:     r.def.AlwaysOn,
 		Halted:       r.halted,
 		Running:      r.running,
 		Triggers:     slices.Clone(r.def.Triggers),

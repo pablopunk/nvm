@@ -25,6 +25,11 @@ const (
 func (s *Scheduler) start(id, reason string, payload Payload, manual bool) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	return s.startLocked(id, reason, payload, manual)
+}
+
+// startLocked is start for a caller that holds s.mu.
+func (s *Scheduler) startLocked(id, reason string, payload Payload, manual bool) error {
 	if s.closed {
 		return ErrClosed
 	}
@@ -96,21 +101,28 @@ func (s *Scheduler) execute(def Definition, run Run) {
 			finishObservation = done
 		}
 	}
-	var skippedOutcome *Skipped
+	var unreported error
 	err := safego.Run("jobs."+def.ID, func(ctx context.Context) error {
 		err := def.Run(ctx, run)
-		var skipped Skipped
-		if errors.As(err, &skipped) {
-			skippedOutcome = &skipped
+		if isUnreportedOutcome(err) {
+			unreported = err
 			return nil
 		}
 		return err
 	}, s.safegoOptions(safego.WithContext(ctx), safego.WithClock(s.clock), safego.WithTimeout(def.Budget.timeout()))...)
-	if err == nil && skippedOutcome != nil {
-		err = *skippedOutcome
+	if err == nil && unreported != nil {
+		err = unreported
 	}
 	finishObservation(observedOutcome(err))
 	s.finish(def.ID, run, err)
+}
+
+// isUnreportedOutcome reports whether a run's error is a skip or an expected failure, which the history records but the
+// failure reporter never hears about.
+func isUnreportedOutcome(err error) bool {
+	var skipped Skipped
+	var expected ExpectedFailure
+	return errors.As(err, &skipped) || errors.As(err, &expected)
 }
 
 func observedOutcome(err error) RunOutcome {
@@ -174,7 +186,7 @@ func (s *Scheduler) finish(id string, run Run, err error) {
 }
 
 // noteFailureLocked counts a failed run, starts its backoff and halts the job when the failures in the halt window
-// reach the limit.
+// reach the limit. An always-on job is never halted.
 func (s *Scheduler) noteFailureLocked(r *record, now time.Time, err error) {
 	failures, within := r.def.Halt.limits()
 	r.failures++
@@ -182,7 +194,7 @@ func (s *Scheduler) noteFailureLocked(r *record, now time.Time, err error) {
 	r.lastOutcome, r.lastError = OutcomeFailed, err.Error()
 	r.backoffUntil = now.Add(r.def.Backoff.delayAfter(r.consecutive))
 	r.failureTimes = append(prune(r.failureTimes, now, within), now)
-	if len(r.failureTimes) < failures {
+	if len(r.failureTimes) < failures || r.def.AlwaysOn {
 		return
 	}
 	r.halted = fmt.Sprintf("Stopped after %d failures within %s. Last error: %s", len(r.failureTimes), within, err)

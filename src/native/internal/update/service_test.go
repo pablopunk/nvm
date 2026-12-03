@@ -305,38 +305,13 @@ func TestRestartIsRefusedWithoutAnUpdate(t *testing.T) {
 	}
 }
 
-func TestRunChecksAfterTheStartupDelayThenEveryInterval(t *testing.T) {
-	clock := fake.NewClock()
-	e := updatefake.NewEngine([]updatefake.Check{{Found: false}})
-	rec := newRecorder()
-	svc := update.NewService(update.Options{Engine: e, Clock: clock, Current: running, OnChange: rec.OnChange})
-	ctx, stop := context.WithCancel(context.Background())
-	defer stop()
-	done := make(chan struct{})
-	go func() {
-		svc.Run(ctx)
-		close(done)
-	}()
-
-	clock.AwaitTimerDueIn(update.StartupDelay)
-	if e.Checks() != 0 {
-		t.Fatal("a check ran before the startup delay")
+func TestSupportedFollowsTheEngine(t *testing.T) {
+	if update.NewService(update.Options{Engine: updatefake.Disabled(), Clock: fake.NewClock(), Current: running}).Supported() {
+		t.Fatal("a build that cannot update reports supported")
 	}
-	clock.Advance(update.StartupDelay)
-	rec.await(t, update.StatusCurrent)
-	clock.AwaitTimerDueIn(update.CheckInterval)
-	clock.Advance(update.CheckInterval)
-	rec.await(t, update.StatusCurrent)
-	stop()
-	<-done
-	if e.Checks() != 2 {
-		t.Fatalf("checks = %d, want the startup check and one interval check", e.Checks())
+	if !update.NewService(update.Options{Engine: updatefake.NewEngine(nil), Clock: fake.NewClock(), Current: running}).Supported() {
+		t.Fatal("a build that can update reports unsupported")
 	}
-}
-
-func TestRunReturnsAtOnceInABuildThatCannotUpdate(t *testing.T) {
-	svc := update.NewService(update.Options{Engine: updatefake.Disabled(), Clock: fake.NewClock(), Current: running})
-	svc.Run(context.Background())
 }
 
 // awaitingEngine installs only once the test lets it, and fails as a real download does when its context ended first.

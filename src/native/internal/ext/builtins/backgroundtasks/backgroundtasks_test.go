@@ -235,3 +235,18 @@ func TestUnknownActionIsRefused(t *testing.T) {
 		t.Fatalf("err = %v, want ErrInvalidInput", err)
 	}
 }
+
+// An always-on job, such as the automatic update check, has no Disable action and its details say it is always on.
+func TestAlwaysOnJobOffersNoDisableAction(t *testing.T) {
+	jobs := &fakeJobs{jobs: []api.Job{{
+		ID: "updates.check", Title: "Update Check", Owner: api.JobOwnerHost, Enabled: true, AlwaysOn: true,
+		Status: api.JobStatusSucceeded, Triggers: []api.JobTrigger{{Kind: api.JobTriggerInterval, EveryMs: 14400000}},
+	}}}
+	row := runOpen(t, jobs).Items[0]
+	if got := actionTitles(row.Actions); strings.Join(got, "|") != "Show Details|Run Now" {
+		t.Fatalf("always-on actions = %v", got)
+	}
+	if details := jobDetailsMarkdown(jobs.jobs[0]); !strings.Contains(details, "- Enabled: Always") {
+		t.Fatalf("details = %s", details)
+	}
+}

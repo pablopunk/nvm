@@ -21,10 +21,14 @@ func jobRows(ctx api.Context) []api.Item {
 	return rows
 }
 
-// jobRow is one job: its status, its triggers and its last run as the subtitle. Enter shows its details and its runs.
+// jobRow is one job: its status, its triggers and its last run as the subtitle. Enter shows its details and its runs. An
+// always-on job offers no Disable action.
 func jobRow(job api.Job) api.Item {
 	details := api.PushView("Show Details", api.PreviewView(job.Title, jobDetailsMarkdown(job)))
-	actions := []api.Action{details, runJobAction(job), toggleJobAction(job)}
+	actions := []api.Action{details, runJobAction(job)}
+	if !job.AlwaysOn {
+		actions = append(actions, toggleJobAction(job))
+	}
 	if job.LastError != "" {
 		actions = append(actions, clearErrorAction(job))
 	}

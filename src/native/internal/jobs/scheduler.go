@@ -117,9 +117,22 @@ func (s *Scheduler) Register(def Definition) error {
 		r = newRecord(def, s.state.Jobs[def.ID])
 		s.jobs[def.ID] = r
 	}
+	if def.AlwaysOn {
+		s.forgetOffAndHaltLocked(r)
+	}
 	s.installLocked(r)
 	s.notifyLocked()
 	return nil
+}
+
+// forgetOffAndHaltLocked clears a saved "off" choice and a saved halt, which an always-on job never honours, and saves
+// the job so the stale state does not come back. Its history and failure counts stay. The caller holds s.mu.
+func (s *Scheduler) forgetOffAndHaltLocked(r *record) {
+	if r.userEnabled == nil && r.halted == "" {
+		return
+	}
+	r.userEnabled, r.halted = nil, ""
+	s.saveLocked(r)
 }
 
 // Unregister removes a job and stops its triggers. A run already in progress finishes, and its result is dropped.
