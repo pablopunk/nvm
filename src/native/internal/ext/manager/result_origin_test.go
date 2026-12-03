@@ -2,7 +2,10 @@ package manager
 
 import (
 	"context"
+	"slices"
 	"testing"
+
+	"github.com/pablopunk/nvm/native/internal/ext/api"
 )
 
 // TestResultsCarryTheInstallationThatAnswered checks that search and command answers carry the identity of the
@@ -30,6 +33,9 @@ func TestResultsCarryTheInstallationThatAnswered(t *testing.T) {
 	}
 	if commanded == nil || commanded.Origin != first {
 		t.Fatalf("command answer origin = %+v, want the running installation", commanded)
+	}
+	if !slices.Equal(commanded.Capabilities, []api.Capability{api.CapabilityDesktopApps}) {
+		t.Fatalf("command answer capabilities = %v, want the manifest's declaration", commanded.Capabilities)
 	}
 	if err := h.m.Uninstall(id); err != nil {
 		t.Fatal(err)
