@@ -15,7 +15,7 @@ func jobDetailsMarkdown(job api.Job) string {
 	}
 	lines = append(lines,
 		"- Status: "+job.Status,
-		"- Enabled: "+yesNo(job.Enabled),
+		"- Enabled: "+enabledLabel(job),
 		"- Running: "+yesNo(job.Running),
 		"- Triggers: "+triggerSummary(job.Triggers),
 		fmt.Sprintf("- Runs: %d", job.Runs),
@@ -66,4 +66,12 @@ func yesNo(value bool) string {
 		return "yes"
 	}
 	return "no"
+}
+
+// enabledLabel says whether the job is on, and that an always-on job cannot be turned off.
+func enabledLabel(job api.Job) string {
+	if job.AlwaysOn {
+		return "Always"
+	}
+	return yesNo(job.Enabled)
 }

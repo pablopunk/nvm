@@ -2,9 +2,12 @@ package app
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
+	"strings"
 	"testing"
 
+	"github.com/pablopunk/nvm/native/internal/ext/api"
 	"github.com/pablopunk/nvm/native/internal/jobs"
 	"github.com/pablopunk/nvm/native/internal/update"
 	updatefake "github.com/pablopunk/nvm/native/internal/update/fake"
@@ -47,4 +50,20 @@ func TestScheduledUpdateCheckSkipsWhileAManualCheckRuns(t *testing.T) {
 	}
 	close(engine.release)
 	<-manualDone
+}
+
+// The job list learns that the update check is always on from the job's snapshot, through the extension API.
+func TestAPIJobCarriesAlwaysOnAcrossTheBoundary(t *testing.T) {
+	job := apiJob(jobs.Snapshot{ID: "updates.check", Title: "Update Check", Owner: jobs.OwnerHost, Enabled: true, AlwaysOn: true})
+	encoded, err := json.Marshal(job)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var decoded api.Job
+	if err := json.Unmarshal(encoded, &decoded); err != nil {
+		t.Fatal(err)
+	}
+	if !decoded.AlwaysOn || !strings.Contains(string(encoded), `"alwaysOn":true`) {
+		t.Fatalf("encoded = %s", encoded)
+	}
 }

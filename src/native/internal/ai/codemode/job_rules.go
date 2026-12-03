@@ -40,13 +40,17 @@ func prepareJob(g *gate, call protocol.ServiceCall) (protocol.ServiceCall, error
 	return call, err
 }
 
-// prepareJobSetEnabled looks the job up and refuses, without asking, a change to the state it already has.
+// prepareJobSetEnabled looks the job up and refuses, without asking, a change to the state it already has and turning off
+// an always-on job.
 func prepareJobSetEnabled(g *gate, call protocol.ServiceCall) (protocol.ServiceCall, error) {
 	var args protocol.JobEnabledArgs
 	_ = json.Unmarshal(call.Args, &args)
 	plan, err := g.planJob(args.ID, args.Enabled)
 	if err != nil {
 		return call, err
+	}
+	if plan.job.AlwaysOn && !args.Enabled {
+		return call, fmt.Errorf("“%s” is always on and cannot be disabled", plan.job.Title)
 	}
 	if plan.job.Enabled == args.Enabled {
 		return call, fmt.Errorf("“%s” is already %s; nothing changed", plan.job.Title, onOrOff(args.Enabled))

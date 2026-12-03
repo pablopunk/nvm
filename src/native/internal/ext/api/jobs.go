@@ -50,7 +50,7 @@ type JobRun struct {
 }
 
 // Job is one background job the host schedules: its state, its triggers and its recent runs. The host's own jobs and the
-// jobs extensions declared are listed together, each with its owner.
+// jobs extensions declared are listed together, each with its owner. An AlwaysOn job cannot be disabled.
 type Job struct {
 	ID                  string       `json:"id"`
 	Title               string       `json:"title"`
@@ -58,6 +58,7 @@ type Job struct {
 	Scope               string       `json:"scope,omitempty"`
 	Status              string       `json:"status"`
 	Enabled             bool         `json:"enabled"`
+	AlwaysOn            bool         `json:"alwaysOn,omitempty"`
 	Halted              string       `json:"halted,omitempty"`
 	Running             bool         `json:"running"`
 	Triggers            []JobTrigger `json:"triggers,omitempty"`
