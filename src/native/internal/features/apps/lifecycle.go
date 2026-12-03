@@ -77,12 +77,17 @@ func (s *Services) RunningApps(list []App) ([]App, error) {
 }
 
 // QuitApp asks app to quit and waits the grace period for it to go. On macOS the app itself is asked, as 1.x did; a
-// save prompt stays with the app. Elsewhere the app's processes are signalled.
+// save prompt stays with the app. Elsewhere only the processes attributed to the app are signalled (see appProcesses),
+// and an app whose processes cannot be told apart is refused with ErrUnattributableApp.
 func (s *Services) QuitApp(app App) (QuitOutcome, error) {
 	if s.platform == "darwin" {
 		return s.quitMacApp(app)
 	}
-	return s.Quitter.Quit(s.ProcessNames(app))
+	match, err := s.appProcesses(app)
+	if err != nil {
+		return QuitOutcome{}, err
+	}
+	return s.Quitter.Quit(match)
 }
 
 // QuitAllApps asks every running app but Nevermind and the desktop's own apps to quit. It returns the apps it asked.
@@ -98,17 +103,41 @@ func (s *Services) QuitAllApps() ([]App, error) {
 	if err != nil {
 		return nil, err
 	}
-	var names []string
+	var matchers []ProcessMatcher
 	quit := []App{}
 	for _, app := range running {
-		names = append(names, quitAllNames(s.ProcessNames(app))...)
+		if len(quitAllNames(s.ProcessNames(app))) == 0 {
+			continue
+		}
+		match, err := s.appProcesses(app)
+		if err != nil {
+			continue
+		}
+		matchers = append(matchers, match)
 		quit = append(quit, app)
 	}
-	if len(names) == 0 {
+	if len(matchers) == 0 {
 		return quit, nil
 	}
-	_, err = s.Quitter.Quit(names)
+	_, err = s.Quitter.Quit(anyOf(matchers))
 	return quit, err
+}
+
+// anyOf picks the processes any of the matchers picks, each once.
+func anyOf(matchers []ProcessMatcher) ProcessMatcher {
+	return func(list []platform.Process) []int {
+		seen := map[int]bool{}
+		var pids []int
+		for _, match := range matchers {
+			for _, pid := range match(list) {
+				if !seen[pid] {
+					seen[pid] = true
+					pids = append(pids, pid)
+				}
+			}
+		}
+		return pids
+	}
 }
 
 // HideApp hides the windows of app. Only macOS can hide an app; elsewhere the answer is platform.ErrUnsupported.

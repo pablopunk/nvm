@@ -14,8 +14,12 @@ const (
 // Process describes one running process of the current user.
 type Process struct {
 	PID int
-	// Name is the executable's short name, as the OS reports it.
+	// Name is the executable's short name, as the OS reports it. The process can change it, so it never proves which
+	// app a process belongs to.
 	Name string
+	// Executable is the absolute path of the program file the process runs, with every link resolved, or "" where the
+	// OS does not say.
+	Executable string
 	// ResidentKB is the memory the process holds in RAM, in kilobytes.
 	ResidentKB int64
 }

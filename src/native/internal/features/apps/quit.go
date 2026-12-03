@@ -54,22 +54,22 @@ func NewQuitter(processes platform.Processes, clock platform.Clock) *Quitter {
 	return &Quitter{Processes: processes, Clock: clock, Self: os.Getpid()}
 }
 
-// Quit asks the processes named by names to exit and waits up to Grace for them to go. A process still running then is
+// Quit asks the processes match picks to exit and waits up to Grace for them to go. A process still running then is
 // left running, and the outcome counts it as neither terminated nor killed.
-func (q *Quitter) Quit(names []string) (QuitOutcome, error) {
-	return q.signal(names, false)
+func (q *Quitter) Quit(match ProcessMatcher) (QuitOutcome, error) {
+	return q.signal(match, false)
 }
 
-// ForceQuit sends SIGKILL to the processes named by names at once. Callers confirm with the user first.
-func (q *Quitter) ForceQuit(names []string) (QuitOutcome, error) {
-	return q.signal(names, true)
+// ForceQuit sends SIGKILL to the processes match picks at once. Callers confirm with the user first.
+func (q *Quitter) ForceQuit(match ProcessMatcher) (QuitOutcome, error) {
+	return q.signal(match, true)
 }
 
-func (q *Quitter) signal(names []string, force bool) (QuitOutcome, error) {
+func (q *Quitter) signal(match ProcessMatcher, force bool) (QuitOutcome, error) {
 	if q.Processes == nil {
 		return QuitOutcome{}, platform.ErrUnsupported
 	}
-	first, err := q.matching(names)
+	first, err := q.matching(match)
 	if err != nil {
 		return QuitOutcome{}, err
 	}
@@ -92,7 +92,7 @@ func (q *Quitter) signal(names []string, force bool) (QuitOutcome, error) {
 	}
 	var waited time.Duration
 	for {
-		remaining, err := q.matching(names)
+		remaining, err := q.matching(match)
 		if err != nil {
 			return out, err
 		}
@@ -125,13 +125,19 @@ func (q *Quitter) send(pids []int, sig platform.Signal, out *QuitOutcome) {
 	}
 }
 
-// matching returns the process IDs whose name is one of names, excluding process 0, process 1 and this process.
-func (q *Quitter) matching(names []string) ([]int, error) {
+// matching returns the process IDs match picks, excluding process 0, process 1 and this process.
+func (q *Quitter) matching(match ProcessMatcher) ([]int, error) {
 	list, err := q.Processes.List()
 	if err != nil {
 		return nil, err
 	}
-	return SignalablePIDs(list, names, q.Self), nil
+	var pids []int
+	for _, pid := range match(list) {
+		if pid > 1 && pid != q.Self {
+			pids = append(pids, pid)
+		}
+	}
+	return pids, nil
 }
 
 // SignalablePIDs picks the processes a quit may signal: those named by names (matched case-insensitively on the

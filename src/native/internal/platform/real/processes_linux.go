@@ -89,5 +89,15 @@ func readProcessEntry(dir string, pid, uid int, pageKB int64) (platform.Process,
 	if err != nil {
 		return platform.Process{}, false
 	}
-	return platform.Process{PID: pid, Name: strings.TrimSpace(string(comm)), ResidentKB: pages * pageKB}, true
+	return platform.Process{PID: pid, Name: strings.TrimSpace(string(comm)), Executable: processExecutable(dir), ResidentKB: pages * pageKB}, true
+}
+
+// processExecutable is the program file the process runs, as the kernel resolved it, or "" when it cannot be read. A
+// file replaced or removed since the process started is not the program it runs, so it reads as "".
+func processExecutable(dir string) string {
+	target, err := os.Readlink(filepath.Join(dir, "exe"))
+	if err != nil || strings.HasSuffix(target, " (deleted)") {
+		return ""
+	}
+	return target
 }

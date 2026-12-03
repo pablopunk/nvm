@@ -168,17 +168,21 @@ func (s *Services) isRunningApp(appPath string) (bool, error) {
 	return len(SignalablePIDs(list, names, -1)) > 0, nil
 }
 
-// requestQuit sends SIGTERM to the app's processes, without waiting, which is what an uninstall asks of a running app.
+// requestQuit sends SIGTERM to the app's attributed processes, without waiting, which is what an uninstall asks of a
+// running app.
 func (s *Services) requestQuit(appPath string) error {
-	names := s.ProcessNames(App{Path: appPath})
-	if len(names) == 0 {
-		return platform.ErrNotFound
+	match, err := s.appProcesses(App{Path: appPath})
+	if err != nil {
+		return err
 	}
 	list, err := s.ports.Processes.List()
 	if err != nil {
 		return err
 	}
-	for _, pid := range SignalablePIDs(list, names, os.Getpid()) {
+	for _, pid := range match(list) {
+		if pid <= 1 || pid == os.Getpid() {
+			continue
+		}
 		if err := s.ports.Processes.Signal(pid, platform.SignalTerminate); err != nil {
 			return err
 		}

@@ -267,6 +267,7 @@ return []any{focused, switched}, err`)
 	if result.Failed || result.Private {
 		t.Fatalf("result = %+v", result)
 	}
+	contains(t, result.Text, `Result: [{"ok":true},{"ok":true}]`)
 	if neighbors := f.windows.focusedNeighbors(); !slices.Equal(neighbors, []string{"right"}) {
 		t.Fatalf("focused %v", neighbors)
 	}
