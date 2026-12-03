@@ -4,7 +4,6 @@ import (
 	"errors"
 	"os"
 	"path"
-	"path/filepath"
 	"strings"
 
 	"github.com/pablopunk/nvm/native/internal/platform"
@@ -112,8 +111,9 @@ func entryProgram(command string) string {
 }
 
 // locateProgram is the absolute path of a program: itself when absolute, else the first file of that name in PATH.
+// Desktop entries are Linux's, so paths are slash-separated whatever system reads them.
 func (s *Services) locateProgram(program string) string {
-	if filepath.IsAbs(program) {
+	if path.IsAbs(program) {
 		if _, err := s.ports.FS.Stat(program); err != nil {
 			return ""
 		}
@@ -122,11 +122,11 @@ func (s *Services) locateProgram(program string) string {
 	if strings.Contains(program, "/") {
 		return ""
 	}
-	for _, dir := range filepath.SplitList(os.Getenv("PATH")) {
-		if !filepath.IsAbs(dir) {
+	for _, dir := range strings.Split(os.Getenv("PATH"), ":") {
+		if !path.IsAbs(dir) {
 			continue
 		}
-		candidate := filepath.Join(dir, program)
+		candidate := path.Join(dir, program)
 		if info, err := s.ports.FS.Stat(candidate); err == nil && !info.IsDir() {
 			return candidate
 		}
