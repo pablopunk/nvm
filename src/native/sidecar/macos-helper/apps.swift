@@ -38,11 +38,14 @@ func isNevermind(_ app: NSRunningApplication) -> Bool {
 }
 
 // bundleFileIdentity is the identity of the file at path on disk, its device and file number, as "device:inode", the
-// form the app writes too.
+// form the app writes too: the device as the signed 32-bit dev_t that stat reports, the file number unsigned.
 func bundleFileIdentity(_ path: String) -> String? {
-  var info = stat()
-  guard Darwin.stat(path, &info) == 0 else { return nil }
-  return "\(Int64(info.st_dev)):\(UInt64(info.st_ino))"
+  guard
+    let attributes = try? FileManager.default.attributesOfItem(atPath: path),
+    let device = (attributes[.systemNumber] as? NSNumber)?.int64Value,
+    let file = (attributes[.systemFileNumber] as? NSNumber)?.uint64Value
+  else { return nil }
+  return "\(Int64(Int32(truncatingIfNeeded: device))):\(file)"
 }
 
 func appInstanceExecutable(_ app: NSRunningApplication) -> String? {
