@@ -32,6 +32,7 @@ var unreadFields = map[string]string{
 	"Job.LastFinishedAt":              "answer",
 	"Job.LastStartedAt":               "answer",
 	"JobTrigger.EveryMs":              "answer",
+	"LaunchContext.AppEvents":         "answer",
 	"LaunchContext.StartedAtMs":       "answer",
 	"Pagination.PageSize":             "accepted so source compiles; 1.x never read it",
 	"QuitResult.WasRunning":           "answer",

@@ -170,15 +170,18 @@ type HistoryEntry struct {
 
 // Snapshot is a copy of one job's state for views.
 type Snapshot struct {
-	ID           string
-	Title        string
-	Owner        Owner
-	Scope        string
-	Status       Status
-	Enabled      bool
-	AlwaysOn     bool
-	Halted       string
-	Running      bool
+	ID       string
+	Title    string
+	Owner    Owner
+	Scope    string
+	Status   Status
+	Enabled  bool
+	AlwaysOn bool
+	Halted   string
+	Running  bool
+	// QueuedReason is the reason of the run that waits behind the running one, such as "event:app.launched", or
+	// empty when none waits.
+	QueuedReason string
 	Triggers     []Trigger
 	Runs         int
 	Failures     int

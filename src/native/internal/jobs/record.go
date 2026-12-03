@@ -140,6 +140,7 @@ func (r *record) snapshot(now time.Time) Snapshot {
 		AlwaysOn:     r.def.AlwaysOn,
 		Halted:       r.halted,
 		Running:      r.running,
+		QueuedReason: r.queuedReason(),
 		Triggers:     slices.Clone(r.def.Triggers),
 		Runs:         r.runs,
 		Failures:     r.failures,
@@ -153,6 +154,14 @@ func (r *record) snapshot(now time.Time) Snapshot {
 		BackoffUntil: r.backoffUntil,
 		History:      slices.Clone(r.history),
 	}
+}
+
+// queuedReason is the reason of the run of the current generation that waits behind the running one, or "".
+func (r *record) queuedReason() string {
+	if r.pending == nil || r.pending.gen != r.gen {
+		return ""
+	}
+	return r.pending.reason
 }
 
 // persisted is the part of the job that survives a restart.

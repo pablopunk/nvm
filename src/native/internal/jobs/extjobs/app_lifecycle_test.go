@@ -232,10 +232,6 @@ func TestAppEventsCrossTheExtensionBoundaryWithoutAPath(t *testing.T) {
 	}
 }
 
-func terminatedCommand() api.Command {
-	return backgroundCommand("closed", api.Trigger{Type: api.TriggerAppTerminated})
-}
-
 // TestLaunchesAndQuitsReachABusyCommandInTheOrderTheyHappened holds the command in a run while a quit and then a
 // launch arrive for its two triggers, and checks that the next run lists them in the order the source saw them.
 func TestLaunchesAndQuitsReachABusyCommandInTheOrderTheyHappened(t *testing.T) {
@@ -255,10 +251,13 @@ func TestLaunchesAndQuitsReachABusyCommandInTheOrderTheyHappened(t *testing.T) {
 
 	source.send(t, platform.AppLaunched, platform.WindowApp{PID: 2, BundleID: "launched-second"})
 	source.send(t, platform.AppTerminated, platform.WindowApp{PID: 1, BundleID: "first"})
+	job := JobPrefix + extensionID + ".apps"
 	r.clock.AwaitTimerDueIn(time.Second)
 	r.clock.Advance(time.Second)
+	waitUntil(t, "the quit queued", func() bool { snap, _ := r.job(job); return snap.QueuedReason == "event:"+AppTerminatedEvent })
 	r.clock.AwaitTimerDueIn(2 * time.Second)
 	r.clock.Advance(2 * time.Second)
+	waitUntil(t, "the launch merged", func() bool { snap, _ := r.job(job); return snap.QueuedReason == "event:"+AppLaunchedEvent })
 	close(release)
 
 	r.nextInvocation()
