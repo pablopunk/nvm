@@ -1,6 +1,6 @@
 # MCP support: tool servers for the built-in AI and extensions
 
-Status: design only, revision 2 after review. Written against `685463bec`, PR #361 (AI tools on shared operations) and
+Status: design only, revision 3 after review. Written against `685463bec`, PR #361 (AI tools on shared operations) and
 PR #362 (desktop effect policy, private-data contract in `internal/ai/agent/private_data.go`). Goal: "make nvm
 compatible with MCPs, let the AI configure them and so on". Released desktop `v2026.1202.3` must keep working.
 
@@ -13,12 +13,15 @@ compatible with MCPs, let the AI configure them and so on". Released desktop `v2
 3. **Config is `mcp.json` in the shared folder**, a supported subset of the common `mcpServers` shape.
 4. **Official `github.com/modelcontextprotocol/go-sdk`, pinned**, with frame and pagination limits verified for that
    version. v1 transports: stdio and Streamable HTTP with static credentials. OAuth is the last PR.
-5. **Every launch and credential destination is approved as an exact, host-prepared plan** and rechecked at dispatch.
+5. **A durable launch approval is required before every start** (discovery, Test, restart). It binds the resolved
+   executable identity or the exact HTTP request target. Credentials are bound to it separately.
 6. **One host invocation policy** answers every MCP call: chat discovery calls, code mode, extensions and background.
    It applies #362's private-data contract.
-7. **Chat sees a fixed pair of host tools** (`find_mcp_tools`, `call_mcp_tool`) over one immutable per-turn catalog.
+7. **Chat sees three fixed host tools** (`find_mcp_tools`, `get_mcp_tool_schema`, `call_mcp_tool`) over one
+   per-turn catalog of immutable per-server snapshots.
    Direct exposure of MCP tools is a later, measured step.
-8. **Secrets are entered only through a host-owned secret-entry action.** No literal secret is ever in AI arguments,
+8. **Direct connections only in v1** (no system proxy), so the host validates the real socket destination.
+   **Secrets are entered only through a host-owned secret-entry action.** No literal secret is ever in AI arguments,
    extension payloads, drafts or errors.
 9. **Strictly lazy start.** No warm-up job. Idle stop uses the existing scheduler.
 10. **PRs form one usable vertical slice**: inert groundwork, then the built-in UI, then chat, then AI management, then
@@ -34,6 +37,8 @@ compatible with MCPs, let the AI configure them and so on". Released desktop `v2
 - Chat: the tool catalog is frozen per turn and refreshed on the next turn. Revocation applies at once, at dispatch.
 - Background runs and extensions need an explicit persistent grant per caller and tool. Background never prompts.
 - v1 is stdio plus Streamable HTTP with static credentials. The v1 remote journey is Linear with an API key.
+- Direct connections, no system proxy. Limits: idle stop after 10 min, 20 dispatch attempts per turn, at most 8
+  search results within a byte cap (6.2).
 
 ## 1. Layers
 
@@ -58,9 +63,14 @@ wires `ai` and `ext` adapters into them. It imports only platform, store, logx, 
 ### 2.1 File
 
 `mcp.json` in the shared folder, found with the same resolver as `extensions/` (`sharedDir()`), never a hard-coded
-`~/.config` path. Written with the `internal/portable` pattern: reread the file, apply the change to that copy, write
-atomically with mode 0600, keep unknown keys, never write over an invalid or newer file. `store.Commit` is not used for
-it, because it does not detect external edits.
+`~/.config` path. Writes extend the `internal/portable` pattern (`portable/store.go` `Update`): read the file and note
+its **target identity** (the resolved path behind any symbolic link, plus device and inode or file ID) and content
+hash; apply the change to that copy; stage the new file next to the target; right before the rename, recheck that the
+link still resolves to the same target and that the target's identity and hash are unchanged; otherwise discard the
+stage and report a conflict ("mcp.json changed while saving", with Reload and Retry). Mode 0600, unknown keys kept,
+never write over an invalid or newer file. `store.Commit` is not used, because it does not detect external edits.
+Documented remaining race: an editor that does not cooperate can still write between the last recheck and the rename;
+the next read then shows its content, and the watcher reloads it.
 
 ```json
 { "mcpServers": {
@@ -88,14 +98,21 @@ Supported subset per server: `command`, `args`, `env`, `cwd`, `type` (`stdio`, `
 
 ### 2.3 Credentials, environment bindings and grants
 
-- `${secret:<slot>}` is scoped to its server. The keychain item is `Nevermind MCP / <server-id>/<slot>`, and the host
-  stores its binding: server id plus the approved destination (launch fingerprint, or HTTP origin and path). A
-  reference from another server, or a destination that changed, does not resolve; the server shows "Needs credential".
-- `${env:NAME}` resolves only after the user binds `NAME` to that server in the palette ("Use NAME from my login
-  environment"). Until then the server shows "Needs binding". The app's own environment is never a source.
-- Grants (per tool, per caller) live in the app store, never in `mcp.json`. Each grant is bound to the launch
-  fingerprint, the credential bindings and the tool definition fingerprint (name, description, input schema). A change
-  of any of them drops the grant.
+Three separate host records, all in the app store, never in `mcp.json`:
+
+- **Launch approval** (3.1): the approved launch fingerprint of a server. It is independent of credentials and grants.
+- **Credential bindings:** a `${secret:<slot>}` or `${env:NAME}` reference, bound to one server, one launch
+  fingerprint and one exact **sink**: the env variable name for stdio, or the header name for HTTP. The keychain item
+  is `Nevermind MCP / <server-id>/<slot>`. `${env:NAME}` resolves only after the user binds `NAME` in the palette; the
+  app's own environment is never a source. A reference from another server, another sink or another fingerprint does
+  not resolve: the server shows "Needs credential" or "Needs binding".
+- **Grants** (per tool, per caller): bound to the launch fingerprint, the credential bindings and the tool definition
+  fingerprint (name, description, input schema). A change of any of them drops the grant.
+
+A hand edit authorizes the config change (owner decision) and so produces a new approved launch fingerprint, but it
+does not carry existing credentials over: lending a stored secret or an env binding to the changed plan needs a fresh
+binding from the user (one Cmd+K action "Use existing credential" per slot). When the user submits a secret, the host
+recomputes the plan and refuses if the server's target or sink changed since the prompt opened.
 
 ### 2.4 Redaction
 
@@ -105,44 +122,59 @@ secret values, capped, wrapped as untrusted text, and never used as approval wor
 
 ## 3. Launch and network
 
-### 3.1 Launch plan
+### 3.1 Launch plan and launch approval
 
 A **launch plan** is the canonical, host-computed form of one server config:
 
-- stdio: resolved absolute executable (found with the PATH resolution of `platform/real/commands.go`, not its
-  environment merge), argv, working directory, env overrides (names and literal non-secret values), credential
-  bindings (env name to slot).
-- HTTP: full endpoint (scheme, host, port, path; query values redacted), header names and their credential bindings.
+- stdio: the resolved executable and its **identity** (absolute path after symlinks, device and inode or file ID,
+  size, modification time and a SHA-256 of the file; for a Windows `.cmd` or `.bat` shim, the shim file's identity and
+  the interpreter's), argv, working directory, env overrides (names and literal non-secret values), credential sinks.
+  The PATH lookup reuses `platform/real/commands.go`; its environment merge does not.
+- HTTP: the exact canonical request target (3.3) and the header sinks.
 
-Its fingerprint is a hash of that form. Approvals, grants and credential bindings refer to it.
+Its **launch fingerprint** is a hash of that form. A server starts only when its current fingerprint equals its
+persisted **approved launch fingerprint**. Approval comes from a prepared AI change the user allowed (section 7), a
+palette edit, an import the user saved, or, for a hand edit of `mcp.json`, the watcher recording the new fingerprint
+as user-approved. A same-path replacement of the executable changes its identity and therefore the fingerprint: the
+server shows "Changed since approval" and the row offers "Approve this program", which shows the new identity.
 
 An unversioned package-manager command (`npx -y pkg`, `uvx pkg`, `bunx pkg`, `pipx run pkg`) runs whatever the
-registry serves later. It is a **standing grant**: the approval question and the server row say so, and the palette
-offers to pin the version it resolved.
+registry serves later. The fingerprint binds the package manager, not the package. It is a **standing grant**: the
+approval question and the server row say so, and the palette offers to pin the version it resolved.
 
 ### 3.2 `platform.LocalPrograms`
 
 Starts one program with an **explicit** environment: the user's login `PATH`, `HOME`, locale variables, and the plan's
-env. Nothing from the app's environment is inherited. It owns process groups (terminate, then kill), Windows `.cmd`
-shim resolution, stdin and stdout pipes with a line-frame limit, and a 64 KiB stderr ring.
+env. Nothing from the app's environment is inherited. It takes the approved identity and refuses to start when the file
+at the path no longer matches it, checked as close to exec as the OS allows. It owns process groups (terminate, then
+kill), Windows shim resolution, stdin and stdout pipes with a line-frame limit, and a 64 KiB stderr ring.
 
 ### 3.3 `platform.ToolServerHTTP`
 
 Neither `HTTP` (backend, authenticated) nor `PublicHTTP` (refuses private destinations, no credentials) fits. The new
-port is a separate client, never sharing the backend client's transport or headers:
+port is a separate client, never sharing the backend client's transport or headers, with **direct connections only**:
+no system or environment proxy, so the host checks the real socket destination at dial time, as
+`platform/real/public_http.go` does.
 
-- validates the destination at dial time: `https`, or `http` only to loopback; the resolved address class must match
-  the approved one (a public host that resolves to a private or loopback address is refused);
-- sends credential headers and the `Mcp-Session-Id` only to the approved endpoint origin and path;
-- follows no redirects in v1;
-- covers the POST of each message, the GET stream with reconnect (`Last-Event-ID`) and the session DELETE;
-- limits each response body and each stream event before decoding.
+- **Credential destination = the exact canonical request target**: scheme, lower-cased host, port, normalized path
+  and any permitted query, as approved. Credentials, the `Mcp-Session-Id` and the approved address class (public,
+  private or loopback) are bound to it. A request to any other target, including the same origin with another path or
+  query, carries none of them and is refused.
+- Rejected in v1: userinfo in the URL, fragments, ambiguous paths (dot segments, `//`, encoded `/` or `\`, encoded dot
+  segments, backslashes), and credentials in the query (keys such as `key`, `token`, `api_key`, `access_token`).
+- `https`, or `http` only to loopback. The address the dialer connects to must match the approved class; a public host
+  that resolves to a private or loopback address is refused.
+- No redirects in v1.
+- Covers the POST of each message, the GET stream and its reconnect (`Last-Event-ID`), and the session DELETE, all to
+  the same exact target.
+- Caps each response body and each stream event before decoding.
 
 ### 3.4 Recheck at dispatch
 
-Before each start, the host rereads `mcp.json`, recomputes the plan and its fingerprint, re-resolves the executable or
-endpoint, and compares with what the grants and credential bindings name. A mismatch does not start the server. The
-watcher's revision is only a hint for refreshing the UI.
+Before each start (first call, discovery, Test, restart), the host rereads `mcp.json`, recomputes the plan, checks the
+executable identity or the request target, and compares the fingerprint with the approved launch fingerprint and with
+every credential binding it would lend. A mismatch starts nothing and lends nothing. The watcher's revision is only a
+hint for refreshing the UI.
 
 ## 4. Client and lifecycle
 
@@ -165,7 +197,8 @@ Each start of a server is a **generation**, tied to one launch fingerprint.
 - Disable, remove or reconfigure first retires the generation: new calls are refused, in-flight calls are cancelled,
   and late results are dropped.
 - Grants are revalidated at dispatch, and again after any approval wait.
-- A crash ends the generation. The next call starts a new one, with backoff 1 s, 4 s, 16 s; after 3 failures in 10 min
+- A crash ends the generation. A lazy restart is allowed only when the launch fingerprint and the tool definition
+  fingerprints match those the turn's catalog was built from. The next call starts a new one, with backoff 1 s, 4 s, 16 s; after 3 failures in 10 min
   the server is "Failed" until the user tests or edits it.
 - A call whose outcome is unknown (the transport broke after the request was sent) returns "outcome unknown" and is
   never replayed automatically.
@@ -175,48 +208,74 @@ Each start of a server is a **generation**, tied to one launch fingerprint.
 
 ## 5. One invocation policy
 
-`toolservers.Invoke(ctx, caller, toolRef, arguments)` is the only way to call an MCP tool. The caller is host-derived
-by the adapter, never declared by the payload: kind (interactive chat, code-mode program, extension, background run),
-extension or job id, user presence (#362), and the turn's `PrivateData`.
+`toolservers.Invoke(ctx, caller, toolRef, arguments)` is the only way to call an MCP tool, and `toolservers.Start` is
+the only authorized startup path: discovery, Test and every call go through it before launching or lending
+credentials. The caller is host-derived by the adapter, never declared by the payload: kind (interactive chat,
+code-mode program, extension, background run), extension or job id, user presence (#362), and the turn's
+`PrivateData`.
 
-| Caller | No grant | Grant exists |
+| Caller | Turn has not read private data | Turn has read private data |
 |---|---|---|
-| Interactive chat or its code-mode program | Ask (Allow once / for this chat / always for this tool) | Runs |
-| Extension in a user-started run | Refused, with "Grant access in MCP Servers" | Runs |
-| Background run (jobs, extension background, follow-ups) | Refused, never prompts | Runs |
-| Any caller, turn already read private data | Ask every time with `PrivateTurnDisclosure`, even with a grant | Same: asks |
-| Background, turn already read private data | Refused | Refused |
+| Interactive chat or its code-mode program, no grant | Ask (Allow once / for this chat / always for this tool) | Ask, one-shot disclosure approval (`PrivateTurnDisclosure`); no "for this chat" or "always" option |
+| Interactive chat or its code-mode program, granted | Runs | One-shot disclosure approval |
+| Extension code (any run) | Needs a grant; else refused with "Grant access in MCP Servers" | Refused, absolute, as #362 refuses extension code after a private read (`codemode/private_data.go`) |
+| Background run (jobs, follow-ups) | Needs a grant; never prompts | Refused |
 
-- MCP results are private data: the call marks `PrivateData`, and the result is live-only (`Event.Private`).
+Per boundary:
+
+- MCP results, discovery replies (server names, tool titles, descriptions, schemas) and server error text are private
+  data. The host marks `PrivateData` **before** emitting agent events or writing code-mode journals, so they are
+  live-only (`Event.Private`) and never persisted.
+- AI config writes (section 7) in a private turn also need the one-shot disclosure approval, because arguments could
+  persist private data into `mcp.json`.
+- All server metadata and results go inside the untrusted-content block of #362. Results are capped at 16 KiB
+  (`agent.DefaultMaxOutputBytes`). `isError` is a failed call with the server's text, wrapped as untrusted.
 - An extension needs a user grant before the host lends it a configured server's identity and credentials at all;
   then a grant per tool.
-- Results go inside the untrusted-content block of #362, capped at 16 KiB. `isError` is a failed call with the
-  server's text, wrapped as untrusted.
-- Per turn: at most 20 MCP calls; code mode also stays under its 50 service calls.
+- Per turn: at most 20 MCP dispatch attempts (refused ones count); code mode also stays under its 50 service calls.
 
 ## 6. MCP in the chat
 
-- The chat registers two fixed host tools, `find_mcp_tools {query}` and `call_mcp_tool {id, arguments}`. Their names
-  and schemas never change, so the pi `sessionKeyOf` stays stable and no session rebuild happens.
-- At turn start the adapter builds one **immutable catalog** from the cached tool lists of enabled, ready servers and
-  shares it with the Go dispatcher. `find_mcp_tools` ranks it host-side and returns at most 8 tools with title, a
-  sanitized and attributed description (`From MCP server "<name>":`, hidden characters removed, 1 KiB cap) and the
-  original input schema. Each tool has a turn-bound id that is only valid in that turn.
-- `call_mcp_tool` checks the id against the turn's catalog, then calls `Invoke`, which checks the live generation,
-  fingerprints and grants. A revoked grant or a disabled server refuses at once.
-- A server with no cached list is started by `find_mcp_tools` when the query names it or the catalog is empty (still
-  lazy: started by use).
-- **Later, measured:** direct exposure of chosen tools needs definition fingerprints in the session key, history
-  replay in step with tool changes, and tests for a same-name schema change and for a follow-up turn after a change.
-  Any schema rewriting it adds (wrapping a top-level union) must document and test its inverse in the dispatcher.
+### 6.1 Host tools and the turn catalog
 
-### 6.1 Pi and backend contract tests
+- The chat registers three fixed host tools: `find_mcp_tools {query, server?}`, `get_mcp_tool_schema {id}` and
+  `call_mcp_tool {id, arguments}`. Names and schemas never change, so pi's `sessionKeyOf` stays stable.
+- At turn start the adapter builds the **turn catalog** from the cached tool lists of enabled servers whose launch
+  approval is valid, ready or idle (a cached idle server is included; it starts lazily on call).
+- **Cold discovery in the same turn.** When `find_mcp_tools` names a server, or the catalog has no entry for an
+  enabled server, the host starts it through `toolservers.Start` (at most 2 starts at a time, 30 s each), lists its
+  tools, and appends **one immutable per-server snapshot** to the turn catalog. A snapshot is never replaced inside
+  the turn. IDs are minted only for entries the policy admits (approved launch, valid bindings, schema within bounds);
+  others are listed with their unavailable reason and no ID. IDs are bound to the turn and the snapshot.
+- `call_mcp_tool` checks the ID against the turn catalog, then `Invoke` checks the live generation, both fingerprints
+  and the grants. A revoked grant or a disabled server refuses at once.
+- Contract test: first-ever discovery of a never-started server, then a successful call, in the same turn.
+
+### 6.2 Discovery budget
+
+- `find_mcp_tools` returns at most 8 whole entries (ID, server, title, attributed description of at most 1 KiB) inside
+  a serialized byte cap of 12 KiB, under the 16 KiB result cap; an entry that does not fit is left out whole and the
+  reply says how many more matched. Schemas are not in search results.
+- `get_mcp_tool_schema` returns one tool's original input schema, at most 12 KiB; a larger schema makes the tool
+  unavailable with that reason (4.1 bounds still apply).
+- Every server-derived string (names, titles, descriptions, schemas) is wrapped as untrusted and marked private (5).
+
+### 6.3 Later, measured
+
+Direct exposure of chosen tools needs definition fingerprints in the session key, history replay in step with tool
+changes, and tests for a same-name schema change and a follow-up turn after a change. Any schema rewriting (wrapping a
+top-level union) must document and test its inverse in the dispatcher.
+
+### 6.4 Pi and backend contract tests
 
 Run against real pi outbound requests in the sidecar test harness, for each configured API: OpenAI Chat Completions,
-OpenAI Responses, Anthropic Messages and Gemini. Each test checks the registration of both host tools as `function`
-tools, a completed `tool_result` round trip, and admission of the request against the aggregate tool plus history
-budget. A backend test pins that these bodies pass `containsUnpricedProviderTool` without new fields, so
-`v2026.1202.3` and other released clients are unaffected.
+OpenAI Responses, Anthropic Messages and Gemini. Each test asserts the provider's real tool declaration shape (Chat
+Completions `tools[].function`, Responses `tools[]` with `type: "function"`, Anthropic `tools[].input_schema`, Gemini
+`tools[].functionDeclarations[]`) and its tool-result shape, then the **follow-up request** after tool results grew the
+history, and its admission against the aggregate tool plus history budget. A **private-turn canary**: a turn that reads
+an MCP result, then the next turn, asserting that the next request carries no content of the private turn (the reset
+of `chat/settle.go`, which forgets the engine context of a private turn). A backend test pins that these bodies pass
+`containsUnpricedProviderTool` without new fields, so `v2026.1202.3` and other released clients are unaffected.
 
 ## 7. The AI manages servers
 
@@ -228,7 +287,7 @@ Operations on the `toolServers` service, reached from code mode through the gate
 | `add`, `update`, `enable` | setting, asks | prepared plan (below) |
 | `disable` | write | transcript row; retires the generation |
 | `remove` | destructive, asks | also deletes its keychain slots and grants |
-| `test` | read | only for an enabled server with a valid approval; starts it and lists tools |
+| `test` | read | through `toolservers.Start`: only with a valid launch approval and bindings; result is private |
 | `requestSecret` | write | shows the secret-entry action (8.2) in the chat; returns status only |
 
 **Prepared approval.** The host canonicalizes the requested change against the current on-disk config and builds a
@@ -237,7 +296,9 @@ question shows only host data: the resolved executable, argv, working directory,
 bindings, or the full redacted endpoint and header bindings, plus the standing-grant warning when it applies. On
 "Allow", the change is consumed once; the host rereads the file, refuses if its hash moved or the executable resolves
 differently, then writes. AI arguments may name secret slots but never carry values: a literal in a header or a
-secret-looking env name is refused with "Ask the user with requestSecret".
+secret-looking env name is refused with "Ask the user with requestSecret". In a turn that read private data, every
+write op also needs the one-shot disclosure approval (5). On "Allow" the approved fingerprint is persisted as the
+server's launch approval; credentials still bind separately (2.3).
 
 ## 8. What the user sees
 
@@ -259,22 +320,25 @@ secret-looking env name is refused with "Ask the user with requestSecret".
 `ctx.Input().Prompt` cannot collect secrets: its answers go to the extension's action handler. A new declarative
 action kind, host-owned, names a server and a credential slot. The host shows a password prompt in the palette (no
 history, learning or drafts), writes the keychain item with its binding, and returns only `set` or `cancelled` to the
-caller. The built-in, code mode (`requestSecret`) and later user extensions use the same action. Its real
-extension-child fixture lands in the same PR.
+caller. On submit, the host rechecks that the server's launch fingerprint and the slot's sink are those shown when
+the prompt opened; otherwise it stores nothing. The built-in, code mode (`requestSecret`) and later user extensions use
+the same action. Its real extension-child fixture lands in the same PR.
 
 ## 9. Extensions
 
 User extensions get `ctx.ToolServers()` with `List`, `Tools` and `Call` in PR 5. Management stays with the built-in
 and the AI. `Call` goes through `Invoke` with the extension as caller, so it needs the user's grant for that extension
-and tool. A request-access action lets an extension ask the user to grant from a user-started run. The compact builder
+and tool, and it is refused without exception in a turn or run that read private data. A request-access action lets an extension ask the user to grant from a user-started run. The compact builder
 reference includes only these three methods. MCP prompts as commands, resources as search provider items, elicitation,
 sampling, and Nevermind as an MCP server are later plans.
 
 ## 10. Security summary
 
-- Stdio servers run arbitrary programs as the user. Hand edits are the user's choice. Every AI change is an exact,
-  single-use, host-prepared approval, rechecked before write and before each start.
-- Credentials go only to the approved destination: scoped slots, dial-time checks, no redirects, explicit child env.
+- Stdio servers run arbitrary programs as the user. Hand edits are the user's choice. Every start needs the durable
+  launch approval, which binds the executable's identity; every AI change is an exact, single-use, host-prepared
+  approval, rechecked before write.
+- Credentials go only to the bound sink of an approved plan and the exact request target: direct dial-time checks, no
+  proxy, no redirects, explicit child env, fresh binding after a plan change.
 - Tool descriptions, results, stderr and server errors are untrusted. Annotations never allow a call.
 - Payloads that cross process boundaries are plain JSON: ids, names, statuses, redacted fields; no handles, no secret
   values. New shapes get round-trip tests.
@@ -287,22 +351,29 @@ Deferred for all: packaged macOS and Windows checks with real `npx` servers and 
 journey.
 
 1. **Inert groundwork.** `LocalPrograms`, `ToolServerHTTP`, config read and portable write, import contract, launch
-   plans and fingerprints, credential bindings, generations, pinned SDK with verified limits, a test-only echo server
-   in `features/toolservers/testdata`. Nothing is wired into the app.
-   Acceptance: tests for explicit env (no app env), dial-time refusal of rebinding, no redirect, headers only to the
-   approved origin, session DELETE, frame limits before decode, pagination stop, slug collisions, invalid and missing
-   sources, unknown keys kept, external edit between read and write, single shared startup, retire drops late
-   results, no replay of unknown outcomes, fingerprint change drops grants.
+   plans, fingerprints and launch approvals, credential bindings, generations, `Start` and `Invoke` cores, pinned SDK
+   with verified limits, a test-only echo server in `features/toolservers/testdata`. No app wiring (that is PR 2).
+   Acceptance:
+   - Launch identity: same-path replacement of the executable or of a `.cmd` shim changes the fingerprint and blocks
+     start; a hand edit records a new approval but lends no existing credential; discovery, Test and restart all
+     refuse without a valid approval; explicit env (no app env).
+   - HTTP endpoint: same-origin path change and query change carry no credential or session ID across POST, stream
+     GET, reconnect and DELETE; userinfo, fragments, ambiguous paths and query credentials are rejected; a public host
+     resolving to private or loopback is refused at dial; no redirect; no proxy is used.
+   - Writes: an edit and a symlink retarget during staging both produce a conflict, not a write; unknown keys kept.
+   - Lifecycle: frame limits before decode, pagination stop, single shared startup, retire drops late results, no
+     replay of unknown outcomes, fingerprint change drops grants, slug collisions, invalid and missing sources.
 2. **Host service and "MCP Servers".** `toolServers` service for the built-in, the built-in UI, secret-entry action,
    environment binding, grant management, import preview, idle sweep job. Fixture
    `ext/testdata/extensions/acme.toolservers` (real extension child): empty, populated, failed, needs credential,
    loading, tool list, grants, secret-entry action.
    Acceptance: goldens light and dark, 1x and 2x; palette tests for navigation, Cmd+K, shortcuts, dismissal and focus;
    secret value never reaches the handler, drafts or logs; fixture not packaged.
-3. **Chat calls.** `Invoke` and its policy, the two host tools, per-turn catalog, private-data marking, pi and backend
-   contract tests (6.1).
-   Acceptance: the policy table of section 5 as tests, revocation mid-turn, stale turn id refused, re-check after an
-   approval wait, per-turn call limit.
+3. **Chat calls.** Policy adapters, the three host tools, turn catalog with cold discovery, private-data marking, pi
+   and backend contract tests and the private-turn canary (6.4).
+   Acceptance: the table of section 5 as tests, private marking before events and journals, cold discovery then call in
+   one turn, byte cap with whole entries, revocation mid-turn, stale turn ID refused, recheck after an approval wait,
+   20 dispatch attempts per turn.
 4. **AI management.** Code-mode gate rules with prepared single-use approvals, `requestSecret`, references and budgets.
    Acceptance: question text comes only from host data, moved file or executable refuses, a consumed approval cannot
    run twice, literal secrets in arguments are refused.
@@ -316,5 +387,5 @@ journey.
 
 ## 12. Open questions
 
-1. Idle stop after 10 min, the 20 calls per turn, and 8 results per search are estimates; PR 3 measures them.
-2. Should the system proxy apply to tool server HTTP, given that destination checks must then trust the proxy?
+None blocking. Measured values may change in PR 3: start fan-out of 2, the 12 KiB discovery cap, and the 10 min idle
+stop.
