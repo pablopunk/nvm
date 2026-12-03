@@ -8,9 +8,6 @@ import (
 	"strings"
 )
 
-// packageRunners are the commands whose first positional argument names the package a server comes from.
-var packageRunners = map[string]bool{"npx": true, "uvx": true, "bunx": true, "pnpx": true}
-
 // AddedServerJSON turns what the user typed in "Add MCP server" into a pasted config of one server: an http(s) URL is
 // a remote server, anything else is a command line split on spaces. The result goes through the import preview, so the
 // user sees what will run before anything is saved.
