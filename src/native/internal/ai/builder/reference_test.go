@@ -59,8 +59,9 @@ func TestReferenceNamesTheEntryPointsAndTheirContext(t *testing.T) {
 // ClipboardHistory.Copy, which puts a history item back on the clipboard through the host, added 42. ChatSpec.Draft,
 // which fills a chat's composer once for the user to send, added 97. Files.Move and Files.Trash are the built-in AI's
 // alone and stay out of the extension reference, so they add nothing. Job.AlwaysOn, which marks a host job such as the
-// update check that cannot be disabled, added 20.
-const maxReferenceBytes = 63<<10 + 1536 + 1574 + 30 + 232 + 31 + 100 + 159 + 131 + 42 + 97 + 20
+// update check that cannot be disabled, added 20. The shell, notify and apps.control capabilities that split the broad
+// system declaration, and the note that system grants them, added 220.
+const maxReferenceBytes = 63<<10 + 1536 + 1574 + 30 + 232 + 31 + 100 + 159 + 131 + 42 + 97 + 20 + 220
 
 func TestReferenceStaysWithinItsSizeBudget(t *testing.T) {
 	if len(apiReference) > maxReferenceBytes {
@@ -74,8 +75,8 @@ func TestReferenceStaysWithinItsSizeBudget(t *testing.T) {
 // files built-in's preview, open-with and trash actions, its index status and the bundled datasets, the API surface the
 // built-ins moved onto. The diagnostics built-in's records and report and the jobs namespace grew it again. The Notes
 // built-in's list, editor and window actions grew it by about 0.8 KB more. The AI Chats built-in's chat and builder
-// actions grew it to about 39 KB.
-const maxCompactReferenceBytes = 39 << 10
+// actions grew it to about 39 KB. The shell, notify and apps.control capabilities grew it by about 100 bytes.
+const maxCompactReferenceBytes = 39<<10 + 100
 
 func TestCompactReferenceStaysWithinItsSizeBudget(t *testing.T) {
 	if len(apiReferenceCompact) > maxCompactReferenceBytes {

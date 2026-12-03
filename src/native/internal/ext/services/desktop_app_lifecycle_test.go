@@ -176,13 +176,13 @@ func TestQuitRefusesAnAppTheIndexDoesNotList(t *testing.T) {
 	}
 }
 
-// TestQuitAllNeedsTheSystemDeclaration: Quit All is a system action, as in 1.x, so desktop.apps alone is refused.
-func TestQuitAllNeedsTheSystemDeclaration(t *testing.T) {
+// TestQuitAllNeedsAppsControl: Quit All acts on every app, so desktop.apps alone is refused; the legacy system grants it.
+func TestQuitAllNeedsAppsControl(t *testing.T) {
 	port := &lifecycleRecorder{running: []appfeature.App{{Name: "Notes", Path: notesApp}}}
 	rig := newRig(t)
 	h := New(Deps{Files: real.NewPorts().FS, Clock: rig.clock, DataRoot: rig.root, Logs: rig.logs, Shell: fake.NewShell(), Capabilities: platform.NewCapabilities(platform.CapabilityAppQuit), Apps: port}, manifestFor("acme.apps", api.CapabilityDesktopApps))
 	t.Cleanup(func() { _ = h.Close() })
-	requireCode(t, serve(t, h, protocol.ServiceDesktopApps, protocol.OpQuitAll, nil), api.CodePermission, "system")
+	requireCode(t, serve(t, h, protocol.ServiceDesktopApps, protocol.OpQuitAll, nil), api.CodePermission, "apps.control")
 
 	system := New(Deps{Files: real.NewPorts().FS, Clock: rig.clock, DataRoot: rig.root, Logs: rig.logs, Shell: fake.NewShell(), Capabilities: platform.NewCapabilities(platform.CapabilityAppQuit), Apps: port}, manifestFor("acme.apps", api.CapabilityDesktopApps, api.CapabilitySystem))
 	t.Cleanup(func() { _ = system.Close() })

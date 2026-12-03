@@ -16,10 +16,10 @@ const (
 	maxNotificationBody  = 500
 )
 
-// notify shows one notification. It needs the system declaration and the host's notifications capability, and it
+// notify shows one notification. It needs the notify declaration and the host's notifications capability, and it
 // shares a rate limit so an extension cannot flood the user.
 func (h *Handler) notify(ctx context.Context, raw json.RawMessage) error {
-	if err := h.require(api.CapabilitySystem); err != nil {
+	if err := h.require(api.CapabilityNotify); err != nil {
 		return err
 	}
 	var args protocol.NotifyArgs

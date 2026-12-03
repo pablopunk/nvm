@@ -127,3 +127,33 @@ func TestFoldersWithoutConvertedFromAreNotInherited(t *testing.T) {
 		t.Fatal("a folder with no convertedFrom inherited a 1.x state")
 	}
 }
+
+// writeManifest replaces a placed folder's manifest.
+func (h *harness) writeManifest(t *testing.T, name, manifest string) {
+	t.Helper()
+	if err := os.WriteFile(filepath.Join(h.root, name, bundle.ManifestFile), []byte(manifest), 0o644); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// TestAnInvalidManifestIsNotInheritedUntilItIsFixed: a converted folder whose manifest fails validation is not turned
+// on or recorded, so its names never reach a saved choice; once fixed it inherits the 1.x state.
+func TestAnInvalidManifestIsNotInheritedUntilItIsFixed(t *testing.T) {
+	statePath := legacyStatePath(t, true)
+	h := newHarness(t, func(o *Options) { o.LegacyStatePath = statePath })
+	h.placeFolder(t, "acme.theme")
+	h.writeManifest(t, "acme.theme", `{"apiVersion":"1.0","id":"acme.theme","title":"Acme Theme","capabilities":["foo,system"],"convertedFrom":"acme-theme.ts"}`)
+	if err := h.m.Refresh(); err != nil {
+		t.Fatal(err)
+	}
+	if h.listing("acme.theme").Enabled || h.m.inheritanceRecorded("acme.theme") {
+		t.Fatal("an invalid manifest inherited the 1.x state")
+	}
+	h.writeManifest(t, "acme.theme", `{"apiVersion":"1.0","id":"acme.theme","title":"Acme Theme","capabilities":["system"],"convertedFrom":"acme-theme.ts"}`)
+	if err := h.m.Refresh(); err != nil {
+		t.Fatal(err)
+	}
+	if !h.listing("acme.theme").Enabled {
+		t.Fatal("the fixed manifest did not inherit the 1.x state")
+	}
+}

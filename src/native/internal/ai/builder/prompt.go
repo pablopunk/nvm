@@ -51,9 +51,19 @@ func capabilityRulesText() string {
 		"Capabilities: the manifest's \"capabilities\" list must name every capability the source uses. A reply that calls a service without declaring its capability is refused before it is installed, and the extension would be refused at run time too. Declare what the source uses and nothing more. The services and the capability each one needs:",
 	}
 	for _, rule := range sourcecheck.Rules() {
-		lines = append(lines, fmt.Sprintf("- ctx.%s() needs %q", strings.Join(rule.Path, "()."), rule.Capability))
+		lines = append(lines, fmt.Sprintf("- ctx.%s() needs %s", strings.Join(rule.Path, "()."), quotedNeeds(rule)))
 	}
+	shellAction := sourcecheck.ShellActionRule()
+	lines = append(lines, fmt.Sprintf("- %s needs %s", shellAction.Path[0], quotedNeeds(shellAction)))
 	return strings.Join(lines, "\n")
+}
+
+func quotedNeeds(rule sourcecheck.Rule) string {
+	quoted := make([]string, 0, 2)
+	for _, capability := range rule.Needs() {
+		quoted = append(quoted, fmt.Sprintf("%q", capability))
+	}
+	return strings.Join(quoted, " and ")
 }
 
 // fence replaces the ~~~ placeholder with the Markdown code fence.

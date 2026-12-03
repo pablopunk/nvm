@@ -31,11 +31,11 @@ func runProcessOp(t *testing.T, h *Handler, op string, args any) api.ShellResult
 	return result
 }
 
-func TestProcessOperationsNeedTheSystemCapability(t *testing.T) {
+func TestProcessOperationsNeedTheShellCapability(t *testing.T) {
 	commands, h := processHost(t, "darwin", api.CapabilityDesktopFiles)
-	requireCode(t, serve(t, h, protocol.ServiceDesktopShell, protocol.OpExec, protocol.ShellExecArgs{Command: "gh"}), api.CodePermission, "system")
-	requireCode(t, serve(t, h, protocol.ServiceDesktopShell, protocol.OpScript, protocol.ShellScriptArgs{Script: "true"}), api.CodePermission, "system")
-	requireCode(t, serve(t, h, protocol.ServiceDesktopShell, protocol.OpWhich, protocol.ShellWhichArgs{Command: "gh"}), api.CodePermission, "system")
+	requireCode(t, serve(t, h, protocol.ServiceDesktopShell, protocol.OpExec, protocol.ShellExecArgs{Command: "gh"}), api.CodePermission, "shell")
+	requireCode(t, serve(t, h, protocol.ServiceDesktopShell, protocol.OpScript, protocol.ShellScriptArgs{Script: "true"}), api.CodePermission, "shell")
+	requireCode(t, serve(t, h, protocol.ServiceDesktopShell, protocol.OpWhich, protocol.ShellWhichArgs{Command: "gh"}), api.CodePermission, "shell")
 	if calls := commands.Calls(); len(calls) != 0 {
 		t.Fatalf("an undeclared extension ran %d processes", len(calls))
 	}

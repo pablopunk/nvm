@@ -54,7 +54,7 @@ func (Extension) Manifest() api.Manifest {
 	return api.Manifest{
 		APIVersion:   "1.0",
 		Identity:     api.Identity{ID: ID, Title: "Files"},
-		Capabilities: []api.Capability{api.CapabilityDesktopFiles, api.CapabilitySystem, api.CapabilityAI},
+		Capabilities: []api.Capability{api.CapabilityDesktopFiles, api.CapabilityAI},
 	}
 }
 

@@ -358,21 +358,6 @@ func stopEntry(e *entry) {
 	}
 }
 
-// isEnabled reads the enabled state. A load error counts as disabled, so a damaged file never turns code on.
-func (m *Manager) isEnabled(manifest api.Manifest) bool {
-	enabled, err := m.enabled.Enabled(manifest.ID, reviewedCapabilities(manifest))
-	return err == nil && enabled
-}
-
-// reviewedCapabilities is what a choice to enable is pinned to: the capabilities the manifest declares.
-func reviewedCapabilities(manifest api.Manifest) []string {
-	names := make([]string, len(manifest.Capabilities))
-	for i, capability := range manifest.Capabilities {
-		names[i] = string(capability)
-	}
-	return names
-}
-
 // sortedKeysLocked returns the entry keys in order, for stable listings.
 func (m *Manager) sortedKeysLocked() []string {
 	keys := make([]string, 0, len(m.entries))

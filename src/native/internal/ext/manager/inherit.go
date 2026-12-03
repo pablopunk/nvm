@@ -8,7 +8,7 @@ import (
 
 // inheritLocked gives each folder that names a 1.x source file the enabled state that file had. It runs on the first
 // scan of such a folder only: the state is recorded, so a later change made here stays. A 1.x state that cannot be read
-// records nothing, so the next scan tries again.
+// records nothing, so the next scan tries again, and so does a folder whose manifest is invalid until it is fixed.
 func (m *Manager) inheritLocked(bundles []bundle.Bundle) {
 	if m.legacyStatePath == "" {
 		return
@@ -17,7 +17,7 @@ func (m *Manager) inheritLocked(bundles []bundle.Bundle) {
 	loaded := false
 	for _, b := range bundles {
 		id, from := b.Manifest.ID, b.Manifest.ConvertedFrom
-		if from == "" || m.inheritanceRecorded(id) {
+		if from == "" || !pinnable(b.Manifest) || m.inheritanceRecorded(id) {
 			continue
 		}
 		if !loaded {

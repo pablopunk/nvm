@@ -51,7 +51,7 @@ func New(start Settings) Extension {
 func (e Extension) Manifest() api.Manifest {
 	return api.Manifest{
 		APIVersion: "1.1", Identity: api.Identity{ID: ID, Title: "Window Management"},
-		Capabilities: []api.Capability{api.CapabilityWindowManagement, api.CapabilitySystem, api.CapabilitySettingsWrite},
+		Capabilities: []api.Capability{api.CapabilityWindowManagement, api.CapabilitySettingsWrite},
 		Settings:     SettingDefinitions(e.start),
 	}
 }

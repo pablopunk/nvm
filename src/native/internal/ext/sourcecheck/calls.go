@@ -9,6 +9,7 @@ import (
 
 	"github.com/pablopunk/nvm/native/internal/ext/api"
 	"github.com/pablopunk/nvm/native/internal/ext/bundle"
+	"github.com/pablopunk/nvm/native/internal/ext/grants"
 )
 
 // Use is one call in a source that needs a capability the manifest may not declare. Call is the chain as written,
@@ -23,28 +24,33 @@ type Use struct {
 func UsesOf(files map[string][]byte) []Use {
 	var uses []Use
 	seen := map[api.Capability]bool{}
+	add := func(capability api.Capability, call string) {
+		if !seen[capability] {
+			seen[capability] = true
+			uses = append(uses, Use{Capability: capability, Call: call})
+		}
+	}
 	for _, file := range parseSources(files) {
 		for _, chain := range callChains(file) {
-			capability, ok := capabilityOf(chain.names)
-			if !ok || seen[capability] {
-				continue
+			if rule, ok := ruleOf(chain.names); ok {
+				for _, capability := range rule.Needs() {
+					add(capability, chain.text())
+				}
 			}
-			seen[capability] = true
-			uses = append(uses, Use{Capability: capability, Call: chain.text()})
+		}
+		if name, ok := shellActionName(file); ok {
+			add(ShellActionRule().Capability, name)
 		}
 	}
 	return uses
 }
 
-// UndeclaredUses returns the uses whose capability the manifest does not declare.
+// UndeclaredUses returns the uses whose capability the manifest does not grant, reading system as its alias intents.
 func UndeclaredUses(manifest api.Manifest, files map[string][]byte) []Use {
-	declared := map[api.Capability]bool{}
-	for _, capability := range manifest.Capabilities {
-		declared[capability] = true
-	}
+	granted := grants.Granted(manifest.Capabilities)
 	var missing []Use
 	for _, use := range UsesOf(files) {
-		if !declared[use.Capability] {
+		if !granted[use.Capability] {
 			missing = append(missing, use)
 		}
 	}
@@ -63,14 +69,14 @@ func Explain(missing []Use) string {
 	return fmt.Sprintf("the source calls services that the manifest does not declare: %s. Add those capabilities to the manifest's \"capabilities\" list.", strings.Join(parts, "; "))
 }
 
-// capabilityOf returns the capability of the first rule that matches the chain, if any rule does.
-func capabilityOf(names []string) (api.Capability, bool) {
+// ruleOf returns the first rule that matches the chain, if any rule does.
+func ruleOf(names []string) (Rule, bool) {
 	for _, rule := range rules {
 		if containsRun(names, rule.Path) {
-			return rule.Capability, true
+			return rule, true
 		}
 	}
-	return "", false
+	return Rule{}, false
 }
 
 // containsRun reports whether path appears in names as consecutive names.

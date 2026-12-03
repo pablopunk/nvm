@@ -2,7 +2,7 @@
 // which capability each one needs, and the titles of the commands and root rows it declares. The builder uses it to
 // refuse a reply before it is installed; the host uses the same rules to explain a refusal.
 //
-// Layer: ext. The package imports api and the standard library only.
+// Layer: ext. The package imports api, grants and the standard library only.
 package sourcecheck
 
 import "github.com/pablopunk/nvm/native/internal/ext/api"
@@ -13,17 +13,28 @@ import "github.com/pablopunk/nvm/native/internal/ext/api"
 type Rule struct {
 	Path       []string
 	Capability api.Capability
+	// Also is a second capability the same gate needs, as Quit All needs desktop.apps besides apps.control.
+	Also api.Capability
+}
+
+// Needs lists every capability the rule's call needs.
+func (r Rule) Needs() []api.Capability {
+	if r.Also == "" {
+		return []api.Capability{r.Capability}
+	}
+	return []api.Capability{r.Capability, r.Also}
 }
 
 // rules lists the gated services of the host. Each entry names the gate it mirrors in package services.
 var rules = []Rule{
 	{Path: []string{"Desktop", "Shell", "OpenExternal"}, Capability: api.CapabilityDesktopFiles},
-	{Path: []string{"Desktop", "Shell"}, Capability: api.CapabilitySystem},
+	{Path: []string{"Desktop", "Shell"}, Capability: api.CapabilityShell},
 	{Path: []string{"Desktop", "Selection", "Files"}, Capability: api.CapabilityDesktopFiles},
 	{Path: []string{"Desktop", "Selection", "Text"}, Capability: api.CapabilityDesktopSelection},
 	{Path: []string{"Desktop", "Selection", "ReplaceText"}, Capability: api.CapabilityDesktopSelection},
 	{Path: []string{"Desktop", "Selection", "Read"}, Capability: api.CapabilityDesktopSelection},
 	{Path: []string{"Desktop", "Files"}, Capability: api.CapabilityDesktopFiles},
+	{Path: []string{"Desktop", "Apps", "QuitAll"}, Capability: api.CapabilityAppsControl, Also: api.CapabilityDesktopApps},
 	{Path: []string{"Desktop", "Apps"}, Capability: api.CapabilityDesktopApps},
 	{Path: []string{"Desktop", "Menus"}, Capability: api.CapabilityDesktopMenus},
 	{Path: []string{"Desktop", "Clipboard"}, Capability: api.CapabilityDesktopClipboard},
@@ -50,6 +61,9 @@ var rules = []Rule{
 	{Path: []string{"Preferences", "Set"}, Capability: api.CapabilityPreferencesWrite},
 	{Path: []string{"Preferences"}, Capability: api.CapabilityPreferences},
 	{Path: []string{"Tools"}, Capability: api.CapabilityTools},
+	{Path: []string{"System", "Notify"}, Capability: api.CapabilityNotify},
+	{Path: []string{"System", "RequestPermission"}, Capability: api.CapabilitySystem},
+	{Path: []string{"System", "OpenPermissionPane"}, Capability: api.CapabilitySystem},
 }
 
 // Rules returns the capability rules, most specific first. The builder's prompt is written from this list.

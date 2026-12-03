@@ -34,7 +34,8 @@ func writeArgsFor(t *testing.T, manifest, source string) json.RawMessage {
 func TestPromptStatesTheCapabilityRules(t *testing.T) {
 	prompt := New(newFakeConversation(), newFakeExtensions(), func(func()) {}).SystemPrompt(chat.Chat{})
 	for _, want := range []string{
-		`ctx.Desktop().Shell() needs "system"`,
+		`ctx.Desktop().Shell() needs "shell"`,
+		`ctx.System().Notify() needs "notify"`,
 		`ctx.Desktop().Shell().OpenExternal() needs "desktop.files"`,
 		`ctx.Network() needs "network"`,
 	} {
@@ -53,8 +54,8 @@ func TestUndeclaredCapabilityIsRefusedThenInstalledWhenDeclared(t *testing.T) {
 	w := New(newFakeConversation(builderChat("b1")), extensions, synchronous)
 
 	_, err := writeForTest(w, context.Background(), "b1", writeArgsFor(t, bare, appleScriptSource))
-	if err == nil || !strings.Contains(err.Error(), `"system"`) {
-		t.Fatalf("err = %v, want the missing system capability", err)
+	if err == nil || !strings.Contains(err.Error(), `"shell"`) {
+		t.Fatalf("err = %v, want the missing shell capability", err)
 	}
 	if len(extensions.installs) != 0 {
 		t.Fatalf("installs = %v, want none after the refusal", extensions.installs)
