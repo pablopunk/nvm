@@ -6,10 +6,12 @@ import (
 	"time"
 )
 
-// queuedRun is the run that waits for the running one to finish: the latest reason and the merged payload.
+// queuedRun is the run that waits for the running one to finish: the latest reason and the merged payload, and the
+// generation of the triggers that asked for it. It starts only while that generation is still installed.
 type queuedRun struct {
 	reason  string
 	payload Payload
+	gen     *generation
 }
 
 // pendingEvent is a debounced event that has not fired yet. Closing stop cancels its timer.

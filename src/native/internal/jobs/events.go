@@ -1,6 +1,7 @@
 package jobs
 
 import (
+	"context"
 	"time"
 
 	"github.com/pablopunk/nvm/native/internal/platform"
@@ -17,6 +18,23 @@ func (s *Scheduler) Emit(event string, payload Payload) {
 	if s.closed {
 		return
 	}
+	s.emitLocked(event, payload)
+}
+
+// EmitFor is Emit on behalf of work that ctx bounds, such as the run of a continuous job. The check that ctx is live
+// and the emit happen under the lock that cancels a continuous run, so once turning that job off or removing it
+// returns, its run emits nothing more.
+func (s *Scheduler) EmitFor(ctx context.Context, event string, payload Payload) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.closed || ctx.Err() != nil {
+		return
+	}
+	s.emitLocked(event, payload)
+}
+
+// emitLocked debounces every runnable job with an event trigger for event. The caller holds s.mu.
+func (s *Scheduler) emitLocked(event string, payload Payload) {
 	now := s.clock.Now()
 	for _, r := range s.jobs {
 		if !r.runnable() {

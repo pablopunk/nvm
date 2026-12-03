@@ -45,6 +45,12 @@ func (r *recordingRegistry) Emit(event string, _ jobs.Payload) {
 	r.emitted = append(r.emitted, event)
 }
 
+func (r *recordingRegistry) EmitFor(ctx context.Context, event string, payload jobs.Payload) {
+	if ctx.Err() == nil {
+		r.Emit(event, payload)
+	}
+}
+
 // frontmostSession is what one Watch of the scripted source reports: its apps, then the error it stops with after
 // ran has passed, or nothing until it is cancelled when stop is nil.
 type frontmostSession struct {
@@ -295,6 +301,44 @@ func TestAReloadingExtensionKeepsItsJobsAndTheWatch(t *testing.T) {
 	case <-source.cancelled:
 		t.Fatal("a reload cancelled the watch")
 	case <-time.After(20 * time.Millisecond):
+	}
+}
+
+func TestACancelledWatchEmitsNothingAndKeepsTheLastApp(t *testing.T) {
+	reg := &recordingRegistry{}
+	adapter := newWatchAdapter(reg, newScriptedFrontmost(fake.NewClock()))
+	ctx, cancel := context.WithCancel(context.Background())
+	adapter.emitWhenFrontmostChanged(ctx, platform.WindowApp{BundleID: "com.apple.Notes"})
+	cancel()
+	adapter.emitWhenFrontmostChanged(ctx, platform.WindowApp{BundleID: "com.apple.Safari"})
+	if len(reg.emitted) != 1 || adapter.frontmostLast != "com.apple.Notes" {
+		t.Fatalf("emitted %v, last %q: a cancelled watch emitted", reg.emitted, adapter.frontmostLast)
+	}
+}
+
+func TestABrokenExtensionStopsTheWatchAndAFixedOneResumesIt(t *testing.T) {
+	r, source := frontmostRig(t, frontmostSession{apps: apps("com.apple.Notes")})
+	subscriber := JobPrefix + extensionID + ".switched"
+	r.sync(frontmostCommand())
+	r.nextInvocation()
+
+	r.host.setCommands(manager.CommandResult{ExtensionID: extensionID, Failure: &api.Failure{Code: api.CodeInternal, Message: "crashed"}})
+	if err := r.adapter.reconcile(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	source.awaitCancel(t)
+	if _, ok := r.job(subscriber); !ok {
+		t.Fatal("the broken extension lost its job")
+	}
+	if _, ok := r.job(FrontmostWatchJobID); ok {
+		t.Fatal("a broken extension kept the watch running")
+	}
+
+	source.sessions <- frontmostSession{apps: apps("com.apple.Notes")}
+	r.sync(frontmostCommand())
+	r.nextInvocation()
+	if got := source.watches.Load(); got != 2 {
+		t.Fatalf("watched %d times, want a fresh watch after the fix", got)
 	}
 }
 

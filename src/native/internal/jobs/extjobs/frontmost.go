@@ -81,7 +81,8 @@ func (a *Adapter) watchFrontmost(ctx context.Context) error {
 }
 
 // emitWhenFrontmostChanged emits app.frontmost.changed for the first app a subscription sees and then only when the
-// app differs from the last one, also across restarts of the source. A cancelled watch emits nothing.
+// app differs from the last one, also across restarts of the source. A cancelled watch emits nothing: the scheduler
+// checks ctx under the lock it cancels the run with.
 func (a *Adapter) emitWhenFrontmostChanged(ctx context.Context, app platform.WindowApp) {
 	current := frontmostIdentity(app)
 	a.mu.Lock()
@@ -91,7 +92,7 @@ func (a *Adapter) emitWhenFrontmostChanged(ctx context.Context, app platform.Win
 	}
 	a.mu.Unlock()
 	if changed {
-		a.cfg.Registry.Emit(FrontmostChangedEvent, nil)
+		a.cfg.Registry.EmitFor(ctx, FrontmostChangedEvent, nil)
 	}
 }
 
@@ -103,10 +104,11 @@ func frontmostIdentity(app platform.WindowApp) string {
 	return app.Name
 }
 
-// runnableFrontmostSubscriber reports whether an enabled, unhalted extension job runs on app.frontmost.changed.
-func runnableFrontmostSubscriber(snapshots []jobs.Snapshot) bool {
+// runnableFrontmostSubscriber reports whether an enabled, unhalted extension job runs on app.frontmost.changed. The
+// jobs of a failing extension keep their state but do not count: they cannot run until the extension answers again.
+func runnableFrontmostSubscriber(snapshots []jobs.Snapshot, failing map[string]bool) bool {
 	for _, snap := range snapshots {
-		if snap.Owner != jobs.OwnerExtension || !snap.Enabled || snap.Halted != "" {
+		if snap.Owner != jobs.OwnerExtension || !snap.Enabled || snap.Halted != "" || failing[snap.Scope] {
 			continue
 		}
 		for _, trigger := range snap.Triggers {

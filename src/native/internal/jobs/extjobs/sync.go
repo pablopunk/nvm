@@ -79,10 +79,12 @@ func (a *Adapter) reconcile(ctx context.Context) error {
 	}
 	wanted := map[string]bool{}
 	keepJobsOf := map[string]bool{}
+	failing := map[string]bool{}
 	loginWanted := false
 	for _, result := range host.Commands(ctx) {
 		if result.Failure != nil || result.Pending {
 			keepJobsOf[result.ExtensionID] = true
+			failing[result.ExtensionID] = result.Failure != nil
 			continue
 		}
 		for _, command := range result.Commands {
@@ -96,7 +98,7 @@ func (a *Adapter) reconcile(ctx context.Context) error {
 		}
 	}
 	a.removeStale(wanted, keepJobsOf)
-	a.syncFrontmostWatch(runnableFrontmostSubscriber(a.cfg.Registry.Snapshot()))
+	a.syncFrontmostWatch(runnableFrontmostSubscriber(a.cfg.Registry.Snapshot(), failing))
 	a.emitLoginOnce(loginWanted)
 	return nil
 }

@@ -202,3 +202,15 @@ func TestEnablingAHaltedJobForgetsItsFailureWindow(t *testing.T) {
 		t.Fatalf("halted %q, streak %d: one failure after enabling halted the job again", snap.Halted, snap.Consecutive)
 	}
 }
+
+func TestEmitForACancelledContextRunsNothing(t *testing.T) {
+	h := newHarness(t)
+	st := newStepper()
+	mustRegister(t, h, Definition{ID: "front", Title: "Front", Triggers: []Trigger{{Kind: TriggerEvent, Event: "a"}}, Run: st.fn})
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+	h.sched.EmitFor(ctx, "a", nil)
+	noRunStarted(t, st)
+	h.sched.EmitFor(context.Background(), "a", nil)
+	h.nextRun(st)
+}

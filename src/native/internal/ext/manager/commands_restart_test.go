@@ -2,6 +2,7 @@ package manager
 
 import (
 	"context"
+	"sync/atomic"
 	"testing"
 
 	"github.com/pablopunk/nvm/native/internal/ext/api"
@@ -40,14 +41,14 @@ func TestKnownCommandsStayListedWhileTheirExtensionRestarts(t *testing.T) {
 func bundleWithID(id string) bundle.Bundle { return bundle.Bundle{Manifest: api.Manifest{ID: id}} }
 
 // An extension whose process is starting or reloading has no answer yet. It is reported as pending, so the trigger
-// sync keeps its jobs instead of treating the reload as a removal; a running or failed one is not pending.
+// sync keeps its jobs instead of treating the reload as a removal; a running one is asked for its commands.
 func TestStartingExtensionsAreReportedAsPending(t *testing.T) {
 	m := &Manager{entries: map[string]*entry{
 		builtinKeyPrefix + "acme.reloading": {builtin: true, runtime: stateRunner{state: supervisor.StateStarting}, bundle: bundleWithID("acme.reloading")},
 		builtinKeyPrefix + "acme.idle":      {builtin: true, runtime: stateRunner{state: supervisor.StateIdle}, bundle: bundleWithID("acme.idle")},
 		builtinKeyPrefix + "acme.running":   {builtin: true, runtime: stateRunner{state: supervisor.StateRunning}, bundle: bundleWithID("acme.running")},
 	}}
-	pending := m.pendingCommandResults()
+	targets, pending := m.commandTargets()
 	if len(pending) != 2 || pending[0].ExtensionID != "acme.idle" || pending[1].ExtensionID != "acme.reloading" {
 		t.Fatalf("pending = %+v, want the idle and the reloading extensions", pending)
 	}
@@ -55,5 +56,34 @@ func TestStartingExtensionsAreReportedAsPending(t *testing.T) {
 		if !result.Pending || len(result.Commands) != 0 || result.Failure != nil {
 			t.Fatalf("result = %+v", result)
 		}
+	}
+	if len(targets) != 1 || targets[0].id != "acme.running" {
+		t.Fatalf("targets = %+v, want the running extension", targets)
+	}
+}
+
+// startedOnSecondLook is a runtime that finishes starting right after its status is first read.
+type startedOnSecondLook struct {
+	stateRunner
+	looks *atomic.Int32
+}
+
+func (r startedOnSecondLook) Status() supervisor.Status {
+	if r.looks.Add(1) == 1 {
+		return supervisor.Status{State: supervisor.StateStarting}
+	}
+	return supervisor.Status{State: supervisor.StateRunning}
+}
+
+// A runtime that finishes starting while the commands are collected is a target or pending, never neither, so the
+// trigger sync never mistakes it for a removed extension.
+func TestARuntimeThatStartsMeanwhileIsTargetOrPending(t *testing.T) {
+	looks := &atomic.Int32{}
+	m := &Manager{entries: map[string]*entry{
+		builtinKeyPrefix + "acme.walls": {builtin: true, runtime: startedOnSecondLook{looks: looks}, bundle: bundleWithID("acme.walls")},
+	}}
+	targets, pending := m.commandTargets()
+	if len(targets)+len(pending) != 1 {
+		t.Fatalf("targets %d, pending %d: want the runtime in exactly one", len(targets), len(pending))
 	}
 }

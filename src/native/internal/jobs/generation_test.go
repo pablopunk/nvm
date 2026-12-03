@@ -69,3 +69,42 @@ func TestAStaleRetryNeitherRunsTheJobNorClearsTheNewRetry(t *testing.T) {
 	case <-time.After(20 * time.Millisecond):
 	}
 }
+
+func TestARunQueuedByReplacedTriggersNeverStarts(t *testing.T) {
+	h := newHarness(t)
+	run := newBlockingRun()
+	def := Definition{ID: "front", Title: "Front", Triggers: []Trigger{{Kind: TriggerEvent, Event: "a"}}, Run: run.fn}
+	mustRegister(t, h, def)
+	h.sched.Emit("a", nil)
+	awaitSignal(t, run.started, "first run")
+	h.sched.Emit("a", nil)
+	h.awaitQueuedRun("front")
+
+	def.Triggers = []Trigger{{Kind: TriggerEvent, Event: "b"}}
+	mustRegister(t, h, def)
+	run.failures <- nil
+	h.awaitJob("front", func(s Snapshot) bool { return !s.Running })
+	select {
+	case <-run.started:
+		t.Fatal("the run queued by the replaced trigger started under the new one")
+	case <-time.After(20 * time.Millisecond):
+	}
+}
+
+// awaitQueuedRun waits until a run waits behind the running one.
+func (h *harness) awaitQueuedRun(id string) {
+	h.t.Helper()
+	deadline := time.Now().Add(watchdog)
+	for {
+		h.sched.mu.Lock()
+		queued := h.sched.jobs[id].pending != nil
+		h.sched.mu.Unlock()
+		if queued {
+			return
+		}
+		if time.Now().After(deadline) {
+			h.t.Fatal("no run was queued")
+		}
+		time.Sleep(time.Millisecond)
+	}
+}

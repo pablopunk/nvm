@@ -154,10 +154,15 @@ func (m *Manager) targetsFor(method string) ([]runtimeTarget, supervisor.Budget)
 	for _, key := range m.sortedKeysLocked() {
 		e := m.entries[key]
 		if e.runtime != nil && m.isRunnable(e) && offersMethod(e.runtime, e.runtime.Status(), method) {
-			targets = append(targets, runtimeTarget{id: e.bundle.Manifest.ID, title: e.bundle.Manifest.Title, commandTitles: e.bundle.Manifest.CommandTitles, runtime: e.runtime, origin: snapshotIdentityLocked(e)})
+			targets = append(targets, runtimeTargetOfLocked(e))
 		}
 	}
 	return targets, m.config.BudgetFor(method)
+}
+
+// runtimeTargetOfLocked is the call target of an entry's runtime. The caller holds m.mu.
+func runtimeTargetOfLocked(e *entry) runtimeTarget {
+	return runtimeTarget{id: e.bundle.Manifest.ID, title: e.bundle.Manifest.Title, commandTitles: e.bundle.Manifest.CommandTitles, runtime: e.runtime, origin: snapshotIdentityLocked(e)}
 }
 
 // offersMethod is true when a running child declares method, and when the runtime is not running at all: then the

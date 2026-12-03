@@ -69,10 +69,10 @@ func (s *Scheduler) queueLocked(r *record, reason string, payload Payload) {
 		return
 	}
 	var previous Payload
-	if r.pending != nil {
+	if r.pending != nil && r.pending.gen == r.gen {
 		previous = r.pending.payload
 	}
-	r.pending = &queuedRun{reason: reason, payload: mergePayloads(previous, payload)}
+	r.pending = &queuedRun{reason: reason, payload: mergePayloads(previous, payload), gen: r.gen}
 	s.notifyLocked()
 }
 
@@ -201,7 +201,7 @@ func (s *Scheduler) finish(id string, token uint64, run Run, err error) {
 	} else if r.def.Continuous && entry.Outcome == OutcomeFailed {
 		s.armRetryLocked(r)
 	}
-	if queued != nil && !halted {
+	if queued != nil && !halted && queued.gen == r.gen {
 		_ = s.startLocked(id, queued.reason, queued.payload, false)
 	}
 	s.notifyLocked()

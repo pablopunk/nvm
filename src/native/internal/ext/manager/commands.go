@@ -30,8 +30,8 @@ func (m *Manager) Commands(ctx context.Context) []CommandResult {
 }
 
 func (m *Manager) commandsWithin(ctx context.Context, budget supervisor.Budget) []CommandResult {
-	targets, _ := m.targetsFor(protocol.MethodCommands)
-	results := make([]CommandResult, 0, len(targets))
+	targets, pending := m.commandTargets()
+	results := make([]CommandResult, 0, len(targets)+len(pending))
 	for _, target := range targets {
 		if known, ok := m.commands.lookup(target.id); ok && isDormant(target) {
 			results = append(results, known)
@@ -43,22 +43,31 @@ func (m *Manager) commandsWithin(ctx context.Context, budget supervisor.Budget) 
 		}
 		results = append(results, result)
 	}
-	return append(results, m.pendingCommandResults()...)
+	return append(results, pending...)
 }
 
-// pendingCommandResults lists the enabled extensions whose runtime cannot answer yet because it is starting.
-func (m *Manager) pendingCommandResults() []CommandResult {
+// commandTargets takes one snapshot, under the lock and reading each runtime's status once, of the runtimes to ask
+// for their commands and of the enabled extensions that cannot answer yet because they are starting or reloading. A
+// runtime that changes state meanwhile is in exactly one of the two, never in neither.
+func (m *Manager) commandTargets() ([]runtimeTarget, []CommandResult) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
+	var targets []runtimeTarget
 	var pending []CommandResult
 	for _, key := range m.sortedKeysLocked() {
 		e := m.entries[key]
-		if e.runtime == nil || !m.isRunnable(e) || isAnswerable(e.runtime.Status()) {
+		if e.runtime == nil || !m.isRunnable(e) {
 			continue
 		}
-		pending = append(pending, CommandResult{ExtensionID: e.bundle.Manifest.ID, Title: e.bundle.Manifest.Title, Origin: snapshotIdentityLocked(e), Pending: true})
+		status := e.runtime.Status()
+		switch {
+		case !isAnswerable(status):
+			pending = append(pending, CommandResult{ExtensionID: e.bundle.Manifest.ID, Title: e.bundle.Manifest.Title, Origin: snapshotIdentityLocked(e), Pending: true})
+		case offersMethod(e.runtime, status, protocol.MethodCommands):
+			targets = append(targets, runtimeTargetOfLocked(e))
+		}
 	}
-	return pending
+	return targets, pending
 }
 
 func (m *Manager) commandsOf(ctx context.Context, target runtimeTarget, budget supervisor.Budget) CommandResult {
