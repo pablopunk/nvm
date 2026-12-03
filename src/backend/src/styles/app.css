@@ -329,7 +329,9 @@ main:has(.landing-shell) { --main-padding-top: 0px; display: flex; flex-directio
   height: 100%;
   object-fit: contain;
 }
+.has-dot-field { position: relative; isolation: isolate; }
 .landing-hero__copy {
+  width: 100%;
   display: flex;
   flex-direction: column;
   align-items: center;
@@ -395,7 +397,7 @@ main:has(.landing-shell) { --main-padding-top: 0px; display: flex; flex-directio
   line-height: 1.4;
   letter-spacing: 0.02em;
 }
-.landing-wordmark { display: block; width: min(360px, 100%); height: auto; margin-inline: auto; }
+.landing-wordmark { mix-blend-mode: screen; display: block; width: min(360px, 100%); height: auto; margin-inline: auto; }
 .landing-hero__title { line-height: 1.1; }
 .landing-hero__lede { color: #a8a29e; }
 .landing-account-note { color: var(--muted); font-size: 13px; }

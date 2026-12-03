@@ -38,9 +38,9 @@ func TestPageRowsAreValidAndKeepTheirOrder(t *testing.T) {
 	}
 }
 
-func TestMenuBarStylesAreTheSevenOneXStyles(t *testing.T) {
-	if len(menuBarStyles) != 8 || menuBarStyles[0].Value != "bolt-filled" || menuBarStyles[7].Value != "none" {
-		t.Fatalf("menu bar styles = %v; want the seven 1.x styles starting with bolt-filled, then none", menuBarStyles)
+func TestMenuBarStylesStartWithTheDefaultAndEndWithNone(t *testing.T) {
+	if len(menuBarStyles) != 9 || menuBarStyles[0].Value != "dot-bolt" || menuBarStyles[8].Value != "none" {
+		t.Fatalf("menu bar styles = %v; want eight styles starting with dot-bolt, then none", menuBarStyles)
 	}
 }
 

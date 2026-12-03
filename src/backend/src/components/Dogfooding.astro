@@ -1,8 +1,10 @@
 ---
+import DotField from './DotField.astro';
 import { Sparkles } from '@lucide/astro';
 ---
 
-<section class="dogfooding landing-feature" aria-labelledby="dogfooding-title">
+<section class="dogfooding landing-feature has-dot-field" aria-labelledby="dogfooding-title">
+  <DotField lights={[{ x: 0.97, y: 0.5, width: 0.26, height: 0.3 }]} />
   <div class="dogfooding__copy">
     <h2 id="dogfooding-title">Almighty.<br /><span class="dogfooding__highlight">The power of dogfooding.</span></h2>
     <p><strong>Whatever Nevermind can do, your extension can.</strong></p>

@@ -1,6 +1,7 @@
 import { Command } from 'cmdk';
-import { Sparkles, Zap } from 'lucide-react';
+import { Sparkles } from 'lucide-react';
 import type { KeyboardEvent, RefObject } from 'react';
+import DotBolt from '../brand/DotBolt';
 import { requestLightningStrike } from '../lightning/strike-event';
 import { ROOT_PLACEHOLDER } from './palette-data';
 import type { PaletteItem } from './palette-types';
@@ -70,7 +71,7 @@ export default function SearchPage({
       onKeyDown={handleKeyDown}
     >
       <div className="search">
-        <Zap className="i zap" aria-hidden="true" />
+        <DotBolt className="i zap" />
         <div className="field">
           <Command.Input
             ref={inputRef}

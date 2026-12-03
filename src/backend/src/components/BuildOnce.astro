@@ -1,4 +1,8 @@
-<section class="build-once landing-feature" aria-labelledby="build-once-title">
+---
+import DotField from './DotField.astro';
+---
+<section class="build-once landing-feature has-dot-field" aria-labelledby="build-once-title">
+  <DotField lights={[{ x: 0.97, y: 0.5, width: 0.26, height: 0.3 }]} />
   <div class="build-once__copy">
     <h2 id="build-once-title">Built once.<br /><span class="build-once__highlight">Fast every time.</span></h2>
     <p>Waiting for AI on every task gets old. Nevermind uses AI to <strong>write the tool</strong>, then runs the code directly.</p>

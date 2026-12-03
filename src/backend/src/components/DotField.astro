@@ -1,0 +1,35 @@
+---
+import type { DotFieldLight } from './brand/dot-field';
+
+interface Props {
+  /** Where the dots are lit, as fractions of the field. */
+  lights: DotFieldLight[];
+}
+
+const { lights } = Astro.props;
+---
+<canvas class="dot-field" aria-hidden="true" data-dot-field={JSON.stringify(lights)}></canvas>
+
+<style>
+  .dot-field {
+    position: absolute;
+    top: -80px;
+    left: 50%;
+    z-index: -1;
+    width: 100vw;
+    height: calc(100% + 160px);
+    transform: translateX(-50%);
+    pointer-events: none;
+    mask-image: linear-gradient(transparent, #000 25%, #000 75%, transparent);
+  }
+  @media (max-width: 860px) { .dot-field { opacity: 0.45; } }
+  @media (forced-colors: active) { .dot-field { display: none; } }
+</style>
+
+<script>
+  import { animateDotField, type DotFieldLight } from './brand/dot-field';
+
+  for (const canvas of document.querySelectorAll<HTMLCanvasElement>('[data-dot-field]')) {
+    animateDotField(canvas, JSON.parse(canvas.dataset.dotField ?? '[]') as DotFieldLight[]);
+  }
+</script>

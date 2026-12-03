@@ -1,5 +1,6 @@
-import { ChevronsUpDown, Zap } from 'lucide-react';
+import { ChevronsUpDown } from 'lucide-react';
 import type { MouseEvent } from 'react';
+import DotBolt from '../brand/DotBolt';
 
 export const ACTIONS_SHORTCUT = '⌘K';
 
@@ -45,7 +46,7 @@ function ChatChips({ query, onBack }: { query: string; onBack: () => void }) {
         onMouseDown={keepFocus}
         onClick={onBack}
       >
-        <Zap className="i" aria-hidden="true" />
+        <DotBolt small className="i" />
         <span className="ht">{query}</span>
       </button>
       <span className="plate model">

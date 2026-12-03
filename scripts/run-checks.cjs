@@ -8,6 +8,7 @@ const checks = [
   'check-pnpm-build-policy.cjs',
   'check-backend-contract-fixtures.cjs',
   'check-backend-api-major.cjs',
+  'brand/check.cjs',
 ];
 
 let failed = false;

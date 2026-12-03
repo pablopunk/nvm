@@ -74,7 +74,7 @@ func (s *settingsStore) value(key string) (any, error) {
 	case settings.SettingLaunchAtLogin:
 		return p.launchAtLogin.Enabled(), nil
 	case settings.SettingMenuBarIconStyle:
-		return orDefaultString(p.menuBarIconStyle(), "bolt-filled"), nil
+		return orDefaultString(p.menuBarIconStyle(), portable.DefaultMenuBarStyle), nil
 	}
 	return nil, errSettingUnknown
 }

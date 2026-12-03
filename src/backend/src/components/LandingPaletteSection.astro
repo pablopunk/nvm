@@ -1,8 +1,10 @@
 ---
+import DotField from './DotField.astro';
 import { ArrowDown } from '@lucide/astro';
 import LandingPalette from './landing-palette/LandingPalette';
 ---
-<section id="features" class="palette-demo" aria-labelledby="palette-demo-title">
+<section id="features" class="palette-demo has-dot-field" aria-labelledby="palette-demo-title">
+  <DotField lights={[{ x: 0.06, y: 0.6, width: 0.26, height: 0.28 }, { x: 0.94, y: 0.6, width: 0.26, height: 0.28 }]} />
   <div class="palette-demo__copy">
     <h2 id="palette-demo-title"><span class="palette-demo__highlight">No AI</span>? No problem.</h2>
     <p>A command palette with <strong>batteries included.</strong> Launch apps, find files, search your clipboard, and dictate.</p>
