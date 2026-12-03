@@ -77,8 +77,8 @@ func TestReferenceStaysWithinItsSizeBudget(t *testing.T) {
 // built-ins moved onto. The diagnostics built-in's records and report and the jobs namespace grew it again. The Notes
 // built-in's list, editor and window actions grew it by about 0.8 KB more. The AI Chats built-in's chat and builder
 // actions grew it to about 39 KB. The shell, notify and apps.control capabilities grew it by about 100 bytes. Command
-// arguments for `nvm run` (CommandArgument and its types) added 96.
-const maxCompactReferenceBytes = 39<<10 + 100 + 96
+// arguments for `nvm run` (CommandArgument and its types) added 96, and Job.AlwaysOn 14 more on top of them.
+const maxCompactReferenceBytes = 39<<10 + 100 + 96 + 14
 
 func TestCompactReferenceStaysWithinItsSizeBudget(t *testing.T) {
 	if len(apiReferenceCompact) > maxCompactReferenceBytes {
