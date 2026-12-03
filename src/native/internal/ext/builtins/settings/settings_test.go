@@ -39,8 +39,8 @@ func TestPageRowsAreValidAndKeepTheirOrder(t *testing.T) {
 }
 
 func TestMenuBarStylesStartWithTheDefaultAndEndWithNone(t *testing.T) {
-	if len(menuBarStyles) != 9 || menuBarStyles[0].Value != "dot-bolt" || menuBarStyles[8].Value != "none" {
-		t.Fatalf("menu bar styles = %v; want eight styles starting with dot-bolt, then none", menuBarStyles)
+	if len(menuBarStyles) != 10 || menuBarStyles[0].Value != "dot-bolt" || menuBarStyles[9].Value != "none" {
+		t.Fatalf("menu bar styles = %v; want nine styles starting with dot-bolt, then none", menuBarStyles)
 	}
 }
 

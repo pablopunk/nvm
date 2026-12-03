@@ -170,6 +170,9 @@ function appIcon(size, rounded) {
   return current;
 }
 
+/** The gold of the other gold menu bar styles. */
+const MENU_BAR_GOLD = '#f5b400';
+
 function menuBarBolt(size, color) {
   const canvas = makeCanvas(size, size);
   const context = canvas.getContext('2d');
@@ -242,6 +245,7 @@ function drawEverything() {
     favicon16: appIcon(16, true),
     menuBarBlack: menuBarBolt(32, '#000'),
     menuBarWhite: menuBarBolt(32, '#fff'),
+    menuBarGold: menuBarBolt(32, MENU_BAR_GOLD),
     social: socialPreview(),
   };
   const output = document.createElement('pre');

@@ -71,7 +71,7 @@ func TestMacOSTemplateStylesUseTheBlackGlyphAsTemplate(t *testing.T) {
 }
 
 func TestColoredStylesAreNeverTemplates(t *testing.T) {
-	for _, style := range []string{"app-icon", "gold-outline", "gold-filled", "gold-glossy"} {
+	for _, style := range []string{"app-icon", "gold-dot-bolt", "gold-outline", "gold-filled", "gold-glossy"} {
 		for _, goos := range []string{testDarwin, testLinux, testWindows} {
 			for _, dark := range []bool{false, true} {
 				choice := ChooseIcon(style, goos, dark)

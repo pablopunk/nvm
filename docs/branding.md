@@ -40,7 +40,7 @@ It is drawn on a 32-unit square, the physical pixels of a 16 pt icon on a 2x dis
 
 The angles are the glass bolt’s. The bolt has 38 dots, and every row runs exactly from its left edge to its right one so the diagonals stay straight. Where a row is too tight for full dots, all of its dots shrink together. The tip ends on a full dot. Scale the whole mark together; do not change dot sizes or positions independently.
 
-In the command palette, tint it with the theme’s accent. In the menu bar, let it take the bar’s foreground color; it is the default menu bar style. It must stay legible on light and dark bars.
+In the command palette, tint it with the theme’s accent. In the menu bar, let it take the bar’s foreground color; it is the default menu bar style, and a gold version that keeps its color is also offered. It must stay legible on light and dark bars.
 
 The simplified dot bolt keeps the silhouette and angles at sizes where the full grid would blur. Do not scale the full grid down to replace it.
 
