@@ -48,8 +48,8 @@ func (h *Handler) focusWindow(ctx context.Context, call protocol.ServiceCall) (a
 	if err := decodeArgs(call.Args, &args); err != nil {
 		return api.FocusResult{}, err
 	}
-	if !h.actions.allow() {
-		return api.FocusResult{}, rateExceeded("window moves")
+	if err := h.admitWindowEffect(ctx); err != nil {
+		return api.FocusResult{}, err
 	}
 	return h.deps.Windows.Focus(ctx, args.Handle)
 }
@@ -62,8 +62,8 @@ func (h *Handler) applyToWindow(ctx context.Context, call protocol.ServiceCall) 
 	if err := args.Layout.Validate(); err != nil {
 		return api.ApplyResult{}, invalid("%s", err.Error())
 	}
-	if !h.actions.allow() {
-		return api.ApplyResult{}, rateExceeded("window moves")
+	if err := h.admitWindowEffect(ctx); err != nil {
+		return api.ApplyResult{}, err
 	}
 	return h.deps.Windows.ApplyTo(ctx, args.Handle, args.Layout, args.Options)
 }
@@ -76,8 +76,8 @@ func (h *Handler) applyFrontmost(ctx context.Context, call protocol.ServiceCall)
 	if err := args.Layout.Validate(); err != nil {
 		return api.ApplyResult{}, invalid("%s", err.Error())
 	}
-	if !h.actions.allow() {
-		return api.ApplyResult{}, rateExceeded("window moves")
+	if err := h.admitWindowEffect(ctx); err != nil {
+		return api.ApplyResult{}, err
 	}
 	return h.deps.Windows.Apply(ctx, args.Layout, args.Options)
 }
@@ -87,8 +87,17 @@ func (h *Handler) focusNeighbor(ctx context.Context, call protocol.ServiceCall) 
 	if err := decodeArgs(call.Args, &args); err != nil {
 		return api.FocusResult{}, err
 	}
-	if !h.actions.allow() {
-		return api.FocusResult{}, rateExceeded("window moves")
+	if err := h.admitWindowEffect(ctx); err != nil {
+		return api.FocusResult{}, err
 	}
 	return h.deps.Windows.FocusNeighbor(ctx, args.Direction, args.Wrap)
+}
+
+// admitWindowEffect is the rate limit and the final admission of one window move or focus change: nothing reaches the
+// window engine once the call or its handler has ended.
+func (h *Handler) admitWindowEffect(ctx context.Context) error {
+	if !h.actions.allow() {
+		return rateExceeded("window moves")
+	}
+	return h.admitDesktopEffect(ctx)
 }

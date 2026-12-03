@@ -9,6 +9,7 @@ import (
 	"github.com/pablopunk/nvm/native/internal/ai/agent"
 	"github.com/pablopunk/nvm/native/internal/ai/chat"
 	"github.com/pablopunk/nvm/native/internal/ai/codemode"
+	"github.com/pablopunk/nvm/native/internal/ext/services"
 	"github.com/pablopunk/nvm/native/internal/ext/supervisor"
 	"github.com/pablopunk/nvm/native/internal/logx"
 	"github.com/pablopunk/nvm/native/internal/platform/real"
@@ -25,7 +26,7 @@ const (
 
 // conversationProgramTools is run_program, the one tool through which a conversation reads and changes Nevermind's own
 // data, and the capability index that says what run_program reaches. It runs the model's program in a throwaway child of the extension runtime, over the notes the notes extension
-// shows, the user's global shortcuts and aliases, the background jobs, every extension's settings, the clipboard history, the AI tools extensions declare and file changes in the home folder. Builder chats do not get it: they keep their own tools. Without an executable to start the child from, the
+// shows, the user's global shortcuts and aliases, the background jobs, every extension's settings, the clipboard history, the AI tools extensions declare, file changes in the home folder, and the apps and windows the desktop services control. Builder chats do not get it: they keep their own tools. Without an executable to start the child from, the
 // conversation simply goes without it.
 func (p *App) conversationProgramTools() []agent.Tool {
 	exe, err := os.Executable()
@@ -61,6 +62,12 @@ func (p *App) conversationProgramTools() []agent.Tool {
 		Home:            programHome(),
 		Shell:           ports.Shell,
 		Canonicalize:    filepath.EvalSymlinks,
+		Apps:            p.programApps(),
+		Windows:         p.extensionWindows(),
+		Desktops:        ports.Desktops,
+		Frontmost:       ports.Windows,
+		Capabilities:    ports.Capabilities,
+		OS:              p.goos,
 	})
 	offers := p.conversationOffers()
 	p.conversationPrompt = codemode.ConversationSystemPrompt(chat.ConversationSystemPrompt, offers)
@@ -83,4 +90,12 @@ func programHome() string {
 		return ""
 	}
 	return home
+}
+
+// programApps is the app lifecycle the conversation's programs reach, the one extensions reach, or nil before it exists.
+func (p *App) programApps() services.AppLifecycle {
+	if p.appsvc == nil {
+		return nil
+	}
+	return p.appsvc
 }

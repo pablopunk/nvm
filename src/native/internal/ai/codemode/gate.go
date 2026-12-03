@@ -31,17 +31,19 @@ type serviceHandler interface {
 // whether it is on the table, how many calls the run has made, whether the user must allow it, and only then lets the
 // extension services answer. The extension services stay a second line: they refuse a delete the gate did not allow.
 type gate struct {
-	rules        map[key]rule
-	notes        func() *notes.Store
-	preferences  services.PreferenceEditor
-	shortcuts    services.ShortcutEditor
-	aliases      services.AliasEditor
-	jobs         services.JobsSurface
-	extensions   services.ExtensionsEditor
-	tools        services.AIToolHost
-	history      func() *clipboard.History
-	palette      PaletteHost
-	files        *fileHost
+	rules       map[key]rule
+	notes       func() *notes.Store
+	preferences services.PreferenceEditor
+	shortcuts   services.ShortcutEditor
+	aliases     services.AliasEditor
+	jobs        services.JobsSurface
+	extensions  services.ExtensionsEditor
+	tools       services.AIToolHost
+	history     func() *clipboard.History
+	palette     PaletteHost
+	files       *fileHost
+	// apps is the program's own apps service, read to name an app and to prepare a force quit's question.
+	apps         appEffectHost
 	clock        platform.Clock
 	runCtx       context.Context
 	steps        agent.SubCalls
@@ -54,6 +56,8 @@ type gate struct {
 	inner   serviceHandler
 	count   int
 	allowed *key
+	// binding, while set, limits the confirmation of the allowed call to the one policy question the user answered.
+	binding *boundConfirmation
 	// answers are the user's answers this turn, by answerScope: a decline of any class and an allow of a sensitive read.
 	// The turn owns them, so they outlive this run.
 	answers *agent.Answers
@@ -232,14 +236,18 @@ func (g *gate) execute(ctx context.Context, k key, call protocol.ServiceCall) pr
 }
 
 // confirm is the confirmation port of the program's extension services. It says yes only while the gate has allowed a
-// call and only once for it, so the service's own question can never be answered by anything but the gate.
-func (g *gate) confirm(context.Context, services.Question) (bool, error) {
+// call and only once for it, so the service's own question can never be answered by anything but the gate. A call
+// bound to the question the user answered, such as a force quit, is confirmed only for that same question.
+func (g *gate) confirm(_ context.Context, question services.Question) (bool, error) {
 	g.mu.Lock()
 	defer g.mu.Unlock()
 	if g.allowed == nil {
 		return false, nil
 	}
 	g.allowed = nil
+	if g.binding != nil && !g.binding.confirms(question) {
+		return false, nil
+	}
 	return true, nil
 }
 

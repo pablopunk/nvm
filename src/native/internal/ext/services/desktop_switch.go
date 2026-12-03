@@ -28,8 +28,8 @@ func (h *Handler) switchDesktop(ctx context.Context, call protocol.ServiceCall) 
 	if h.deps.Desktops == nil || !h.deps.Desktops.Supported() {
 		return api.FocusResult{Reason: "unavailable", Message: "Switching desktops is not available on this system."}, nil
 	}
-	if !h.actions.allow() {
-		return api.FocusResult{}, rateExceeded("window moves")
+	if err := h.admitWindowEffect(ctx); err != nil {
+		return api.FocusResult{}, err
 	}
 	result, err := h.runDesktopSwitch(ctx, args.Direction)
 	if err != nil {

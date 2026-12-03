@@ -138,7 +138,8 @@ A synthetic identity `nevermind.assistant.program` with a manifest fixed in Go (
 | 2 | `timers` (new, section 4) | write |
 | 3 | `clipboard.history`, system clipboard write | history reads gated |
 | 4 | `commands` (new, section 4) | every run gated |
-| never by default | `network`, `secrets`, `ai`, `desktop.files` (except WriteText, Move and Trash through the gate's guarded file rules), `desktop.shell`, `desktop.apps`, `desktop.selection`, `desktop.keyboard`, `system`, `settings.write`, `jobs`, `extensions.ownership`, `dictation`, `camera`, `ocr`, window management | Files, apps and links already have their own reviewed conversation tools (`tools/set.go:36`). Shell and file writes are out of the wish list. |
+| 5 | `desktop.apps`, `desktop.window-management` | app reads, Quit and Hide run unasked as the host's effect policy says; ForceQuit (macOS) asks every time and binds the processes shown; window titles are a sensitive read; window moves run unasked. Launch stays with `open_app`; `apps.control` is never granted |
+| never by default | `network`, `secrets`, `ai`, `desktop.files` (except WriteText, Move and Trash through the gate's guarded file rules), `desktop.shell`, `desktop.selection`, `desktop.keyboard`, `system`, `settings.write`, `jobs`, `extensions.ownership`, `dictation`, `camera`, `ocr` | Files and links already have their own reviewed conversation tools (`tools/set.go:36`). Shell and file writes are out of the wish list. |
 
 `require` only covers capability-gated services. Services without a capability (`storage`, `logs`, `text`, `drafts`, `views`, `scheduler`, `bundle`) are open to any extension (`services/handler.go`). So the gate is **default-deny on `(service, op)`**: a table of allowed pairs, each with an effect class, and anything else answers `permission` and is journaled as refused. `Secrets` is never in the table.
 

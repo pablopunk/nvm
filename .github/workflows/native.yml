@@ -101,6 +101,7 @@ jobs:
         run: |
           (cd internal/ext/child && go generate)
           (cd internal/ai/builder && go generate)
+          (cd internal/ai/codemode && go generate)
 
       - name: Upload extension API artifacts
         if: github.event_name == 'workflow_dispatch' && inputs.refresh_api_artifacts
@@ -110,6 +111,7 @@ jobs:
           path: |
             src/native/internal/ext/child/api_symbols.go
             src/native/internal/ai/builder/reference_gen.go
+            src/native/internal/ai/codemode/*_gen.go
           if-no-files-found: error
 
       - name: Generate root table review assets

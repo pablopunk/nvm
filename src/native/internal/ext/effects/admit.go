@@ -90,6 +90,12 @@ func dispatchCheck(answer consent, req Request) error {
 	return nil
 }
 
+// QuestionFor is the question Admit asks before op acts on target. A host gate that asks the user before the call, such
+// as the built-in AI's, asks this same question and approves the effect only when Admit asks it again unchanged.
+func QuestionFor(op Op, target Target) Question {
+	return questionFor(RuleFor(op), target)
+}
+
 func questionFor(rule Rule, target Target) Question {
 	return Question{Action: rule.Action + " " + target.Label, Detail: rule.Warning, Covers: target.Covers}
 }
