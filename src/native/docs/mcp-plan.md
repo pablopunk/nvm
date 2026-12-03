@@ -1,8 +1,7 @@
 # MCP support: tool servers for the built-in AI and extensions
 
-Status: design only, nothing built. Written against `685463bec` (shortcut approvals) with open PRs #361 (AI app tools on
-shared operations) and #362 (host-owned desktop effect policy) in mind. Owner goal: "make nvm compatible with MCPs, let
-the AI configure them and so on".
+Status: design only. Written against `685463bec` with open PRs #361 (AI tools on shared operations) and #362 (desktop
+effect policy) in mind. Goal: "make nvm compatible with MCPs, let the AI configure them and so on".
 
 ## 0. Decisions in one screen
 
@@ -40,8 +39,6 @@ Layers: `platform < store, logx, safego < design < search < features < backend <
 | Startup warm-up and idle stop | jobs | `jobs/hostjobs/toolservers.go` | Scheduled host work belongs to host jobs; the feature keeps the rules. |
 | "MCP Servers" command | ext builtins | `ext/builtins/toolservers` | Built-ins dogfood the Extension API. |
 
-No code goes into `internal/app` beyond composition-root wiring.
-
 ## 2. Configuration
 
 ### 2.1 File and shape
@@ -51,27 +48,16 @@ paste or copy a whole Claude Desktop or Cursor file and so that dotfile sync of 
 machine-specific commands.
 
 ```json
-{
-  "mcpServers": {
-    "github": {
-      "command": "npx",
-      "args": ["-y", "@modelcontextprotocol/server-github"],
-      "env": { "GITHUB_PERSONAL_ACCESS_TOKEN": "${secret:github-token}" }
-    },
-    "linear": {
-      "type": "http",
-      "url": "https://mcp.linear.app/mcp",
-      "headers": { "Authorization": "Bearer ${secret:linear-token}" },
-      "disabled": true
-    }
-  }
-}
+{ "mcpServers": {
+  "github": { "command": "npx", "args": ["-y", "@modelcontextprotocol/server-github"],
+              "env": { "GITHUB_PERSONAL_ACCESS_TOKEN": "${secret:github-token}" } },
+  "linear": { "type": "http", "url": "https://mcp.linear.app/mcp",
+              "headers": { "Authorization": "Bearer ${secret:linear-token}" }, "disabled": true } } }
 ```
 
-- Accepted keys per server: `command`, `args`, `env`, `cwd`, `type` (`stdio` | `http`; `streamable-http` and `sse`
-  read as `http`, with a note that legacy SSE servers are not supported in v1), `url`, `headers`, `disabled`,
-  `alwaysAllow` (tool names, Cline's key), `timeout` (seconds per call). Unknown keys are kept on write.
-- Import also reads VS Code's `{"servers": {...}}` shape. Import never rewrites the source file.
+- Keys per server: `command`, `args`, `env`, `cwd`, `type` (`stdio` | `http`; `streamable-http` reads as `http`; legacy
+  `sse` is refused with a reason), `url`, `headers`, `disabled`, `alwaysAllow` (Cline's key), `timeout` (seconds).
+  Unknown keys are kept on write. Import also reads VS Code's `{"servers": {...}}` and never rewrites its source.
 - The server key is the stable id. It must match `^[a-z0-9-]{1,24}$` after a lower-casing slug; import proposes a slug
   for keys that do not.
 - `${secret:name}` resolves from the keychain (`platform.Keychain`, service `Nevermind MCP`, account `name`).
@@ -116,8 +102,7 @@ Conditions before merge: `govulncheck` clean, the transitive dependency list rev
 on the three OSes. The stdio transport is the SDK's IO transport over the pipes `platform.LocalPrograms` opens, so
 spawning stays behind the port and tests use the fake.
 
-Client capabilities advertised in v1: none (no `sampling`, no `roots`, no `elicitation`). A server cannot spend the
-user's AI credits or ask questions until a later phase decides how.
+Client capabilities advertised in v1: none (no `sampling`, `roots` or `elicitation`).
 
 ### 3.2 Lifecycle
 
@@ -180,8 +165,6 @@ Direct exposure costs tokens on every turn and degrades tool choice. Rule:
   ("Keep in every chat") stay direct within the budget.
 - Code mode programs reach every tool through `ctx.ToolServers().Call(...)` (section 5) under the same approval policy.
 
-Both host tools are plain `function` tools, so the backend accepts them as it accepts `run_program`.
-
 ### 4.5 Approval policy
 
 | Tool state | Interactive chat (user presence, #362) | Background (jobs, extension chats, follow-ups) |
@@ -219,9 +202,8 @@ the command against the user's `PATH`, and the question shows exactly what will 
 mcp.linear.app`. The approved call carries the config revision; a file that moved meanwhile refuses it. A model cannot
 dress up the question: the text comes from the prepared spec, never from the model's words.
 
-Why ask on add when AI-built extensions auto-enable: an MCP server is a third-party program fetched at run time
-(`npx -y …`), not code the AI wrote and the user can read, and it changes global state for every chat. This follows the
-"global state uses approval" rule. Open question 1.
+Why ask, when AI-built extensions auto-enable: a server is a third-party program fetched at run time (`npx -y …`), not
+code the AI wrote, and it changes global state for every chat. Open question 1.
 
 ### 5.2 API
 
@@ -248,9 +230,6 @@ Root command **MCP Servers** (built-in `toolservers`):
 - In a chat: approval rows as for shortcuts; "Add the GitHub MCP server" works end to end through `run_program` (or a
   later direct tool) and the row shows the prepared plan.
 
-Shortcut labels go through `shortcutLabel`; colors and radii through `internal/design`. Command-K open and dismiss
-keep focus rules from AGENTS.md.
-
 ## 6. Extensions and palette surfaces
 
 - **v1:** extensions get `ctx.ToolServers()` (5.2). Extensions are trusted code, so `Call` from an extension runs
@@ -260,9 +239,8 @@ keep focus rules from AGENTS.md.
 - **Later (phase 2):** MCP **prompts** become commands ("<server>: <prompt>"), arguments through `ctx.input.prompt`,
   output into a new chat. MCP **resources** become a search provider of items (open, copy, attach to chat). Commands
   and provider items stay separate so search does not show duplicates.
-- **Later (phase 3):** elicitation as palette prompts; sampling only with a per-server credit decision; Nevermind as an
-  MCP **server** (notes, commands, apps to Claude Code or Cursor) through the single-owner local API with an `mcp` role
-  (`docs/mygo-practices.md` A8). That is its own plan.
+- **Later (phase 3):** elicitation as palette prompts; sampling with a credit decision; Nevermind as an MCP **server**
+  through the single-owner local API with an `mcp` role (`docs/mygo-practices.md` A8), in its own plan.
 
 ## 7. Security and trust
 
@@ -277,8 +255,7 @@ keep focus rules from AGENTS.md.
   handles, no functions, no secret values; servers are addressed by opaque id. Tool arguments from the model are
   validated against the normalized schema before the call. New payload shapes get round-trip tests in
   `ext/api/roundtrip_test.go` style.
-- **Network.** Remote servers go through the platform HTTP port and egress policy; only `https`, or `http` to loopback.
-- **Bounds.** Per-call timeout, in-flight limit, result cap, stderr ring, restart budget (3.2).
+- **Network and bounds.** Platform HTTP port and egress policy; `https` only, or `http` to loopback. Limits of 3.2.
 - **Backend compatibility.** No backend change. A contract test pins that a turn with MCP tools sends only
   `type: "function"` tools and no `mcp_servers` key, so `containsUnpricedProviderTool` keeps passing and released
   clients are not affected.
@@ -319,10 +296,8 @@ diff, `-race` on the touched packages, and `mise exec -- pnpm check:changed <bas
    (status, redacted last error). Acceptance: scheduler tests with the fake clock; no start before first paint.
 8. **OAuth for remote servers** (2.4). Acceptance: flow test against an `httptest` authorization server, tokens only in
    the keychain fake, refresh on 401, sign-out removes tokens.
-9. **Phase 2 and later** (section 6), each with its own plan section and fixture.
 
-Deferred validation for every PR: packaged-app checks on macOS and Windows (real `npx` servers, keychain prompts) and a
-live remote server; record them as outstanding in each handoff.
+Deferred for every PR: packaged-app checks on macOS and Windows (real `npx` servers, keychain) and a live remote server.
 
 ## 9. Open questions for the owner
 
