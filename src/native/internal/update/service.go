@@ -66,6 +66,12 @@ func initialState(engine Engine, current string) State {
 	return State{Status: StatusIdle, CurrentVersion: current}
 }
 
+// Supported reports whether this build can update itself. A build that cannot never contacts a feed, so the app does not
+// schedule checks for it.
+func (s *Service) Supported() bool {
+	return s.engine.Enabled()
+}
+
 // State returns the current state without contacting anything.
 func (s *Service) State() State {
 	s.mu.Lock()

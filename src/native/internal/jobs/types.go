@@ -113,10 +113,10 @@ type Definition struct {
 	// is ignored, and failures back it off but never halt it. Use it for host work that a dedicated setting governs,
 	// or that has no off switch, so a generic job control cannot silently stop it.
 	AlwaysOn bool
-	Triggers      []Trigger
-	Budget        Budget
-	Backoff       Backoff
-	Halt          HaltPolicy
+	Triggers []Trigger
+	Budget   Budget
+	Backoff  Backoff
+	Halt     HaltPolicy
 	// Run does the work. It must return when ctx is done; a run that ignores ctx holds the job until it returns.
 	Run func(ctx context.Context, run Run) error
 }

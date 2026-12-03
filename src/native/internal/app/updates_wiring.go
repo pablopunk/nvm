@@ -11,14 +11,15 @@ import (
 
 	"github.com/pablopunk/nvm/native/internal/diag/analytics"
 	updatesbuiltin "github.com/pablopunk/nvm/native/internal/ext/builtins/updates"
+	"github.com/pablopunk/nvm/native/internal/jobs"
 	"github.com/pablopunk/nvm/native/internal/platform/real"
 	"github.com/pablopunk/nvm/native/internal/safego"
 	"github.com/pablopunk/nvm/native/internal/update"
 )
 
-// attachUpdater builds the update service over MyGo's signed updater and starts its schedule. A build that MyGo was not
-// stamped for reports unsupported and never contacts a feed. Every change of state refreshes the menu bar and the
-// palette on the UI thread.
+// attachUpdater builds the update service over MyGo's signed updater. Its automatic checks are the update check host
+// job, registered with the other host jobs. A build that MyGo was not stamped for reports unsupported and never contacts
+// a feed. Every change of state refreshes the menu bar and the palette on the UI thread.
 func (p *App) attachUpdater() {
 	p.updatesCtx, p.stopUpdates = context.WithCancel(context.Background())
 	p.updates = update.NewService(update.Options{
@@ -32,7 +33,21 @@ func (p *App) attachUpdater() {
 		},
 	})
 	p.updater = p.updates
-	safego.Go("updates.schedule", func(ctx context.Context) { p.updates.Run(ctx) })
+}
+
+// scheduledUpdateCheck is the update check job's work: one check of updates. A check or a download already holding the
+// updater skips the run, and a check that could not reach the feed fails it.
+func scheduledUpdateCheck(updates *update.Service) func(ctx context.Context) error {
+	return func(ctx context.Context) error {
+		state, owned := updates.CheckOwned(ctx)
+		switch {
+		case !owned:
+			return jobs.Skipped{Reason: "another update check or download is in progress"}
+		case state.Status == update.StatusFailed && state.Stage == update.StageCheck:
+			return errors.New(update.Message(state))
+		}
+		return nil
+	}
 }
 
 // checkForUpdates asks the updater off the UI thread and passes the answer to report on the UI thread.
