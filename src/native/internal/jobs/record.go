@@ -30,8 +30,10 @@ type record struct {
 	pending     *queuedRun
 	gen         *generation
 	events      map[int]*pendingEvent
-	// runToken names the run in progress; zero when none runs. cancelRun ends it when the job is continuous.
-	runToken  uint64
+	// runGen is the generation the run in progress started under, nil when none runs. A run whose generation is no
+	// longer installed is retiring: it holds the job until it returns, and its outcome is dropped. cancelRun ends the
+	// run of a continuous job.
+	runGen    *generation
 	cancelRun context.CancelFunc
 	nextAt    time.Time
 

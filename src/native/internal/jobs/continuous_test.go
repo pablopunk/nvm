@@ -44,6 +44,10 @@ type blockingRun struct {
 	cancelled chan struct{}
 	// exitAfterCancel, when set, holds a cancelled run until it is closed, as a slow watch would.
 	exitAfterCancel chan struct{}
+	// failOnCancel makes a cancelled run return its context's error, as a run that reports its cancellation does;
+	// errorOnCancel makes it return that error instead.
+	failOnCancel  bool
+	errorOnCancel error
 }
 
 func newBlockingRun() *blockingRun {
@@ -60,7 +64,10 @@ func (b *blockingRun) fn(ctx context.Context, _ Run) error {
 		if b.exitAfterCancel != nil {
 			<-b.exitAfterCancel
 		}
-		return nil
+		if b.failOnCancel {
+			return ctx.Err()
+		}
+		return b.errorOnCancel
 	}
 }
 

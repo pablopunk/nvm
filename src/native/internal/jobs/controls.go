@@ -30,8 +30,6 @@ func (s *Scheduler) SetEnabled(id string, enabled bool) error {
 	if enabled && r.halted != "" {
 		r.halted = ""
 		forgetFailureStreakLocked(r)
-	} else if !enabled {
-		endContinuousRunLocked(r)
 	}
 	s.installLocked(r)
 	s.saveLocked(r)

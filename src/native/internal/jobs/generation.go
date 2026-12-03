@@ -31,3 +31,31 @@ func (s *Scheduler) startForGeneration(id string, gen *generation, reason string
 		_ = s.startLocked(id, reason, payload, false)
 	}
 }
+
+// retiring reports whether the run in progress started under a generation that is no longer installed. The caller
+// holds s.mu.
+func (r *record) retiring() bool {
+	return r.running && r.runGen != r.gen
+}
+
+// retireLocked releases the job when a retiring run returns. Its outcome belongs to triggers that no longer exist, so
+// it touches no failure streak, halt, history or next run; the run the current generation queued meanwhile starts.
+// The caller holds s.mu.
+func (s *Scheduler) retireLocked(r *record) {
+	r.running = false
+	r.runGen = nil
+	endContinuousRunLocked(r)
+	queued := r.pending
+	r.pending = nil
+	if queued != nil {
+		s.startQueuedLocked(r, queued)
+	}
+	s.notifyLocked()
+}
+
+// startQueuedLocked starts a queued run while the generation that queued it is still installed. The caller holds s.mu.
+func (s *Scheduler) startQueuedLocked(r *record, queued *queuedRun) {
+	if queued.gen != nil && queued.gen == r.gen {
+		_ = s.startLocked(r.def.ID, queued.reason, queued.payload, false)
+	}
+}

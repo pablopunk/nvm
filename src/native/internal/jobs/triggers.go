@@ -28,14 +28,16 @@ func (s *Scheduler) installLocked(r *record) {
 	}
 }
 
-// stopLocked cancels the job's triggers, its pending events and the run queued behind the running one: all belong to
-// the generation it ends. A run in progress is not touched. The caller holds s.mu.
+// stopLocked ends the job's generation: its triggers, its pending events, the run queued behind the running one and
+// the run of a continuous job, which is cancelled. Any other run in progress goes on and retires when it returns. The
+// caller holds s.mu.
 func (s *Scheduler) stopLocked(r *record) {
 	if r.gen != nil {
 		close(r.gen.done)
 		r.gen = nil
 	}
 	r.pending = nil
+	endContinuousRunLocked(r)
 	for index, pending := range r.events {
 		close(pending.stop)
 		delete(r.events, index)

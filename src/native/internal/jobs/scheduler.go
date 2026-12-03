@@ -56,8 +56,6 @@ type Scheduler struct {
 	state   State
 	subs    map[int]chan struct{}
 	nextSub int
-	// lastRunToken numbers the runs, so a finishing run touches only the record that started it.
-	lastRunToken uint64
 }
 
 // New starts a scheduler on cfg. Triggers start when jobs are registered, and wake detection starts now.
@@ -122,7 +120,6 @@ func (s *Scheduler) Register(def Definition) error {
 	}
 	if ok {
 		r.def = def
-		endContinuousRunLocked(r)
 	} else {
 		r = newRecord(def, s.state.Jobs[def.ID])
 		s.jobs[def.ID] = r
@@ -164,7 +161,6 @@ func (s *Scheduler) Unregister(id string) {
 		return
 	}
 	s.stopLocked(r)
-	endContinuousRunLocked(r)
 	delete(s.jobs, id)
 	s.notifyLocked()
 }

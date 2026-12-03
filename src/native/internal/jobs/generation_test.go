@@ -108,3 +108,47 @@ func (h *harness) awaitQueuedRun(id string) {
 		time.Sleep(time.Millisecond)
 	}
 }
+
+func TestARetiredRunThatFailsNeitherHaltsNorBlocksItsReplacement(t *testing.T) {
+	for _, failure := range []string{"returns its context error", "returns its own error"} {
+		t.Run(failure, func(t *testing.T) {
+			h := newHarness(t)
+			run := newBlockingRun()
+			run.failOnCancel = failure == "returns its context error"
+			if !run.failOnCancel {
+				run.errorOnCancel = errors.New("cleanup failed")
+			}
+			run.exitAfterCancel = make(chan struct{})
+			def := continuousJob(run)
+			def.Halt = HaltPolicy{Failures: 1, Within: time.Hour}
+			mustRegister(t, h, def)
+			awaitSignal(t, run.started, "first run")
+
+			def.Triggers = append(def.Triggers, Trigger{Kind: TriggerEvent, Event: "restart"})
+			mustRegister(t, h, def)
+			awaitSignal(t, run.cancelled, "cancel of the old run")
+			close(run.exitAfterCancel)
+			awaitSignal(t, run.started, "the replacement's run")
+			if snap := h.jobNamed("watch"); snap.Halted != "" || snap.Consecutive != 0 || len(snap.History) != 0 || !snap.Running {
+				t.Fatalf("replacement = %+v, want it running and untouched by the retired run", snap)
+			}
+		})
+	}
+}
+
+func TestAnIntervalTickDuringARetiringRunRunsWhenItExits(t *testing.T) {
+	h := newHarness(t)
+	run := newBlockingRun()
+	run.exitAfterCancel = make(chan struct{})
+	def := continuousJob(run)
+	mustRegister(t, h, def)
+	awaitSignal(t, run.started, "first run")
+
+	def.Triggers = []Trigger{{Kind: TriggerInterval, Every: time.Hour}}
+	mustRegister(t, h, def)
+	awaitSignal(t, run.cancelled, "cancel of the old run")
+	h.advanceWhenDue(time.Hour)
+	h.awaitQueuedRun("watch")
+	close(run.exitAfterCancel)
+	awaitSignal(t, run.started, "the tick's run")
+}
