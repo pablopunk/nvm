@@ -182,6 +182,9 @@ func (s *Session) pageOfKind() *palette.View {
 		return s.filePreviewPage()
 	case api.ViewForm:
 		if s.view.Form != nil {
+			if s.view.Form.Composer {
+				return s.promptComposerPage()
+			}
 			return s.formPage()
 		}
 	case api.ViewEditor:
@@ -206,7 +209,10 @@ func (s *Session) pageOfKind() *palette.View {
 
 // listPage is the searchable list of items, with its search accessory, its loading state and its close hook.
 func (s *Session) listPage() *palette.View {
-	page := &palette.View{Title: s.view.Title, Placeholder: s.view.Placeholder, Hint: s.view.Hint}
+	page := &palette.View{
+		Title: s.view.Title, Placeholder: s.view.Placeholder, Hint: s.view.Hint,
+		ContextLine: listContextLine(s.view),
+	}
 	if s.view.Search != nil {
 		page.Providers = s.searchProviders
 	} else {

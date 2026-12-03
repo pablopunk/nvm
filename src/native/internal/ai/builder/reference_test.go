@@ -62,8 +62,9 @@ func TestReferenceNamesTheEntryPointsAndTheirContext(t *testing.T) {
 // update check that cannot be disabled, added 20. The shell, notify and apps.control capabilities that split the broad
 // system declaration, and the note that system grants them, added 220. Command.Arguments, CommandArgument, its types
 // and LaunchContext.Arguments, the typed input of `nvm run <action-id> --arg name=value`, added 848. The app.launched
-// and app.terminated triggers (AppEvent, AppEventKind, LaunchContext.AppEvents) added 673.
-const maxReferenceBytes = 63<<10 + 1536 + 1574 + 30 + 232 + 31 + 100 + 159 + 131 + 42 + 97 + 20 + 220 + 848 + 673
+// and app.terminated triggers (AppEvent, AppEventKind, LaunchContext.AppEvents) added 673. The list context line and
+// compact composer descriptions added 73.
+const maxReferenceBytes = 63<<10 + 1536 + 1574 + 30 + 232 + 31 + 100 + 159 + 131 + 42 + 97 + 20 + 220 + 848 + 673 + 73
 
 func TestReferenceStaysWithinItsSizeBudget(t *testing.T) {
 	if len(apiReference) > maxReferenceBytes {
@@ -79,8 +80,8 @@ func TestReferenceStaysWithinItsSizeBudget(t *testing.T) {
 // built-in's list, editor and window actions grew it by about 0.8 KB more. The AI Chats built-in's chat and builder
 // actions grew it to about 39 KB. The shell, notify and apps.control capabilities grew it by about 100 bytes. Command
 // arguments for `nvm run` (CommandArgument and its types) added 96, and Job.AlwaysOn 14 more on top of them. The app
-// launch and quit triggers (AppEvent, AppEventKind, LaunchContext.AppEvents) added 294.
-const maxCompactReferenceBytes = 39<<10 + 100 + 96 + 14 + 294
+// launch and quit triggers (AppEvent, AppEventKind, LaunchContext.AppEvents) added 294. View.ContextLine added 19.
+const maxCompactReferenceBytes = 39<<10 + 100 + 96 + 14 + 294 + 19
 
 func TestCompactReferenceStaysWithinItsSizeBudget(t *testing.T) {
 	if len(apiReferenceCompact) > maxCompactReferenceBytes {
