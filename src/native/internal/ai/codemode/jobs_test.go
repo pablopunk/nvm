@@ -12,16 +12,17 @@ import (
 
 // fakeJobs is the host's scheduler: one enabled job with an error, and a record of what it was asked to do.
 type fakeJobs struct {
-	mu      sync.Mutex
-	enabled bool
-	ran     int
-	cleared int
+	mu       sync.Mutex
+	enabled  bool
+	alwaysOn bool
+	ran      int
+	cleared  int
 }
 
 func (f *fakeJobs) List() []api.Job {
 	f.mu.Lock()
 	defer f.mu.Unlock()
-	return []api.Job{{ID: "host.index", Title: "Index files", Owner: api.JobOwnerHost, Enabled: f.enabled, LastError: "disk full"}}
+	return []api.Job{{ID: "host.index", Title: "Index files", Owner: api.JobOwnerHost, Enabled: f.enabled, AlwaysOn: f.alwaysOn, LastError: "disk full"}}
 }
 
 func (f *fakeJobs) Run(id string) error {
@@ -153,5 +154,24 @@ func TestListingJobsDoesNotAsk(t *testing.T) {
 	result := f.run(`return len(ctx.Jobs().List()), nil`)
 	if result.Failed || !strings.Contains(result.Text, "Result: 1") {
 		t.Fatalf("result = %+v", result)
+	}
+}
+
+// An always-on job, such as the automatic update check, cannot be turned off, so the gate refuses it without asking.
+func TestTurningAnAlwaysOnJobOffFailsWithoutAsking(t *testing.T) {
+	f, jobs := jobsFixture(t)
+	jobs.alwaysOn = true
+	f.steps.decide = allow
+	result := f.run(`return nil, ctx.Jobs().SetEnabled("host.index", false)`)
+	if !result.Failed || !strings.Contains(result.Text, "is always on and cannot be disabled") {
+		t.Fatalf("result = %+v", result)
+	}
+	for _, row := range f.steps.snapshot() {
+		if row.asked {
+			t.Fatalf("turning an always-on job off was put to the user: %+v", row)
+		}
+	}
+	if !jobs.isEnabled() {
+		t.Fatal("the always-on job was turned off")
 	}
 }

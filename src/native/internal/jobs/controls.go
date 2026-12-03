@@ -8,7 +8,8 @@ func (s *Scheduler) RunNow(id string) error {
 }
 
 // SetEnabled turns a job on or off and saves the choice. Enabling a halted job clears the halt. Turning a job off
-// stops its triggers; a run in progress finishes.
+// stops its triggers; a run in progress finishes. Enabling a job that already runs changes nothing, so its triggers
+// keep their deadlines. Turning an always-on job off fails with ErrAlwaysOn.
 func (s *Scheduler) SetEnabled(id string, enabled bool) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -18,6 +19,12 @@ func (s *Scheduler) SetEnabled(id string, enabled bool) error {
 	r, ok := s.jobs[id]
 	if !ok {
 		return ErrUnknownJob
+	}
+	if r.def.AlwaysOn && !enabled {
+		return ErrAlwaysOn
+	}
+	if enabled && r.runnable() {
+		return nil
 	}
 	r.userEnabled = &enabled
 	if enabled {

@@ -11,8 +11,9 @@ import (
 // from 5613 bytes when they left and the approval rules moved to the conversation's prompt. The clipboard history service
 // added 30: its accessor and the rule that its IDs are turn handles, less a shorter Tools rule. Its methods and types ride
 // in the capability index, as the model needs them only for clipboard requests. The palette service added 41: its reach
-// words, its accessor in the handles rule and its API's mention; its methods and types ride in the index too.
-const MaxGuidanceBytes = 4480 + 30 + 41
+// words, its accessor in the handles rule and its API's mention; its methods and types ride in the index too. Job.AlwaysOn
+// added 14, so the model can see that the update check cannot be turned off before it asks the user.
+const MaxGuidanceBytes = 4480 + 30 + 41 + 14
 
 // contract is the part of the guidance that is not the api: what a program is, what it can use, and how it ends.
 const contract = `Runs a short Go program that reads or changes the user's Nevermind data: REACH. Use it for any request about them.

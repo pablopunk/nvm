@@ -37,6 +37,9 @@ func (p *App) startJobs() {
 	if p.chats != nil {
 		p.registerHostJob(hostjobs.AIConversationCleanup(p.sweepAIConversations))
 	}
+	if p.updates != nil && p.updates.Supported() {
+		p.registerHostJob(hostjobs.UpdateCheck(scheduledUpdateCheck(p.updates)))
+	}
 	home, _ := os.UserHomeDir()
 	triggerCfg := extjobs.Config{Host: p.extensionTriggerHost, Registry: sched, Files: p.ports.FS, Home: home}
 	if p.ports.Windows != nil {

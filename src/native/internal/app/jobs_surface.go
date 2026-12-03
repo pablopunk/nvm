@@ -56,7 +56,7 @@ func (s jobsSurface) ClearError(id string) error {
 func apiJob(snap jobs.Snapshot) api.Job {
 	return api.Job{
 		ID: snap.ID, Title: snap.Title, Owner: string(snap.Owner), Scope: snap.Scope,
-		Status: string(snap.Status), Enabled: snap.Enabled, Halted: snap.Halted, Running: snap.Running,
+		Status: string(snap.Status), Enabled: snap.Enabled, AlwaysOn: snap.AlwaysOn, Halted: snap.Halted, Running: snap.Running,
 		Triggers: apiJobTriggers(snap.Triggers), Runs: snap.Runs, Failures: snap.Failures,
 		ConsecutiveFailures: snap.Consecutive, LastReason: snap.LastReason,
 		LastStartedAt: snap.LastStarted, LastFinishedAt: snap.LastFinished, LastDurationMs: snap.LastDuration.Milliseconds(),
