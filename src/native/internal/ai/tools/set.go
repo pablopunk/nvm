@@ -13,6 +13,9 @@ type Deps struct {
 	FS        platform.FS
 	Shell     platform.Shell
 	Clipboard platform.Clipboard
+	// Host answers the Extension API's host operations under HostManifest, the same operations extensions call. The
+	// app tools reach installed apps only through it, and are offered only when it is set.
+	Host HostOperations
 	// Selection is the selected text of the app the palette opened over, or nil where this computer
 	// cannot read it; read_selection is offered only when it is set.
 	Selection Selection
@@ -47,12 +50,15 @@ func allTools(deps Deps, pathGuard *guard.Guard) []agent.Tool {
 		files.search(),
 		files.read(),
 		files.list(),
-		appTools{deps: deps}.list(),
-		appTools{deps: deps}.open(),
+	}
+	if deps.Host != nil {
+		standard = append(standard, appTools{deps: deps}.list(), appTools{deps: deps}.open())
+	}
+	standard = append(standard,
 		linkTools{deps: deps}.open(),
 		clipboardTools{deps: deps}.read(),
 		clipboardTools{deps: deps}.copy(),
-	}
+	)
 	if deps.Selection != nil {
 		standard = append(standard, selectionTools{selection: deps.Selection}.read())
 	}

@@ -6,9 +6,15 @@ import (
 	"github.com/pablopunk/nvm/native/internal/store"
 )
 
-// SnapshotVersion is the schema version the index writes. A snapshot with a higher version came from a newer
-// build: the index loads nothing from it and never overwrites it.
-const SnapshotVersion = 1
+// SnapshotVersion is the version of the list the index writes. A snapshot with a higher version came from a newer
+// build: the index loads nothing from it and never overwrites it. Version 2 keeps every install by launch target;
+// version 1 kept one app per name, so its list is shown but does not count as a usable listing until a scan lands.
+// Version 0 is no saved list at all.
+const SnapshotVersion = 2
+
+// cacheDocumentSchema is the store schema of the cache file. The snapshot's own Version says what its list holds; the
+// file's JSON shape is unchanged, so the store needs no migration.
+const cacheDocumentSchema = 1
 
 // Snapshot is the persisted index: the last good app list and the first-seen state.
 type Snapshot struct {
@@ -31,8 +37,8 @@ const CacheDocumentName = "apps-cache.json"
 
 // NewCacheDocument registers the apps cache in s. The composition root calls it once per store.
 func NewCacheDocument(s *store.Store) *store.Collection[Snapshot] {
-	return store.Doc(s, CacheDocumentName, SnapshotVersion, func() Snapshot {
-		return Snapshot{Version: SnapshotVersion, FirstSeen: FirstSeen{ByID: map[string]int64{}}}
+	return store.Doc(s, CacheDocumentName, cacheDocumentSchema, func() Snapshot {
+		return Snapshot{FirstSeen: FirstSeen{ByID: map[string]int64{}}}
 	})
 }
 

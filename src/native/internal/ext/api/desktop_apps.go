@@ -21,7 +21,9 @@ type QuitResult struct {
 const MaxRunningPaths = 30
 
 // Apps lists, launches and controls applications from the host index. Every path must name an app the index lists;
-// any other path is refused, so an extension cannot act on an arbitrary binary.
+// any other path is refused, so an extension cannot act on an arbitrary binary. A path is the app's launch target as
+// the index lists it: an absolute file path, or on Windows a shell:AppsFolder item, which must match exactly. While the
+// index has no listing yet, every call that reads it fails as unavailable; ask again shortly.
 //
 // Desktop effects follow the host's execution policy, which the extension cannot change. An effect that may lose the
 // user's work, ForceQuit and QuitAll, asks the user in the palette before each call: the question names the exact
@@ -35,8 +37,11 @@ type Apps interface {
 	// index lists the app, which is the path Icon takes; it is empty otherwise.
 	Frontmost() (App, error)
 	Launch(path string) error
-	// List returns the apps the host index lists, with the time each was first seen.
+	// List returns the apps the host index lists as palette rows, one per name, with the time each was first seen,
+	// at most 500.
 	List() ([]App, error)
+	// Search returns every install whose name contains query, ignoring case, two installs of one name included, with
+	// the apps named exactly query first. It searches the whole index before it keeps at most 500.
 	Search(query string) ([]App, error)
 	Icon(path string) (dataURL string, found bool, err error)
 	// Running returns the paths among paths whose app has a live process, in request order. It asks at most

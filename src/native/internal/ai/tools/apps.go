@@ -8,13 +8,15 @@ import (
 	"strings"
 
 	"github.com/pablopunk/nvm/native/internal/ai/agent"
-	"github.com/pablopunk/nvm/native/internal/platform"
+	"github.com/pablopunk/nvm/native/internal/ext/api"
+	"github.com/pablopunk/nvm/native/internal/ext/protocol"
 )
 
 // maxListedApps bounds the app list a result carries.
 const maxListedApps = 50
 
-// appTools is the app tools over the shell port. Opening an app acts outside Nevermind, so the user allows each one.
+// appTools is the app tools over the host's desktop.apps operations, the ones extensions call. Opening an app acts
+// outside Nevermind, so the user allows each one.
 type appTools struct {
 	deps Deps
 }
@@ -39,28 +41,46 @@ type appQuery struct {
 	Query string `json:"query"`
 }
 
-func (a appTools) runList(_ context.Context, args json.RawMessage) (agent.Result, error) {
+func (a appTools) runList(ctx context.Context, args json.RawMessage) (agent.Result, error) {
 	var in appQuery
 	if err := decodeArgs(args, &in); err != nil {
 		return agent.Result{}, err
 	}
-	apps, err := a.deps.Shell.InstalledApps()
+	apps, err := a.installed(ctx, in.Query)
 	if err != nil {
 		return agent.Result{}, err
 	}
-	var lines []string
-	for _, app := range apps {
-		if in.Query == "" || strings.Contains(strings.ToLower(app.Name), strings.ToLower(in.Query)) {
-			lines = append(lines, app.Name)
-		}
-		if len(lines) == maxListedApps {
-			break
-		}
-	}
-	if len(lines) == 0 {
+	apps = apps[:min(len(apps), maxListedApps)]
+	if len(apps) == 0 {
 		return agent.Result{Text: "No installed app matches.", Outcome: "No apps"}, nil
 	}
-	return agent.Result{Text: strings.Join(lines, "\n"), Outcome: fmt.Sprintf("%d apps", len(lines))}, nil
+	return agent.Result{Text: strings.Join(appLines(apps), "\n"), Outcome: fmt.Sprintf("%d apps", len(apps))}, nil
+}
+
+// appLines names each app the way the model reads it: its name, and where it is installed when another listed app
+// shares that name, so the model can ask which one.
+func appLines(apps []api.App) []string {
+	installs := map[string]int{}
+	for _, app := range apps {
+		installs[appNameKey(app.Name)]++
+	}
+	lines := make([]string, 0, len(apps))
+	for _, app := range apps {
+		line := agent.VisiblePayload(app.Name)
+		if installs[appNameKey(app.Name)] > 1 {
+			line += " (" + agent.VisiblePayload(app.Path) + ")"
+		}
+		lines = append(lines, line)
+	}
+	return lines
+}
+
+// installed is every install the host lists whose name contains query, exact names first: the desktop.apps search an
+// extension's Apps().Search calls, which filters the whole catalog before it limits the answer.
+func (a appTools) installed(ctx context.Context, query string) ([]api.App, error) {
+	var apps []api.App
+	err := callHost(ctx, a.deps.Host, protocol.ServiceDesktopApps, protocol.OpSearch, protocol.QueryArgs{Query: query}, &apps)
+	return apps, err
 }
 
 func (a appTools) open() agent.Tool {
@@ -86,52 +106,54 @@ type appName struct {
 
 // prepareOpen resolves the call's name to one installed app before the user is asked: the question names that app and
 // where it is, the user's refusal covers that app, and the allowed call opens that same record.
-func (a appTools) prepareOpen(_ context.Context, args json.RawMessage) (agent.Prepared, error) {
-	app, err := a.resolve(args)
+func (a appTools) prepareOpen(ctx context.Context, args json.RawMessage) (agent.Prepared, error) {
+	app, err := a.resolve(ctx, args)
 	if err != nil {
 		return agent.Prepared{}, err
 	}
 	return agent.Prepared{
 		Input:  agent.VisiblePayload(app.Name) + " (" + agent.VisiblePayload(app.Path) + ")",
 		Target: "app|" + app.Path,
-		Run:    launchResolvedApp(a.deps.Shell, app),
+		Run:    a.launchResolved(app),
 	}, nil
 }
 
-// launchResolvedApp is the run that opens exactly app, the record a call resolved to.
-func launchResolvedApp(shell platform.Shell, app platform.App) agent.RunFunc {
+// launchResolved is the run that opens exactly app, the record a call resolved to.
+func (a appTools) launchResolved(app api.App) agent.RunFunc {
 	return func(ctx context.Context, _ json.RawMessage) (agent.Result, error) {
-		return launchApp(ctx, shell, app)
+		return a.launch(ctx, app)
 	}
 }
 
 func (a appTools) runOpen(ctx context.Context, args json.RawMessage) (agent.Result, error) {
-	app, err := a.resolve(args)
+	app, err := a.resolve(ctx, args)
 	if err != nil {
 		return agent.Result{}, err
 	}
-	return launchApp(ctx, a.deps.Shell, app)
+	return a.launch(ctx, app)
 }
 
 // resolve is the one installed app the call's name names.
-func (a appTools) resolve(args json.RawMessage) (platform.App, error) {
+func (a appTools) resolve(ctx context.Context, args json.RawMessage) (api.App, error) {
 	var in appName
 	if err := decodeArgs(args, &in); err != nil {
-		return platform.App{}, err
+		return api.App{}, err
 	}
-	apps, err := a.deps.Shell.InstalledApps()
+	apps, err := a.installed(ctx, appNameKey(in.Name))
 	if err != nil {
-		return platform.App{}, err
+		return api.App{}, err
 	}
 	return matchApp(apps, in.Name)
 }
 
-// launchApp opens the app record a call resolved to, unless the turn was stopped while it waited.
-func launchApp(ctx context.Context, shell platform.Shell, app platform.App) (agent.Result, error) {
+// launch opens the app record a call resolved to through the desktop.apps launch operation an extension's
+// Apps().Launch calls, which checks again that the index lists the app and admits the desktop effect. A turn stopped
+// while it waited never reaches the host.
+func (a appTools) launch(ctx context.Context, app api.App) (agent.Result, error) {
 	if err := ctx.Err(); err != nil {
 		return agent.Result{}, err
 	}
-	if err := shell.LaunchApp(app); err != nil {
+	if err := callHost(ctx, a.deps.Host, protocol.ServiceDesktopApps, protocol.OpLaunch, protocol.PathArgs{Path: app.Path}, nil); err != nil {
 		return agent.Result{}, err
 	}
 	return agent.Result{Text: "Opened " + app.Name + ".", Outcome: "Opened " + app.Name}, nil
@@ -140,9 +162,9 @@ func launchApp(ctx context.Context, shell platform.Shell, app platform.App) (age
 // matchApp returns the one app whose name equals name, ignoring case, surrounding spaces and a trailing ".app", or else
 // the one app whose name contains it. A name several apps share, exactly or in part, is refused, so the model asks for
 // the exact app instead of opening a guess.
-func matchApp(apps []platform.App, name string) (platform.App, error) {
+func matchApp(apps []api.App, name string) (api.App, error) {
 	wanted := appNameKey(name)
-	var exact, partial []platform.App
+	var exact, partial []api.App
 	for _, app := range apps {
 		key := appNameKey(app.Name)
 		switch {
@@ -158,11 +180,11 @@ func matchApp(apps []platform.App, name string) (platform.App, error) {
 	}
 	switch len(matches) {
 	case 0:
-		return platform.App{}, fmt.Errorf("no installed app is called %q", clip(name, 80))
+		return api.App{}, fmt.Errorf("no installed app is called %q", clip(name, 80))
 	case 1:
 		return matches[0], nil
 	}
-	return platform.App{}, errors.New("more than one app matches; ask for the exact name")
+	return api.App{}, errors.New("more than one app matches; ask for the exact name")
 }
 
 // appNameKey is an app name as matching reads it: lower case, without surrounding spaces or a trailing ".app".

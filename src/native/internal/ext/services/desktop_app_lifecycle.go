@@ -16,7 +16,11 @@ import (
 // AppLifecycle reads and controls the installed apps the host indexed: running state, quit, force quit, quit all and
 // hide. The apps feature implements it; a build without one answers unavailable.
 type AppLifecycle interface {
+	// IndexedApps is every installed app the host index lists, two installs of one name included.
 	IndexedApps() []appfeature.App
+	// CatalogReady is nil once IndexedApps is a usable listing, and otherwise says why it is not yet: still loading,
+	// or the scan failed. An empty listing before then means "not known", never "no apps".
+	CatalogReady() error
 	DiscoverUninstall(appPath string) appfeature.Discovery
 	TrashUninstall(snapshot appfeature.UninstallSnapshot, values map[string]bool) appfeature.TrashResult
 	TrashFolder() string
@@ -45,7 +49,10 @@ func (h *Handler) runningPaths(ctx context.Context, raw json.RawMessage) ([]stri
 	if err != nil {
 		return nil, err
 	}
-	listed := h.listedApps(args.Paths)
+	listed, err := h.listedApps(args.Paths)
+	if err != nil {
+		return nil, err
+	}
 	if err := h.admitDesktopEffect(ctx); err != nil {
 		return nil, err
 	}
@@ -152,17 +159,6 @@ func (h *Handler) lifecycle(capability platform.Capability, action string) (AppL
 	return h.deps.Apps, nil
 }
 
-// listedApps returns the indexed apps among paths. A path the index does not list is left out.
-func (h *Handler) listedApps(paths []string) []appfeature.App {
-	var out []appfeature.App
-	for _, path := range paths {
-		if app, err := h.indexedApp(path); err == nil {
-			out = append(out, featureApp(app))
-		}
-	}
-	return out
-}
-
 // lifecycleFailure reports an app action the OS refused. A script's own reason goes to the HUD and the log, as the
 // AppleScript failures of the host do. Any other failure is logged and shown with its message.
 func (h *Handler) lifecycleFailure(action string, err error) error {
@@ -212,10 +208,11 @@ func featureApp(app platform.App) appfeature.App {
 	return appfeature.App{ID: app.ID, Name: app.Name, Path: app.Path}
 }
 
+// apiApps is list as the api returns it, with the time the host first saw each app.
 func apiApps(list []appfeature.App) []api.App {
 	out := make([]api.App, 0, len(list))
 	for _, app := range list {
-		out = append(out, api.App{ID: app.ID, Name: app.Name, Path: app.Path})
+		out = append(out, api.App{ID: app.ID, Name: app.Name, Path: app.Path, FirstSeenMs: app.FirstSeenAt})
 	}
 	return out
 }

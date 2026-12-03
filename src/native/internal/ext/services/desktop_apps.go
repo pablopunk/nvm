@@ -5,9 +5,6 @@ import (
 	"encoding/base64"
 	"encoding/json"
 	"errors"
-	"fmt"
-	"path/filepath"
-	"strings"
 
 	"github.com/pablopunk/nvm/native/internal/ext/api"
 	"github.com/pablopunk/nvm/native/internal/ext/protocol"
@@ -57,59 +54,27 @@ func (h *Handler) serveDesktopApps(ctx context.Context, call protocol.ServiceCal
 	return nil, invalid("desktop.apps has no operation %q", call.Op)
 }
 
-// installedApps lists the apps the host index lists, with the time each was first seen. Without an apps lifecycle the
-// platform's own listing answers.
+// installedApps lists the installed apps as palette rows: one per name, sorted by name, at most maxListedApps.
 func (h *Handler) installedApps() ([]api.App, error) {
-	if h.deps.Apps != nil {
-		return indexedAppList(h.deps.Apps.IndexedApps()), nil
-	}
-	apps, err := h.deps.Shell.InstalledApps()
+	catalog, err := h.appCatalog()
 	if err != nil {
-		return nil, fmt.Errorf("list the installed apps: %w", err)
+		return nil, err
 	}
-	out := make([]api.App, 0, min(len(apps), maxListedApps))
-	for _, app := range apps {
-		if len(out) == maxListedApps {
-			break
-		}
-		out = append(out, api.App{ID: app.ID, Name: app.Name, Path: app.Path})
-	}
-	return out, nil
+	return apiApps(atMostListed(appfeature.DedupeAndSort(catalog))), nil
 }
 
-func indexedAppList(list []appfeature.App) []api.App {
-	out := make([]api.App, 0, min(len(list), maxListedApps))
-	for _, app := range list {
-		if len(out) == maxListedApps {
-			break
-		}
-		out = append(out, api.App{ID: app.ID, Name: app.Name, Path: app.Path, FirstSeenMs: app.FirstSeenAt})
-	}
-	return out
-}
-
+// searchApps finds, among every install the host lists, the ones whose name contains the query, exact names first;
+// only then does the listing limit apply, so no app past it is missing from a search.
 func (h *Handler) searchApps(raw json.RawMessage) ([]api.App, error) {
 	var args protocol.QueryArgs
 	if err := decodeArgs(raw, &args); err != nil {
 		return nil, err
 	}
-	apps, err := h.installedApps()
+	catalog, err := h.appCatalog()
 	if err != nil {
 		return nil, err
 	}
-	return appsNamed(apps, args.Query), nil
-}
-
-// appsNamed keeps the apps whose name contains query, ignoring case.
-func appsNamed(apps []api.App, query string) []api.App {
-	needle := strings.ToLower(strings.TrimSpace(query))
-	out := []api.App{}
-	for _, app := range apps {
-		if strings.Contains(strings.ToLower(app.Name), needle) {
-			out = append(out, app)
-		}
-	}
-	return out
+	return apiApps(atMostListed(appsNamed(catalog, args.Query))), nil
 }
 
 func (h *Handler) launchApp(ctx context.Context, raw json.RawMessage) error {
@@ -157,40 +122,4 @@ func (h *Handler) appIcon(raw json.RawMessage) (protocol.IconResult, error) {
 		return protocol.IconResult{}, nil
 	}
 	return protocol.IconResult{DataURL: "data:image/png;base64," + base64.StdEncoding.EncodeToString(png), Found: true}, nil
-}
-
-// indexedApp returns the installed app at path. Only apps the index lists can be launched or read, so an extension
-// cannot start an arbitrary binary by naming its path.
-func (h *Handler) indexedApp(path string) (platform.App, error) {
-	if !filepath.IsAbs(path) {
-		return platform.App{}, invalid("an app path must be absolute")
-	}
-	apps, err := h.indexedPlatformApps()
-	if err != nil {
-		return platform.App{}, err
-	}
-	for _, app := range apps {
-		if filepath.Clean(app.Path) == filepath.Clean(path) {
-			return app, nil
-		}
-	}
-	return platform.App{}, notFound("no installed app is at %s", path)
-}
-
-// indexedAppList is the list of apps the host index lists, as the platform's app records. Without an apps lifecycle the
-// platform's own listing answers.
-func (h *Handler) indexedPlatformApps() ([]platform.App, error) {
-	if h.deps.Apps != nil {
-		list := h.deps.Apps.IndexedApps()
-		out := make([]platform.App, 0, len(list))
-		for _, app := range list {
-			out = append(out, platform.App{ID: app.ID, Name: app.Name, Path: app.Path})
-		}
-		return out, nil
-	}
-	apps, err := h.deps.Shell.InstalledApps()
-	if err != nil {
-		return nil, fmt.Errorf("list the installed apps: %w", err)
-	}
-	return apps, nil
 }

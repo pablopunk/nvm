@@ -29,12 +29,16 @@ type lifecycleRecorder struct {
 	err     error
 	// instances is what AppInstances answers; nil answers one live process.
 	instances []appfeature.Instance
+	// catalogErr is the readiness the index reports; nil is a usable listing.
+	catalogErr error
 }
 
 // IndexedApps lists the one app the test shell lists, as the index would.
 func (r *lifecycleRecorder) IndexedApps() []appfeature.App {
 	return []appfeature.App{{Name: "Notes", ID: "com.example.notes", Path: notesApp}}
 }
+
+func (r *lifecycleRecorder) CatalogReady() error { return r.catalogErr }
 
 func (r *lifecycleRecorder) TrashFolder() string { return "" }
 

@@ -38,6 +38,8 @@ func (fixedApps) QuitAllApps() ([]appfeature.App, error) {
 
 func (fixedApps) HideApp(appfeature.App) error { return nil }
 
+func (fixedApps) CatalogReady() error { return nil }
+
 func (fixedApps) IndexedApps() []appfeature.App {
 	return []appfeature.App{{Name: "Notes", ID: "com.example.notes", Path: testpath.Abs("Applications", "Notes.app")}}
 }

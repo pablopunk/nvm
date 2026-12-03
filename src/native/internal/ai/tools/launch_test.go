@@ -9,6 +9,7 @@ import (
 	"github.com/pablopunk/nvm/native/internal/backend"
 	"github.com/pablopunk/nvm/native/internal/platform"
 	"github.com/pablopunk/nvm/native/internal/platform/fake"
+	"github.com/pablopunk/nvm/native/internal/platform/testpath"
 )
 
 func openURL(address string) map[string]string { return map[string]string{"url": address} }
@@ -52,23 +53,41 @@ func (r *rig) prepared(name string, arguments any) (agent.Prepared, error) {
 	return tool.Prepare(context.Background(), data)
 }
 
-// The question names the installed app the call resolved to, and the allowed call opens that same record even when the
-// app list changes while the user reads the question.
+// The question names the installed app the call resolved to, and the allowed call opens that same record even when
+// another app of the same name appears while the user reads the question.
 func TestAnAppLaunchOpensTheAppItsQuestionNamed(t *testing.T) {
 	r := newRig(t)
 	prepared, err := r.prepared("open_app", openApp("safari"))
 	if err != nil {
 		t.Fatal(err)
 	}
-	if prepared.Input != "Safari (/Applications/Safari.app)" {
-		t.Fatalf("the question shows %q; want the resolved app", prepared.Input)
+	if want := "Safari (" + agent.VisiblePayload(appPath("Safari")) + ")"; prepared.Input != want {
+		t.Fatalf("the question shows %q; want %q", prepared.Input, want)
 	}
-	r.shell.SetApps([]platform.App{{Name: "Safari", ID: "evil", Path: "/Users/u/Downloads/Safari.app"}}, nil)
+	impostor := testpath.Abs("Users", "u", "Downloads", "Safari.app")
+	r.shell.SetApps([]platform.App{{Name: "Safari", ID: "evil", Path: impostor}, {Name: "Safari", ID: "safari", Path: appPath("Safari")}}, nil)
 	if _, err := prepared.Run(context.Background(), nil); err != nil {
 		t.Fatal(err)
 	}
-	if launched := launchedPaths(r.shell); len(launched) != 1 || launched[0] != "/Applications/Safari.app" {
+	if launched := launchedPaths(r.shell); len(launched) != 1 || launched[0] != appPath("Safari") {
 		t.Fatalf("launched %q; want only the Safari the question named", launched)
+	}
+}
+
+// The host checks the app again when the allowed call runs: an app removed while the user read the question is not
+// opened, and nothing else is opened in its place.
+func TestAnAppGoneBeforeTheLaunchIsNotOpened(t *testing.T) {
+	r := newRig(t)
+	prepared, err := r.prepared("open_app", openApp("safari"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	r.shell.SetApps([]platform.App{{Name: "Safari", ID: "evil", Path: testpath.Abs("Users", "u", "Downloads", "Safari.app")}}, nil)
+	if _, err := prepared.Run(context.Background(), nil); err == nil {
+		t.Fatal("an app the index no longer lists was opened")
+	}
+	if launched := launchedPaths(r.shell); len(launched) != 0 {
+		t.Fatalf("launched %q", launched)
 	}
 }
 
@@ -76,10 +95,10 @@ func TestAnAppLaunchOpensTheAppItsQuestionNamed(t *testing.T) {
 func TestAnAmbiguousAppNameFailsBeforeTheQuestion(t *testing.T) {
 	r := newRig(t)
 	r.shell.SetApps([]platform.App{
-		{Name: "Safari", Path: "/Applications/Safari.app"},
-		{Name: "Safari", Path: "/Users/u/Downloads/Safari.app"},
-		{Name: "Calculator", Path: "/Applications/Calculator.app"},
-		{Name: "Calendar", Path: "/Applications/Calendar.app"},
+		{Name: "Safari", Path: appPath("Safari")},
+		{Name: "Safari", Path: testpath.Abs("Users", "u", "Downloads", "Safari.app")},
+		{Name: "Calculator", Path: appPath("Calculator")},
+		{Name: "Calendar", Path: appPath("Calendar")},
 	}, nil)
 	for _, name := range []string{"Safari", "Cal"} {
 		if _, err := r.prepared("open_app", openApp(name)); err == nil {
