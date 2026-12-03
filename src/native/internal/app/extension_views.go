@@ -9,6 +9,7 @@ import (
 	"github.com/egoist/mygo/ui"
 
 	"github.com/pablopunk/nvm/native/internal/ext/api"
+	"github.com/pablopunk/nvm/native/internal/ext/effects"
 	"github.com/pablopunk/nvm/native/internal/ext/manager"
 	"github.com/pablopunk/nvm/native/internal/features/files/thumbs"
 	"github.com/pablopunk/nvm/native/internal/palette"
@@ -67,14 +68,17 @@ func (p *App) extensionViewDeps(m *manager.Manager) extview.Deps {
 		Invoke: func(extID string, in api.Invocation, done func(api.Result, *api.Failure)) {
 			invoke(context.Background(), false, extID, in, done)
 		},
+		InvokeUserAction: func(extID string, in api.Invocation, done func(api.Result, *api.Failure)) {
+			invoke(effects.WithUserPresence(context.Background()), false, extID, in, done)
+		},
 		InvokeCommand: func(extID string, in api.Invocation, done func(api.Result, *api.Failure)) {
-			invoke(manager.WithCommandRunOrigin(context.Background(), m.ResolveCommandOrigin(extID, in.Ref.ID)), true, extID, in, done)
+			invoke(manager.WithCommandRunOrigin(effects.WithUserPresence(context.Background()), m.ResolveCommandOrigin(extID, in.Ref.ID)), true, extID, in, done)
 		},
 		InvokeCommandContext: func(ctx context.Context, extID string, in api.Invocation, done func(api.Result, *api.Failure)) {
-			invoke(manager.WithCommandRunOrigin(ctx, m.ResolveCommandOrigin(extID, in.Ref.ID)), true, extID, in, done)
+			invoke(manager.WithCommandRunOrigin(effects.WithUserPresence(ctx), m.ResolveCommandOrigin(extID, in.Ref.ID)), true, extID, in, done)
 		},
 		InvokeViewAction: func(extID string, in api.Invocation, done func(api.Result, *api.Failure)) {
-			invoke(manager.WithViewActionRunOrigin(context.Background(), m.ResolveViewActionOrigin(extID)), false, extID, in, done)
+			invoke(manager.WithViewActionRunOrigin(effects.WithUserPresence(context.Background()), m.ResolveViewActionOrigin(extID)), false, extID, in, done)
 		},
 		Load: func(extID, loader string, done func([]api.Item, *api.SnapshotEvidence, *api.Failure)) {
 			p.extCalls.Add(1)

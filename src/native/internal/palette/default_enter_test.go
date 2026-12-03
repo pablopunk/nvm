@@ -13,7 +13,7 @@ func TestDeferredEnterIsConsumedByPresentedEmptySettlement(t *testing.T) {
 	view := &View{Title: "Root"}
 	h := newHarness(t, view, true)
 	p := h.p
-	p.query = "empty"
+	p.query.setByHost("empty")
 	p.showRows(view, "empty", nil, true, false)
 	p.defaultEnter = &defaultEnterIntent{view: view, query: "empty", shows: p.shows}
 	p.recordPresentedChoice()

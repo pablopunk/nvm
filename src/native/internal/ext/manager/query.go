@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/pablopunk/nvm/native/internal/ext/api"
+	"github.com/pablopunk/nvm/native/internal/ext/effects"
 	"github.com/pablopunk/nvm/native/internal/ext/protocol"
 	"github.com/pablopunk/nvm/native/internal/ext/supervisor"
 )
@@ -238,6 +239,9 @@ func (m *Manager) runOn(ctx context.Context, id string, invocation api.Invocatio
 			m.observeRefusal(ctx)
 		}
 		return api.Result{}, refused, nil
+	}
+	if effects.LaunchIsBackground(invocation.Launch) {
+		ctx = effects.WithBackground(ctx)
 	}
 	var finish func(RunOutcome)
 	observedCtx := ctx

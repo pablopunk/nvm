@@ -87,6 +87,7 @@ const (
 	OpRunning            = "running"
 	OpQuit               = "quit"
 	OpForceQuit          = "force-quit"
+	OpForceQuittable     = "force-quittable"
 	OpQuitAll            = "quit-all"
 	OpHideApp            = "hide-app"
 	OpUninstallReview    = "uninstall-review"

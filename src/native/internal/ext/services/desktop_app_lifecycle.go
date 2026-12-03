@@ -6,6 +6,7 @@ import (
 	"errors"
 
 	"github.com/pablopunk/nvm/native/internal/ext/api"
+	"github.com/pablopunk/nvm/native/internal/ext/effects"
 	"github.com/pablopunk/nvm/native/internal/ext/protocol"
 	appfeature "github.com/pablopunk/nvm/native/internal/features/apps"
 	"github.com/pablopunk/nvm/native/internal/logx"
@@ -25,7 +26,11 @@ type AppLifecycle interface {
 	TrashFolder() string
 	RunningApps(list []appfeature.App) ([]appfeature.App, error)
 	QuitApp(app appfeature.App) (appfeature.QuitOutcome, error)
-	ForceQuitApp(app appfeature.App) (appfeature.QuitOutcome, error)
+	// AppInstances lists the live processes of app, and ForceQuitInstances ends exactly those that still run.
+	// ForceQuittableApps keeps the apps of list that have one, read from the same snapshot.
+	AppInstances(app appfeature.App) ([]appfeature.Instance, error)
+	ForceQuittableApps(list []appfeature.App) ([]appfeature.App, error)
+	ForceQuitInstances(instances []appfeature.Instance) (appfeature.QuitOutcome, error)
 	QuitAllApps() ([]appfeature.App, error)
 	HideApp(app appfeature.App) error
 }
@@ -55,17 +60,18 @@ func (h *Handler) runningPaths(ctx context.Context, raw json.RawMessage) ([]stri
 	return runningPathsInRequestOrder(args.Paths, running), nil
 }
 
-// quitApp quits or force quits one indexed app, under the desktop action rate limit.
+// quitApp quits or force quits one indexed app, under the desktop action rate limit. A force quit asks the user first,
+// about the app's live processes.
 func (h *Handler) quitApp(ctx context.Context, raw json.RawMessage, force bool) (api.QuitResult, error) {
 	var args protocol.PathArgs
 	if err := decodeArgs(raw, &args); err != nil {
 		return api.QuitResult{}, err
 	}
-	action := "quit"
+	action, capability := "quit", platform.CapabilityAppQuit
 	if force {
-		action = "force quit"
+		action, capability = "force quit", platform.CapabilityAppForceQuit
 	}
-	lifecycle, err := h.lifecycle(platform.CapabilityAppQuit, action)
+	lifecycle, err := h.lifecycle(capability, action)
 	if err != nil {
 		return api.QuitResult{}, err
 	}
@@ -76,17 +82,21 @@ func (h *Handler) quitApp(ctx context.Context, raw json.RawMessage, force bool) 
 	if !h.actions.allow() {
 		return api.QuitResult{}, rateExceeded("app actions")
 	}
-	if err := h.admitDesktopEffect(ctx); err != nil {
+	if force {
+		return h.forceQuitApp(ctx, lifecycle, app, args.Path)
+	}
+	if err := h.admitEffect(ctx, effects.OpQuitApp, appTarget(app), h.resolveAppTarget(args.Path)); err != nil {
 		return api.QuitResult{}, err
 	}
-	outcome, err := quitFunc(lifecycle, force)(featureApp(app))
+	outcome, err := lifecycle.QuitApp(featureApp(app))
 	if err != nil {
 		return api.QuitResult{}, h.lifecycleFailure(action, err)
 	}
 	return quitResultOf(outcome), nil
 }
 
-// quitAllApps asks every running app to quit. It needs apps.control on top of desktop.apps; system grants it too.
+// quitAllApps asks every running app to quit. It needs apps.control on top of desktop.apps; system grants it too. The
+// user allows each call in the palette.
 func (h *Handler) quitAllApps(ctx context.Context) ([]api.App, error) {
 	if err := h.require(api.CapabilityAppsControl); err != nil {
 		return nil, err
@@ -98,7 +108,7 @@ func (h *Handler) quitAllApps(ctx context.Context) ([]api.App, error) {
 	if !h.actions.allow() {
 		return nil, rateExceeded("app actions")
 	}
-	if err := h.admitDesktopEffect(ctx); err != nil {
+	if err := h.admitEffect(ctx, effects.OpQuitAllApps, effects.EveryRunningApp, everyRunningApp); err != nil {
 		return nil, err
 	}
 	asked, err := lifecycle.QuitAllApps()
@@ -125,7 +135,7 @@ func (h *Handler) hideApp(ctx context.Context, raw json.RawMessage) error {
 	if !h.actions.allow() {
 		return rateExceeded("app actions")
 	}
-	if err := h.admitDesktopEffect(ctx); err != nil {
+	if err := h.admitEffect(ctx, effects.OpHideApp, appTarget(app), h.resolveAppTarget(args.Path)); err != nil {
 		return err
 	}
 	if err := lifecycle.HideApp(featureApp(app)); err != nil {
@@ -175,14 +185,6 @@ func (h *Handler) lifecycleFailure(action string, err error) error {
 		return permissionDenied(reason)
 	}
 	return unavailable("%s", reason)
-}
-
-// quitFunc picks the quit or force quit of the port.
-func quitFunc(lifecycle AppLifecycle, force bool) func(appfeature.App) (appfeature.QuitOutcome, error) {
-	if force {
-		return lifecycle.ForceQuitApp
-	}
-	return lifecycle.QuitApp
 }
 
 // quitResultOf says a quit outcome in the API's terms. The app is quit when every process it had is gone, by exit or

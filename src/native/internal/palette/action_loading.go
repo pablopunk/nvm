@@ -15,7 +15,7 @@ func (p *Palette) BeginActionOutcome() func(ok bool) bool {
 		act.async = true
 	}
 	p.actionSequence++
-	sequence, view, query, shows := p.actionSequence, p.cur(), p.query, p.shows
+	sequence, view, query, shows := p.actionSequence, p.cur(), p.queryText(), p.shows
 	root := len(p.stack) == 1
 	p.actionPending = true
 	p.actionQuery = query
@@ -34,7 +34,7 @@ func (p *Palette) BeginActionOutcome() func(ok bool) bool {
 			p.search()
 		}
 		p.requestActionFrame()
-		return view == p.cur() && (!root || query == p.query) && shows == p.shows
+		return view == p.cur() && (!root || query == p.queryText()) && shows == p.shows
 	}
 }
 

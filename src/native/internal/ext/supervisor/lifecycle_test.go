@@ -20,8 +20,16 @@ func (fixedApps) QuitApp(appfeature.App) (appfeature.QuitOutcome, error) {
 	return appfeature.QuitOutcome{Found: 1, Terminated: 1}, nil
 }
 
-func (fixedApps) ForceQuitApp(appfeature.App) (appfeature.QuitOutcome, error) {
-	return appfeature.QuitOutcome{Found: 1, Killed: 1}, nil
+func (fixedApps) AppInstances(app appfeature.App) ([]appfeature.Instance, error) {
+	return []appfeature.Instance{{PID: 42, Executable: app.Path + "/Contents/MacOS/Notes", Started: "t0"}}, nil
+}
+
+func (fixedApps) ForceQuittableApps(list []appfeature.App) ([]appfeature.App, error) {
+	return list, nil
+}
+
+func (fixedApps) ForceQuitInstances(instances []appfeature.Instance) (appfeature.QuitOutcome, error) {
+	return appfeature.QuitOutcome{Found: len(instances), Killed: len(instances)}, nil
 }
 
 func (fixedApps) QuitAllApps() ([]appfeature.App, error) {
@@ -45,7 +53,8 @@ func (fixedApps) TrashUninstall(appfeature.UninstallSnapshot, map[string]bool) a
 }
 
 // TestLifecycleFixtureUsesTheAppServicesThroughTheChild runs the lifecycle fixture in its child. Each probe reads what
-// the host answered; without the declarations every probe is refused before the port is reached.
+// the host answered; without the declarations every probe is refused before the port is reached. Quit all asks the
+// user, so a search, which nobody chose, is refused.
 func TestLifecycleFixtureUsesTheAppServicesThroughTheChild(t *testing.T) {
 	rig := newServicesRig(t)
 	shell := fake.NewShell()
@@ -59,7 +68,7 @@ func TestLifecycleFixtureUsesTheAppServicesThroughTheChild(t *testing.T) {
 		"running":  "running=1",
 		"quit":     "quit was=true quit=true",
 		"hide":     "hide sent=true",
-		"quit-all": "quit-all asked=1",
+		"quit-all": "quit-all failed: Quit every running app needs your approval in the palette, so it does not run in the background",
 	}
 	for query, title := range want {
 		if got := rowTitle(t, declared, query); got != title {

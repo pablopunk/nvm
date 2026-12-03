@@ -7,6 +7,7 @@ import (
 	"github.com/egoist/mygo"
 
 	"github.com/pablopunk/nvm/native/internal/ext/api"
+	"github.com/pablopunk/nvm/native/internal/ext/effects"
 	"github.com/pablopunk/nvm/native/internal/logx"
 	"github.com/pablopunk/nvm/native/internal/menubar"
 	"github.com/pablopunk/nvm/native/internal/menubar/extitems"
@@ -120,9 +121,10 @@ func (e extensionMenuBars) MenuBarTriggers(ctx context.Context, id string) ([]ap
 	return nil, nil, errLoading
 }
 
+// Run runs the action of a menu bar item the user clicked.
 func (e extensionMenuBars) Run(ctx context.Context, id string, in api.Invocation) (api.Result, *api.Failure, error) {
 	if m := e.p.extensionManager(); m != nil {
-		return m.Run(ctx, id, in)
+		return m.Run(effects.WithUserPresence(ctx), id, in)
 	}
 	return api.Result{}, nil, errLoading
 }

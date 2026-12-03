@@ -25,9 +25,9 @@ func (s *Service) historyFor(engine agent.Engine, chat Chat) []backend.Message {
 }
 
 // startAgent begins the turn: on engine when there is one, on the native loop otherwise.
-func (s *Service) startAgent(engine agent.Engine, history []backend.Message, setup agent.Setup) *agent.Turn {
+func (s *Service) startAgent(ctx context.Context, engine agent.Engine, history []backend.Message, setup agent.Setup) *agent.Turn {
 	if engine != nil {
-		return agent.StartExternal(context.Background(), setup, engine, history)
+		return agent.StartExternal(ctx, setup, engine, history)
 	}
-	return agent.Start(context.Background(), setup, history)
+	return agent.Start(ctx, setup, history)
 }

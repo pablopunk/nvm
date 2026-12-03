@@ -16,12 +16,14 @@ type approvalChats struct {
 	waiting   bool
 	answering bool
 	sent      []string
+	typed     []bool
 	refused   []string
 	approved  []chat.Approval
 }
 
-func (c *approvalChats) Send(_, text string, _ []chat.Image) error {
+func (c *approvalChats) Send(_, text string, _ []chat.Image, typedByUser bool) error {
 	c.sent = append(c.sent, text)
+	c.typed = append(c.typed, typedByUser)
 	return nil
 }
 
