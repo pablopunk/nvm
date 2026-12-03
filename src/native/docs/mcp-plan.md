@@ -168,8 +168,10 @@ no system or environment proxy, so the host checks the real socket destination a
 - `https`, or `http` only to loopback. The address the dialer connects to must match the approved class; a public host
   that resolves to a private or loopback address is refused.
 - No redirects in v1.
-- Covers the POST of each message, the GET stream and its reconnect (`Last-Event-ID`), and the session DELETE, all to
-  the same exact target.
+- Covers the POST of each message, a response stream's reconnect (`Last-Event-ID`), and the session DELETE, all to
+  the same exact target. v1 opens no standalone GET stream: it takes no server-initiated messages.
+- Every admitted request except the session DELETE ends when its server is retired or the app quits, and a startup's
+  request also ends if the startup is cancelled before its headers arrive.
 - Caps each response body and each stream event before decoding.
 
 ### 3.4 Recheck at dispatch

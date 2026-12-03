@@ -48,7 +48,9 @@ func connectStdio(ctx context.Context, programs platform.LocalPrograms, plan Lau
 }
 
 // connectHTTP talks Streamable HTTP to the plan's exact target through a client bound to it. admit runs before every
-// request, so a retired generation sends no credential-bearing request.
+// request, so a retired generation sends no credential-bearing request. The standalone GET stream is off: v1 takes no
+// server-initiated messages, and the SDK opens and retries that stream inside Connect on a context nothing can
+// cancel until Connect returns, so a server that never answers it could hold a start past its retirement.
 func connectHTTP(ctx context.Context, port platform.ToolServerHTTP, plan LaunchPlan, credentials map[Sink]string, admit func(method string) (platform.RequestScope, error), onEnd func()) (toolSession, error) {
 	headers := map[string]string{}
 	for name, value := range plan.Headers {
@@ -61,9 +63,10 @@ func connectHTTP(ctx context.Context, port platform.ToolServerHTTP, plan LaunchP
 	}
 	client := port.Client(platform.ToolServerBinding{Target: *plan.Target, Headers: headers, Admit: admit})
 	transport := &mcp.StreamableClientTransport{
-		Endpoint:     plan.Target.URL,
-		HTTPClient:   client,
-		MaxEventSize: platform.MaxToolServerEventBytes,
+		Endpoint:             plan.Target.URL,
+		HTTPClient:           client,
+		MaxEventSize:         platform.MaxToolServerEventBytes,
+		DisableStandaloneSSE: true,
 	}
 	return connectSession(ctx, transport, nil, onEnd)
 }
