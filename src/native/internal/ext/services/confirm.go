@@ -12,10 +12,12 @@ import (
 // answer that does not come in time cancels the call.
 const ConfirmWait = 60 * time.Second
 
-// Question is what the palette asks before a destructive call runs: the extension that asked and the action.
+// Question is what the palette asks before a destructive call runs: the extension that asked and the action. Detail,
+// when set, says what the user may lose in place of the generic warning.
 type Question struct {
 	Extension string
 	Action    string
+	Detail    string
 }
 
 // ConfirmFunc shows a question in the palette and returns the user's answer. It blocks until the user answers or
@@ -36,6 +38,12 @@ type waitMark struct {
 // not confirm. The wait ends with the extension's lifetime, not the request budget, which is
 // far shorter than a person's answer.
 func (h *Handler) confirmDestructive(ctx context.Context, action string) error {
+	return h.askUser(ctx, Question{Extension: h.manifest.Identity.Title, Action: action})
+}
+
+// askUser shows question in the palette and returns nil once the user allows it.
+func (h *Handler) askUser(ctx context.Context, question Question) error {
+	action := question.Action
 	if h.closed.Load() {
 		return errHandlerClosed
 	}
@@ -50,7 +58,7 @@ func (h *Handler) confirmDestructive(ctx context.Context, action string) error {
 	}
 	waitCtx, cancel := context.WithTimeout(protocol.LifetimeOf(ctx), ConfirmWait)
 	defer cancel()
-	confirmed, err := h.deps.Confirm(waitCtx, Question{Extension: h.manifest.Identity.Title, Action: action})
+	confirmed, err := h.deps.Confirm(waitCtx, question)
 	if h.closed.Load() {
 		return errHandlerClosed
 	}

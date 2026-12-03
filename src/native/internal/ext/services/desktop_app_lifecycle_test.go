@@ -152,8 +152,10 @@ func TestQuitAndForceQuitReportTheOutcome(t *testing.T) {
 	}
 
 	port.outcome = appfeature.QuitOutcome{Found: 1, Killed: 1}
+	var asked []Question
+	h.deps.Confirm = answering(true, nil, &asked)
 	var forced api.QuitResult
-	mustDecode(t, mustOK(t, serve(t, h, protocol.ServiceDesktopApps, protocol.OpForceQuit, protocol.PathArgs{Path: notesApp})), &forced)
+	mustDecode(t, mustOK(t, serveAsUser(t, h, protocol.ServiceDesktopApps, protocol.OpForceQuit, protocol.PathArgs{Path: notesApp})), &forced)
 	if forced != (api.QuitResult{WasRunning: true, Quit: true, Killed: true}) || len(port.forced) != 1 {
 		t.Fatalf("force quit = %+v forced %v; want a kill that ended the app", forced, port.forced)
 	}
@@ -184,10 +186,11 @@ func TestQuitAllNeedsAppsControl(t *testing.T) {
 	t.Cleanup(func() { _ = h.Close() })
 	requireCode(t, serve(t, h, protocol.ServiceDesktopApps, protocol.OpQuitAll, nil), api.CodePermission, "apps.control")
 
-	system := New(Deps{Files: real.NewPorts().FS, Clock: rig.clock, DataRoot: rig.root, Logs: rig.logs, Shell: fake.NewShell(), Capabilities: platform.NewCapabilities(platform.CapabilityAppQuit), Apps: port}, manifestFor("acme.apps", api.CapabilityDesktopApps, api.CapabilitySystem))
+	var questions []Question
+	system := New(Deps{Files: real.NewPorts().FS, Clock: rig.clock, DataRoot: rig.root, Logs: rig.logs, Shell: fake.NewShell(), Capabilities: platform.NewCapabilities(platform.CapabilityAppQuit), Apps: port, Confirm: answering(true, nil, &questions)}, manifestFor("acme.apps", api.CapabilityDesktopApps, api.CapabilitySystem))
 	t.Cleanup(func() { _ = system.Close() })
 	var asked []api.App
-	mustDecode(t, mustOK(t, serve(t, system, protocol.ServiceDesktopApps, protocol.OpQuitAll, nil)), &asked)
+	mustDecode(t, mustOK(t, serveAsUser(t, system, protocol.ServiceDesktopApps, protocol.OpQuitAll, nil)), &asked)
 	if len(asked) != 1 || asked[0].Path != notesApp {
 		t.Fatalf("quit all asked %+v; want Notes", asked)
 	}
@@ -224,7 +227,9 @@ func TestScriptFailureReachesTheHUDAndTheLog(t *testing.T) {
 func TestOtherLifecycleFailureReachesTheHUDAndTheLog(t *testing.T) {
 	port := &lifecycleRecorder{err: errors.New("could not force quit Notes")}
 	h, notices, logged := lifecycleTestHandler(t, port, platform.CapabilityAppQuit)
-	_, err := h.quitApp(context.Background(), mustRaw(t, protocol.PathArgs{Path: notesApp}), true)
+	var asked []Question
+	h.deps.Confirm = answering(true, nil, &asked)
+	_, err := h.quitApp(userRunContext(), mustRaw(t, protocol.PathArgs{Path: notesApp}), true)
 	if err == nil || err.Error() != "could not force quit Notes" {
 		t.Fatalf("force quit error = %v; want the message", err)
 	}

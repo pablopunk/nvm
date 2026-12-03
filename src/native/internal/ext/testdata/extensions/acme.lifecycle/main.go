@@ -80,3 +80,34 @@ func quitAllCheck(ctx api.Context) string {
 	}
 	return fmt.Sprintf("quit-all asked=%d", len(asked))
 }
+
+// Commands offers the effects the host asks about before they run, so a developer sees the host's question in the
+// palette. The same calls from a search are refused, because nobody chose them.
+func Commands(ctx api.Context) ([]api.Command, error) {
+	return []api.Command{
+		{ID: "force-quit-notes", Title: "Force Quit Notes (fixture)"},
+		{ID: "quit-all-apps", Title: "Quit All Apps (fixture)"},
+	}, nil
+}
+
+// RunAction runs a command's effect and shows what the host answered.
+func RunAction(ctx api.Context, in api.Invocation) (api.Result, error) {
+	title := quitAllCheck(ctx)
+	if in.Ref.ID == "force-quit-notes" {
+		title = forceQuitCheck(ctx)
+	}
+	view := api.ListView("Apps lifecycle fixture", api.Item{ID: "answer", Title: title})
+	return api.Result{View: &view}, nil
+}
+
+func forceQuitCheck(ctx api.Context) string {
+	path, err := notesPath(ctx)
+	if err != nil {
+		return "force-quit failed: " + err.Error()
+	}
+	result, err := ctx.Desktop().Apps().ForceQuit(path)
+	if err != nil {
+		return "force-quit failed: " + err.Error()
+	}
+	return fmt.Sprintf("force-quit was=%t quit=%t", result.WasRunning, result.Quit)
+}

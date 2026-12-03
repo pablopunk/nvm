@@ -6,6 +6,7 @@ import (
 	"errors"
 
 	"github.com/pablopunk/nvm/native/internal/ext/api"
+	"github.com/pablopunk/nvm/native/internal/ext/effects"
 	"github.com/pablopunk/nvm/native/internal/ext/protocol"
 	appfeature "github.com/pablopunk/nvm/native/internal/features/apps"
 	"github.com/pablopunk/nvm/native/internal/logx"
@@ -51,7 +52,7 @@ func (h *Handler) runningPaths(ctx context.Context, raw json.RawMessage) ([]stri
 	return runningPathsInRequestOrder(args.Paths, running), nil
 }
 
-// quitApp quits or force quits one indexed app, under the desktop action rate limit.
+// quitApp quits or force quits one indexed app, under the desktop action rate limit. A force quit asks the user first.
 func (h *Handler) quitApp(ctx context.Context, raw json.RawMessage, force bool) (api.QuitResult, error) {
 	var args protocol.PathArgs
 	if err := decodeArgs(raw, &args); err != nil {
@@ -72,7 +73,7 @@ func (h *Handler) quitApp(ctx context.Context, raw json.RawMessage, force bool) 
 	if !h.actions.allow() {
 		return api.QuitResult{}, rateExceeded("app actions")
 	}
-	if err := h.admitDesktopEffect(ctx); err != nil {
+	if err := h.admitEffect(ctx, quitOp(force), appTarget(app), h.resolveAppTarget(args.Path)); err != nil {
 		return api.QuitResult{}, err
 	}
 	outcome, err := quitFunc(lifecycle, force)(featureApp(app))
@@ -82,7 +83,8 @@ func (h *Handler) quitApp(ctx context.Context, raw json.RawMessage, force bool) 
 	return quitResultOf(outcome), nil
 }
 
-// quitAllApps asks every running app to quit. It needs apps.control on top of desktop.apps; system grants it too.
+// quitAllApps asks every running app to quit. It needs apps.control on top of desktop.apps; system grants it too. The
+// user allows each call in the palette.
 func (h *Handler) quitAllApps(ctx context.Context) ([]api.App, error) {
 	if err := h.require(api.CapabilityAppsControl); err != nil {
 		return nil, err
@@ -94,7 +96,7 @@ func (h *Handler) quitAllApps(ctx context.Context) ([]api.App, error) {
 	if !h.actions.allow() {
 		return nil, rateExceeded("app actions")
 	}
-	if err := h.admitDesktopEffect(ctx); err != nil {
+	if err := h.admitEffect(ctx, effects.OpQuitAllApps, effects.EveryRunningApp, everyRunningApp); err != nil {
 		return nil, err
 	}
 	asked, err := lifecycle.QuitAllApps()
@@ -121,7 +123,7 @@ func (h *Handler) hideApp(ctx context.Context, raw json.RawMessage) error {
 	if !h.actions.allow() {
 		return rateExceeded("app actions")
 	}
-	if err := h.admitDesktopEffect(ctx); err != nil {
+	if err := h.admitEffect(ctx, effects.OpHideApp, appTarget(app), h.resolveAppTarget(args.Path)); err != nil {
 		return err
 	}
 	if err := lifecycle.HideApp(featureApp(app)); err != nil {
@@ -171,6 +173,14 @@ func (h *Handler) lifecycleFailure(action string, err error) error {
 		return permissionDenied(reason)
 	}
 	return unavailable("%s", reason)
+}
+
+// quitOp is the effect policy's op of a quit or a force quit.
+func quitOp(force bool) effects.Op {
+	if force {
+		return effects.OpForceQuitApp
+	}
+	return effects.OpQuitApp
 }
 
 // quitFunc picks the quit or force quit of the port.

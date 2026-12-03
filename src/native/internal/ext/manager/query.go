@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/pablopunk/nvm/native/internal/ext/api"
+	"github.com/pablopunk/nvm/native/internal/ext/effects"
 	"github.com/pablopunk/nvm/native/internal/ext/protocol"
 	"github.com/pablopunk/nvm/native/internal/ext/supervisor"
 )
@@ -233,6 +234,7 @@ func (m *Manager) run(ctx context.Context, id string, invocation api.Invocation,
 		}
 		return api.Result{}, refused, nil
 	}
+	ctx = effects.WithPresence(ctx, effects.PresenceOfLaunch(invocation.Launch))
 	var finish func(RunOutcome)
 	observedCtx := ctx
 	if m.runObserver != nil {

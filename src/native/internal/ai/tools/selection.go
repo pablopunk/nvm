@@ -92,7 +92,7 @@ func (s selectionTools) readFrom(summon selection.Summon) agent.RunFunc {
 			note = fmt.Sprintf(" (cut to the first %d characters)", maxSelectionRunes)
 		}
 		return agent.Result{
-			Text:    "Text selected in " + app + note + ":\n" + clipped,
+			Text:    agent.UntrustedContent("Text selected in "+app+note, clipped),
 			Outcome: fmt.Sprintf("Read %d characters from %s", utf8.RuneCountInString(text), app),
 		}, nil
 	}
