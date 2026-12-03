@@ -174,7 +174,7 @@ func (s *Scheduler) finish(id string, run Run, err error) {
 }
 
 // noteFailureLocked counts a failed run, starts its backoff and halts the job when the failures in the halt window
-// reach the limit.
+// reach the limit. An always-on job is never halted.
 func (s *Scheduler) noteFailureLocked(r *record, now time.Time, err error) {
 	failures, within := r.def.Halt.limits()
 	r.failures++
@@ -182,7 +182,7 @@ func (s *Scheduler) noteFailureLocked(r *record, now time.Time, err error) {
 	r.lastOutcome, r.lastError = OutcomeFailed, err.Error()
 	r.backoffUntil = now.Add(r.def.Backoff.delayAfter(r.consecutive))
 	r.failureTimes = append(prune(r.failureTimes, now, within), now)
-	if len(r.failureTimes) < failures {
+	if len(r.failureTimes) < failures || r.def.AlwaysOn {
 		return
 	}
 	r.halted = fmt.Sprintf("Stopped after %d failures within %s. Last error: %s", len(r.failureTimes), within, err)

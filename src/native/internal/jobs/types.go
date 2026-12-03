@@ -109,6 +109,10 @@ type Definition struct {
 	Scope string
 	// StartDisabled keeps the job off until the user enables it. Enabled jobs run their triggers.
 	StartDisabled bool
+	// AlwaysOn keeps a host job running whatever the job list says: SetEnabled refuses to turn it off, a saved "off"
+	// is ignored, and failures back it off but never halt it. Use it for host work that a dedicated setting governs,
+	// or that has no off switch, so a generic job control cannot silently stop it.
+	AlwaysOn bool
 	Triggers      []Trigger
 	Budget        Budget
 	Backoff       Backoff
@@ -157,6 +161,7 @@ type Snapshot struct {
 	Scope        string
 	Status       Status
 	Enabled      bool
+	AlwaysOn     bool
 	Halted       string
 	Running      bool
 	Triggers     []Trigger
@@ -177,6 +182,7 @@ type Snapshot struct {
 var (
 	ErrUnknownJob        = errors.New("jobs: no job with that id")
 	ErrDisabled          = errors.New("jobs: the job is disabled")
+	ErrAlwaysOn          = errors.New("jobs: the job is always on and cannot be disabled")
 	ErrClosed            = errors.New("jobs: the scheduler is closed")
 	ErrInvalidDefinition = errors.New("jobs: invalid definition")
 )

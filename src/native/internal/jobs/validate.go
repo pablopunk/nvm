@@ -15,6 +15,10 @@ func (d Definition) validate() error {
 		return invalid("job %s needs a run function", d.ID)
 	case d.Owner != "" && d.Owner != OwnerHost && d.Owner != OwnerExtension:
 		return invalid("job %s has unknown owner %q", d.ID, d.Owner)
+	case d.AlwaysOn && d.Owner == OwnerExtension:
+		return invalid("job %s: only host jobs may be always on", d.ID)
+	case d.AlwaysOn && d.StartDisabled:
+		return invalid("job %s cannot be always on and start disabled", d.ID)
 	case d.Budget.Timeout < 0 || d.Budget.MaxRuns < 0 || d.Budget.Window < 0:
 		return invalid("job %s has a negative budget", d.ID)
 	case d.Budget.MaxRuns > 0 && d.Budget.Window <= 0:
