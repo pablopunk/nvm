@@ -1,20 +1,52 @@
 # Nevermind brand guidelines
 
-Nevermind’s mark is an amber glass lightning bolt with a fine dot grid etched into its face.
+Nevermind’s mark is an amber lightning bolt. Large, it is etched glass; small, it is built from dots.
 
-## Bolt
+## Choosing a mark
 
-The app icon uses a broad, flat-topped bolt with an inward notch on the right and a tapered lower tip. Center it on a dark, rounded glass tile with a subtle rim. Use the same silhouette for the favicon and other small marks. At small sizes, keep the outline clear and let the etched detail recede.
+| Where | Mark |
+| --- | --- |
+| App icon, favicon, website branding | Glass bolt on a glass tile |
+| Command palette and menu bar, 16 pt and up at 2x | Dot bolt |
+| Interface marks below 16 pt, and menu bars on 1x displays | Simplified dot bolt with fewer, larger dots |
+| Large website artwork | Slim glass bolt with a pointed tip |
 
-Large website artwork can use a slimmer bolt with a pointed tip. Keep the notch and tapered lower tip recognizable across both shapes.
+Use these marks for Nevermind itself. Generic lightning icons remain available for actions and extensions, where they mean speed or automation rather than the brand.
 
-## Glass and light
+## Glass bolt
 
-Give the bolt a translucent amber face, shaded areas, and a thin, pale highlight along its edges. A warm gradient behind the bolt should be brightest close to the glass and fade outward into deep espresso. Place text where the background is dark and even enough to read comfortably.
+The app icon uses a broad, flat-topped bolt with an inward notch on the right and a tapered lower tip. Center it on a dark, rounded glass tile with a subtle rim. A faint dot grid fills the top-left and bottom-right corners of the tile and fades toward the center.
 
-## Dots
+Give the bolt a translucent amber face, shaded areas, and a thin, pale highlight along its edges. Etch a fine, regular dot grid into the face that follows its shading. At small sizes, keep the outline clear and let both dot grids recede.
 
-Use a regular grid of fine, round dots. On the bolt, the dots should look etched into the glass and follow its shading. In backgrounds, vary their size and opacity so the field thins out as it moves away from the light. Keep the background dots softer than the bolt.
+Large website artwork can use a slimmer bolt. Keep the notch and tapered tip recognizable.
+
+## Dot bolt
+
+The dot bolt is a flat, single-color mark made only of round dots. Never draw an outline around it or fill the space between its dots.
+
+It is drawn on a 32-unit square, the physical pixels of a 16 pt icon on a 2x display:
+
+| Measure | Value |
+| --- | --- |
+| Rows | 10, spaced 3 units apart |
+| Full dots | 2.5 units wide, with 0.5-unit gaps along a row |
+| Slant | Each row of the body shifts 2 units left of the row above |
+| Upper body | 4 rows of 4 dots |
+| Middle | 2 rows of 6 dots |
+| Tail | 4 rows, each 1.4 units narrower, keeping the 2-unit shift on the right edge |
+
+The bolt has 36 dots. Two smaller dots fill the tail where a full dot does not fit, and the tip ends on a full dot. Scale the whole mark together; do not change dot sizes or positions independently.
+
+In the command palette, tint it with the theme’s accent. In the menu bar, let it take the bar’s foreground color. It must stay legible on light and dark bars.
+
+The simplified dot bolt keeps the silhouette and slant at sizes where the full grid would blur. Do not scale the full grid down to replace it.
+
+## Light and backgrounds
+
+The website keeps its existing layout and dark palette. Use dots and warm light as quiet decoration behind selected sections, not as a redesign.
+
+A warm gradient behind glass artwork is brightest close to the glass and fades into deep espresso. Background dots sit on a regular grid, varying in size and opacity so the field thins out away from the light. Keep them softer than the bolt, and place text where the background is dark and even enough to read comfortably.
 
 ## Color
 
@@ -25,3 +57,5 @@ Use a regular grid of fine, round dots. On the bolt, the dots should look etched
 | Amber glass highlight | `#F8AF59` |
 | Pale edge highlight | `#FFF7D3` |
 | Text on dark artwork | `#FFF3DF` |
+
+These colors are for brand artwork. Interface marks use the app’s theme colors, and the website keeps its existing gold accent.
