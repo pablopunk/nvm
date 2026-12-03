@@ -15,10 +15,10 @@ import (
 // examples). The prompt, the guidance and the index tool together must not send more. The clipboard history service added
 // 70 (6251 bytes): ctx.Clipboard() and its turn-handle rule in the guidance (see MaxGuidanceBytes), and its name in the
 // index tool's service list. Its methods and types ride in the index. Job.AlwaysOn added 14 in the guidance. Apps and
-// windows added 141: their reach words in the prompt and the guidance (23 each), their two accessors in the index tool's
-// service list (46), and the prompt's "opening apps" and its force quit and window title questions (49). Their methods
-// and types ride in the index.
-const conversationTextBeforeTheIndexBytes = 572 + 5613 + 70 + 14 + 141
+// windows added 222: their reach words in the prompt and the guidance (23 each), their accessors in the guidance's
+// index pointer (81) and in the index tool's service list (46), and the prompt's "opening apps" and its force quit and
+// window title questions (49). Their methods and types ride in the index.
+const conversationTextBeforeTheIndexBytes = 572 + 5613 + 70 + 14 + 222
 
 // A gate service with no guide would be allowed but never advertised, and a guide with no gate service would advertise
 // calls the gate refuses.
