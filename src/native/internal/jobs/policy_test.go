@@ -106,6 +106,26 @@ func TestMergedChangedPathsAreBoundedToTheNewest(t *testing.T) {
 	}
 }
 
+// countedEvents is a payload value that merges by appending, as a bounded event list does.
+type countedEvents []string
+
+func (c countedEvents) MergeNext(next any) any {
+	later, _ := next.(countedEvents)
+	return append(append(countedEvents{}, c...), later...)
+}
+
+func TestMergePayloadsLetsAMergingValueCombineWithTheNextEvent(t *testing.T) {
+	first := Payload{"events": countedEvents{"a"}}
+	merged := mergePayloads(first, Payload{"events": countedEvents{"b"}})
+	merged = mergePayloads(merged, Payload{"events": countedEvents{"c"}})
+	if got := merged["events"].(countedEvents); len(got) != 3 || got[0] != "a" || got[2] != "c" {
+		t.Fatalf("events = %v, want a, b, c", got)
+	}
+	if got := first["events"].(countedEvents); len(got) != 1 {
+		t.Fatal("merge modified its input")
+	}
+}
+
 func TestInvalidDefinitionsAreRefusedWithTheInvalidDefinitionError(t *testing.T) {
 	bad := map[string]Definition{
 		"no id":             {Title: "T", Run: nil},

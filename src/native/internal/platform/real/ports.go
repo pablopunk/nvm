@@ -13,6 +13,7 @@ func NewPorts() platform.Ports {
 	env := processSystemEnvironment()
 	commandPort := commands{userPath: newUserPathCache()}
 	windows := newWindowManager(helper{})
+	frontmostChanges, appLifecycle := newWorkspaceWatches(windows)
 	return platform.Ports{
 		OSRelease:        newOSRelease(),
 		Clock:            realClock{},
@@ -40,7 +41,8 @@ func NewPorts() platform.Ports {
 		System:           newSystem(helper{}, shell{}, env.goos, env.home, env.user),
 		Permissions:      newPermissions(helper{}),
 		Windows:          windows,
-		FrontmostChanges: newFrontmostChanges(windows),
+		FrontmostChanges: frontmostChanges,
+		AppLifecycle:     appLifecycle,
 		Capabilities:     Capabilities(),
 		Microphone:       newMicrophone(),
 		Opus:             opusCodec{},

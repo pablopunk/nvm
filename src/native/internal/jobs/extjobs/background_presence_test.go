@@ -6,6 +6,7 @@ import (
 
 	"github.com/pablopunk/nvm/native/internal/ext/api"
 	"github.com/pablopunk/nvm/native/internal/ext/effects"
+	"github.com/pablopunk/nvm/native/internal/ext/manager"
 	"github.com/pablopunk/nvm/native/internal/ext/protocol"
 	"github.com/pablopunk/nvm/native/internal/jobs"
 )
@@ -16,7 +17,7 @@ type presenceHost struct {
 	seen chan effects.Presence
 }
 
-func (h presenceHost) RunCommand(ctx context.Context, id string, invocation api.Invocation) (api.Result, *api.Failure, error) {
+func (h presenceHost) RunCommandFor(ctx context.Context, _ manager.CommandTarget, _ api.Invocation) (api.Result, *api.Failure, error) {
 	h.seen <- effects.PresenceOf(protocol.WithRequestMethod(ctx, protocol.MethodRun))
 	return api.Result{}, nil, nil
 }

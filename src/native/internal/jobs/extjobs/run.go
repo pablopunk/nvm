@@ -8,6 +8,7 @@ import (
 
 	"github.com/pablopunk/nvm/native/internal/ext/api"
 	"github.com/pablopunk/nvm/native/internal/ext/effects"
+	"github.com/pablopunk/nvm/native/internal/ext/manager"
 	"github.com/pablopunk/nvm/native/internal/features/files"
 	"github.com/pablopunk/nvm/native/internal/jobs"
 )
@@ -36,7 +37,10 @@ func (a *Adapter) runCommand(p plan) func(context.Context, jobs.Run) error {
 		if support, ok := host.(interface{ OperationsSupported([]api.Operation) bool }); ok && !support.OperationsSupported(p.command.Requires) {
 			return jobs.Skipped{Reason: "required operation is unavailable on this system"}
 		}
-		result, failure, err := host.RunCommand(effects.WithBackground(ctx), p.extensionID, launchInvocation(p.command, run))
+		result, failure, err := host.RunCommandFor(effects.WithBackground(ctx), p.target, launchInvocation(p.command, run))
+		if errors.Is(err, manager.ErrStaleCommandTarget) {
+			return jobs.Skipped{Reason: err.Error()}
+		}
 		if err != nil {
 			return err
 		}
@@ -64,6 +68,7 @@ func launchInvocation(command api.Command, run jobs.Run) api.Invocation {
 			Event:        eventOf(run.Reason, event),
 			Files:        fileRefs(paths),
 			ChangedPaths: paths,
+			AppEvents:    launchApps(run.Payload),
 			Reason:       publicReason(run.Reason, event),
 			StartedAtMs:  run.StartedAt.UnixMilli(),
 		},

@@ -63,8 +63,8 @@ type Trigger struct {
 type Budget struct {
 	// Timeout is the longest a run may take before its context is cancelled. Zero means DefaultTimeout.
 	Timeout time.Duration
-	// MaxRuns is how many runs may start within Window. Zero means no limit; a run over the limit is skipped and
-	// recorded in the history, and it is not a failure.
+	// MaxRuns is how many runs may start within Window. Zero means no limit. A run asked for over the limit waits,
+	// with any later requests merged into it, until the window has room again; it is never dropped or a failure.
 	MaxRuns int
 	Window  time.Duration
 }
@@ -125,6 +125,10 @@ type Definition struct {
 	Budget     Budget
 	Backoff    Backoff
 	Halt       HaltPolicy
+	// Instance names what Run acts for, such as one installation of an extension; it must be comparable. Registering
+	// the job again with another Instance starts a new generation even when the schedule is the same: events queued,
+	// debounced or kept past a backoff for the old instance are dropped, and its run in progress retires.
+	Instance any
 	// Run does the work. It must return when ctx is done; a run that ignores ctx holds the job until it returns.
 	Run func(ctx context.Context, run Run) error
 }
@@ -166,15 +170,20 @@ type HistoryEntry struct {
 
 // Snapshot is a copy of one job's state for views.
 type Snapshot struct {
-	ID           string
-	Title        string
-	Owner        Owner
-	Scope        string
-	Status       Status
-	Enabled      bool
-	AlwaysOn     bool
-	Halted       string
-	Running      bool
+	ID       string
+	Title    string
+	Owner    Owner
+	Scope    string
+	Status   Status
+	Enabled  bool
+	AlwaysOn bool
+	Halted   string
+	Running  bool
+	// QueuedReason is the reason of the run that waits behind the running one, such as "event:app.launched", or
+	// empty when none waits.
+	QueuedReason string
+	// QueuedUntil is when the waiting run may start, when a backoff or the run budget holds it; zero otherwise.
+	QueuedUntil  time.Time
 	Triggers     []Trigger
 	Runs         int
 	Failures     int

@@ -14,7 +14,9 @@ import (
 // Host is the part of the extension manager the adapter uses. *manager.Manager satisfies it.
 type Host interface {
 	Commands(ctx context.Context) []manager.CommandResult
-	RunCommand(ctx context.Context, id string, invocation api.Invocation) (api.Result, *api.Failure, error)
+	// RunCommandFor runs a command on the installation that declared it, and refuses with
+	// manager.ErrStaleCommandTarget once that installation was replaced or no longer declares what the run needs.
+	RunCommandFor(ctx context.Context, target manager.CommandTarget, invocation api.Invocation) (api.Result, *api.Failure, error)
 }
 
 // Registry is the part of the scheduler the adapter uses. *jobs.Scheduler satisfies it.
@@ -41,6 +43,8 @@ const (
 const (
 	ClipboardChangedEvent = "clipboard.changed"
 	FrontmostChangedEvent = "app.frontmost.changed"
+	AppLaunchedEvent      = "app.launched"
+	AppTerminatedEvent    = "app.terminated"
 )
 
 // JobPrefix starts the ID of every job an extension command owns: "extension.<extension id>.<command id>".
@@ -55,6 +59,8 @@ type Config struct {
 	Home     string
 	// FrontmostChanges reports the app in front for app.frontmost.changed triggers. Nil disables that trigger.
 	FrontmostChanges platform.FrontmostChanges
+	// AppLifecycle reports apps that start and quit for app.launched and app.terminated triggers. Nil disables them.
+	AppLifecycle platform.AppLifecycleChanges
 	// Log receives the diagnostics of triggers the host cannot run. Nil means the process logger.
 	Log *logx.Logger
 }

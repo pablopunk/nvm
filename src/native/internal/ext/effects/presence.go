@@ -56,5 +56,6 @@ var backgroundReasons = map[string]bool{"startup": true, "interval": true, "once
 // LaunchIsBackground reports whether the launch context the host built says nobody started the run by hand, whatever
 // the caller marked. A job's run is background even when the user asked for it with Run now.
 func LaunchIsBackground(launch api.LaunchContext) bool {
-	return backgroundReasons[launch.Reason] || strings.HasPrefix(launch.Reason, "event:") || launch.Trigger != nil || launch.Refresh
+	return backgroundReasons[launch.Reason] || strings.HasPrefix(launch.Reason, "event:") || launch.Trigger != nil ||
+		launch.Refresh || len(launch.AppEvents) > 0
 }

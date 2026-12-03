@@ -14,6 +14,7 @@ import (
 // a field kept so that existing extension source still compiles. Entries can only be removed.
 var unreadFields = map[string]string{
 	"App.FirstSeenMs":                 "answer",
+	"AppEvent.AtMs":                   "answer",
 	"ChatSummary.CreatedAtMs":         "answer",
 	"ChatSummary.ExtensionFiles":      "answer",
 	"ChatSummary.UpdatedAtMs":         "answer",
@@ -31,6 +32,7 @@ var unreadFields = map[string]string{
 	"Job.LastFinishedAt":              "answer",
 	"Job.LastStartedAt":               "answer",
 	"JobTrigger.EveryMs":              "answer",
+	"LaunchContext.AppEvents":         "answer",
 	"LaunchContext.StartedAtMs":       "answer",
 	"Pagination.PageSize":             "accepted so source compiles; 1.x never read it",
 	"QuitResult.WasRunning":           "answer",

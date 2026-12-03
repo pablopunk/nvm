@@ -26,7 +26,7 @@ func TestSchedulerWithoutRunObserverCompletesAndRecordsHistory(t *testing.T) {
 	}
 }
 
-func TestSchedulerObserverAllowsNilFinishAndSkipsOverBudgetRun(t *testing.T) {
+func TestSchedulerObserverAllowsNilFinishAndHoldsAnOverBudgetRun(t *testing.T) {
 	h := newHarness(t)
 	observer := &nilFinishObserver{begun: make(chan context.Context, 2)}
 	h.sched.runObserver = observer
@@ -49,7 +49,7 @@ func TestSchedulerObserverAllowsNilFinishAndSkipsOverBudgetRun(t *testing.T) {
 	if err := h.sched.RunNow("budgeted"); err != nil {
 		t.Fatal(err)
 	}
-	awaitHistoryTest(t, h.sched, "budgeted", 2)
+	h.awaitJob("budgeted", func(s Snapshot) bool { return s.QueuedReason == ReasonManual && !s.QueuedUntil.IsZero() })
 	select {
 	case <-started:
 		t.Fatal("over-budget run invoked job body")
@@ -60,10 +60,9 @@ func TestSchedulerObserverAllowsNilFinishAndSkipsOverBudgetRun(t *testing.T) {
 		t.Fatal("over-budget run invoked observer")
 	default:
 	}
-	snapshot, found := findSnapshot(h.sched.Snapshot(), "budgeted")
-	if !found || snapshot.History[0].Outcome != OutcomeSkipped || snapshot.History[1].Outcome != OutcomeSucceeded {
-		t.Fatalf("budgeted snapshot = %+v, found %t", snapshot, found)
-	}
+	h.advanceWhenDue(time.Minute)
+	awaitSignalTest(t, started, "the over-budget run did not start once the window had room")
+	awaitHistoryTest(t, h.sched, "budgeted", 2)
 }
 
 type nilFinishObserver struct{ begun chan context.Context }
