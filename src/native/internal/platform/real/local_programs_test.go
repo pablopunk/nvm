@@ -336,3 +336,15 @@ func TestCmdShimArgumentsArriveUnchangedOrAreRefused(t *testing.T) {
 		t.Fatalf("command line = %q, %v", line, err)
 	}
 }
+
+func TestLookupsRefuseAPathThatIsNotClean(t *testing.T) {
+	for _, path := range []string{"/usr/bin/../bin", "/opt/link/..", "/usr//bin", "/usr/./bin"} {
+		lookup := programLookup{env: []string{"PATH=" + path + string(os.PathListSeparator) + "/bin"}}
+		if _, err := lookup.find("sh"); err == nil {
+			t.Errorf("find on PATH %q was not refused", path)
+		}
+		if _, err := lookup.findForEnvShebang("sh"); err == nil {
+			t.Errorf("env lookup on PATH %q was not refused", path)
+		}
+	}
+}

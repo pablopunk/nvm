@@ -42,8 +42,33 @@ type programLookup struct {
 	env []string
 }
 
+// find resolves a bare name. A PATH folder that is not clean, such as one with "..", could resolve differently once a
+// link in it changes, so the lookup is refused.
 func (l programLookup) find(name string) (string, error) {
+	if err := l.checkCleanPath(); err != nil {
+		return "", err
+	}
 	return commandPath(name, l.env)
+}
+
+func (l programLookup) checkCleanPath() error {
+	path, _ := environmentValue(l.env, "PATH")
+	for _, folder := range filepath.SplitList(path) {
+		if !isCleanFolder(folder) {
+			return fmt.Errorf("PATH holds the folder %q, which is not clean", folder)
+		}
+	}
+	return nil
+}
+
+// isCleanFolder accepts a folder that is already in its clean form, allowing one trailing separator as Windows PATHs
+// often have, and holding no "..".
+func isCleanFolder(folder string) bool {
+	trimmed := strings.TrimRight(folder, `/\`)
+	if trimmed == "" {
+		return folder == "" || filepath.Clean(folder) == folder
+	}
+	return filepath.Clean(trimmed) == trimmed && !strings.Contains(folder, "..")
 }
 
 // findForEnvShebang resolves the X of "#!/usr/bin/env X" exactly as env will: only a bare name, and only on a PATH of
@@ -54,6 +79,9 @@ func (l programLookup) findForEnvShebang(name string) (string, error) {
 	}
 	if strings.ContainsAny(name, `/\`) {
 		return "", fmt.Errorf("the env interpreter %q is neither a name nor an absolute path", name)
+	}
+	if err := l.checkCleanPath(); err != nil {
+		return "", err
 	}
 	path, _ := environmentValue(l.env, "PATH")
 	for _, folder := range filepath.SplitList(path) {

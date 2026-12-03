@@ -61,7 +61,8 @@ func (p localPrograms) lookup(ctx context.Context, plan map[string]string) progr
 // process creation admitted by the spec's gate. After the start it checks the running executable and, unless the
 // program ran from the checked handle, the files again.
 func (p localPrograms) Start(ctx context.Context, spec platform.LocalProgramSpec) (platform.LocalProgram, error) {
-	lookup := p.lookup(ctx, spec.Env)
+	env := p.environment(ctx, spec.Env)
+	lookup := programLookup{env: env}
 	opened, err := openProgram(ctx, spec.Identity.Path, lookup, 0)
 	if err != nil {
 		return nil, fmt.Errorf("%w: %v", platform.ErrProgramChanged, err)
@@ -75,7 +76,7 @@ func (p localPrograms) Start(ctx context.Context, spec platform.LocalProgramSpec
 		return nil, err
 	}
 	cmd.Dir = spec.Dir
-	cmd.Env = p.environment(ctx, spec.Env)
+	cmd.Env = env
 	cmd.WaitDelay = helperWaitDelay
 	startInOwnProcessGroup(cmd)
 	program, err := startThroughGate(spec.Gate, cmd)

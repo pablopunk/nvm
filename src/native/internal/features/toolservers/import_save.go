@@ -28,6 +28,9 @@ func (h *Host) SaveImport(ctx context.Context, preview ImportPreview) error {
 		if err := h.stageImportSecrets(preview); err != nil {
 			return err
 		}
+		if err := h.recordExpectedDestinations(preview, journal); err != nil {
+			return err
+		}
 		if err := h.deps.File.Update(func(editor *ConfigEditor) error { return writeImportedServers(editor, preview) }); err != nil {
 			return err
 		}
@@ -47,7 +50,13 @@ func (h *Host) SaveImport(ctx context.Context, preview ImportPreview) error {
 
 func (h *Host) importJournal(nonce string) ImportJournal {
 	stored, _ := h.deps.Ledger.ImportJournal(nonce)
-	journal := ImportJournal{Nonce: nonce, Committed: stored.Committed, Promoted: map[string]string{}, Activated: map[string]bool{}}
+	journal := ImportJournal{
+		Nonce: nonce, Committed: stored.Committed, Expected: map[string]string{}, Promoted: map[string]string{},
+		Activated: map[string]bool{},
+	}
+	for key, revision := range stored.Expected {
+		journal.Expected[key] = revision
+	}
 	for key, revision := range stored.Promoted {
 		journal.Promoted[key] = revision
 	}
@@ -68,10 +77,8 @@ func (h *Host) validateImport(preview ImportPreview) error {
 		if existing, taken := entries[server.ID]; taken && !sameEntry(existing, server.entry) {
 			return fmt.Errorf("%w: %q exists", ErrImportStale, server.ID)
 		}
-		for _, secret := range server.MovedSecrets {
-			if err := validSinkName(secret.Sink); err != nil {
-				return err
-			}
+		if err := validateServerSinks(server); err != nil {
+			return err
 		}
 	}
 	return h.deps.File.checkFits(func(editor *ConfigEditor) error { return writeImportedServers(editor, preview) })
@@ -121,8 +128,44 @@ func (h *Host) stageImportSecrets(preview ImportPreview) error {
 	return nil
 }
 
+// absentDestination is the expected revision of a destination item that did not exist before the commit, and
+// supersededPromotion the promoted mark of an item that changed after it, which the import leaves alone.
+const (
+	absentDestination   = "absent"
+	supersededPromotion = "superseded"
+)
+
+// recordExpectedDestinations notes, before mcp.json is written, the revision each destination item has, so a later
+// promotion can tell whether someone changed the item in between.
+func (h *Host) recordExpectedDestinations(preview ImportPreview, journal ImportJournal) error {
+	for _, server := range preview.Servers {
+		for _, secret := range server.MovedSecrets {
+			revision, err := h.destinationRevision(server.ID, secret)
+			if err != nil {
+				return err
+			}
+			journal.Expected[journalKey(server.ID, secret)] = revision
+		}
+	}
+	h.deps.Ledger.SetImportJournal(journal)
+	return nil
+}
+
+func (h *Host) destinationRevision(serverID string, secret MovedSecret) (string, error) {
+	item, err := readCredentialItem(h.deps.Keychain, keychainAccount(serverID, secret.reference()))
+	if errors.Is(err, ErrNeedsCredential) {
+		return absentDestination, nil
+	}
+	if err != nil {
+		return "", err
+	}
+	return item.Revision, nil
+}
+
 // promoteImportSecrets moves each staged item to the server's own item and records the revision it moved, then
-// drops the staged item. A secret the journal already shows as moved is never written again.
+// drops the staged item. A secret the journal already shows as moved is never written again, and an item whose
+// revision is no longer the one noted before the commit, such as one the user rotated after a failed attempt, is
+// left as it is.
 func (h *Host) promoteImportSecrets(nonce string, server ImportedServer, journal ImportJournal) error {
 	for _, secret := range server.MovedSecrets {
 		key := journalKey(server.ID, secret)
@@ -130,6 +173,16 @@ func (h *Host) promoteImportSecrets(nonce string, server ImportedServer, journal
 			continue
 		}
 		staged := stagedAccount(nonce, server.ID, secret.reference())
+		current, err := h.destinationRevision(server.ID, secret)
+		if err != nil {
+			return err
+		}
+		if current != journal.Expected[key] {
+			journal.Promoted[key] = supersededPromotion
+			h.deps.Ledger.SetImportJournal(journal)
+			_ = h.deps.Keychain.Delete(KeychainService, staged)
+			continue
+		}
 		item, err := readCredentialItem(h.deps.Keychain, staged)
 		if err != nil {
 			return err
@@ -164,5 +217,25 @@ func (h *Host) activateImportedServer(ctx context.Context, server ImportedServer
 	}
 	journal.Activated[server.ID] = true
 	h.deps.Ledger.SetImportJournal(journal)
+	return nil
+}
+
+// validateServerSinks checks every sink name of a server, literal and moved, before anything is written.
+func validateServerSinks(server ImportedServer) error {
+	for name := range server.Config.Env {
+		if err := validSinkName(Sink{Kind: SinkEnv, Name: name}); err != nil {
+			return err
+		}
+	}
+	for name := range server.Config.Headers {
+		if err := validSinkName(Sink{Kind: SinkHeader, Name: name}); err != nil {
+			return err
+		}
+	}
+	for _, secret := range server.MovedSecrets {
+		if err := validSinkName(secret.Sink); err != nil {
+			return err
+		}
+	}
 	return nil
 }

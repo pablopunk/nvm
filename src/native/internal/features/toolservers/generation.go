@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/modelcontextprotocol/go-sdk/jsonrpc"
+	"github.com/pablopunk/nvm/native/internal/platform"
 )
 
 // MaxCallsInFlight is how many calls one server runs at once; more wait for a free slot.
@@ -43,6 +44,7 @@ type generation struct {
 	timeout  time.Duration
 	ready    chan struct{}
 	slots    chan struct{}
+	aborted  chan struct{}
 
 	state         generationState
 	startCtx      context.Context
@@ -58,6 +60,7 @@ func newGeneration(host *Host, prepared preparedStart) *generation {
 	return &generation{
 		host: host, serverID: prepared.server.ID, key: prepared.key(), launch: prepared.launch, bindings: prepared.bindings,
 		timeout: prepared.server.Timeout, ready: make(chan struct{}), slots: make(chan struct{}, MaxCallsInFlight),
+		aborted:  make(chan struct{}),
 		inflight: map[int]context.CancelFunc{},
 	}
 }
@@ -104,8 +107,8 @@ func (g *generation) Enter() (func(), error) {
 	return g.host.admitLaunch(g)
 }
 
-// admitRequest asks the host to admit one HTTP request of this generation.
-func (g *generation) admitRequest(method string) error {
+// admitRequest asks the host to admit one HTTP request of this generation and returns what ends it.
+func (g *generation) admitRequest(method string) (platform.RequestScope, error) {
 	return g.host.admitRequest(g, method)
 }
 
@@ -154,6 +157,7 @@ func (g *generation) retireLocked() (teardown func()) {
 		return func() {}
 	}
 	g.state = generationRetired
+	close(g.aborted)
 	cancels := make([]context.CancelFunc, 0, len(g.inflight)+1)
 	if g.cancelStartup != nil {
 		cancels = append(cancels, g.cancelStartup)

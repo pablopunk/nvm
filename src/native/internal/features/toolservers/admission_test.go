@@ -159,11 +159,21 @@ func TestARetiredGenerationMayOnlyCloseItsSession(t *testing.T) {
 		t.Fatal(err)
 	}
 	gen := started.generation
-	if gen.admitRequest("POST") != nil || gen.admitRequest("GET") != nil {
+	admit := func(method string) error {
+		_, err := gen.admitRequest(method)
+		return err
+	}
+	if admit("POST") != nil || admit("GET") != nil {
 		t.Fatal("a live generation was refused")
 	}
+	inFlight, _ := gen.admitRequest("GET")
 	h.host.Retire("echo")
-	if !errors.Is(gen.admitRequest("POST"), ErrRetired) || !errors.Is(gen.admitRequest("GET"), ErrRetired) || gen.admitRequest("DELETE") != nil {
+	if !errors.Is(admit("POST"), ErrRetired) || !errors.Is(admit("GET"), ErrRetired) || admit("DELETE") != nil {
 		t.Fatal("a retired generation may send only the session DELETE")
+	}
+	select {
+	case <-inFlight.Abort:
+	default:
+		t.Fatal("retiring did not end a request admitted before it")
 	}
 }

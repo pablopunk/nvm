@@ -9,6 +9,7 @@ import (
 	"sync"
 	"sync/atomic"
 	"testing"
+	"time"
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 	"github.com/pablopunk/nvm/native/internal/platform/fake"
@@ -133,5 +134,61 @@ func assertOneDeleteOfTheIssuedSession(t *testing.T, seen []seenRequest, issued 
 	}
 	if deletes != 1 {
 		t.Errorf("retiring sent %d DELETEs, want exactly one", deletes)
+	}
+}
+
+// TestRetiringDuringAStalledStreamReturnsAndDeletesTheSession: the SDK opens its standalone stream on a detached
+// context; a server that never answers it cannot hold the start once the server is retired, and the session the
+// initialize response issued is deleted.
+func TestRetiringDuringAStalledStreamReturnsAndDeletesTheSession(t *testing.T) {
+	echo := newEchoServer()
+	handler := mcp.NewStreamableHTTPHandler(func(*http.Request) *mcp.Server { return echo.server("", func() {}) }, nil)
+	var mu sync.Mutex
+	issued, deleted := "", []string{}
+	streamOpened := make(chan struct{}, 1)
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch r.Method {
+		case http.MethodGet:
+			select {
+			case streamOpened <- struct{}{}:
+			default:
+			}
+			<-r.Context().Done()
+			return
+		case http.MethodDelete:
+			mu.Lock()
+			deleted = append(deleted, r.Header.Get("Mcp-Session-Id"))
+			mu.Unlock()
+		}
+		handler.ServeHTTP(w, r)
+		if id := w.Header().Get("Mcp-Session-Id"); id != "" {
+			mu.Lock()
+			if issued == "" {
+				issued = id
+			}
+			mu.Unlock()
+		}
+	}))
+	t.Cleanup(server.Close)
+	h := newHostHarness(t, `{"mcpServers": {"remote": {"type": "http", "url": "`+server.URL+`/mcp"}}}`)
+	h.host.deps.HTTP = &fake.ToolServerHTTP{Transport: server.Client().Transport}
+	h.approve("remote")
+	started := make(chan error, 1)
+	go func() {
+		_, err := h.host.Start(context.Background(), "remote")
+		started <- err
+	}()
+	<-streamOpened
+	h.host.Retire("remote")
+	select {
+	case <-started:
+	case <-time.After(10 * time.Second):
+		t.Fatal("the start hung on the stalled stream after the server was retired")
+	}
+	h.host.RetireAll()
+	mu.Lock()
+	defer mu.Unlock()
+	if issued == "" || len(deleted) != 1 || deleted[0] != issued {
+		t.Fatalf("issued %q, deleted %v; want exactly one DELETE of the issued session", issued, deleted)
 	}
 }

@@ -1,6 +1,10 @@
 package toolservers
 
-import "context"
+import (
+	"context"
+
+	"github.com/pablopunk/nvm/native/internal/platform"
+)
 
 // installGeneration is a state transition of the host, as is every function of this file: each runs under h.mu, and
 // each teardown it returns runs after the lock is released. It reuses the server's starting or ready generation of the same identity, or retires the current
@@ -81,17 +85,28 @@ func (h *Host) admitLaunch(gen *generation) (func(), error) {
 	return h.mu.Unlock, nil
 }
 
-// admitRequest admits one HTTP request of a generation. The DELETE that ends its own session is always sent.
-func (h *Host) admitRequest(gen *generation, method string) error {
+// admitRequest admits one HTTP request of a generation. The DELETE that ends its own session is always sent, under
+// its own bounded context. Every other request ends when the generation is retired or the host shuts down, and a
+// request of a starting generation also ends if the startup is cancelled before its headers arrive, such as the
+// standalone stream the SDK opens on a detached context.
+func (h *Host) admitRequest(gen *generation, method string) (platform.RequestScope, error) {
 	if method == sessionCloseMethod {
-		return nil
+		return platform.RequestScope{}, nil
 	}
 	h.mu.Lock()
 	defer h.mu.Unlock()
+	want := generationStarting
 	if gen.state == generationReady {
-		return h.admissionLocked(gen, generationReady)
+		want = generationReady
 	}
-	return h.admissionLocked(gen, generationStarting)
+	if err := h.admissionLocked(gen, want); err != nil {
+		return platform.RequestScope{}, err
+	}
+	scope := platform.RequestScope{Abort: gen.aborted}
+	if want == generationStarting {
+		scope.UntilHeaders = gen.startCtx.Done()
+	}
+	return scope, nil
 }
 
 // admissionLocked checks the live state: the host is not shutting down, the generation is the server's current one

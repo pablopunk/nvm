@@ -9,6 +9,7 @@ import (
 	"strings"
 	"sync"
 	"testing"
+	"time"
 )
 
 // recordedToolServerRequest is what a test tool server saw: the method, path, query and the lent headers.
@@ -226,11 +227,11 @@ func TestBoundClientSendsTheCanonicalRequestAndAsksAdmission(t *testing.T) {
 		t.Fatal(err)
 	}
 	admitted := true
-	client := BindToolServerClient(server.Client().Transport, ToolServerBinding{Target: target, Admit: func(string) error {
+	client := BindToolServerClient(server.Client().Transport, ToolServerBinding{Target: target, Admit: func(string) (RequestScope, error) {
 		if !admitted {
-			return ErrToolServerTargetMismatch
+			return RequestScope{}, ErrToolServerTargetMismatch
 		}
-		return nil
+		return RequestScope{}, nil
 	}})
 	req, _ := http.NewRequestWithContext(context.Background(), http.MethodGet, server.URL+"/mcp?b=2&a=1", nil)
 	req.Host = "evil.example"
@@ -246,4 +247,56 @@ func TestBoundClientSendsTheCanonicalRequestAndAsksAdmission(t *testing.T) {
 	if err := sendToolServerRequest(client, http.MethodPost, server.URL+"/mcp?a=1&b=2", nil); !errors.Is(err, ErrToolServerTargetMismatch) {
 		t.Fatalf("refused admission = %v", err)
 	}
+}
+
+// TestARequestScopeEndsAdmittedRequests: Abort cancels a request stalled before its headers and one reading its body;
+// UntilHeaders cancels only the wait for headers, never a stream that already started.
+func TestARequestScopeEndsAdmittedRequests(t *testing.T) {
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Query().Get("kind") == "stream" {
+			w.Header().Set("Content-Type", "text/event-stream")
+			w.WriteHeader(http.StatusOK)
+			w.(http.Flusher).Flush()
+		}
+		<-r.Context().Done()
+	}))
+	t.Cleanup(server.Close)
+	scoped := func(kind string, scope RequestScope) (*http.Client, string) {
+		target, err := CanonicalToolServerTarget(server.URL + "/mcp?kind=" + kind)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return BindToolServerClient(server.Client().Transport, ToolServerBinding{Target: target, Admit: func(string) (RequestScope, error) { return scope, nil }}), target.URL
+	}
+	for _, field := range []string{"abort", "until-headers"} {
+		ended := make(chan struct{})
+		scope := RequestScope{Abort: ended}
+		if field == "until-headers" {
+			scope = RequestScope{UntilHeaders: ended}
+		}
+		client, url := scoped("stall", scope)
+		result := make(chan error, 1)
+		go func() { result <- sendToolServerRequest(client, http.MethodGet, url, nil) }()
+		close(ended)
+		if err := <-result; err == nil {
+			t.Fatalf("%s: a stalled request survived its scope", field)
+		}
+	}
+	untilHeaders := make(chan struct{})
+	client, url := scoped("stream", RequestScope{UntilHeaders: untilHeaders})
+	req, _ := http.NewRequestWithContext(context.Background(), http.MethodGet, url, nil)
+	resp, err := client.Do(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	close(untilHeaders)
+	abortRead := make(chan error, 1)
+	go func() { _, err := resp.Body.Read(make([]byte, 1)); abortRead <- err }()
+	select {
+	case err := <-abortRead:
+		t.Fatalf("a started stream ended with the startup: %v", err)
+	case <-time.After(100 * time.Millisecond):
+	}
+	_ = resp.Body.Close()
+	<-abortRead
 }

@@ -2,6 +2,7 @@ package platform
 
 import (
 	"bytes"
+	"context"
 	"errors"
 	"fmt"
 	"io"
@@ -28,11 +29,20 @@ var (
 // ToolServerBinding is what one approved HTTP tool server may receive: its exact target and the headers lent to it,
 // such as a resolved credential. Admit, when set, runs before every request with its method; an error stops the
 // request before any header is lent, which is how a retired server stops sending its credential while still closing
-// its session.
+// its session. The scope it returns ends the admitted request: Abort at any time, UntilHeaders only until the
+// response headers arrive.
 type ToolServerBinding struct {
 	Target  ToolServerTarget
 	Headers map[string]string
-	Admit   func(method string) error
+	Admit   func(method string) (RequestScope, error)
+}
+
+// RequestScope is what may end one admitted request. A closed Abort cancels it, even mid-body; a closed UntilHeaders
+// cancels it only while it waits for the response headers, such as a startup that was cancelled. Nil channels never
+// close.
+type RequestScope struct {
+	Abort        <-chan struct{}
+	UntilHeaders <-chan struct{}
 }
 
 // ToolServerHTTP is the intent "talk to one approved tool server over HTTP". It is separate from HTTP (the backend)
@@ -68,29 +78,70 @@ func (t boundToolServerTransport) RoundTrip(req *http.Request) (*http.Response, 
 		closeRequestBody(req)
 		return nil, fmt.Errorf("%w: %s", ErrToolServerTargetMismatch, req.Method)
 	}
+	scope := RequestScope{}
 	if t.binding.Admit != nil {
-		if err := t.binding.Admit(req.Method); err != nil {
+		admitted, err := t.binding.Admit(req.Method)
+		if err != nil {
 			closeRequestBody(req)
 			return nil, err
 		}
+		scope = admitted
 	}
-	lent, err := canonicalToolServerRequest(req, t.binding.Target)
+	ctx, cancel := context.WithCancel(req.Context())
+	lent, err := canonicalToolServerRequest(ctx, req, t.binding.Target)
 	if err != nil {
+		cancel()
 		closeRequestBody(req)
 		return nil, err
 	}
 	for name, value := range t.binding.Headers {
 		lent.Header.Set(name, value)
 	}
+	headersArrived := make(chan struct{})
+	go endRequestWithScope(ctx, cancel, scope, headersArrived)
 	resp, err := t.base.RoundTrip(lent)
+	close(headersArrived)
 	if err != nil {
+		cancel()
 		return nil, err
 	}
 	if !isSuccessful(resp) {
+		defer cancel()
 		return bufferedErrorResponse(resp)
 	}
-	resp.Body = capToolServerBody(resp)
+	resp.Body = cancelOnClose{ReadCloser: capToolServerBody(resp), cancel: cancel}
 	return resp, nil
+}
+
+// endRequestWithScope cancels the request when its scope ends it, and returns once the request is done.
+func endRequestWithScope(ctx context.Context, cancel context.CancelFunc, scope RequestScope, headersArrived <-chan struct{}) {
+	untilHeaders := scope.UntilHeaders
+	for {
+		select {
+		case <-ctx.Done():
+			return
+		case <-scope.Abort:
+			cancel()
+			return
+		case <-untilHeaders:
+			cancel()
+			return
+		case <-headersArrived:
+			headersArrived, untilHeaders = nil, nil
+		}
+	}
+}
+
+// cancelOnClose ends the request's context when its body is closed.
+type cancelOnClose struct {
+	io.ReadCloser
+	cancel context.CancelFunc
+}
+
+func (b cancelOnClose) Close() error {
+	err := b.ReadCloser.Close()
+	b.cancel()
+	return err
 }
 
 func closeRequestBody(req *http.Request) {
@@ -101,12 +152,12 @@ func closeRequestBody(req *http.Request) {
 
 // canonicalToolServerRequest is req sent to exactly the validated target: its canonical URL, and the Host header that
 // URL implies rather than any override.
-func canonicalToolServerRequest(req *http.Request, target ToolServerTarget) (*http.Request, error) {
+func canonicalToolServerRequest(ctx context.Context, req *http.Request, target ToolServerTarget) (*http.Request, error) {
 	canonical, err := url.Parse(target.URL)
 	if err != nil {
 		return nil, err
 	}
-	lent := req.Clone(req.Context())
+	lent := req.Clone(ctx)
 	lent.URL = canonical
 	lent.Host = ""
 	return lent, nil

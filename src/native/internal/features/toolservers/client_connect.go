@@ -49,7 +49,7 @@ func connectStdio(ctx context.Context, programs platform.LocalPrograms, plan Lau
 
 // connectHTTP talks Streamable HTTP to the plan's exact target through a client bound to it. admit runs before every
 // request, so a retired generation sends no credential-bearing request.
-func connectHTTP(ctx context.Context, port platform.ToolServerHTTP, plan LaunchPlan, credentials map[Sink]string, admit func(method string) error, onEnd func()) (toolSession, error) {
+func connectHTTP(ctx context.Context, port platform.ToolServerHTTP, plan LaunchPlan, credentials map[Sink]string, admit func(method string) (platform.RequestScope, error), onEnd func()) (toolSession, error) {
 	headers := map[string]string{}
 	for name, value := range plan.Headers {
 		headers[name] = value

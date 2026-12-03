@@ -339,6 +339,7 @@ func TestARetriedImportNeverOverwritesARotatedSecret(t *testing.T) {
 func TestImportValidatesSinksAndSizeBeforeAnyWrite(t *testing.T) {
 	sources := map[string]error{
 		`{"mcpServers": {"bad": {"type": "http", "url": "https://mcp.example.com/mcp", "headers": {"Bad Header-Token": "literal"}}}}`:                ErrInvalidConfig,
+		`{"mcpServers": {"plain": {"type": "http", "url": "https://mcp.example.com/mcp", "headers": {"X Team": "core", "Api-Token": "literal"}}}}`:   ErrInvalidConfig,
 		`{"mcpServers": {"big": {"command": "echo-mcp", "env": {"BIG_TOKEN": "literal"}, "args": ["` + strings.Repeat("a", MaxConfigBytes) + `"]}}}`: ErrConfigTooLarge,
 	}
 	for source, want := range sources {
@@ -357,5 +358,32 @@ func TestImportValidatesSinksAndSizeBeforeAnyWrite(t *testing.T) {
 		if _, err := h.keychain.Get(KeychainService, stagedAccount(preview.nonce, preview.Servers[0].ID, preview.Servers[0].MovedSecrets[0].reference())); err == nil {
 			t.Fatal("a secret was staged before validation")
 		}
+	}
+}
+
+// TestAnImportRetryLeavesASecretRotatedAfterAFailedPromotion: the promotion fails after mcp.json was written; the user
+// then sets the secret; the retry sees that the item is no longer what it was before the commit and keeps the user's
+// value.
+func TestAnImportRetryLeavesASecretRotatedAfterAFailedPromotion(t *testing.T) {
+	h := newHostHarness(t, `{}`)
+	ctx := context.Background()
+	preview, err := PreviewImport(ctx, h.programs, ImportClaudeDesktop, []byte(`{"mcpServers": {"gh": {"command": "echo-mcp", "env": {"GH_TOKEN": "imported"}}}}`), Config{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	h.host.deps.Keychain = &failingSetKeychain{Keychain: h.keychain, failAt: 2}
+	if err := h.host.SaveImport(ctx, preview); err == nil {
+		t.Fatal("the promotion did not fail")
+	}
+	slot := movedSlot(t, preview, "gh")
+	if err := StoreCredential(h.keychain, h.ledger, h.plan("gh"), Sink{Kind: SinkEnv, Name: "GH_TOKEN"}, Reference{Kind: ReferenceSecret, Name: slot}, []byte("set-by-user")); err != nil {
+		t.Fatal(err)
+	}
+	h.host.deps.Keychain = h.keychain
+	if err := h.host.SaveImport(ctx, preview); err != nil {
+		t.Fatalf("retry = %v", err)
+	}
+	if item, err := readCredentialItem(h.keychain, "gh/"+slot); err != nil || item.Value != "set-by-user" {
+		t.Fatalf("item after the retry = %+v, %v; want the user's value kept", item, err)
 	}
 }

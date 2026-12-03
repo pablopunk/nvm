@@ -46,10 +46,12 @@ type Ledger interface {
 	SetImportJournal(journal ImportJournal)
 }
 
-// ImportJournal is the progress of one import save, so a retry resumes where an attempt stopped: whether mcp.json was
-// written, which secret each sink's item was promoted to (by revision), and which servers were activated.
+// ImportJournal is the progress of one import save, so a retry resumes where an attempt stopped: the revision each
+// destination item had before mcp.json was written (or that it was absent), whether mcp.json was written, which
+// revision each item was promoted to, and which servers were activated.
 type ImportJournal struct {
 	Nonce     string            `json:"nonce"`
+	Expected  map[string]string `json:"expected"`
 	Committed bool              `json:"committed"`
 	Promoted  map[string]string `json:"promoted"`
 	Activated map[string]bool   `json:"activated"`
