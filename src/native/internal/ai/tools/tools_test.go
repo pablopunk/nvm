@@ -9,12 +9,16 @@ import (
 
 	"github.com/pablopunk/nvm/native/internal/ai/agent"
 	"github.com/pablopunk/nvm/native/internal/backend"
+	"github.com/pablopunk/nvm/native/internal/ext/services"
 	"github.com/pablopunk/nvm/native/internal/platform"
 	"github.com/pablopunk/nvm/native/internal/platform/fake"
 	"github.com/pablopunk/nvm/native/internal/platform/testpath"
 )
 
 var home = testpath.Abs("home", "u")
+
+// appPath is where the rig's app named name is installed: an absolute path on every OS, as the host's app index needs.
+func appPath(name string) string { return testpath.Abs("Applications", name+".app") }
 
 // rig is the conversation's tools over fake ports, with a home folder that holds a few files.
 type rig struct {
@@ -35,12 +39,13 @@ func newRig(t *testing.T) *rig {
 	r.fs.Seed(filepath.Join(home, "project", "readme.md"), []byte("# project"))
 	r.fs.Seed(testpath.Abs("etc", "hosts"), []byte("127.0.0.1 localhost"))
 	r.shell.SetApps([]platform.App{
-		{Name: "Calculator", ID: "calc", Path: "/Applications/Calculator.app"},
-		{Name: "Calendar", ID: "cal", Path: "/Applications/Calendar.app"},
-		{Name: "Safari", ID: "safari", Path: "/Applications/Safari.app"},
+		{Name: "Calculator", ID: "calc", Path: appPath("Calculator")},
+		{Name: "Calendar", ID: "cal", Path: appPath("Calendar")},
+		{Name: "Safari", ID: "safari", Path: appPath("Safari")},
 	}, nil)
 	set, err := Standard(Deps{
 		Home: home, FS: r.fs, Shell: r.shell, Clipboard: r.clip,
+		Host: services.New(services.Deps{Clock: fake.NewClock(), Shell: r.shell}, HostManifest()),
 		Canonicalize: func(path string) (string, error) {
 			if r.fs == nil {
 				return path, nil

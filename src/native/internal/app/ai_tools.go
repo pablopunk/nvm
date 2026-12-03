@@ -7,6 +7,7 @@ import (
 
 	"github.com/pablopunk/nvm/native/internal/ai/chat"
 	"github.com/pablopunk/nvm/native/internal/ai/tools"
+	"github.com/pablopunk/nvm/native/internal/ext/services"
 )
 
 // chatToolset is the tools a conversation may call, over the app's ports and bounded to the home folder. A home folder
@@ -22,6 +23,7 @@ func (p *App) chatToolset() chat.Toolset {
 		FS:           p.ports.FS,
 		Shell:        p.ports.Shell,
 		Clipboard:    p.ports.Clipboard,
+		Host:         p.chatHostOperations(),
 		Selection:    p.aiSelection(),
 		Screen:       p.aiScreen(),
 		Canonicalize: filepath.EvalSymlinks,
@@ -32,4 +34,14 @@ func (p *App) chatToolset() chat.Toolset {
 		return chat.Toolset{}
 	}
 	return chat.Toolset{Registry: set.Tools, Policy: set.Policy}
+}
+
+// chatHostOperations answers the conversation tools' host operations through the same extension services, app index and
+// desktop admission an extension's call meets, under the tools' own fixed manifest.
+func (p *App) chatHostOperations() tools.HostOperations {
+	deps := services.Deps{Clock: p.ports.Clock, Shell: p.ports.Shell, OS: p.goos}
+	if p.appsvc != nil {
+		deps.Apps = p.appsvc
+	}
+	return services.New(deps, tools.HostManifest())
 }
