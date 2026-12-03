@@ -59,7 +59,7 @@ func TestAStaleRetryNeitherRunsTheJobNorClearsTheNewRetry(t *testing.T) {
 	current := h.installedGeneration("watch")
 	h.sched.startForGeneration("watch", stale, ReasonRetry, nil)
 	h.sched.mu.Lock()
-	armed := current.retryArmed
+	armed := h.sched.jobs["watch"].attemptStop != nil
 	h.sched.mu.Unlock()
 	if !armed || current == stale {
 		t.Fatalf("new generation retry armed %v; generations equal %v", armed, current == stale)

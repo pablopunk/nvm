@@ -86,6 +86,9 @@ func capabilitiesFor(goos string, getenv func(string) string, hasTool func(strin
 	if frontmostAppCapable(goos, getenv, hasTool) {
 		supported = append(supported, platform.CapabilityFrontmostApp)
 	}
+	if appLifecycleCapable(goos) {
+		supported = append(supported, platform.CapabilityAppLifecycle)
+	}
 	env := processSystemEnvironment()
 	env.goos = goos
 	env.installed = hasTool
@@ -173,6 +176,13 @@ func frontmostAppCapable(goos string, getenv func(string) string, hasTool func(s
 		return windowManagementCapable(goos, getenv, hasTool)
 	}
 	return false
+}
+
+// appLifecycleCapable reports whether apps can be followed as they start and quit: macOS posts workspace events for
+// both. Linux and Windows have no event for it in this build, and a process-list poll would report helpers and
+// short-lived tools as apps, so they omit it.
+func appLifecycleCapable(goos string) bool {
+	return goos == "darwin"
 }
 
 // keyPressApartFromRepeatCapable reports whether a key event says it repeats a key held down: macOS and Windows mark

@@ -140,6 +140,7 @@ type runtimeTarget struct {
 	id            string
 	title         string
 	commandTitles map[string]string
+	capabilities  []api.Capability
 	runtime       runner
 	origin        any
 }
@@ -162,7 +163,7 @@ func (m *Manager) targetsFor(method string) ([]runtimeTarget, supervisor.Budget)
 
 // runtimeTargetOfLocked is the call target of an entry's runtime. The caller holds m.mu.
 func runtimeTargetOfLocked(e *entry) runtimeTarget {
-	return runtimeTarget{id: e.bundle.Manifest.ID, title: e.bundle.Manifest.Title, commandTitles: e.bundle.Manifest.CommandTitles, runtime: e.runtime, origin: snapshotIdentityLocked(e)}
+	return runtimeTarget{id: e.bundle.Manifest.ID, title: e.bundle.Manifest.Title, commandTitles: e.bundle.Manifest.CommandTitles, capabilities: e.bundle.Manifest.Capabilities, runtime: e.runtime, origin: snapshotIdentityLocked(e)}
 }
 
 // offersMethod is true, for one consistent read of a runtime, when a running child declares the method, and when the runtime is not running at all: then the
@@ -225,6 +226,11 @@ func (m *Manager) RunCommand(ctx context.Context, id string, invocation api.Invo
 }
 
 func (m *Manager) run(ctx context.Context, id string, invocation api.Invocation, command bool) (api.Result, *api.Failure, error) {
+	return m.runOn(ctx, id, invocation, command, nil)
+}
+
+// runOn is run on the runtime of the entry admit accepts, checked under the manager lock; a nil admit accepts any.
+func (m *Manager) runOn(ctx context.Context, id string, invocation api.Invocation, command bool, admit func(*entry) error) (api.Result, *api.Failure, error) {
 	ctx = withArgumentsOutcomeOf(ctx, invocation)
 	if refused := m.refuseBeforeAdmission(ctx, id, invocation, command); refused != nil {
 		protocol.ReportArgumentsEnded(ctx, refused)
@@ -242,7 +248,7 @@ func (m *Manager) run(ctx context.Context, id string, invocation api.Invocation,
 	if finish != nil {
 		defer func() { finish(outcome) }()
 	}
-	runtime, err := m.runtimeFor(id)
+	runtime, err := m.admittedRuntimeFor(id, admit)
 	if unsupported := (*UnsupportedPlatformError)(nil); errors.As(err, &unsupported) {
 		failure := &api.Failure{Code: api.CodeUnsupported, Message: unsupported.Error()}
 		protocol.ReportArgumentsEnded(ctx, failure)
@@ -316,11 +322,21 @@ func runOutcomeForFailure(failure *api.Failure) RunOutcome {
 }
 
 func (m *Manager) runtimeFor(id string) (runner, error) {
+	return m.admittedRuntimeFor(id, nil)
+}
+
+// admittedRuntimeFor is runtimeFor for an entry admit accepts under the same lock; a nil admit accepts any.
+func (m *Manager) admittedRuntimeFor(id string, admit func(*entry) error) (runner, error) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	e, err := m.findLocked(id)
 	if err != nil {
 		return nil, err
+	}
+	if admit != nil {
+		if err := admit(e); err != nil {
+			return nil, err
+		}
 	}
 	if e.runtime == nil {
 		return nil, ErrUnknownExtension

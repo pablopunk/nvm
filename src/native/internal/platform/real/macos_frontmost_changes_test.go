@@ -36,20 +36,22 @@ func TestMacWatchRunsTheHelperSubcommandAndReportsItsFrontmostRecords(t *testing
 		for _, text := range []string{
 			`{"type":"frontmost","pid":1,"bundleId":"a"}`,
 			`{"type":"future-record"}`,
+			`{"type":"launched","pid":3,"bundleId":"c"}`,
 			`{"type":"frontmost","pid":2,"bundleId":"b"}`,
 		} {
 			line([]byte(text))
 		}
 		return errHelperStreamEnded
 	}
+	shared := newSharedHelperStream("/helper", workspaceWatchArgs, stream, isFrontmostRecord)
 	var seen []string
-	err := macFrontmostChanges{binary: "/helper", stream: stream}.Watch(context.Background(), func(app platform.WindowApp) {
+	err := macFrontmostChanges{subscribe: shared.Subscribe}.Watch(context.Background(), func(app platform.WindowApp) {
 		seen = append(seen, app.BundleID)
 	})
 	if err != errHelperStreamEnded {
 		t.Fatalf("err = %v, want the stream's stop", err)
 	}
-	if gotBinary != "/helper" || !slices.Equal(gotArgs, frontmostWatchArgs) {
+	if gotBinary != "/helper" || !slices.Equal(gotArgs, workspaceWatchArgs) {
 		t.Fatalf("ran %s %v", gotBinary, gotArgs)
 	}
 	if !slices.Equal(seen, []string{"a", "b"}) {

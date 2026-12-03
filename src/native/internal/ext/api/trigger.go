@@ -16,8 +16,11 @@ const (
 	TriggerFilesChanged       TriggerType = "files.changed"
 	TriggerClipboardChanged   TriggerType = "clipboard.changed"
 	TriggerAppFrontmostChange TriggerType = "app.frontmost.changed"
-	TriggerWake               TriggerType = "wake"
-	TriggerLogin              TriggerType = "login"
+	// TriggerAppLaunched and TriggerAppTerminated run when apps start or quit; see AppEvent. DebounceMs only.
+	TriggerAppLaunched   TriggerType = "app.launched"
+	TriggerAppTerminated TriggerType = "app.terminated"
+	TriggerWake          TriggerType = "wake"
+	TriggerLogin         TriggerType = "login"
 )
 
 // FileKindFilter narrows files.changed events.
@@ -59,7 +62,7 @@ func (t Trigger) Validate() error {
 		return validateInterval(t.Every)
 	case TriggerFilesChanged:
 		return validateFilesChanged(t)
-	case TriggerClipboardChanged, TriggerAppFrontmostChange:
+	case TriggerClipboardChanged, TriggerAppFrontmostChange, TriggerAppLaunched, TriggerAppTerminated:
 		return nil
 	}
 	return fmt.Errorf("unknown trigger type %q", t.Type)
