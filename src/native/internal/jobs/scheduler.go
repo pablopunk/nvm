@@ -117,6 +117,7 @@ func (s *Scheduler) Register(def Definition) error {
 	r, ok := s.jobs[def.ID]
 	if ok && !r.removed && sameSchedule(r.def, def) {
 		r.def = def
+		s.dispatchLocked(r)
 		s.notifyLocked()
 		return nil
 	}

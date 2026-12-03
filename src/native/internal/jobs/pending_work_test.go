@@ -173,3 +173,43 @@ func TestThePendingRunSurvivesEveryGateUntilItStarts(t *testing.T) {
 		})
 	}
 }
+
+// TestAChangedGateRecomputesWhenThePendingRunStarts changes each gate that holds a pending run, the budget by
+// registering the job again and the backoff by Clear Error, and checks that the run starts at once instead of at the
+// old deadline.
+func TestAChangedGateRecomputesWhenThePendingRunStarts(t *testing.T) {
+	t.Run("a larger budget", func(t *testing.T) {
+		h := newHarness(t)
+		job := newScriptedJob()
+		def := Definition{ID: "p", Title: "P", Triggers: eventOn("poke", 0), Budget: Budget{MaxRuns: 1, Window: time.Hour}, Run: job.fn}
+		mustRegister(t, h, def)
+		h.sched.Emit("poke", nil)
+		job.next(t)
+		h.awaitJob("p", succeeded)
+		h.sched.Emit("poke", paths("/a"))
+		h.awaitJob("p", func(s Snapshot) bool { return !s.QueuedUntil.IsZero() })
+
+		def.Budget.MaxRuns = 2
+		mustRegister(t, h, def)
+		if run := job.next(t); !slices.Equal(asPaths(run.Payload), []string{"/a"}) {
+			t.Fatalf("run = %v, want the held event at once", run.Payload)
+		}
+	})
+	t.Run("Clear Error", func(t *testing.T) {
+		h := newHarness(t)
+		job := newScriptedJob("fail")
+		mustRegister(t, h, Definition{ID: "p", Title: "P", Triggers: eventOn("poke", 0), Run: job.fn})
+		h.sched.Emit("poke", nil)
+		job.next(t)
+		h.awaitJob("p", failed)
+		h.sched.Emit("poke", paths("/a"))
+		h.awaitJob("p", func(s Snapshot) bool { return s.Status == StatusBackingOff })
+
+		if err := h.sched.ClearError("p"); err != nil {
+			t.Fatal(err)
+		}
+		if run := job.next(t); !slices.Equal(asPaths(run.Payload), []string{"/a"}) {
+			t.Fatalf("run = %v, want the event the backoff held at once", run.Payload)
+		}
+	})
+}
