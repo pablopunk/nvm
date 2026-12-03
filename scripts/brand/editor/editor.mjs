@@ -535,6 +535,22 @@ onClick('delete', function deleteIcon() {
   if (!state.icons.length) state.icons = presetIcons();
   openIcon(state.icons[0].id);
 });
+/** Brings back the original bolts. Changed ones stay under another name, and emptied ones are replaced. */
+onClick('restore', function restoreBolts() {
+  const originals = presetIcons();
+  const kept = state.icons.filter(function keepChanged(item) {
+    const original = originals.find(({ name }) => name === item.name);
+    if (!original) return true;
+    const changed =
+      JSON.stringify({ ...item, id: '' }) !==
+      JSON.stringify({ ...original, id: '' });
+    if (!changed || !item.dots.length) return false;
+    item.name = `${item.name} (edited)`;
+    return true;
+  });
+  state.icons = [...originals, ...kept];
+  openIcon(originals[0].id);
+});
 find('icons').addEventListener('change', (event) =>
   openIcon(event.target.value),
 );
