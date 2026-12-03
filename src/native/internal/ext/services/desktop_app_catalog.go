@@ -6,7 +6,6 @@ import (
 	"sort"
 	"strings"
 
-	"github.com/pablopunk/nvm/native/internal/ext/api"
 	appfeature "github.com/pablopunk/nvm/native/internal/features/apps"
 	"github.com/pablopunk/nvm/native/internal/platform"
 )
@@ -32,16 +31,9 @@ func (h *Handler) appCatalog() ([]appfeature.App, error) {
 	return out, nil
 }
 
-// apiApps is at most limit catalog apps as the api returns them.
-func apiApps(list []appfeature.App, limit int) []api.App {
-	out := make([]api.App, 0, min(len(list), limit))
-	for _, app := range list {
-		if len(out) == limit {
-			break
-		}
-		out = append(out, api.App{ID: app.ID, Name: app.Name, Path: app.Path, FirstSeenMs: app.FirstSeenAt})
-	}
-	return out
+// atMostListed is the first maxListedApps apps of list, the most one listing answers.
+func atMostListed(list []appfeature.App) []appfeature.App {
+	return list[:min(len(list), maxListedApps)]
 }
 
 // appsNamed keeps the apps whose name contains query, ignoring case, with the apps named exactly query first, so a

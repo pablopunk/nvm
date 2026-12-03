@@ -214,10 +214,11 @@ func featureApp(app platform.App) appfeature.App {
 	return appfeature.App{ID: app.ID, Name: app.Name, Path: app.Path}
 }
 
+// apiApps is list as the api returns it, with the time the host first saw each app.
 func apiApps(list []appfeature.App) []api.App {
 	out := make([]api.App, 0, len(list))
 	for _, app := range list {
-		out = append(out, api.App{ID: app.ID, Name: app.Name, Path: app.Path})
+		out = append(out, api.App{ID: app.ID, Name: app.Name, Path: app.Path, FirstSeenMs: app.FirstSeenAt})
 	}
 	return out
 }

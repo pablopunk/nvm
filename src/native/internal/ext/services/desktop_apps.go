@@ -58,7 +58,7 @@ func (h *Handler) installedApps() ([]api.App, error) {
 	if err != nil {
 		return nil, err
 	}
-	return apiApps(appfeature.DedupeAndSort(catalog), maxListedApps), nil
+	return apiApps(atMostListed(appfeature.DedupeAndSort(catalog))), nil
 }
 
 // searchApps finds, among every install the host lists, the ones whose name contains the query, exact names first;
@@ -72,7 +72,7 @@ func (h *Handler) searchApps(raw json.RawMessage) ([]api.App, error) {
 	if err != nil {
 		return nil, err
 	}
-	return apiApps(appsNamed(catalog, args.Query), maxListedApps), nil
+	return apiApps(atMostListed(appsNamed(catalog, args.Query))), nil
 }
 
 func (h *Handler) launchApp(ctx context.Context, raw json.RawMessage) error {
