@@ -55,3 +55,23 @@ func writeProcEntry(t *testing.T, root, name, comm, statm string) {
 		t.Fatal(err)
 	}
 }
+
+func TestListProcessesReadsTheExecutableAndStartTime(t *testing.T) {
+	root := t.TempDir()
+	writeProcEntry(t, root, "404", "odd name\n", "100 25 3 1 0 9 0\n")
+	dir := filepath.Join(root, "404")
+	stat := "404 (odd ) name) S 1 404 404 0 -1 4194304 10 0 0 0 5 2 0 0 20 0 1 0 987654 1000 25\n"
+	if err := os.WriteFile(filepath.Join(dir, "stat"), []byte(stat), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink("/usr/bin/odd", filepath.Join(dir, "exe")); err != nil {
+		t.Fatal(err)
+	}
+	list, err := listProcessesUnder(root, os.Getuid())
+	if err != nil || len(list) != 1 {
+		t.Fatalf("listProcessesUnder = %+v, %v", list, err)
+	}
+	if list[0].Executable != "/usr/bin/odd" || list[0].Started != "987654" {
+		t.Fatalf("got %+v, want the executable link and the start ticks after the name's last parenthesis", list[0])
+	}
+}

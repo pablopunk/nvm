@@ -12,51 +12,49 @@ import (
 type Presence int
 
 const (
-	// PresenceBackground is a run nobody started by hand, such as a job, a trigger or a scheduled run, and every
-	// request that is not a run, such as a search or a menu bar render. It is the presence of a request that has none.
+	// PresenceBackground is every request that a trusted entry point did not mark as the user's: jobs, triggers,
+	// scheduled runs, view refreshes, follow-up actions, searches, loads and menu bar renders.
 	PresenceBackground Presence = iota
-	// PresenceUser is a run the user started: a palette action, a shortcut, a menu bar click, or a chat turn.
+	// PresenceUser is a request the user started by hand: a palette command or action they chose, a form they
+	// submitted, a shortcut they pressed, a menu bar item they clicked, or a chat turn they sent.
 	PresenceUser
 )
 
 type presenceKey struct{}
 
-// WithPresence records on ctx whether the user is present. A background mark is never lifted by a nested call, such
-// as a job's call of another extension's AI tool.
-func WithPresence(ctx context.Context, presence Presence) context.Context {
+// WithUserPresence marks ctx as a request the user started by hand. Only the host's entry points for a user's own
+// action call it. A request already marked background stays background.
+func WithUserPresence(ctx context.Context) context.Context {
 	if recorded, ok := ctx.Value(presenceKey{}).(Presence); ok && recorded == PresenceBackground {
 		return ctx
 	}
-	return context.WithValue(ctx, presenceKey{}, presence)
+	return context.WithValue(ctx, presenceKey{}, PresenceUser)
 }
 
-// PresenceOf says whether the user is present for a service call. A recorded presence holds for runs. An AI tool call
-// or a program without one runs in a chat turn, where the user is. Anything else is background.
+// WithBackground marks ctx as background for good: no later mark, such as a nested call's, makes it the user's.
+func WithBackground(ctx context.Context) context.Context {
+	return context.WithValue(ctx, presenceKey{}, PresenceBackground)
+}
+
+// userMethods are the request methods that can run a user's own action. A search, a load or a render never does,
+// whatever its context says.
+var userMethods = map[string]bool{protocol.MethodRun: true, protocol.MethodAITool: true, protocol.MethodProgram: true}
+
+// PresenceOf says whether the user is present for a service call: only when an entry point marked the request as the
+// user's and the request runs an action. Anything else is background.
 func PresenceOf(ctx context.Context) Presence {
-	method := protocol.RequestMethodOf(ctx)
 	recorded, ok := ctx.Value(presenceKey{}).(Presence)
-	switch {
-	case ok && recorded == PresenceBackground:
-		return PresenceBackground
-	case method == protocol.MethodRun && ok:
-		return recorded
-	case method == protocol.MethodAITool || method == protocol.MethodProgram:
+	if ok && recorded == PresenceUser && userMethods[protocol.RequestMethodOf(ctx)] {
 		return PresenceUser
-	default:
-		return PresenceBackground
 	}
+	return PresenceBackground
 }
 
 // backgroundReasons are the launch reasons of runs nobody started by hand.
-var backgroundReasons = map[string]bool{"startup": true, "interval": true, "once": true}
+var backgroundReasons = map[string]bool{"startup": true, "interval": true, "once": true, "refresh": true}
 
-// PresenceOfLaunch says whether the user started a run, from the launch context the host built for it.
-func PresenceOfLaunch(launch api.LaunchContext) Presence {
-	if backgroundReasons[launch.Reason] || strings.HasPrefix(launch.Reason, "event:") {
-		return PresenceBackground
-	}
-	if launch.Trigger != nil && launch.Reason != "manual" {
-		return PresenceBackground
-	}
-	return PresenceUser
+// LaunchIsBackground reports whether the launch context the host built says nobody started the run by hand, whatever
+// the caller marked. A job's run is background even when the user asked for it with Run now.
+func LaunchIsBackground(launch api.LaunchContext) bool {
+	return backgroundReasons[launch.Reason] || strings.HasPrefix(launch.Reason, "event:") || launch.Trigger != nil || launch.Refresh
 }

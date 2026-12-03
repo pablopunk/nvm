@@ -90,7 +90,7 @@ func (s screenTools) readFrom(summon screentext.Summon) agent.RunFunc {
 		}
 		app := summon.Window.DisplayName()
 		if strings.TrimSpace(text) == "" {
-			return agent.Result{Text: "No text was found in the " + app + " window.", Outcome: "No text on screen"}, nil
+			return agent.Result{Text: agent.UntrustedContent("No text was found on screen", sourceBody(app, "")), Outcome: "No text on screen"}, nil
 		}
 		clipped, cut := clipRunes(text, maxScreenRunes)
 		note := ""
@@ -98,8 +98,18 @@ func (s screenTools) readFrom(summon screentext.Summon) agent.RunFunc {
 			note = fmt.Sprintf(" (cut to the first %d characters)", maxScreenRunes)
 		}
 		return agent.Result{
-			Text:    agent.UntrustedContent("Text recognized in the "+app+" window"+note, clipped),
+			Text:    agent.UntrustedContent("Text recognized on screen"+note, sourceBody(app, clipped)),
 			Outcome: fmt.Sprintf("Read %d characters from %s", utf8.RuneCountInString(text), app),
 		}, nil
 	}
+}
+
+// sourceBody is an untrusted block's body: the app the text came from, then the text. The app's name is the app's own
+// words, so it stays inside the block with the text.
+func sourceBody(app, text string) string {
+	body := "App: " + app
+	if text != "" {
+		body += "\n\n" + text
+	}
+	return body
 }

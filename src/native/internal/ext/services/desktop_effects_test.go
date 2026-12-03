@@ -25,7 +25,7 @@ func serveAsUser(t *testing.T, h *Handler, service, op string, args any) protoco
 
 // userRunContext is the context of a palette run the user started.
 func userRunContext() context.Context {
-	return effects.WithPresence(protocol.WithRequestMethod(context.Background(), protocol.MethodRun), effects.PresenceUser)
+	return effects.WithUserPresence(protocol.WithRequestMethod(context.Background(), protocol.MethodRun))
 }
 
 // serveInBackground sends one call as a job's run.
@@ -35,7 +35,7 @@ func serveInBackground(t *testing.T, h *Handler, service, op string, args any) p
 	if err != nil {
 		t.Fatalf("marshal args: %v", err)
 	}
-	ctx := effects.WithPresence(protocol.WithRequestMethod(context.Background(), protocol.MethodRun), effects.PresenceBackground)
+	ctx := effects.WithBackground(protocol.WithRequestMethod(context.Background(), protocol.MethodRun))
 	return h.Serve(ctx, protocol.ServiceCall{CallID: 1, Service: service, Op: op, Args: raw})
 }
 
@@ -59,12 +59,39 @@ func TestForceQuitAsksWithTheExactAppBeforeItRuns(t *testing.T) {
 	var asked []Question
 	h := effectHandler(t, port, answering(true, nil, &asked))
 	mustOK(t, serveAsUser(t, h, protocol.ServiceDesktopApps, protocol.OpForceQuit, protocol.PathArgs{Path: notesApp}))
-	want := Question{Extension: h.manifest.Identity.Title, Action: "Force quit Notes (" + notesApp + ")", Detail: "Unsaved changes in it may be lost."}
+	process := notesApp + "/Contents/MacOS/Notes"
+	want := Question{Extension: h.manifest.Identity.Title, Action: "Force quit Notes (" + notesApp + "): process 42 (" + process + ")", Detail: "Unsaved changes in it may be lost."}
 	if len(asked) != 1 || asked[0] != want {
 		t.Fatalf("asked %+v; want %+v", asked, want)
 	}
 	if len(port.forced) != 1 {
 		t.Fatalf("forced %v; want Notes once", port.forced)
+	}
+}
+
+// TestForceQuitKillsOnlyTheProcessesTheUserWasShown: a process that started while the question showed is a change, so
+// nothing is killed; the kill never looks the app up again by name.
+func TestForceQuitKillsOnlyTheProcessesTheUserWasShown(t *testing.T) {
+	shown := appfeature.Instance{PID: 42, Executable: notesApp + "/Contents/MacOS/Notes", Started: "t0"}
+	port := &lifecycleRecorder{instances: []appfeature.Instance{shown}}
+	h := effectHandler(t, port, func(context.Context, Question) (bool, error) {
+		port.instances = []appfeature.Instance{shown, {PID: 43, Executable: notesApp + "/Contents/MacOS/Helper", Started: "t1"}}
+		return true, nil
+	})
+	requireCode(t, serveAsUser(t, h, protocol.ServiceDesktopApps, protocol.OpForceQuit, protocol.PathArgs{Path: notesApp}), api.CodePermission, "changed after you were asked")
+	if len(port.forced) != 0 {
+		t.Fatalf("forced %v after the processes changed; want nothing", port.forced)
+	}
+}
+
+func TestForceQuitOfAnAppThatIsNotRunningAsksNothing(t *testing.T) {
+	port := &lifecycleRecorder{instances: []appfeature.Instance{}}
+	var asked []Question
+	h := effectHandler(t, port, answering(true, nil, &asked))
+	var result api.QuitResult
+	mustDecode(t, mustOK(t, serveAsUser(t, h, protocol.ServiceDesktopApps, protocol.OpForceQuit, protocol.PathArgs{Path: notesApp})), &result)
+	if result != (api.QuitResult{}) || len(asked) != 0 {
+		t.Fatalf("result %+v, asked %+v; want nothing to quit and no question", result, asked)
 	}
 }
 

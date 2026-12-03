@@ -77,7 +77,7 @@ func (s *Session) invoke(h search.Host, r route) {
 	}
 	in.AwaitInitialView = pending != nil
 	current := beginOutcomeAction(h, func() bool { return r.action.DismissAfterRun || !s.dismissed })
-	invoke := s.deps.Invoke
+	invoke := s.deps.userActionInvoker()
 	if r.command && s.deps.InvokeCommand != nil {
 		invoke = s.deps.InvokeCommand
 	} else if r.viewIntent && s.deps.InvokeViewAction != nil {

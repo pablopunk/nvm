@@ -89,5 +89,29 @@ func readProcessEntry(dir string, pid, uid int, pageKB int64) (platform.Process,
 	if err != nil {
 		return platform.Process{}, false
 	}
-	return platform.Process{PID: pid, Name: strings.TrimSpace(string(comm)), ResidentKB: pages * pageKB}, true
+	executable, _ := os.Readlink(filepath.Join(dir, "exe"))
+	return platform.Process{
+		PID: pid, Name: strings.TrimSpace(string(comm)), ResidentKB: pages * pageKB,
+		Executable: executable, Started: processStartTicks(dir),
+	}, true
+}
+
+// processStartTicks reads the start time of a process, in clock ticks after boot: field 22 of its stat record. The
+// fields are counted after the closing parenthesis of the name, which may hold spaces and parentheses itself. Empty
+// when the record cannot be read.
+func processStartTicks(dir string) string {
+	stat, err := os.ReadFile(filepath.Join(dir, "stat"))
+	if err != nil {
+		return ""
+	}
+	end := strings.LastIndexByte(string(stat), ')')
+	if end < 0 {
+		return ""
+	}
+	fields := strings.Fields(string(stat[end+1:]))
+	const startTimeAfterName = 19
+	if len(fields) <= startTimeAfterName {
+		return ""
+	}
+	return fields[startTimeAfterName]
 }

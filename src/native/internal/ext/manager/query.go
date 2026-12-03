@@ -234,7 +234,9 @@ func (m *Manager) run(ctx context.Context, id string, invocation api.Invocation,
 		}
 		return api.Result{}, refused, nil
 	}
-	ctx = effects.WithPresence(ctx, effects.PresenceOfLaunch(invocation.Launch))
+	if effects.LaunchIsBackground(invocation.Launch) {
+		ctx = effects.WithBackground(ctx)
+	}
 	var finish func(RunOutcome)
 	observedCtx := ctx
 	if m.runObserver != nil {

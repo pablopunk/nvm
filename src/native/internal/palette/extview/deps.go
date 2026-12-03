@@ -22,7 +22,11 @@ type Deps struct {
 	CommandSnapshots        *CommandSnapshots
 	CommandSnapshotIdentity func(extID string) any
 	InvokeRefresh           func(ctx context.Context, extID string, in api.Invocation, done func(api.Result, *api.Failure))
-	Invoke                  func(extID string, in api.Invocation, done func(api.Result, *api.Failure))
+	// Invoke runs a request nobody chose by hand, such as a follow-up action, an autosave or a selection change. The
+	// host treats it as background: an effect that asks the user is refused.
+	Invoke func(extID string, in api.Invocation, done func(api.Result, *api.Failure))
+	// InvokeUserAction runs an action the user chose in a view or a form they submitted. Nil falls back to Invoke.
+	InvokeUserAction func(extID string, in api.Invocation, done func(api.Result, *api.Failure))
 	// InvokeCommand is used only by a root command's primary action. Views and secondary actions use Invoke.
 	InvokeCommand        func(extID string, in api.Invocation, done func(api.Result, *api.Failure))
 	InvokeCommandContext func(ctx context.Context, extID string, in api.Invocation, done func(api.Result, *api.Failure))
@@ -165,4 +169,12 @@ type ChatPages interface {
 	// transcript the user chose from; the store refuses it when the chat has changed since. It returns the new chat's ID,
 	// which is not empty when the chat exists even though its first reply could not start, and the error says why.
 	Retry(chatID string, index int, shown []api.ChatMessage) (newChatID string, err error)
+}
+
+// userActionInvoker is the runner of an action the user chose: InvokeUserAction, or Invoke without one.
+func (d Deps) userActionInvoker() func(extID string, in api.Invocation, done func(api.Result, *api.Failure)) {
+	if d.InvokeUserAction != nil {
+		return d.InvokeUserAction
+	}
+	return d.Invoke
 }

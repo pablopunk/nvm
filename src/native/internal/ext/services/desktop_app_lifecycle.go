@@ -22,7 +22,9 @@ type AppLifecycle interface {
 	TrashFolder() string
 	RunningApps(list []appfeature.App) ([]appfeature.App, error)
 	QuitApp(app appfeature.App) (appfeature.QuitOutcome, error)
-	ForceQuitApp(app appfeature.App) (appfeature.QuitOutcome, error)
+	// AppInstances lists the live processes of app, and ForceQuitInstances ends exactly those that still run.
+	AppInstances(app appfeature.App) ([]appfeature.Instance, error)
+	ForceQuitInstances(instances []appfeature.Instance) (appfeature.QuitOutcome, error)
 	QuitAllApps() ([]appfeature.App, error)
 	HideApp(app appfeature.App) error
 }
@@ -52,7 +54,8 @@ func (h *Handler) runningPaths(ctx context.Context, raw json.RawMessage) ([]stri
 	return runningPathsInRequestOrder(args.Paths, running), nil
 }
 
-// quitApp quits or force quits one indexed app, under the desktop action rate limit. A force quit asks the user first.
+// quitApp quits or force quits one indexed app, under the desktop action rate limit. A force quit asks the user first,
+// about the app's live processes.
 func (h *Handler) quitApp(ctx context.Context, raw json.RawMessage, force bool) (api.QuitResult, error) {
 	var args protocol.PathArgs
 	if err := decodeArgs(raw, &args); err != nil {
@@ -73,10 +76,13 @@ func (h *Handler) quitApp(ctx context.Context, raw json.RawMessage, force bool) 
 	if !h.actions.allow() {
 		return api.QuitResult{}, rateExceeded("app actions")
 	}
-	if err := h.admitEffect(ctx, quitOp(force), appTarget(app), h.resolveAppTarget(args.Path)); err != nil {
+	if force {
+		return h.forceQuitApp(ctx, lifecycle, app, args.Path)
+	}
+	if err := h.admitEffect(ctx, effects.OpQuitApp, appTarget(app), h.resolveAppTarget(args.Path)); err != nil {
 		return api.QuitResult{}, err
 	}
-	outcome, err := quitFunc(lifecycle, force)(featureApp(app))
+	outcome, err := lifecycle.QuitApp(featureApp(app))
 	if err != nil {
 		return api.QuitResult{}, h.lifecycleFailure(action, err)
 	}
@@ -173,22 +179,6 @@ func (h *Handler) lifecycleFailure(action string, err error) error {
 		return permissionDenied(reason)
 	}
 	return unavailable("%s", reason)
-}
-
-// quitOp is the effect policy's op of a quit or a force quit.
-func quitOp(force bool) effects.Op {
-	if force {
-		return effects.OpForceQuitApp
-	}
-	return effects.OpQuitApp
-}
-
-// quitFunc picks the quit or force quit of the port.
-func quitFunc(lifecycle AppLifecycle, force bool) func(appfeature.App) (appfeature.QuitOutcome, error) {
-	if force {
-		return lifecycle.ForceQuitApp
-	}
-	return lifecycle.QuitApp
 }
 
 // quitResultOf says a quit outcome in the API's terms. The app is quit when every process it had is gone, by exit or

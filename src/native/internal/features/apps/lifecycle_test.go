@@ -91,24 +91,6 @@ func TestQuitAllOnMacReadsTheNamesAppleScriptAsked(t *testing.T) {
 	}
 }
 
-// TestForceQuitOnMacKillsTheAppWithKillall: a running app is killed by name, and the outcome counts the kill.
-func TestForceQuitOnMacKillsTheAppWithKillall(t *testing.T) {
-	helper := fake.NewHelper()
-	helper.Script(psBinary, fake.HelperScript{Stdout: []byte(notesBundle + "/Contents/MacOS/Notes\n")})
-	helper.Script(killallBinary, fake.HelperScript{})
-	outcome, err := macServices(helper).ForceQuitApp(App{Name: "Notes", Path: notesBundle})
-	if err != nil {
-		t.Fatalf("ForceQuitApp = %v", err)
-	}
-	if outcome != (QuitOutcome{Found: 1, Killed: 1}) {
-		t.Fatalf("outcome = %+v; want one app killed", outcome)
-	}
-	last := helper.Calls()[len(helper.Calls())-1]
-	if !slices.Equal(last.Args, []string{"-KILL", "Notes"}) {
-		t.Fatalf("killall arguments = %v; want -KILL Notes", last.Args)
-	}
-}
-
 // TestScriptArgumentsPairEachLineWithDashE: the lines come first, each after -e, and the argv follows them.
 func TestScriptArgumentsPairEachLineWithDashE(t *testing.T) {
 	got := scriptArguments([]string{"on run argv", "end run"}, []string{"/Applications/Notes.app"})

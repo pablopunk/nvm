@@ -27,6 +27,8 @@ type lifecycleRecorder struct {
 	hidden  []string
 	outcome appfeature.QuitOutcome
 	err     error
+	// instances is what AppInstances answers; nil answers one live process.
+	instances []appfeature.Instance
 }
 
 // IndexedApps lists the one app the test shell lists, as the index would.
@@ -65,8 +67,21 @@ func (r *lifecycleRecorder) QuitApp(app appfeature.App) (appfeature.QuitOutcome,
 	return r.outcome, r.err
 }
 
-func (r *lifecycleRecorder) ForceQuitApp(app appfeature.App) (appfeature.QuitOutcome, error) {
-	r.forced = append(r.forced, app.Path)
+// AppInstances answers one live process of app, unless the test set its own list or an error.
+func (r *lifecycleRecorder) AppInstances(app appfeature.App) ([]appfeature.Instance, error) {
+	if r.err != nil {
+		return nil, r.err
+	}
+	if r.instances != nil {
+		return r.instances, nil
+	}
+	return []appfeature.Instance{{PID: 42, Executable: app.Path + "/Contents/MacOS/" + app.Name, Started: "t0"}}, nil
+}
+
+func (r *lifecycleRecorder) ForceQuitInstances(instances []appfeature.Instance) (appfeature.QuitOutcome, error) {
+	for _, instance := range instances {
+		r.forced = append(r.forced, instance.Executable)
+	}
 	return r.outcome, r.err
 }
 

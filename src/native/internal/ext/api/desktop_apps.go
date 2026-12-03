@@ -25,11 +25,11 @@ const MaxRunningPaths = 30
 //
 // Desktop effects follow the host's execution policy, which the extension cannot change. An effect that may lose the
 // user's work, ForceQuit and QuitAll, asks the user in the palette before each call: the question names the exact
-// effect and the app the host found for the path, and the call runs only if the host finds that same app again after
-// the answer. Such a call fails with a permission failure when the user declines, when the app changed while the
-// question showed, and when nobody started the run by hand: a job, a trigger, a scheduled run, a search, a root list
-// or a menu bar render. Do not ask again in the extension; return the effect from a palette action instead. Quit and
-// Hide never ask and run in the background too.
+// effect and its target, which for ForceQuit is the app's live processes. The call ends exactly those processes, and
+// only if the host finds them unchanged after the answer. Such a call fails with a permission failure when the user
+// declines, when the target changed while the question showed, and in background work: a job (Run now included), a
+// trigger, a scheduled run, a view refresh, a follow-up action, a search, a load or a render. Do not ask again in the
+// extension; call the effect from the action the user chose. Quit and Hide never ask and run in the background too.
 type Apps interface {
 	// Frontmost names the app in front. ID is its bundle id (its window class on X11). Path is set when the installed
 	// index lists the app, which is the path Icon takes; it is empty otherwise.

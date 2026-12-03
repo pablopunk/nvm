@@ -13,11 +13,11 @@ import (
 var notes = Target{Key: "app|com.example.notes|/Applications/Notes.app", Label: "Notes (/Applications/Notes.app)"}
 
 func userRun() context.Context {
-	return WithPresence(protocol.WithRequestMethod(context.Background(), protocol.MethodRun), PresenceUser)
+	return WithUserPresence(protocol.WithRequestMethod(context.Background(), protocol.MethodRun))
 }
 
 func backgroundRun() context.Context {
-	return WithPresence(protocol.WithRequestMethod(context.Background(), protocol.MethodRun), PresenceBackground)
+	return WithBackground(protocol.WithRequestMethod(context.Background(), protocol.MethodRun))
 }
 
 func resolvingTo(target Target) func() (Target, error) {
@@ -39,19 +39,22 @@ func TestAnOpWithoutARuleAsksAndNeverRunsInTheBackground(t *testing.T) {
 	}
 }
 
-func TestPresenceFailsClosed(t *testing.T) {
+func TestPresenceIsBackgroundUnlessAnEntryPointMarkedTheUser(t *testing.T) {
+	run := protocol.WithRequestMethod(context.Background(), protocol.MethodRun)
 	cases := map[string]struct {
 		ctx  context.Context
 		want Presence
 	}{
-		"no method":                  {context.Background(), PresenceBackground},
-		"a run without presence":     {protocol.WithRequestMethod(context.Background(), protocol.MethodRun), PresenceBackground},
-		"a user run":                 {userRun(), PresenceUser},
-		"a background run":           {backgroundRun(), PresenceBackground},
-		"a search marked user":       {WithPresence(protocol.WithRequestMethod(context.Background(), protocol.MethodSearch), PresenceUser), PresenceBackground},
-		"a chat tool call":           {protocol.WithRequestMethod(context.Background(), protocol.MethodAITool), PresenceUser},
-		"a tool call under a job":    {protocol.WithRequestMethod(backgroundRun(), protocol.MethodAITool), PresenceBackground},
-		"a job re-marked as present": {WithPresence(backgroundRun(), PresenceUser), PresenceBackground},
+		"no method":                     {context.Background(), PresenceBackground},
+		"an unmarked run":               {run, PresenceBackground},
+		"an unmarked chat tool call":    {protocol.WithRequestMethod(context.Background(), protocol.MethodAITool), PresenceBackground},
+		"a run the user started":        {userRun(), PresenceUser},
+		"a background run":              {backgroundRun(), PresenceBackground},
+		"a search marked as the user's": {WithUserPresence(protocol.WithRequestMethod(context.Background(), protocol.MethodSearch)), PresenceBackground},
+		"a tool call under a user run":  {protocol.WithRequestMethod(userRun(), protocol.MethodAITool), PresenceUser},
+		"a tool call under a job":       {protocol.WithRequestMethod(backgroundRun(), protocol.MethodAITool), PresenceBackground},
+		"a job marked as the user's":    {WithUserPresence(backgroundRun()), PresenceBackground},
+		"a user run a job then ran":     {WithBackground(userRun()), PresenceBackground},
 	}
 	for name, tc := range cases {
 		if got := PresenceOf(tc.ctx); got != tc.want {
@@ -60,24 +63,26 @@ func TestPresenceFailsClosed(t *testing.T) {
 	}
 }
 
-func TestPresenceOfLaunchTellsJobsFromTheUser(t *testing.T) {
+func TestLaunchContextTellsBackgroundRuns(t *testing.T) {
 	interval := api.Trigger{Type: api.TriggerInterval}
 	cases := map[string]struct {
 		launch api.LaunchContext
-		want   Presence
+		want   bool
 	}{
-		"palette":           {api.LaunchContext{}, PresenceUser},
-		"shortcut":          {api.LaunchContext{Reason: "manual"}, PresenceUser},
-		"job run by hand":   {api.LaunchContext{Reason: "manual", Trigger: &interval}, PresenceUser},
-		"startup":           {api.LaunchContext{Reason: "startup"}, PresenceBackground},
-		"interval":          {api.LaunchContext{Reason: "interval", Trigger: &interval}, PresenceBackground},
-		"scheduled once":    {api.LaunchContext{Reason: "once"}, PresenceBackground},
-		"file event":        {api.LaunchContext{Reason: "event:files.changed"}, PresenceBackground},
-		"unknown triggered": {api.LaunchContext{Reason: "later", Trigger: &interval}, PresenceBackground},
+		"palette":        {api.LaunchContext{}, false},
+		"shortcut":       {api.LaunchContext{Reason: "manual"}, false},
+		"triggered":      {api.LaunchContext{Reason: "manual", Trigger: &interval}, true},
+		"startup":        {api.LaunchContext{Reason: "startup"}, true},
+		"interval":       {api.LaunchContext{Reason: "interval"}, true},
+		"scheduled once": {api.LaunchContext{Reason: "once"}, true},
+		"file event":     {api.LaunchContext{Reason: "event:files.changed"}, true},
+		"view refresh":   {api.LaunchContext{Reason: "refresh", Refresh: true}, true},
+		"bare refresh":   {api.LaunchContext{Refresh: true}, true},
+		"refresh reason": {api.LaunchContext{Reason: "refresh"}, true},
 	}
 	for name, tc := range cases {
-		if got := PresenceOfLaunch(tc.launch); got != tc.want {
-			t.Errorf("%s: presence = %v, want %v", name, got, tc.want)
+		if got := LaunchIsBackground(tc.launch); got != tc.want {
+			t.Errorf("%s: background = %v, want %v", name, got, tc.want)
 		}
 	}
 }
