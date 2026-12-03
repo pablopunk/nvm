@@ -39,7 +39,7 @@ type Ports struct {
 	// AppLifecycle reports each app that starts or quits. It is nil where the platform cannot tell.
 	AppLifecycle AppLifecycleChanges
 	Desktops     DesktopSwitcher
-	Capabilities     Capabilities
+	Capabilities Capabilities
 	// Microphone records PCM for dictation; Opus encodes it. Both are used only by the dictation service.
 	Microphone Microphone
 	Opus       OpusCodec

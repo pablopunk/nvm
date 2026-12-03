@@ -20,8 +20,8 @@ const (
 	// AppEvent for what one event means and how a burst is merged. They take DebounceMs only.
 	TriggerAppLaunched   TriggerType = "app.launched"
 	TriggerAppTerminated TriggerType = "app.terminated"
-	TriggerWake               TriggerType = "wake"
-	TriggerLogin              TriggerType = "login"
+	TriggerWake          TriggerType = "wake"
+	TriggerLogin         TriggerType = "login"
 )
 
 // FileKindFilter narrows files.changed events.

@@ -45,10 +45,10 @@ const (
 	CapabilityFocusReturn           Capability = "focus.return"
 	CapabilityFrontmostApp          Capability = "apps.frontmost"
 	// CapabilityAppLifecycle reports apps as they start and quit, from system events rather than a poll.
-	CapabilityAppLifecycle Capability = "apps.lifecycle"
-	CapabilityMicrophone            Capability = "microphone.capture"
-	CapabilityTextRecognize         Capability = "text.recognize"
-	CapabilityScreenCapture         Capability = "screen.capture"
+	CapabilityAppLifecycle  Capability = "apps.lifecycle"
+	CapabilityMicrophone    Capability = "microphone.capture"
+	CapabilityTextRecognize Capability = "text.recognize"
+	CapabilityScreenCapture Capability = "screen.capture"
 	// CapabilityScreenWindowCapture captures one recorded window alone, never the palette, for its text to be read.
 	CapabilityScreenWindowCapture Capability = "screen.window-capture"
 	CapabilitySelectionCopy       Capability = "selection.copy"
