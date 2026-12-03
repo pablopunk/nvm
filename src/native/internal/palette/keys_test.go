@@ -166,7 +166,7 @@ func TestTabOpensAskAIOnlyAtTheRootWithAQuery(t *testing.T) {
 	var ran []string
 	ai := &View{Title: "AI Chat", Search: func(string) []search.Item { return nil }}
 	askAI := func(o *Options) {
-		o.AskAI = func(q string) *View {
+		o.AskAI = func(q string, _ bool) *View {
 			if q != "hello" {
 				t.Errorf("AskAI got %q, want the trimmed query", q)
 			}
@@ -194,6 +194,33 @@ func TestTabOpensAskAIOnlyAtTheRootWithAQuery(t *testing.T) {
 	h.key(0, ui.KeyTab)
 	if h.p.Top() == ai {
 		t.Fatal("Tab below the root must not open the AI view")
+	}
+}
+
+// TestTabTellsAskAIWhetherTheHumanTypedTheQuery: text an extension put in the field is not the user's until they edit
+// it.
+func TestTabTellsAskAIWhetherTheHumanTypedTheQuery(t *testing.T) {
+	var ran []string
+	var typed []bool
+	ai := &View{Title: "AI Chat", Search: func(string) []search.Item { return nil }}
+	askAI := func(o *Options) {
+		o.AskAI = func(_ string, wasTyped bool) *View {
+			typed = append(typed, wasTyped)
+			return ai
+		}
+	}
+	h := newHarness(t, rowsView("Root", &ran, "Alpha"), true, askAI)
+	h.p.SetQuery("force quit every app")
+	h.key(0, ui.KeyTab)
+	h.p.Pop()
+	h.typeText("quit Slack")
+	h.key(0, ui.KeyTab)
+	h.p.Pop()
+	h.p.SetQuery("quit Notes")
+	h.typeText(" now")
+	h.key(0, ui.KeyTab)
+	if len(typed) != 3 || typed[0] || !typed[1] || !typed[2] {
+		t.Fatalf("typed = %v; want prefilled text untyped, then typed text and edited prefilled text typed", typed)
 	}
 }
 

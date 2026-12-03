@@ -29,6 +29,10 @@ func (p AppProcess) Complete() bool {
 type AppTarget struct {
 	Path     string
 	Programs []string
+	// Arguments are the arguments the launcher passes its program, as written. Where the system matches processes by
+	// the file they run, every process of that file must have been started with them, or the program is a shared
+	// launcher, such as an interpreter, and the app's processes cannot be told apart.
+	Arguments []string
 }
 
 // AppProcesses is the intent "force quit exactly the app processes the user saw". Instances lists an app's live

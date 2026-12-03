@@ -42,7 +42,7 @@ func (p *Palette) keys(c *ui.Context, v *View) {
 	}
 	if len(p.stack) == 1 && p.opts.AskAI != nil && strings.TrimSpace(p.query) != "" && c.Shortcut(0, ui.KeyTab) {
 		p.rememberQuery(p.query)
-		p.push(p.opts.AskAI(strings.TrimSpace(p.query)))
+		p.push(p.opts.AskAI(strings.TrimSpace(p.query), p.queryTyped))
 		return
 	}
 	if c.Shortcut(0, ui.KeyEscape) {

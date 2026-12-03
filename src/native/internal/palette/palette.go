@@ -39,8 +39,9 @@ type Options struct {
 	// Icon returns the decoded picture a row shows for a file, or nil when it has none. picture is true for a thumbnail of
 	// the file's content, which fills the row's tile like an image; otherwise the bitmap is the file's system icon.
 	Icon func(path string) (bitmap *ui.Bitmap, picture bool)
-	// AskAI returns the view that Tab opens at the root for the query. Nil disables Tab.
-	AskAI func(q string) *View
+	// AskAI returns the view that Tab opens at the root for the query. typed is true only when the human edited the
+	// search field since anything else, such as an extension's SetQuery, last put text there. Nil disables Tab.
+	AskAI func(q string, typed bool) *View
 	// OnShow runs each time the palette is shown, after its state is reset; the host loads what its rows need.
 	OnShow func()
 	// OnPresented runs after a newly shown window reveals its fresh content frame.
@@ -104,6 +105,8 @@ type Palette struct {
 	// returns focus instead of exposing the root underneath it.
 	entryBoundary int
 	query         string
+	// queryTyped is set when the human edited the search field since the palette last put text there itself.
+	queryTyped bool
 	// caretToEnd is set when the query was replaced: the input takes the caret to the end of the text once.
 	caretToEnd    bool
 	results       []search.Item
@@ -228,6 +231,7 @@ func (p *Palette) SetQuery(q string) {
 // text is there to be continued, as a field's value is in Electron, so typing appends to it.
 func (p *Palette) replaceQuery(q string) {
 	p.query = q
+	p.queryTyped = false
 	p.caretToEnd = true
 }
 

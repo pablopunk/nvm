@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"os"
 	"strconv"
 
 	"github.com/pablopunk/nvm/native/internal/platform"
@@ -31,12 +32,12 @@ func (m macAppProcesses) Instances(ctx context.Context, app platform.AppTarget) 
 	if result.ExitCode != 0 || result.Truncated {
 		return nil, errors.New("the app helper could not list the running apps")
 	}
-	return parseMacAppProcesses(result.Stdout)
+	return parseMacAppProcesses(result.Stdout, os.Getpid())
 }
 
 // ForceQuit asks the helper to force terminate the instance that still matches process.
 func (m macAppProcesses) ForceQuit(ctx context.Context, process platform.AppProcess) error {
-	if !process.Complete() {
+	if !process.Complete() || process.PID == os.Getpid() {
 		return platform.ErrNotFound
 	}
 	result, err := m.runApps(ctx, "force-quit", strconv.Itoa(process.PID), process.Executable, process.Started)
@@ -57,7 +58,9 @@ func (m macAppProcesses) runApps(ctx context.Context, args ...string) (platform.
 	return m.helper.Run(callCtx, m.binary, append([]string{"apps"}, args...), nil)
 }
 
-func parseMacAppProcesses(stdout []byte) ([]platform.AppProcess, error) {
+// parseMacAppProcesses reads the helper's list. It leaves out an instance missing an identity field and Nevermind
+// itself, whose PID is self.
+func parseMacAppProcesses(stdout []byte, self int) ([]platform.AppProcess, error) {
 	var records []macAppProcessRecord
 	if err := json.Unmarshal(stdout, &records); err != nil {
 		return nil, errors.New("the app helper answered something that is not a list of apps")
@@ -65,7 +68,7 @@ func parseMacAppProcesses(stdout []byte) ([]platform.AppProcess, error) {
 	var out []platform.AppProcess
 	for _, record := range records {
 		process := platform.AppProcess{PID: record.PID, Executable: record.Executable, Started: record.Started}
-		if process.Complete() {
+		if process.Complete() && process.PID != self {
 			out = append(out, process)
 		}
 	}

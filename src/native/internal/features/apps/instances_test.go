@@ -47,7 +47,7 @@ func TestLinuxInstancesAskForTheDesktopEntrysProgram(t *testing.T) {
 	if err != nil || len(got) != 1 || got[0].PID != 10 {
 		t.Fatalf("AppInstances = %+v, %v; want only the process with a full identity", got, err)
 	}
-	if want := []string{"/usr/bin/gnome-notes-application"}; len(port.asked) != 1 || !slices.Equal(port.asked[0].Programs, want) {
+	if want := []string{"/usr/bin/gnome-notes-application"}; len(port.asked) != 1 || !slices.Equal(port.asked[0].Programs, want) || len(port.asked[0].Arguments) != 0 {
 		t.Fatalf("asked %+v; want the full program path, not a 15-byte name", port.asked)
 	}
 }
@@ -69,5 +69,21 @@ func TestForceQuitIsUnavailableWithoutAProcessHandle(t *testing.T) {
 	}
 	if _, err := s.ForceQuitInstances([]Instance{{PID: 10}}); !errors.Is(err, platform.ErrUnsupported) {
 		t.Fatalf("ForceQuitInstances = %v; want ErrUnsupported", err)
+	}
+}
+
+func TestLinuxTargetCarriesTheLaunchersArguments(t *testing.T) {
+	files := fake.NewFS()
+	entry := "/usr/share/applications/notes-java.desktop"
+	if err := files.WriteFile(entry, []byte("[Desktop Entry]\nName=Notes\nExec=java -jar /opt/notes/Notes.jar %U\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	port := &recordingAppProcesses{}
+	s := &Services{ports: platform.Ports{FS: files, AppProcesses: port}, platform: "linux"}
+	if _, err := s.AppInstances(App{Name: "Notes", Path: entry}); err != nil {
+		t.Fatal(err)
+	}
+	if got := port.asked[0]; !slices.Equal(got.Programs, []string{"java"}) || !slices.Equal(got.Arguments, []string{"-jar", "/opt/notes/Notes.jar"}) {
+		t.Fatalf("asked %+v; want java with its -jar arguments", got)
 	}
 }

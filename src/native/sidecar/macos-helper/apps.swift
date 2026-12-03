@@ -14,6 +14,11 @@ func runAppsCommand(_ arguments: [String]) -> Never {
   }
 }
 
+// isNevermindProcess is true for this helper and for the app that started it, which a force quit never ends.
+func isNevermindProcess(_ pid: pid_t) -> Bool {
+  pid == getpid() || pid == getppid()
+}
+
 func appInstanceExecutable(_ app: NSRunningApplication) -> String? {
   app.executableURL?.resolvingSymlinksInPath().path
 }
@@ -26,7 +31,7 @@ func appInstanceStarted(_ app: NSRunningApplication) -> String? {
 func printAppInstances(bundlePath: String) -> Never {
   let wanted = URL(fileURLWithPath: bundlePath).standardizedFileURL.resolvingSymlinksInPath().path.lowercased()
   var records: [[String: Any]] = []
-  for app in NSWorkspace.shared.runningApplications {
+  for app in NSWorkspace.shared.runningApplications where !isNevermindProcess(app.processIdentifier) {
     guard
       let bundle = app.bundleURL?.standardizedFileURL.resolvingSymlinksInPath().path.lowercased(), bundle == wanted,
       let executable = appInstanceExecutable(app), let started = appInstanceStarted(app)
@@ -40,7 +45,7 @@ func printAppInstances(bundlePath: String) -> Never {
 
 func forceQuitAppInstance(_ pidText: String, _ executable: String, _ started: String) -> Never {
   guard
-    let pid = pid_t(pidText), pid > 1, pid != getpid(),
+    let pid = pid_t(pidText), pid > 1, !isNevermindProcess(pid),
     let app = NSRunningApplication(processIdentifier: pid), !app.isTerminated,
     appInstanceExecutable(app) == executable, appInstanceStarted(app) == started
   else { fail("the app is not running as it was", code: 3) }

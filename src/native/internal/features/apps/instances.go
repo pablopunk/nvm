@@ -20,7 +20,7 @@ func (s *Services) AppInstances(app App) ([]Instance, error) {
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), lifecycleScriptTimeout)
 	defer cancel()
-	found, err := s.ports.AppProcesses.Instances(ctx, platform.AppTarget{Path: app.Path, Programs: s.launchedPrograms(app)})
+	found, err := s.ports.AppProcesses.Instances(ctx, s.appTarget(app))
 	if err != nil {
 		return nil, err
 	}
@@ -59,22 +59,23 @@ func (s *Services) ForceQuitInstances(instances []Instance) (QuitOutcome, error)
 	return out, nil
 }
 
-// launchedPrograms are the programs a Linux desktop entry launches, as written in its Exec line. A macOS bundle needs
-// none: its instances are found by the bundle.
-func (s *Services) launchedPrograms(app App) []string {
+// appTarget names app for the process port: its path, and on Linux the program and arguments its desktop entry's Exec
+// line launches. A macOS bundle needs neither: its instances are found by the bundle.
+func (s *Services) appTarget(app App) platform.AppTarget {
+	target := platform.AppTarget{Path: app.Path}
 	if s.platform != "linux" || s.ports.FS == nil || path.Ext(app.Path) != ".desktop" {
-		return nil
+		return target
 	}
 	data, err := s.ports.FS.ReadFile(app.Path)
 	if err != nil {
-		return nil
+		return target
 	}
 	entry, ok := ParseDesktopEntry(string(data))
 	if !ok {
-		return nil
+		return target
 	}
-	if program := LaunchedProgram(entry.Command); program != "" {
-		return []string{program}
+	if program, arguments := LaunchedCommand(entry.Command); program != "" {
+		target.Programs, target.Arguments = []string{program}, arguments
 	}
-	return nil
+	return target
 }

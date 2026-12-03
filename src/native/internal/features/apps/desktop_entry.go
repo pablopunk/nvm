@@ -66,14 +66,21 @@ func ExecutableName(command string) string {
 // LaunchedProgram returns the program a command runs as written, a path or a name to look up in PATH, skipping leading
 // "env" and NAME=value words. It is "" when the command names none.
 func LaunchedProgram(command string) string {
+	program, _ := LaunchedCommand(command)
+	return program
+}
+
+// LaunchedCommand returns the program a command runs and the arguments after it, skipping leading "env" and
+// NAME=value words. The program is "" when the command names none.
+func LaunchedCommand(command string) (program string, arguments []string) {
 	words := shellWords(strings.TrimSpace(command))
 	for len(words) > 0 && (envAssignmentPattern.MatchString(words[0]) || path.Base(words[0]) == "env") {
 		words = words[1:]
 	}
 	if len(words) == 0 {
-		return ""
+		return "", nil
 	}
-	return words[0]
+	return words[0], words[1:]
 }
 
 func shellWords(command string) []string {

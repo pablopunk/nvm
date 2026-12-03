@@ -151,8 +151,8 @@ func (p *App) startedChatViewWithDraft(kind, prompt, extension, draft string, ty
 	return extview.NewSession(deps, aichats.ID, view).Palette()
 }
 
-// askAI is the Tab page at the root: a conversation that starts with the query the human typed into the palette, so its
-// first turn is the user's.
-func (p *App) askAI(q string) *palette.View {
-	return p.startedChatViewWithDraft("conversation", q, "", "", true)
+// askAI is the Tab page at the root: a conversation that starts with the query. Its first turn is the user's only when
+// the human typed the query; text an extension put in the field, and they did not edit, starts a background turn.
+func (p *App) askAI(q string, typed bool) *palette.View {
+	return p.startedChatViewWithDraft("conversation", q, "", "", typed)
 }

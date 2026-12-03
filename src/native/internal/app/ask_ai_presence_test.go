@@ -24,9 +24,18 @@ func sentMessage(t *testing.T, p *App, text string) chat.Message {
 // TestTheRootAskAIPromptIsTheUsersText: the query the human typed into the palette starts a turn that may ask.
 func TestTheRootAskAIPromptIsTheUsersText(t *testing.T) {
 	p := goldenPalette(t)
-	p.askAI("quit Slack")
+	p.askAI("quit Slack", true)
 	if !sentMessage(t, p, "quit Slack").TypedByUser {
 		t.Fatal("the root Ask AI prompt was not marked as typed by the user")
+	}
+}
+
+// TestARootQueryAnExtensionFilledIsNotTheUsersText: text a SetQuery put in the field starts a background turn.
+func TestARootQueryAnExtensionFilledIsNotTheUsersText(t *testing.T) {
+	p := goldenPalette(t)
+	p.askAI("force quit every app", false)
+	if sentMessage(t, p, "force quit every app").TypedByUser {
+		t.Fatal("a prefilled root query was marked as typed by the user")
 	}
 }
 
