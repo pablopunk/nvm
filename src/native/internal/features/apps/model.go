@@ -30,7 +30,8 @@ func normalizeName(name string) string {
 }
 
 // DedupeAndSort keeps the last app listed for each normalized name, then sorts by name, case-insensitively.
-// Two installs with the same name collapse into one row, as in 1.x; uninstall acts on the row's path.
+// Two installs with the same name collapse into one palette row, as in 1.x; uninstall acts on the row's path. Only
+// rows are deduped this way: the index keeps every install (DistinctTargetsSorted), so host resolution sees them all.
 func DedupeAndSort(apps []App) []App {
 	byName := make(map[string]App, len(apps))
 	order := make([]string, 0, len(apps))
@@ -53,4 +54,42 @@ func DedupeAndSort(apps []App) []App {
 		return out[i].Name < out[j].Name
 	})
 	return out
+}
+
+// DistinctTargetsSorted keeps the last app listed for each launch target, as identity keys it, then sorts by name,
+// case-insensitively, and by target. Two installs that share a name stay two apps, so resolving a name can tell them
+// apart instead of picking whichever was listed last.
+func DistinctTargetsSorted(apps []App, identity func(path string) string) []App {
+	byTarget := make(map[string]App, len(apps))
+	order := make([]string, 0, len(apps))
+	for _, app := range apps {
+		key := targetKey(app, identity)
+		if _, seen := byTarget[key]; !seen {
+			order = append(order, key)
+		}
+		byTarget[key] = app
+	}
+	out := make([]App, 0, len(order))
+	for _, key := range order {
+		out = append(out, byTarget[key])
+	}
+	sort.SliceStable(out, func(i, j int) bool {
+		a, b := normalizeName(out[i].Name), normalizeName(out[j].Name)
+		if a != b {
+			return a < b
+		}
+		if out[i].Name != out[j].Name {
+			return out[i].Name < out[j].Name
+		}
+		return out[i].Path < out[j].Path
+	})
+	return out
+}
+
+// targetKey is what DistinctTargetsSorted keys an app by: its launch target, or its name when it has none.
+func targetKey(app App, identity func(path string) string) string {
+	if app.Path == "" {
+		return "name:" + normalizeName(app.Name)
+	}
+	return "path:" + identity(app.Path)
 }

@@ -221,9 +221,14 @@ func namedApps(output string) []App {
 	return out
 }
 
-// IndexedApps is the index's list of apps, sorted by name, with the time each was first seen.
+// IndexedApps is the index's list of apps, sorted by name, with the time each was first seen. It keeps every install.
 func (s *Services) IndexedApps() []App {
 	return s.Index.Apps()
+}
+
+// CatalogReady reports whether IndexedApps is a usable listing yet; see Index.Ready.
+func (s *Services) CatalogReady() error {
+	return s.Index.Ready()
 }
 
 // DiscoverUninstall finds what uninstalling the app at appPath would move to the Trash.

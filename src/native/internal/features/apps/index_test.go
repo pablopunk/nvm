@@ -61,7 +61,8 @@ func (s *scriptedScanner) callCount() int {
 	return s.calls
 }
 
-// Ported: "app index service indexes apps and notifies dependent running-app status".
+// Ported: "app index service indexes apps and notifies dependent running-app status". Unlike 1.x the index keeps two
+// installs that share a name, so a launch can tell them apart; the palette rows still collapse them.
 func TestIndexIndexesAppsAndNotifiesRunningStatus(t *testing.T) {
 	var notes []string
 	scanner := &scriptedScanner{results: []scriptedResult{{apps: []App{
@@ -80,14 +81,13 @@ func TestIndexIndexesAppsAndNotifiesRunningStatus(t *testing.T) {
 	if err := index.Scan(); err != nil {
 		t.Fatal(err)
 	}
-	names := []string{}
-	for _, app := range index.Apps() {
-		names = append(names, app.Name)
+	if got := appNames(index.Apps()); !reflect.DeepEqual(got, []string{"A", "a", "B"}) {
+		t.Fatalf("index = %v, want every install: [A a B]", got)
 	}
-	if !reflect.DeepEqual(names, []string{"a", "B"}) {
-		t.Fatalf("names = %v, want [a B]", names)
+	if got := appNames(DedupeAndSort(index.Apps())); !reflect.DeepEqual(got, []string{"a", "B"}) {
+		t.Fatalf("palette rows = %v, want [a B]", got)
 	}
-	want := []string{"invalidate-running", "indexed:2", "refresh:apps-indexed"}
+	want := []string{"invalidate-running", "indexed:3", "refresh:apps-indexed"}
 	if !reflect.DeepEqual(notes, want) {
 		t.Fatalf("notifications = %v, want %v", notes, want)
 	}

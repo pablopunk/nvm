@@ -2,6 +2,8 @@ package apps
 
 import (
 	"context"
+	"errors"
+	"fmt"
 	"slices"
 	"sync"
 	"time"
@@ -52,12 +54,17 @@ type Index struct {
 	// completeSnapshot is set once the list holds a complete listing: a complete scan or the saved list. An incomplete
 	// scan only adds to the list, so it can never erase an app it could not see.
 	completeSnapshot bool
-	revision         uint64
-	firstSeen        FirstSeen
-	readOnly         bool
-	inFlight         bool
-	pending          bool
-	lastDone         time.Time
+	// savedListLoaded is set once LoadCache found a list a scan saved; scanned once any scan landed in the list;
+	// lastScanErr is the error of the latest scan, nil after a good one. Ready reads them.
+	savedListLoaded bool
+	scanned         bool
+	lastScanErr     error
+	revision        uint64
+	firstSeen       FirstSeen
+	readOnly        bool
+	inFlight        bool
+	pending         bool
+	lastDone        time.Time
 }
 
 // NewIndex returns an empty index. Call LoadCache to show the saved list, then RequestRefresh.
@@ -70,7 +77,8 @@ func NewIndex(opts IndexOptions) *Index {
 	return x
 }
 
-// Apps returns a copy of the current list, sorted by name.
+// Apps returns a copy of the current list, sorted by name. It keeps every install, even two that share a name; palette
+// rows dedupe it with DedupeAndSort.
 func (x *Index) Apps() []App {
 	x.mu.Lock()
 	defer x.mu.Unlock()
@@ -102,7 +110,7 @@ func (x *Index) LoadCache() error {
 	}
 	if !x.completeSnapshot {
 		// A partial scan may finish while disk loading is in flight. Keep its discoveries and the last complete cache.
-		next := DedupeAndSort(append(slices.Clone(snapshot.Apps), x.apps...))
+		next := DistinctTargetsSorted(append(slices.Clone(snapshot.Apps), x.apps...), x.opts.Identity)
 		if !slices.Equal(x.apps, next) {
 			x.revision++
 		}
@@ -112,6 +120,7 @@ func (x *Index) LoadCache() error {
 	if snapshot.FirstSeen.ByID != nil {
 		x.firstSeen = cloneFirstSeen(snapshot.FirstSeen)
 	}
+	x.savedListLoaded = x.savedListLoaded || snapshot.Version > 0
 	return nil
 }
 
@@ -122,6 +131,7 @@ func (x *Index) Scan() error {
 	defer x.scanMu.Unlock()
 	scan, err := x.opts.Scan()
 	if err != nil {
+		x.noteScanFailed(err)
 		x.reportError(err)
 		return err
 	}
@@ -160,7 +170,7 @@ func (x *Index) adopt(scan ScanResult, initializeBaseline bool) {
 		candidates = append(slices.Clone(x.apps), scan.Apps...)
 	}
 	tracked, next, _ := TrackFirstSeen(candidates, x.firstSeen, initializeBaseline, x.opts.Clock.Now().UnixMilli(), x.opts.Identity)
-	apps := DedupeAndSort(tracked)
+	apps := DistinctTargetsSorted(tracked, x.opts.Identity)
 	if !slices.Equal(x.apps, apps) {
 		x.revision++
 	}
@@ -168,6 +178,7 @@ func (x *Index) adopt(scan ScanResult, initializeBaseline bool) {
 	if scan.Complete {
 		x.completeSnapshot = true
 	}
+	x.scanned, x.lastScanErr = true, nil
 	x.firstSeen = next
 	snapshot := Snapshot{Version: SnapshotVersion, Apps: slices.Clone(x.apps), FirstSeen: cloneFirstSeen(next)}
 	save := !x.readOnly && x.opts.Cache != nil
@@ -177,6 +188,30 @@ func (x *Index) adopt(scan ScanResult, initializeBaseline bool) {
 			x.reportError(err)
 		}
 	}
+}
+
+// ErrCatalogLoading is the readiness of an index that has neither a saved list nor a finished scan yet. It passes:
+// asking again shortly finds the list.
+var ErrCatalogLoading = errors.New("the installed apps are still being listed; try again in a moment")
+
+// Ready reports whether Apps is a usable listing: a list an earlier scan saved, or a scan of this run, landed. Until then an empty list means
+// "not known yet", not "no apps", and Ready says why: still loading, or the latest scan's failure.
+func (x *Index) Ready() error {
+	x.mu.Lock()
+	defer x.mu.Unlock()
+	if x.savedListLoaded || x.scanned {
+		return nil
+	}
+	if x.lastScanErr != nil {
+		return fmt.Errorf("the installed apps could not be listed: %w", x.lastScanErr)
+	}
+	return ErrCatalogLoading
+}
+
+func (x *Index) noteScanFailed(err error) {
+	x.mu.Lock()
+	x.lastScanErr = err
+	x.mu.Unlock()
 }
 
 func (x *Index) notifyIndexed() {

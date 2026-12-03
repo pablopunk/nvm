@@ -15,7 +15,11 @@ import (
 // AppLifecycle reads and controls the installed apps the host indexed: running state, quit, force quit, quit all and
 // hide. The apps feature implements it; a build without one answers unavailable.
 type AppLifecycle interface {
+	// IndexedApps is every installed app the host index lists, two installs of one name included.
 	IndexedApps() []appfeature.App
+	// CatalogReady is nil once IndexedApps is a usable listing, and otherwise says why it is not yet: still loading,
+	// or the scan failed. An empty listing before then means "not known", never "no apps".
+	CatalogReady() error
 	DiscoverUninstall(appPath string) appfeature.Discovery
 	TrashUninstall(snapshot appfeature.UninstallSnapshot, values map[string]bool) appfeature.TrashResult
 	TrashFolder() string

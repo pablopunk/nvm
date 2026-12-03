@@ -34,6 +34,8 @@ func (r *lifecycleRecorder) IndexedApps() []appfeature.App {
 	return []appfeature.App{{Name: "Notes", ID: "com.example.notes", Path: notesApp}}
 }
 
+func (r *lifecycleRecorder) CatalogReady() error { return nil }
+
 func (r *lifecycleRecorder) TrashFolder() string { return "" }
 
 func (r *lifecycleRecorder) DiscoverUninstall(string) appfeature.Discovery {

@@ -95,12 +95,13 @@ func (p *App) hideApps() {
 	}
 }
 
-// appsSnapshot returns the apps the root's providers search: a copy of the index, taken on the UI thread.
+// appsSnapshot returns the apps the root's providers search: a copy of the index, taken on the UI thread, with one row
+// per name as the palette shows them.
 func (p *App) appsSnapshot() []apps.App {
 	if p.appsvc == nil {
 		return nil
 	}
-	return p.appsvc.Index.Apps()
+	return apps.DedupeAndSort(p.appsvc.Index.Apps())
 }
 
 // nevermindAppBundle returns the path of the .app this process runs from, or "" when it is not in a bundle.

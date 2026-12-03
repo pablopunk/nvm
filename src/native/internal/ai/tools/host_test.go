@@ -53,7 +53,7 @@ func runTool(t *testing.T, set Set, name, arguments string) (string, error) {
 	return result.Text, err
 }
 
-// The app tools send the desktop.apps operations an extension's Apps().List, Search and Launch send, with the same
+// The app tools send the desktop.apps operations an extension's Apps().Search and Launch send, with the same
 // plain JSON arguments, so one definition and one implementation answers both.
 func TestAppToolsCallTheExtensionAppOperations(t *testing.T) {
 	host := &recordingHost{apps: []api.App{{ID: "safari", Name: "Safari", Path: appPath("Safari")}}}
@@ -68,9 +68,9 @@ func TestAppToolsCallTheExtensionAppOperations(t *testing.T) {
 	}
 	launch, _ := json.Marshal(protocol.PathArgs{Path: appPath("Safari")})
 	want := []protocol.ServiceCall{
-		{Service: protocol.ServiceDesktopApps, Op: protocol.OpList},
+		{Service: protocol.ServiceDesktopApps, Op: protocol.OpSearch, Args: json.RawMessage(`{"query":""}`)},
 		{Service: protocol.ServiceDesktopApps, Op: protocol.OpSearch, Args: json.RawMessage(`{"query":"saf"}`)},
-		{Service: protocol.ServiceDesktopApps, Op: protocol.OpList},
+		{Service: protocol.ServiceDesktopApps, Op: protocol.OpSearch, Args: json.RawMessage(`{"query":"safari"}`)},
 		{Service: protocol.ServiceDesktopApps, Op: protocol.OpLaunch, Args: launch},
 	}
 	if len(host.calls) != len(want) {

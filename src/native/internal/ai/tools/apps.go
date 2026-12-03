@@ -50,27 +50,35 @@ func (a appTools) runList(ctx context.Context, args json.RawMessage) (agent.Resu
 	if err != nil {
 		return agent.Result{}, err
 	}
-	var lines []string
-	for _, app := range apps {
-		lines = append(lines, agent.VisiblePayload(app.Name))
-		if len(lines) == maxListedApps {
-			break
-		}
-	}
-	if len(lines) == 0 {
+	apps = apps[:min(len(apps), maxListedApps)]
+	if len(apps) == 0 {
 		return agent.Result{Text: "No installed app matches.", Outcome: "No apps"}, nil
 	}
-	return agent.Result{Text: strings.Join(lines, "\n"), Outcome: fmt.Sprintf("%d apps", len(lines))}, nil
+	return agent.Result{Text: strings.Join(appLines(apps), "\n"), Outcome: fmt.Sprintf("%d apps", len(apps))}, nil
 }
 
-// installed is the host's list of installed apps, or its search when query is set: the desktop.apps operations an
-// extension's Apps().List and Apps().Search call.
+// appLines names each app the way the model reads it: its name, and where it is installed when another listed app
+// shares that name, so the model can ask which one.
+func appLines(apps []api.App) []string {
+	installs := map[string]int{}
+	for _, app := range apps {
+		installs[appNameKey(app.Name)]++
+	}
+	lines := make([]string, 0, len(apps))
+	for _, app := range apps {
+		line := agent.VisiblePayload(app.Name)
+		if installs[appNameKey(app.Name)] > 1 {
+			line += " (" + agent.VisiblePayload(app.Path) + ")"
+		}
+		lines = append(lines, line)
+	}
+	return lines
+}
+
+// installed is every install the host lists whose name contains query, exact names first: the desktop.apps search an
+// extension's Apps().Search calls, which filters the whole catalog before it limits the answer.
 func (a appTools) installed(ctx context.Context, query string) ([]api.App, error) {
 	var apps []api.App
-	if query == "" {
-		err := callHost(ctx, a.deps.Host, protocol.ServiceDesktopApps, protocol.OpList, nil, &apps)
-		return apps, err
-	}
 	err := callHost(ctx, a.deps.Host, protocol.ServiceDesktopApps, protocol.OpSearch, protocol.QueryArgs{Query: query}, &apps)
 	return apps, err
 }
@@ -131,7 +139,7 @@ func (a appTools) resolve(ctx context.Context, args json.RawMessage) (api.App, e
 	if err := decodeArgs(args, &in); err != nil {
 		return api.App{}, err
 	}
-	apps, err := a.installed(ctx, "")
+	apps, err := a.installed(ctx, appNameKey(in.Name))
 	if err != nil {
 		return api.App{}, err
 	}
