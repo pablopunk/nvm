@@ -125,6 +125,10 @@ type Definition struct {
 	Budget     Budget
 	Backoff    Backoff
 	Halt       HaltPolicy
+	// Instance names what Run acts for, such as one installation of an extension; it must be comparable. Registering
+	// the job again with another Instance starts a new generation even when the schedule is the same: events queued,
+	// debounced or kept past a backoff for the old instance are dropped, and its run in progress retires.
+	Instance any
 	// Run does the work. It must return when ctx is done; a run that ignores ctx holds the job until it returns.
 	Run func(ctx context.Context, run Run) error
 }

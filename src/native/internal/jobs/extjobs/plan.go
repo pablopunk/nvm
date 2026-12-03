@@ -37,6 +37,7 @@ func planFor(answer manager.CommandResult, command api.Command, home string, gat
 			Owner:    jobs.OwnerExtension,
 			Scope:    extensionID,
 			Triggers: triggers,
+			Instance: answer.Origin,
 		},
 		watches: watches,
 	}, true

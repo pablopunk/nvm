@@ -162,9 +162,9 @@ func TestAProcessKeepsItsHandleFromLaunchToQuitAndHandlesStayOpaque(t *testing.T
 	if relaunched.Handle == launched.Handle {
 		t.Fatal("a new process of the app kept the old handle")
 	}
-	first := platform.AppLifecycleEvent{Kind: platform.AppLaunched, App: notes, LaunchedAtMs: 1000}
-	reused := platform.AppLifecycleEvent{Kind: platform.AppLaunched, App: notes, LaunchedAtMs: 2000}
-	firstQuit := platform.AppLifecycleEvent{Kind: platform.AppTerminated, App: notes, LaunchedAtMs: 1000}
+	first := platform.AppLifecycleEvent{Kind: platform.AppLaunched, App: notes, Incarnation: 1}
+	reused := platform.AppLifecycleEvent{Kind: platform.AppLaunched, App: notes, Incarnation: 2}
+	firstQuit := platform.AppLifecycleEvent{Kind: platform.AppTerminated, App: notes, Incarnation: 1}
 	a, _ := adapter.publicAppEvent(first)
 	b, _ := adapter.publicAppEvent(reused)
 	c, _ := adapter.publicAppEvent(firstQuit)

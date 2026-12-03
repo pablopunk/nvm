@@ -17,8 +17,8 @@ type helperEventRecord struct {
 	PID      int    `json:"pid"`
 	BundleID string `json:"bundleId"`
 	Name     string `json:"name"`
-	// LaunchedAtMs is when the process started, on lifecycle records.
-	LaunchedAtMs int64 `json:"launchedAtMs"`
+	// Incarnation is the helper's number for one running app, on lifecycle records.
+	Incarnation uint64 `json:"incarnation"`
 }
 
 // macFrontmostChanges reports the front app from the Swift helper's workspace activation notifications.

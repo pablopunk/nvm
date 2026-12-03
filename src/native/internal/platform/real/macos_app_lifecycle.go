@@ -36,9 +36,9 @@ func parseAppLifecycleRecord(line []byte) (platform.AppLifecycleEvent, bool) {
 	}
 	switch record.Type {
 	case helperEventLaunched:
-		return platform.AppLifecycleEvent{Kind: platform.AppLaunched, App: record.app(), LaunchedAtMs: record.LaunchedAtMs}, true
+		return platform.AppLifecycleEvent{Kind: platform.AppLaunched, App: record.app(), Incarnation: record.Incarnation}, true
 	case helperEventTerminated:
-		return platform.AppLifecycleEvent{Kind: platform.AppTerminated, App: record.app(), LaunchedAtMs: record.LaunchedAtMs}, true
+		return platform.AppLifecycleEvent{Kind: platform.AppTerminated, App: record.app(), Incarnation: record.Incarnation}, true
 	}
 	return platform.AppLifecycleEvent{}, false
 }

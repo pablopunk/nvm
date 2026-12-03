@@ -91,8 +91,8 @@ func (a *Adapter) publicAppEvent(event platform.AppLifecycleEvent) (api.AppEvent
 	}, true
 }
 
-// appHandle names one app process for this session: a keyed digest of its process id, launch time and bundle id (or
-// name), so the launch and the quit of a process agree while a later process that reuses the ID differs, and the key,
+// appHandle names one app process for this session: a keyed digest of its process id, the source's incarnation and
+// bundle id (or name), so the launch and the quit of a process agree while a later process that reuses the ID differs, and the key,
 // made fresh for each adapter, keeps it from meaning anything in another session.
 func (a *Adapter) appHandle(event platform.AppLifecycleEvent) string {
 	app := event.App
@@ -101,7 +101,7 @@ func (a *Adapter) appHandle(event platform.AppLifecycleEvent) string {
 		identity = "name:" + app.Name
 	}
 	mac := hmac.New(sha256.New, a.appHandleKey)
-	mac.Write([]byte(strconv.Itoa(app.PID) + "\x00" + strconv.FormatInt(event.LaunchedAtMs, 10) + "\x00" + identity))
+	mac.Write([]byte(strconv.Itoa(app.PID) + "\x00" + strconv.FormatUint(event.Incarnation, 10) + "\x00" + identity))
 	return "app_" + hex.EncodeToString(mac.Sum(nil)[:appHandleBytes])
 }
 

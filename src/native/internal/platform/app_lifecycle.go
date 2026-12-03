@@ -11,12 +11,13 @@ const (
 )
 
 // AppLifecycleEvent is one app process that started or ended. App names it by process ID, bundle ID and name; it
-// never carries a path. LaunchedAtMs is when the process started, or zero when the system does not say: with the
-// process ID it tells apart two processes that reused one ID, and the start and end of one process carry the same.
+// never carries a path. Incarnation is the number the source gave the process when it first saw it: the start and
+// end of one process carry the same, and two processes that reused one ID differ. It is unique while the source
+// runs; a restarted source numbers again.
 type AppLifecycleEvent struct {
-	Kind         AppLifecycleKind
-	App          WindowApp
-	LaunchedAtMs int64
+	Kind        AppLifecycleKind
+	App         WindowApp
+	Incarnation uint64
 }
 
 // AppLifecycleChanges is the intent "tell me when an app starts or quits, as it happens". Platforms that cannot tell
