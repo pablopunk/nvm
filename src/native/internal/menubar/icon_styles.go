@@ -1,11 +1,13 @@
 package menubar
 
-// DefaultIconStyle is the menuBarIconStyle an item draws when the setting is empty or unknown. It is 1.x's default.
-const DefaultIconStyle = "bolt-filled"
+import "github.com/pablopunk/nvm/native/internal/portable"
+
+// DefaultIconStyle is the menuBarIconStyle an item draws when the setting is empty or unknown.
+const DefaultIconStyle = portable.DefaultMenuBarStyle
 
 // IconStyleNone is the menuBarIconStyle value that shows no Nevermind item in the bar. The item is not drawn in any
 // style: the app removes it, and creates it again when another style is chosen.
-const IconStyleNone = "none"
+const IconStyleNone = portable.MenuBarStyleNone
 
 // IconHidden reports whether the menuBarIconStyle setting asks for no item.
 func IconHidden(style string) bool {
@@ -21,8 +23,9 @@ type iconStyle struct {
 	emojiTitle bool
 }
 
-// iconStyles mirrors APP_MENU_BAR_ICON_STYLES in 1.x/shared/menubar-icons.ts, in the same order.
+// iconStyles draws every style of portable.MenuBarStyles but None, in the same order.
 var iconStyles = []iconStyle{
+	{value: DefaultIconStyle, glyph: "dot-bolt", template: true},
 	{value: "bolt-filled", glyph: "bolt-filled", template: true},
 	{value: "bolt-outline", glyph: "bolt-outline", template: true},
 	{value: "emoji", glyph: "emoji", emojiTitle: true},

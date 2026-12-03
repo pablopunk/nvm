@@ -52,7 +52,7 @@ func footerContext(c *ui.Context, k *TokenSet, d FooterData) {
 	footerGroup(c).Children(func() {
 		if showName {
 			ui.Row(c).Height(InnerHeight).Gap(6).Padding(0, ControlPad-InnerInset).AlignItems(ui.Center).Children(func() {
-				ui.Icon(c, Icon("zap")).FontSize(13).TextColor(k.Secondary)
+				ui.Icon(c, BrandBolt(13)).FontSize(13).TextColor(k.Secondary)
 				ui.Text(c, d.Name).FontSize(12).TextColor(k.Secondary).SingleLine()
 			})
 		}

@@ -5,6 +5,8 @@ import (
 	"image/png"
 	"slices"
 	"testing"
+
+	"github.com/pablopunk/nvm/native/internal/portable"
 )
 
 const (
@@ -13,8 +15,13 @@ const (
 	testWindows = "windows"
 )
 
-func TestStyleListMirrorsTheOneXStyles(t *testing.T) {
-	want := []string{"bolt-filled", "bolt-outline", "emoji", "app-icon", "gold-outline", "gold-filled", "gold-glossy"}
+func TestEveryListedStyleButNoneIsDrawn(t *testing.T) {
+	var want []string
+	for _, style := range portable.MenuBarStyles {
+		if style.Value != IconStyleNone {
+			want = append(want, style.Value)
+		}
+	}
 	var got []string
 	for _, style := range iconStyles {
 		got = append(got, style.value)
@@ -22,8 +29,8 @@ func TestStyleListMirrorsTheOneXStyles(t *testing.T) {
 	if !slices.Equal(got, want) {
 		t.Fatalf("styles = %q, want %q", got, want)
 	}
-	if DefaultIconStyle != "bolt-filled" {
-		t.Fatalf("default = %q, want the 1.x default bolt-filled", DefaultIconStyle)
+	if DefaultIconStyle != "dot-bolt" {
+		t.Fatalf("default = %q, want dot-bolt", DefaultIconStyle)
 	}
 }
 
@@ -53,7 +60,7 @@ func TestEveryStyleEmbedsItsPNGOnEveryPlatform(t *testing.T) {
 }
 
 func TestMacOSTemplateStylesUseTheBlackGlyphAsTemplate(t *testing.T) {
-	for _, style := range []string{"bolt-filled", "bolt-outline"} {
+	for _, style := range []string{"dot-bolt", "bolt-filled", "bolt-outline"} {
 		for _, dark := range []bool{false, true} {
 			choice := ChooseIcon(style, testDarwin, dark)
 			if want := "nevermind-" + style + "@2x.png"; choice.Asset != want || !choice.Template {
@@ -80,7 +87,7 @@ func TestColoredStylesAreNeverTemplates(t *testing.T) {
 }
 
 func TestTemplateStylesPickTheWhiteGlyphOnDarkNonMacBars(t *testing.T) {
-	for _, style := range []string{"bolt-filled", "bolt-outline"} {
+	for _, style := range []string{"dot-bolt", "bolt-filled", "bolt-outline"} {
 		for _, goos := range []string{testLinux, testWindows} {
 			dark := ChooseIcon(style, goos, true)
 			if want := "nevermind-" + style + "-white@2x.png"; dark.Asset != want || dark.Template {

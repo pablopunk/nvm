@@ -3,6 +3,7 @@ package settings
 import (
 	"github.com/pablopunk/nvm/native/internal/ext/api"
 	"github.com/pablopunk/nvm/native/internal/ext/builtins/dictation"
+	"github.com/pablopunk/nvm/native/internal/portable"
 )
 
 // Row ids the host draws its own text for: the shortcut's status, the account, the updates and the config folder path.
@@ -31,11 +32,15 @@ var clipboardLimits = []api.SettingChoice{
 // updateChannels are the channels the update channel setting accepts.
 var updateChannels = []api.SettingChoice{{Value: "stable", Title: "Stable"}, {Value: "nightly", Title: "Nightly"}, {Value: "dev", Title: "Dev"}}
 
-// menuBarStyles are the menu bar icon styles, with their 1.x labels.
-var menuBarStyles = []api.SettingChoice{
-	{Value: "bolt-filled", Title: "Filled Bolt"}, {Value: "bolt-outline", Title: "Bolt Outline"}, {Value: "emoji", Title: "Emoji ⚡"},
-	{Value: "app-icon", Title: "App Icon"}, {Value: "gold-outline", Title: "Gold Bolt Outline"}, {Value: "gold-filled", Title: "Gold Bolt"},
-	{Value: "gold-glossy", Title: "Glossy Gold Bolt"}, {Value: "none", Title: "None"},
+// menuBarStyles are the menu bar icon styles the app draws.
+var menuBarStyles = menuBarStyleChoices()
+
+func menuBarStyleChoices() []api.SettingChoice {
+	choices := make([]api.SettingChoice, 0, len(portable.MenuBarStyles))
+	for _, style := range portable.MenuBarStyles {
+		choices = append(choices, api.SettingChoice{Value: style.Value, Title: style.Title})
+	}
+	return choices
 }
 
 // pageRows are the rows of the settings page, in the order the native page showed them. The Launch at Login row is

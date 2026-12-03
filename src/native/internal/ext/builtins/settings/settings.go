@@ -7,6 +7,7 @@ package settings
 import (
 	"github.com/pablopunk/nvm/native/internal/ext/api"
 	"github.com/pablopunk/nvm/native/internal/ext/builtins/websearch"
+	"github.com/pablopunk/nvm/native/internal/portable"
 )
 
 // ID is the built-in's identity. The Settings command in the root calls its open action.
@@ -68,7 +69,7 @@ func declaredSettings() []api.SettingDefinition {
 		{ID: SettingDiagnostics, Title: "Send Technical Diagnostics", Type: api.SettingBoolean, Value: []byte(`true`)},
 		{ID: SettingUpdateChannel, Title: "Update Channel", Type: api.SettingString, Value: []byte(`"stable"`), Choices: updateChannels},
 		{ID: SettingLaunchAtLogin, Title: "Launch at Login", Type: api.SettingBoolean, Value: []byte(`false`)},
-		{ID: SettingMenuBarIconStyle, Title: "Menu Bar Icon Style", Type: api.SettingString, Value: []byte(`"bolt-filled"`), Choices: menuBarStyles},
+		{ID: SettingMenuBarIconStyle, Title: "Menu Bar Icon Style", Type: api.SettingString, Value: []byte(`"` + portable.DefaultMenuBarStyle + `"`), Choices: menuBarStyles},
 	}
 }
 

@@ -45,7 +45,7 @@ func SearchRow(c *ui.Context, d SearchData) SearchEvents {
 	var events SearchEvents
 	ui.Row(c).Padding(14, 18).Gap(12).AlignItems(ui.Center).Children(func() {
 		k := Tokens(c)
-		bolt := ui.Icon(c, Icon("zap")).FontSize(21).TextColor(k.Accent)
+		bolt := ui.Icon(c, BrandBolt(21)).FontSize(21).TextColor(k.Accent)
 		if d.Back {
 			bolt.Role(ui.RoleButton).Label("Back")
 			events.Back = bolt.Clicked()
