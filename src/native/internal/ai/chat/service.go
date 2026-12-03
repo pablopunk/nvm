@@ -253,6 +253,7 @@ func (s *Service) send(id, text string, images []Image, typedByUser bool) error 
 	err := s.mutate(id, func(c *Chat) {
 		message := s.message(AuthorUser, text, StatusComplete)
 		message.Images = images
+		message.TypedByUser = typedByUser
 		c.Messages = append(c.Messages, message)
 		if c.Title == "" {
 			c.Title = TitleFor(titleText(text))
