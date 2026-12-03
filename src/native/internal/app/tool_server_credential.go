@@ -66,9 +66,9 @@ func (p *App) storeToolServerCredential(h search.Host, host *toolservers.Host, t
 				h.Toast(err.Error())
 				return
 			}
+			h.Toast("Credential saved")
 			h.SetQuery("")
 			h.Pop()
-			h.Toast("Credential saved")
 		})
 	}()
 }
