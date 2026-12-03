@@ -218,8 +218,8 @@ func (m *Manager) Run(ctx context.Context, id string, invocation api.Invocation)
 // RunCommand executes a host-selected durable command. Command requirements never apply to
 // an ordinary action reference, even when it shares a command's local ID.
 //
-// Command line arguments in the invocation's launch are checked against the declarations of the runtime that runs
-// the command, asked just before the run; Run refuses them.
+// Command line arguments in the invocation's launch go to the extension untouched, within shared bounds; the process
+// that runs the command checks them against its own declarations. Run refuses them.
 func (m *Manager) RunCommand(ctx context.Context, id string, invocation api.Invocation) (api.Result, *api.Failure, error) {
 	return m.run(ctx, id, invocation, true)
 }
@@ -244,12 +244,8 @@ func (m *Manager) run(ctx context.Context, id string, invocation api.Invocation,
 	if err != nil {
 		return api.Result{}, nil, err
 	}
-	if len(invocation.Launch.Arguments) != 0 {
-		accepted, refused := m.acceptArgumentsOn(observedCtx, id, runtime, invocation, command)
-		if refused != nil {
-			return api.Result{}, refused, nil
-		}
-		invocation.Launch.Arguments = accepted
+	if refused := refuseUncheckableArguments(invocation, command); refused != nil {
+		return api.Result{}, refused, nil
 	}
 	budget := m.config.BudgetFor(protocol.MethodRun)
 	if invocation.Background {

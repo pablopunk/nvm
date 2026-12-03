@@ -14,9 +14,9 @@ import (
 // Scripts and Shortcuts.app run `nvm run <action-id> --arg name=value`. Declaring arguments is the opt-in: a command
 // without declarations refuses every argument, and the palette, shortcuts and triggers never pass any.
 //
-// The receiving host checks each request against the declarations before the command runs: undeclared names, missing
-// required arguments, values of the wrong type and oversized or too many arguments are refused and nothing runs. The
-// handler reads the accepted values from LaunchContext.Arguments, in canonical form (see CommandArgumentType).
+// The extension's own process checks each run against these declarations right before the handler runs: undeclared
+// names, missing required arguments and values of the wrong type are refused with CodeArgumentsRefused and nothing
+// runs. The handler reads the accepted values from LaunchContext.Arguments, in canonical form.
 type CommandArgument struct {
 	// Name is a letter, then letters, digits, - or _.
 	//
@@ -26,8 +26,8 @@ type CommandArgument struct {
 	Type CommandArgumentType `json:"type,omitempty"`
 	// Required refuses a run that passes other arguments but not this one.
 	//
-	// A run with no arguments at all is the command's plain run, as from the palette, a shortcut or a trigger, so a handler must still cope with an empty
-	// LaunchContext.Arguments. An optional argument that is left out is absent from it.
+	// A run with no arguments at all is the command's plain run, as from the palette, a shortcut or a trigger, so a
+	// handler must still cope with an empty LaunchContext.Arguments. An optional argument that is left out is absent.
 	Required bool `json:"required,omitempty"`
 }
 
@@ -156,6 +156,46 @@ func canonicalArgumentValue(argument CommandArgument, value string) (string, err
 		return "", fmt.Errorf("the argument %q must be true or false", argument.Name)
 	}
 	return value, nil
+}
+
+// WithAcceptedArguments returns in with its command line arguments accepted against the declarations of the command
+// in.Ref names among commands. The process that runs the handler calls it with its own commands, so the declarations
+// that decide are those of the code that runs. A run without arguments is returned as it is.
+func (in Invocation) WithAcceptedArguments(commands []Command) (Invocation, error) {
+	if len(in.Launch.Arguments) == 0 {
+		return in, nil
+	}
+	for _, command := range commands {
+		if command.ID != in.Ref.ID {
+			continue
+		}
+		accepted, err := command.AcceptArguments(in.Launch.Arguments)
+		if err != nil {
+			return in, err
+		}
+		in.Launch.Arguments = accepted
+		return in, nil
+	}
+	return in, fmt.Errorf("%w: the extension has no command %q", ErrArgumentsRefused, in.Ref.ID)
+}
+
+// CheckArgumentBounds refuses arguments outside the bounds every command shares, whatever it declares: more than
+// MaxCommandArguments, a name that no declaration could have and a value over MaxCommandArgumentValueBytes bytes or
+// not valid text. The host applies it before it forwards arguments to the extension.
+func (l LaunchContext) CheckArgumentBounds() error {
+	given := l.Arguments
+	if len(given) > MaxCommandArguments {
+		return fmt.Errorf("%w: at most %d arguments", ErrArgumentsRefused, MaxCommandArguments)
+	}
+	for name, value := range given {
+		if !validArgumentName(name) {
+			return fmt.Errorf("%w: %q is not an argument name", ErrArgumentsRefused, name)
+		}
+		if _, err := canonicalArgumentValue(CommandArgument{Name: name}, value); err != nil {
+			return fmt.Errorf("%w: %w", ErrArgumentsRefused, err)
+		}
+	}
+	return nil
 }
 
 // Argument is the value of a command argument this run received, and whether it was given.

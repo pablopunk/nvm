@@ -45,6 +45,8 @@ const (
 	CodeAlreadyRunning ErrorCode = "already-running"
 	CodeTimeout        ErrorCode = "timeout"
 	CodeCancelled      ErrorCode = "cancelled"
+	// CodeArgumentsRefused is ErrArgumentsRefused on the wire: a command refused its command line arguments; nothing ran.
+	CodeArgumentsRefused ErrorCode = "arguments-refused"
 )
 
 // Failure is the serializable form of an error. Message is palette-safe text and must not contain
@@ -71,6 +73,8 @@ func FailureOf(err error) Failure {
 		return Failure{Code: CodeUnavailable, Message: err.Error()}
 	case errors.Is(err, ErrPermission):
 		return Failure{Code: CodePermission, Message: err.Error()}
+	case errors.Is(err, ErrArgumentsRefused):
+		return Failure{Code: CodeArgumentsRefused, Message: err.Error()}
 	case errors.Is(err, ErrInvalidInput):
 		return Failure{Code: CodeInvalid, Message: err.Error()}
 	case errors.Is(err, ErrNotFound):

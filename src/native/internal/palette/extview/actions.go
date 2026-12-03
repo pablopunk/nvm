@@ -22,6 +22,7 @@ type route struct {
 	initialView *api.View
 	identity    any
 	launch      api.LaunchContext
+	settled     func(*api.Failure)
 }
 
 // ActionFor returns the palette action of one wire action of extension extID, for rows outside a view such as the
@@ -40,16 +41,16 @@ func CommandActionFor(deps Deps, extID string, action api.Action, initial ...*ap
 	if len(initial) != 0 {
 		view = initial[0]
 	}
-	return s.commandAction(action, view, api.LaunchContext{})
+	return s.commandAction(action, view, commandLaunch{})
 }
 
-func (s *Session) commandAction(action api.Action, initial *api.View, launch api.LaunchContext) search.Action {
+func (s *Session) commandAction(action api.Action, initial *api.View, launch commandLaunch) search.Action {
 	mapped := s.withShortcut(s.actionBody(action, ""), action.Shortcut)
 	mapped.MenuOnly = action.Preview
 	mapped.Subtitle = action.Subtitle
 	if action.Kind == api.ActionRun && action.Ref != nil {
 		mapped.Dismiss = runDismissal(action)
-		token := s.issue("", route{extID: s.extID, action: action, command: true, initialView: initial, launch: launch})
+		token := s.issue("", route{extID: s.extID, action: action, command: true, initialView: initial, launch: launch.context, settled: launch.settled})
 		mapped.Run = func(h search.Host) { s.runHandle(h, token) }
 	}
 	return s.withOperationGuard(mapped, action)

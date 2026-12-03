@@ -91,6 +91,9 @@ func (s *Session) invoke(h search.Host, r route) {
 		return
 	}
 	done := func(result api.Result, failure *api.Failure) {
+		if r.settled != nil {
+			r.settled(failure)
+		}
 		diag.ActionTrace("extension-complete", logx.F{"failed": failure != nil, "has_view": result.View != nil, "push": result.Navigation == api.NavPush, "replace": result.Navigation == api.NavReplace, "dismissed": s.dismissed})
 		if in.ProtectSnapshot {
 			filterSnapshotDenied(&result, staleHashes)

@@ -56,7 +56,7 @@ func answer(ctx context.Context, conn io.Reader, dispatch Dispatcher) Response {
 		return Response{Outcome: Rejected, Message: "the request was not received"}
 	}
 	var request Request
-	if json.Unmarshal(line, &request) != nil || !request.understood() {
+	if refuseRepeatedKeys(line) != nil || json.Unmarshal(line, &request) != nil || !request.understood() {
 		return Response{Outcome: Rejected, Message: "the request is not one this version understands"}
 	}
 	if err := errors.Join(ValidateActionID(request.Action), ValidateArguments(request.Arguments)); err != nil {

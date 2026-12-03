@@ -41,13 +41,14 @@ func TestRunPassesDeclaredArgumentsToAFolderExtension(t *testing.T) {
 	installCLIFixture(t, dir)
 	second := startCLIInstance(t, dir)
 	r := second.runCLICommandWith(t, "extension:"+cliFixture+":greet", actioncli.Arguments{"name": "Ada Lovelace", "times": "2.50", "loud": "YES"})
-	if r.Outcome != actioncli.Started {
+	if r.Outcome != actioncli.Completed {
 		t.Fatalf("run: %+v", r)
 	}
 	second.awaitNotification(t, "greeted Ada Lovelace x2.5 loud=true via command-line")
 }
 
-// The receiving instance refuses what the command does not declare, before the extension runs.
+// The extension's process refuses what the command does not declare, before its handler runs, and the command line
+// hears the refusal.
 func TestRunRefusesArgumentsTheCommandDoesNotAccept(t *testing.T) {
 	dir := t.TempDir()
 	installCLIFixture(t, dir)
@@ -143,8 +144,19 @@ func greetWithoutTimes(t *testing.T) map[string][]byte {
 	return files
 }
 
-// The extension is reinstalled under the same ID between the lookup and the run. The run is checked against the
-// declarations of the load that runs it, so the stale lookup cannot hand "times" to a handler that dropped it.
+// reinstallAndAwaitRunning replaces the fixture's source under the same ID and waits until the new load runs.
+func (c cliInstance) reinstallAndAwaitRunning(t *testing.T, ctx context.Context, files map[string][]byte) {
+	t.Helper()
+	if err := c.manager.Install(cliFixture, files, true); err != nil {
+		t.Fatalf("reinstall: %v", err)
+	}
+	if err := c.manager.WaitFor(ctx, cliFixture, func(status supervisor.Status) bool { return status.State == supervisor.StateRunning }); err != nil {
+		t.Fatalf("the new load never ran: %v", err)
+	}
+}
+
+// The extension is reinstalled under the same ID between the lookup and the run. The child that runs the command
+// decides with its own declarations, so the stale lookup cannot hand "times" to a handler that dropped it.
 func TestReloadBetweenLookupAndRunRefusesArgumentsTheNewLoadDoesNotDeclare(t *testing.T) {
 	dir := t.TempDir()
 	installCLIFixture(t, dir)
@@ -157,22 +169,47 @@ func TestReloadBetweenLookupAndRunRefusesArgumentsTheNewLoadDoesNotDeclare(t *te
 	if !ok {
 		t.Fatal("greet is not listed")
 	}
-	if err := second.manager.Install(cliFixture, greetWithoutTimes(t), true); err != nil {
-		t.Fatalf("reinstall: %v", err)
+	second.reinstallAndAwaitRunning(t, ctx, greetWithoutTimes(t))
+	routed := second.app.runExtensionCommandWithArguments(actionID, stale, actioncli.Arguments{"name": "x", "times": "2"})
+	r := awaitArgumentRun(ctx, routed)
+	if r.Outcome != actioncli.Rejected || !strings.Contains(r.Message, `no argument "times"`) || !strings.Contains(r.Message, "nothing ran") {
+		t.Fatalf("stale lookup after the reload: %+v", r)
 	}
-	if err := second.manager.WaitFor(ctx, cliFixture, func(status supervisor.Status) bool { return status.State == supervisor.StateRunning }); err != nil {
-		t.Fatalf("the new load never ran: %v", err)
+	if shown := second.notifier.Shown(); len(shown) != 0 {
+		t.Fatalf("the refused run reached the handler or was notified: %v", shown)
 	}
-	if r := second.app.runExtensionCommandWithArguments(actionID, stale, actioncli.Arguments{"name": "x", "times": "2"}); r.Outcome != actioncli.Started {
-		t.Fatalf("the stale lookup still accepts times: %+v", r)
-	}
-	second.awaitNotification(t, `arguments refused: Command line greet has no argument "times"; nothing ran`)
-
 	_, failure, err := second.manager.RunCommand(ctx, cliFixture, api.Invocation{Ref: api.ActionRef{ID: "greet"},
 		Launch: api.LaunchContext{Arguments: map[string]string{"name": "x", "times": "2"}}})
-	if err != nil || failure == nil || failure.Code != api.CodeInvalid {
+	if err != nil || failure == nil || failure.Code != api.CodeArgumentsRefused {
 		t.Fatalf("direct run after the reload: %+v %v", failure, err)
 	}
+}
+
+// The lookup was made against a load that did not declare "times"; the load that runs does. The host no longer
+// judges by its cached schema, so the valid input runs, canonicalized by the child.
+func TestStaleLookupCanNoLongerRefuseInputTheRunningLoadAccepts(t *testing.T) {
+	dir := t.TempDir()
+	first := startCLIInstance(t, dir)
+	if err := first.manager.Install(cliFixture, greetWithoutTimes(t), true); err != nil {
+		t.Fatalf("install: %v", err)
+	}
+	first.manager.CommandsStarted(context.Background())
+	first.stop()
+	second := startCLIInstance(t, dir)
+	actionID := "extension:" + cliFixture + ":greet"
+	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
+	defer cancel()
+	second.manager.CommandsStarted(ctx)
+	stale, ok := second.app.extensionShortcutCommand(actionID)
+	if !ok || len(stale.command.Arguments) != 2 {
+		t.Fatalf("the stale lookup should not declare times: %+v", stale.command.Arguments)
+	}
+	second.reinstallAndAwaitRunning(t, ctx, fixtureFiles(t, cliFixture))
+	r := awaitArgumentRun(ctx, second.app.runExtensionCommandWithArguments(actionID, stale, actioncli.Arguments{"name": "Ada", "times": "2.50"}))
+	if r.Outcome != actioncli.Completed {
+		t.Fatalf("valid input for the running load: %+v", r)
+	}
+	second.awaitNotification(t, "greeted Ada x2.5 loud=false via command-line")
 }
 
 // Only a command run checks arguments; a plain action run refuses them outright.
@@ -184,7 +221,7 @@ func TestPlainActionRunRefusesArguments(t *testing.T) {
 	defer cancel()
 	_, failure, err := second.manager.Run(ctx, cliFixture, api.Invocation{Ref: api.ActionRef{ID: "greet"},
 		Launch: api.LaunchContext{Arguments: map[string]string{"name": "x"}}})
-	if err != nil || failure == nil || !strings.Contains(failure.Message, "only a command takes arguments") {
+	if err != nil || failure == nil || failure.Code != api.CodeArgumentsRefused || !strings.Contains(failure.Message, "only a command takes arguments") {
 		t.Fatalf("plain run with arguments: %+v %v", failure, err)
 	}
 }

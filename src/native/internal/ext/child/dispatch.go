@@ -72,7 +72,25 @@ func (e *extension) runAction(invocation *api.Invocation) (json.RawMessage, erro
 	if invocation != nil {
 		in = *invocation
 	}
+	in, err := e.acceptLaunchArguments(in)
+	if err != nil {
+		return nil, err
+	}
 	return e.encode(protocol.MethodRun, e.contextArgument(in.Launch), reflect.ValueOf(in))
+}
+
+// acceptLaunchArguments checks a run's command line arguments against the commands this very child lists, so the
+// declarations that decide are those of the code about to run.
+func (e *extension) acceptLaunchArguments(in api.Invocation) (api.Invocation, error) {
+	if len(in.Launch.Arguments) == 0 {
+		return in, nil
+	}
+	var commands []api.Command
+	listed, err := e.encode(protocol.MethodCommands, e.contextArgument(api.LaunchContext{}))
+	if err != nil || json.Unmarshal(listed, &commands) != nil {
+		return in, fmt.Errorf("%w: the extension lists no commands", api.ErrArgumentsRefused)
+	}
+	return in.WithAcceptedArguments(commands)
 }
 
 // loadItems passes the loader named by the invocation to LoadItems. The loader id travels in Ref.ID.

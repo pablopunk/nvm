@@ -99,38 +99,35 @@ func (p *App) runActionCommand(ctx context.Context, actionID string, args action
 	case <-ctx.Done():
 		return actioncli.Response{Outcome: actioncli.Failed, Message: "Nevermind is still starting; nothing ran"}
 	}
-	response := p.onUIAnswer(ctx, func() actioncli.Response { return p.runActionCommandOnUI(actionID, args) })
-	if m := p.extensionManager(); response.Outcome == actioncli.Rejected && m != nil {
+	routed := p.routeActionCommand(ctx, func() routedActionCommand { return p.routeActionCommandOnUI(actionID, args) })
+	if m := p.extensionManager(); routed.response.Outcome == actioncli.Rejected && m != nil {
 		table := globalShortcutTableOf(m.CommandsStarted(ctx))
-		response = p.onUIAnswer(ctx, func() actioncli.Response {
+		routed = p.routeActionCommand(ctx, func() routedActionCommand {
 			p.globalShortcuts = table
-			return p.runActionCommandOnUI(actionID, args)
+			return p.routeActionCommandOnUI(actionID, args)
 		})
 	}
-	return response
+	return awaitArgumentRun(ctx, routed)
 }
 
 // errNoAnswer is the failure of a dispatch the UI thread did not take in time; the action may still run.
 var errNoAnswer = errors.New("the running instance did not take the request in time; it may still run")
 
-// onUIAnswer runs fn on the UI thread and returns its answer, or a failure when ctx ends first.
-func (p *App) onUIAnswer(ctx context.Context, fn func() actioncli.Response) actioncli.Response {
-	answer := make(chan actioncli.Response, 1)
-	p.onUI(func() { answer <- fn() })
-	select {
-	case r := <-answer:
-		return r
-	case <-ctx.Done():
-		return actioncli.Response{Outcome: actioncli.Failed, Message: errNoAnswer.Error()}
-	}
+// runActionCommandOnUI runs the action as its shortcut does and says what happened. Unknown, removed and disabled
+// actions are rejected without running anything in their place, and so are arguments any other target than an
+// extension command would get.
+func (p *App) runActionCommandOnUI(actionID string, args actioncli.Arguments) actioncli.Response {
+	return p.routeActionCommandOnUI(actionID, args).response
 }
 
-// runActionCommandOnUI runs the action as its shortcut does and says what happened. Unknown, removed and disabled
-// actions are rejected without running anything in their place, and so are arguments the action does not declare.
-func (p *App) runActionCommandOnUI(actionID string, args actioncli.Arguments) actioncli.Response {
+func (p *App) routeActionCommandOnUI(actionID string, args actioncli.Arguments) routedActionCommand {
 	if len(args) != 0 {
 		return p.runActionCommandWithArguments(actionID, args)
 	}
+	return routedActionCommand{response: p.runPlainActionCommandOnUI(actionID)}
+}
+
+func (p *App) runPlainActionCommandOnUI(actionID string) actioncli.Response {
 	switch actionID {
 	case shortcuts.PaletteID:
 		p.Show()

@@ -108,12 +108,13 @@ func (p *App) refreshGlobalShortcuts() {
 // runExtensionCommandInPlace runs a command that never opens the palette. It starts off the UI thread, and the run's
 // outcome is reported as a notification.
 func (p *App) runExtensionCommandInPlace(entry extensionCommandEntry) {
-	p.runExtensionCommandInPlaceWith(entry, manualLaunch())
+	p.runExtensionCommandInPlaceWith(entry, manualLaunch(), nil)
 }
 
 // runExtensionCommandInPlaceWith is runExtensionCommandInPlace for a run that says why it started, such as a command
-// line that passed arguments.
-func (p *App) runExtensionCommandInPlaceWith(entry extensionCommandEntry, launch api.LaunchContext) {
+// line that passed arguments. settled, when set, hears how the run ended; a refusal of the arguments is its alone to
+// report, so it is not notified.
+func (p *App) runExtensionCommandInPlaceWith(entry extensionCommandEntry, launch api.LaunchContext, settled func(*api.Failure, error)) {
 	m := p.extensionManager()
 	if m == nil {
 		return
@@ -134,7 +135,12 @@ func (p *App) runExtensionCommandInPlaceWith(entry extensionCommandEntry, launch
 				return ctx.Err()
 			}
 		})
-		p.reportShortcutOutcome(entry.command.Title, result, failure, err)
+		if settled != nil {
+			settled(failure, err)
+		}
+		if !argumentsRefused(failure) {
+			p.reportShortcutOutcome(entry.command.Title, result, failure, err)
+		}
 	})
 }
 

@@ -97,3 +97,38 @@ func TestLaunchContextArgumentReaders(t *testing.T) {
 		t.Error("a missing number was reported as given")
 	}
 }
+
+func TestWithAcceptedArgumentsUsesTheNamedCommandsDeclarations(t *testing.T) {
+	in := Invocation{Ref: ActionRef{ID: "greet"}, Launch: LaunchContext{Arguments: map[string]string{"name": "x", "times": "2.50"}}}
+	got, err := in.WithAcceptedArguments([]Command{{ID: "other", Title: "Other"}, greetCommand()})
+	if err != nil || got.Launch.Arguments["times"] != "2.5" || in.Launch.Arguments["times"] != "2.50" {
+		t.Fatalf("got %v %v; the caller's map must stay as given", got.Launch.Arguments, err)
+	}
+	if _, err := in.WithAcceptedArguments([]Command{{ID: "other", Title: "Other"}}); !errors.Is(err, ErrArgumentsRefused) {
+		t.Fatalf("a command the extension does not list: %v", err)
+	}
+	plain := Invocation{Ref: ActionRef{ID: "missing"}}
+	if got, err := plain.WithAcceptedArguments(nil); err != nil || got.Ref.ID != "missing" {
+		t.Fatalf("a plain run: %v %v", got, err)
+	}
+}
+
+func TestArgumentRefusalsCrossTheBoundaryWithTheirOwnCode(t *testing.T) {
+	_, err := greetCommand().AcceptArguments(map[string]string{"other": "1"})
+	if failure := FailureOf(err); failure.Code != CodeArgumentsRefused || !strings.Contains(failure.Message, `no argument "other"`) {
+		t.Fatalf("failure %+v", failure)
+	}
+}
+
+func TestCheckArgumentBoundsIgnoresDeclarations(t *testing.T) {
+	if err := (LaunchContext{Arguments: map[string]string{"anything": "2.50", "flag": "maybe"}}).CheckArgumentBounds(); err != nil {
+		t.Fatalf("schema-free bounds refused %v", err)
+	}
+	for _, given := range []map[string]string{
+		{"a b": "1"}, {"": "1"}, {"1st": "1"}, {"a": strings.Repeat("x", MaxCommandArgumentValueBytes+1)}, {"a": "\xff"},
+	} {
+		if err := (LaunchContext{Arguments: given}).CheckArgumentBounds(); !errors.Is(err, ErrArgumentsRefused) {
+			t.Errorf("%.40v accepted", given)
+		}
+	}
+}

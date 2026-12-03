@@ -59,6 +59,13 @@ func TestServerRefusesArgumentsItCannotTrust(t *testing.T) {
 		`{"v":2,"action":"x","args":[{"name":"a"}]}`,
 		`{"v":2,"action":"x","args":{"a":"1"}}`,
 		`{"v":2,"action":"x","args":[null]}`,
+		`{"v":2,"action":"x","args":[]}`,
+		`{"v":2,"action":"x"}`,
+		`{"v":1,"action":"x","args":[]}`,
+		`{"v":2,"action":"x","args":[{"name":"a","value":"1"}],"args":[{"name":"b","value":"2"}]}`,
+		`{"v":2,"action":"x","action":"y","args":[{"name":"a","value":"1"}]}`,
+		`{"v":2,"action":"x","args":[{"name":"a","name":"b","value":"1"}]}`,
+		`{"v":2,"action":"x","args":[{"name":"a","value":"1","value":"2"}]}`,
 	} {
 		if r := answer(context.Background(), strings.NewReader(raw+"\n"), dispatch); r.Outcome != Rejected {
 			t.Errorf("%.60s: %v", raw, r)
@@ -77,6 +84,19 @@ func TestArgumentPairsRoundTripInNameOrder(t *testing.T) {
 	var back Arguments
 	if err := json.Unmarshal(encoded, &back); err != nil || !maps.Equal(back, Arguments{"b": "2", "a": "1", "empty": ""}) {
 		t.Fatalf("round trip %v %v", back, err)
+	}
+}
+
+func TestRefuseRepeatedKeysReadsNestedObjectsAndArrays(t *testing.T) {
+	for raw, repeated := range map[string]bool{
+		`{"a":1,"b":{"a":2},"c":[{"a":1},{"a":2}]}`: false,
+		`{"a":[1,{"x":1}],"b":"a","a":2}`:           true,
+		`[{"k":"k","v":{"k":1}},{"k":1,"k":2}]`:     true,
+		`{"a":{"b":[],"b":1}}`:                      true,
+	} {
+		if got := refuseRepeatedKeys([]byte(raw)) != nil; got != repeated {
+			t.Errorf("%s: repeated=%v", raw, got)
+		}
 	}
 }
 

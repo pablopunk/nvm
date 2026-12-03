@@ -3,9 +3,9 @@ package actioncli
 import (
 	"errors"
 	"fmt"
-	"strings"
 	"unicode"
-	"unicode/utf8"
+
+	"github.com/pablopunk/nvm/native/internal/ext/api"
 )
 
 // plainVersion is the version of a request without arguments. A request with arguments says argumentsVersion, so an
@@ -40,9 +40,13 @@ func newRequest(actionID string, args Arguments) Request {
 	return Request{Version: argumentsVersion, Action: actionID, Arguments: args}
 }
 
-// understood reports whether this version can read r: a plain request must not carry arguments.
+// understood reports whether this version can read r: a plain request carries no arguments, and a request at the
+// arguments version carries at least one.
 func (r Request) understood() bool {
-	return r.Version == argumentsVersion || r.Version == plainVersion && len(r.Arguments) == 0
+	if r.Version == argumentsVersion {
+		return len(r.Arguments) != 0
+	}
+	return r.Version == plainVersion && r.Arguments == nil
 }
 
 // Outcome is what the running instance did with a request.
@@ -84,33 +88,21 @@ func ValidateActionID(id string) error {
 	return nil
 }
 
-// The bounds of the arguments one request carries. The receiving host applies each action's own, stricter rules.
+// The bounds of the arguments one request carries, the ones every extension command shares. The extension that runs
+// the command applies its own declarations.
 const (
-	maxArguments          = 16
-	maxArgumentNameBytes  = 64
-	maxArgumentValueBytes = 4096
+	maxArguments          = api.MaxCommandArguments
+	maxArgumentValueBytes = api.MaxCommandArgumentValueBytes
 )
 
 // ErrInvalidArguments reports arguments no action could accept.
 var ErrInvalidArguments = errors.New("invalid arguments")
 
-// ValidateArguments refuses more than maxArguments arguments, an empty, oversized or non-printable name, and an
-// oversized or non-UTF-8 value.
+// ValidateArguments refuses arguments outside the bounds every command shares: too many, a name no command could
+// declare, and an oversized or non-text value.
 func ValidateArguments(args Arguments) error {
-	if len(args) > maxArguments {
-		return fmt.Errorf("%w: at most %d arguments", ErrInvalidArguments, maxArguments)
-	}
-	for name, value := range args {
-		if name == "" || len(name) > maxArgumentNameBytes || strings.ContainsFunc(name, notPrintableNameRune) {
-			return fmt.Errorf("%w: the name %q must be 1 to %d printable bytes without = or spaces", ErrInvalidArguments, name, maxArgumentNameBytes)
-		}
-		if len(value) > maxArgumentValueBytes || !utf8.ValidString(value) {
-			return fmt.Errorf("%w: the value of %q must be text of at most %d bytes", ErrInvalidArguments, name, maxArgumentValueBytes)
-		}
+	if err := (api.LaunchContext{Arguments: args}).CheckArgumentBounds(); err != nil {
+		return fmt.Errorf("%w: %w", ErrInvalidArguments, err)
 	}
 	return nil
-}
-
-func notPrintableNameRune(r rune) bool {
-	return r == '=' || unicode.IsSpace(r) || !unicode.IsPrint(r)
 }
