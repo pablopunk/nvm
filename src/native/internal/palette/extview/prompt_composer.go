@@ -54,7 +54,7 @@ func (p *promptComposer) draw(c *ui.Context, h search.Host) {
 		}
 		card := ui.Column(c).MinHeight(design.ControlHeight).Radius(design.ControlRadius)
 		design.Lens(card, k).Children(func() {
-			input := ui.TextAreaBase(c, &p.draft).Key("prompt-input").Bind(&p.input).Lines(max(1, min(p.field.Rows, 6)), 6).Scrollbars(false).
+			input := ui.TextAreaBase(c, &p.draft).Bind(&p.input).Lines(max(1, min(p.field.Rows, 6)), 6).Scrollbars(false).
 				Placeholder(fieldPlaceholder(p.field)).PlaceholderColor(k.Tertiary).FontSize(13).TextColor(k.Strong).
 				Padding(design.Inset, design.ControlPad).OnTextKey(p.key).Label(fieldName(p.field))
 			p.composing = input.Composing()
