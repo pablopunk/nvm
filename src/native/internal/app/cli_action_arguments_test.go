@@ -64,7 +64,7 @@ func TestRunRefusesArgumentsTheCommandDoesNotAccept(t *testing.T) {
 	} {
 		r := second.runCLICommandWith(t, tc.actionID, tc.args)
 		if r.Outcome != actioncli.Rejected || !strings.Contains(r.Message, tc.want) || !strings.Contains(r.Message, "nothing ran") {
-			t.Errorf("%s %v: %+v, want a refusal with %q", tc.actionID, tc.args, r)
+			t.Errorf("%s %.40v: %+v, want a refusal with %q", tc.actionID, tc.args, r, tc.want)
 		}
 	}
 	if shown := second.notifier.Shown(); len(shown) != 0 {

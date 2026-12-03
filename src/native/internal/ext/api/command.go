@@ -36,8 +36,7 @@ type Command struct {
 	Mode           BackgroundMode `json:"mode,omitempty"`
 	Placement      []Placement    `json:"placement,omitempty"`
 	Triggers       []Trigger      `json:"triggers,omitempty"`
-	// Arguments opts the command in to named, typed input from outside the palette, such as
-	// `nvm run <action-id> --arg name=value`. See CommandArgument; a command without them refuses every argument.
+	// Arguments opts the command in to `nvm run` input. See CommandArgument.
 	Arguments       []CommandArgument `json:"arguments,omitempty"`
 	DismissAfterRun bool              `json:"dismissAfterRun,omitempty"`
 	// Customizable is on unless false: the row offers shortcut and alias actions. Set it to a pointer to false to opt out.
@@ -150,8 +149,9 @@ type LaunchContext struct {
 	ChangedPaths []string  `json:"changedPaths,omitempty"`
 	// Refresh is true when a host-owned view refresh re-runs the handler.
 	Refresh bool `json:"refresh,omitempty"`
-	// Arguments are the values a command line run passed to a command that declares Command.Arguments, already checked
-	// and canonical. Read them with Argument, NumberArgument or BoolArgument; other runs leave it empty.
+	// Arguments are a command line run's checked Command.Arguments values.
+	//
+	// Read them with Argument, NumberArgument or BoolArgument; other runs leave it empty.
 	Arguments map[string]string `json:"arguments,omitempty"`
 	// Reason is "manual", "command-line", "startup", "interval", "event:<name>" or "refresh".
 	Reason      string `json:"reason,omitempty"`

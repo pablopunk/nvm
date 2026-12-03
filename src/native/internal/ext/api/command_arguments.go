@@ -9,34 +9,37 @@ import (
 	"unicode/utf8"
 )
 
-// CommandArgument declares one named input a command accepts when something outside the palette starts it, such as a
-// script or Shortcuts.app running `nvm run <action-id> --arg name=value`. Declaring arguments is the opt-in: a command
+// CommandArgument declares one input a command line run may pass, as `--arg name=value`.
+//
+// Scripts and Shortcuts.app run `nvm run <action-id> --arg name=value`. Declaring arguments is the opt-in: a command
 // without declarations refuses every argument, and the palette, shortcuts and triggers never pass any.
 //
 // The receiving host checks each request against the declarations before the command runs: undeclared names, missing
 // required arguments, values of the wrong type and oversized or too many arguments are refused and nothing runs. The
 // handler reads the accepted values from LaunchContext.Arguments, in canonical form (see CommandArgumentType).
 type CommandArgument struct {
-	// Name is how the caller names the argument: a letter, then letters, digits, "-" or "_", at most
-	// MaxCommandArgumentNameBytes bytes. Names are case-sensitive and unique within a command.
+	// Name is a letter, then letters, digits, - or _.
+	//
+	// It has at most MaxCommandArgumentNameBytes bytes, is case-sensitive and is unique within the command.
 	Name string `json:"name"`
-	// Type is the value's type; empty means ArgumentString.
+	// Type defaults to ArgumentString.
 	Type CommandArgumentType `json:"type,omitempty"`
-	// Required refuses a run that passes arguments but leaves this one out. A run with no arguments at all is the
-	// command's plain run, as from the palette, a shortcut or a trigger, so a handler must still cope with an empty
+	// Required refuses a run that passes other arguments but not this one.
+	//
+	// A run with no arguments at all is the command's plain run, as from the palette, a shortcut or a trigger, so a handler must still cope with an empty
 	// LaunchContext.Arguments. An optional argument that is left out is absent from it.
 	Required bool `json:"required,omitempty"`
 }
 
-// CommandArgumentType is the type of a declared command argument. Every accepted value reaches the handler as a string.
+// CommandArgumentType is an argument's type. Every value reaches the handler as a string.
 type CommandArgumentType string
 
 const (
-	// ArgumentString accepts any UTF-8 text without NUL characters, as it was given.
+	// ArgumentString is any text without NUL, as given.
 	ArgumentString CommandArgumentType = "string"
-	// ArgumentNumber accepts a finite decimal number and passes it in Go's shortest form ("2.50" becomes "2.5").
+	// ArgumentNumber is a finite number, passed in shortest form ("2.50" is "2.5").
 	ArgumentNumber CommandArgumentType = "number"
-	// ArgumentBoolean accepts true/false, yes/no, on/off or 1/0 in any case and passes "true" or "false".
+	// ArgumentBoolean is true/false, yes/no, on/off or 1/0, passed as "true" or "false".
 	ArgumentBoolean CommandArgumentType = "boolean"
 )
 
