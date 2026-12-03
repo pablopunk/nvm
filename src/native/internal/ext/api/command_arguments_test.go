@@ -76,7 +76,7 @@ func TestAcceptArgumentsRefusesWhatTheCommandDoesNotDeclare(t *testing.T) {
 		{greetCommand(), tooMany},
 	}
 	for _, tc := range cases {
-		if got, err := tc.command.AcceptArguments(tc.given); !errors.Is(err, ErrArgumentsRefused) || got != nil {
+		if got, err := tc.command.AcceptArguments(tc.given); !errors.Is(err, ErrInvalidInput) || got != nil {
 			t.Errorf("%s %.60v: %v %v", tc.command.ID, tc.given, got, err)
 		}
 	}
@@ -104,7 +104,7 @@ func TestWithAcceptedArgumentsUsesTheNamedCommandsDeclarations(t *testing.T) {
 	if err != nil || got.Launch.Arguments["times"] != "2.5" || in.Launch.Arguments["times"] != "2.50" {
 		t.Fatalf("got %v %v; the caller's map must stay as given", got.Launch.Arguments, err)
 	}
-	if _, err := in.WithAcceptedArguments([]Command{{ID: "other", Title: "Other"}}); !errors.Is(err, ErrArgumentsRefused) {
+	if _, err := in.WithAcceptedArguments([]Command{{ID: "other", Title: "Other"}}); !errors.Is(err, ErrInvalidInput) {
 		t.Fatalf("a command the extension does not list: %v", err)
 	}
 	plain := Invocation{Ref: ActionRef{ID: "missing"}}
@@ -113,9 +113,10 @@ func TestWithAcceptedArgumentsUsesTheNamedCommandsDeclarations(t *testing.T) {
 	}
 }
 
-func TestArgumentRefusalsCrossTheBoundaryWithTheirOwnCode(t *testing.T) {
+// A handler that returns a refusal of its own fails as invalid input: the "nothing ran" code is the host's alone.
+func TestAHandlerCannotReportArgumentsRefused(t *testing.T) {
 	_, err := greetCommand().AcceptArguments(map[string]string{"other": "1"})
-	if failure := FailureOf(err); failure.Code != CodeArgumentsRefused || !strings.Contains(failure.Message, `no argument "other"`) {
+	if failure := FailureOf(err); failure.Code != CodeInvalid || !strings.Contains(failure.Message, `no argument "other"`) {
 		t.Fatalf("failure %+v", failure)
 	}
 }
@@ -127,7 +128,7 @@ func TestCheckArgumentBoundsIgnoresDeclarations(t *testing.T) {
 	for _, given := range []map[string]string{
 		{"a b": "1"}, {"": "1"}, {"1st": "1"}, {"a": strings.Repeat("x", MaxCommandArgumentValueBytes+1)}, {"a": "\xff"},
 	} {
-		if err := (LaunchContext{Arguments: given}).CheckArgumentBounds(); !errors.Is(err, ErrArgumentsRefused) {
+		if err := (LaunchContext{Arguments: given}).CheckArgumentBounds(); !errors.Is(err, ErrInvalidInput) {
 			t.Errorf("%.40v accepted", given)
 		}
 	}

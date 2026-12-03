@@ -1,7 +1,6 @@
 package api
 
 import (
-	"errors"
 	"fmt"
 	"math"
 	"strconv"
@@ -50,8 +49,17 @@ const (
 	MaxCommandArgumentValueBytes = 4096
 )
 
-// ErrArgumentsRefused reports arguments a command does not accept; nothing ran.
-var ErrArgumentsRefused = errors.New("arguments refused")
+// argumentsRefused is why a command refused its arguments. It is an ErrInvalidInput, so a handler that returns it
+// fails as invalid input: only the host's check before the handler runs reports CodeArgumentsRefused.
+type argumentsRefused struct{ reason string }
+
+func (e argumentsRefused) Error() string { return "arguments refused: " + e.reason }
+
+func (argumentsRefused) Is(target error) bool { return target == ErrInvalidInput }
+
+func refuseArguments(format string, args ...any) error {
+	return argumentsRefused{reason: fmt.Sprintf(format, args...)}
+}
 
 // validateArgumentDeclarations checks the names, types and count a command declares.
 func validateArgumentDeclarations(declared []CommandArgument) error {
@@ -88,7 +96,7 @@ func validArgumentName(name string) bool {
 }
 
 // AcceptArguments checks given against the command's declared arguments and returns the values the handler receives in
-// canonical form. It refuses, wrapping ErrArgumentsRefused, any argument of a command that declares none, an undeclared
+// canonical form. It refuses, as an ErrInvalidInput, any argument of a command that declares none, an undeclared
 // name, a missing required argument, a value of the wrong type and more or larger arguments than the bounds allow. No
 // arguments at all is the command's plain run and is accepted as nil, whatever it declares.
 func (c Command) AcceptArguments(given map[string]string) (map[string]string, error) {
@@ -96,10 +104,10 @@ func (c Command) AcceptArguments(given map[string]string) (map[string]string, er
 		return nil, nil
 	}
 	if len(c.Arguments) == 0 {
-		return nil, fmt.Errorf("%w: %s takes no arguments", ErrArgumentsRefused, c.Title)
+		return nil, refuseArguments("%s takes no arguments", c.Title)
 	}
 	if len(given) > MaxCommandArguments {
-		return nil, fmt.Errorf("%w: at most %d arguments", ErrArgumentsRefused, MaxCommandArguments)
+		return nil, refuseArguments("at most %d arguments", MaxCommandArguments)
 	}
 	declared := map[string]CommandArgument{}
 	for _, argument := range c.Arguments {
@@ -109,11 +117,11 @@ func (c Command) AcceptArguments(given map[string]string) (map[string]string, er
 	for name, value := range given {
 		argument, ok := declared[name]
 		if !ok {
-			return nil, fmt.Errorf("%w: %s has no argument %q", ErrArgumentsRefused, c.Title, name)
+			return nil, refuseArguments("%s has no argument %q", c.Title, name)
 		}
 		canonical, err := canonicalArgumentValue(argument, value)
 		if err != nil {
-			return nil, fmt.Errorf("%w: %w", ErrArgumentsRefused, err)
+			return nil, refuseArguments("%v", err)
 		}
 		accepted[name] = canonical
 	}
@@ -126,7 +134,7 @@ func (c Command) AcceptArguments(given map[string]string) (map[string]string, er
 func missingRequiredArgument(declared []CommandArgument, given map[string]string) error {
 	for _, argument := range declared {
 		if _, ok := given[argument.Name]; argument.Required && !ok {
-			return fmt.Errorf("%w: the argument %q is required", ErrArgumentsRefused, argument.Name)
+			return refuseArguments("the argument %q is required", argument.Name)
 		}
 	}
 	return nil
@@ -176,7 +184,7 @@ func (in Invocation) WithAcceptedArguments(commands []Command) (Invocation, erro
 		in.Launch.Arguments = accepted
 		return in, nil
 	}
-	return in, fmt.Errorf("%w: the extension has no command %q", ErrArgumentsRefused, in.Ref.ID)
+	return in, refuseArguments("the extension has no command %q", in.Ref.ID)
 }
 
 // CheckArgumentBounds refuses arguments outside the bounds every command shares, whatever it declares: more than
@@ -185,14 +193,14 @@ func (in Invocation) WithAcceptedArguments(commands []Command) (Invocation, erro
 func (l LaunchContext) CheckArgumentBounds() error {
 	given := l.Arguments
 	if len(given) > MaxCommandArguments {
-		return fmt.Errorf("%w: at most %d arguments", ErrArgumentsRefused, MaxCommandArguments)
+		return refuseArguments("at most %d arguments", MaxCommandArguments)
 	}
 	for name, value := range given {
 		if !validArgumentName(name) {
-			return fmt.Errorf("%w: %q is not an argument name", ErrArgumentsRefused, name)
+			return refuseArguments("%q is not an argument name", name)
 		}
 		if _, err := canonicalArgumentValue(CommandArgument{Name: name}, value); err != nil {
-			return fmt.Errorf("%w: %w", ErrArgumentsRefused, err)
+			return refuseArguments("%v", err)
 		}
 	}
 	return nil

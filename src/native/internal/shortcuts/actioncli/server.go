@@ -19,7 +19,7 @@ const (
 	// readTimeout bounds how long a client may take to send its request.
 	readTimeout = 2 * time.Second
 	// DispatchTimeout bounds a dispatch, readiness wait included, so a client never waits forever.
-	DispatchTimeout = 20 * time.Second
+	DispatchTimeout = 40 * time.Second
 )
 
 // Serve answers requests on ln until it is closed or ctx ends. Each connection carries one request and one response;
@@ -55,9 +55,9 @@ func answer(ctx context.Context, conn io.Reader, dispatch Dispatcher) Response {
 	if err != nil && !errors.Is(err, io.EOF) {
 		return Response{Outcome: Rejected, Message: "the request was not received"}
 	}
-	var request Request
-	if refuseRepeatedKeys(line) != nil || json.Unmarshal(line, &request) != nil || !request.understood() {
-		return Response{Outcome: Rejected, Message: "the request is not one this version understands"}
+	request, err := decodeRequest(line)
+	if err != nil {
+		return Response{Outcome: Rejected, Message: err.Error()}
 	}
 	if err := errors.Join(ValidateActionID(request.Action), ValidateArguments(request.Arguments)); err != nil {
 		return Response{Outcome: Rejected, Message: err.Error()}
@@ -70,7 +70,7 @@ func answer(ctx context.Context, conn io.Reader, dispatch Dispatcher) Response {
 // normalize turns an answer with an unknown outcome into a failure, so a client never reads success from it.
 func normalize(r Response) Response {
 	switch r.Outcome {
-	case Completed, Started, Opened, Rejected, Failed:
+	case Completed, Started, Opened, Rejected, Failed, Unconfirmed:
 		return r
 	}
 	return Response{Outcome: Failed, Message: "the action gave no result"}

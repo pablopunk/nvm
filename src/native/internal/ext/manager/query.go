@@ -245,7 +245,11 @@ func (m *Manager) run(ctx context.Context, id string, invocation api.Invocation,
 		return api.Result{}, nil, err
 	}
 	if refused := refuseUncheckableArguments(invocation, command); refused != nil {
+		outcome = RunOutcomeRefused
 		return api.Result{}, refused, nil
+	}
+	if invocation.OnArgumentsAccepted != nil {
+		observedCtx = protocol.WithArgumentsAccepted(observedCtx, invocation.OnArgumentsAccepted)
 	}
 	budget := m.config.BudgetFor(protocol.MethodRun)
 	if invocation.Background {
@@ -292,6 +296,8 @@ func runOutcomeForError(err error) RunOutcome {
 
 func runOutcomeForFailure(failure *api.Failure) RunOutcome {
 	switch failure.Code {
+	case api.CodeArgumentsRefused:
+		return RunOutcomeRefused
 	case api.CodeTimeout:
 		return RunOutcomeTimedOut
 	case api.CodeCancelled:

@@ -160,6 +160,10 @@ func (r *Runner) answer(ctx context.Context, method, query string, invocation *a
 	call, finishEvidence := serving.observedCall()
 	defer func() { response.SnapshotEvidence = finishEvidence() }()
 	data, err := call.dispatch(ctx, method, query, invocation)
+	if refused, ok := err.(protocol.RefusedArguments); ok {
+		failure := refused.Failure()
+		return protocol.Response{Failure: &failure}
+	}
 	if err != nil {
 		failure := api.FailureOf(err)
 		return protocol.Response{Data: data, Failure: &failure}

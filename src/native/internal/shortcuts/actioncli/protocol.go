@@ -63,6 +63,9 @@ const (
 	Rejected Outcome = "rejected"
 	// Failed: the action was found but could not run.
 	Failed Outcome = "failed"
+	// Unconfirmed: a run with arguments was handed to its extension, which did not confirm in time that it accepted them
+	// and started. It may or may not run.
+	Unconfirmed Outcome = "unconfirmed"
 )
 
 // Response is the running instance's answer to one Request.

@@ -3,6 +3,7 @@ package builtin
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 
 	"github.com/pablopunk/nvm/native/internal/ext/api"
@@ -184,11 +185,16 @@ func (r *Runner) acceptLaunchArguments(ctx context.Context, in api.Invocation) (
 	}
 	provider, ok := r.ext.(api.CommandProvider)
 	if !ok {
-		return in, fmt.Errorf("%w: the extension lists no commands", api.ErrArgumentsRefused)
+		return in, protocol.RefusedArguments{Reason: errors.New("arguments refused: the extension lists no commands")}
 	}
 	commands, err := provider.Commands(r.context.For(ctx, api.LaunchContext{}))
 	if err != nil {
-		return in, fmt.Errorf("%w: the extension's commands are unavailable", api.ErrArgumentsRefused)
+		return in, protocol.RefusedArguments{Reason: errors.New("arguments refused: the extension's commands are unavailable")}
 	}
-	return in.WithAcceptedArguments(commands)
+	accepted, err := in.WithAcceptedArguments(commands)
+	if err != nil {
+		return in, protocol.RefusedArguments{Reason: err}
+	}
+	protocol.NoteArgumentsAccepted(ctx)
+	return accepted, nil
 }

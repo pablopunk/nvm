@@ -111,7 +111,10 @@ type Invocation struct {
 	AwaitInitialView bool                  `json:"-"`
 	ProtectSnapshot  bool                  `json:"-"`
 	OnSnapshotDenied func(*SnapshotDenial) `json:"-"`
-	Ref              ActionRef             `json:"ref"`
+	// OnArgumentsAccepted is host-only: the extension process accepted the run's command line arguments and its
+	// handler is starting.
+	OnArgumentsAccepted func()    `json:"-"`
+	Ref                 ActionRef `json:"ref"`
 	// SelectedItemID is the focused item for item actions and onSelectionChange.
 	SelectedItemID string `json:"selectedItemId,omitempty"`
 	// Form holds submitted field values for a form's submit action.

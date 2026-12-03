@@ -45,7 +45,8 @@ const (
 	CodeAlreadyRunning ErrorCode = "already-running"
 	CodeTimeout        ErrorCode = "timeout"
 	CodeCancelled      ErrorCode = "cancelled"
-	// CodeArgumentsRefused is ErrArgumentsRefused on the wire: a command refused its command line arguments; nothing ran.
+	// CodeArgumentsRefused says the host refused a command's command line arguments before its handler ran; nothing ran.
+	// A handler's own error never carries it.
 	CodeArgumentsRefused ErrorCode = "arguments-refused"
 )
 
@@ -73,8 +74,6 @@ func FailureOf(err error) Failure {
 		return Failure{Code: CodeUnavailable, Message: err.Error()}
 	case errors.Is(err, ErrPermission):
 		return Failure{Code: CodePermission, Message: err.Error()}
-	case errors.Is(err, ErrArgumentsRefused):
-		return Failure{Code: CodeArgumentsRefused, Message: err.Error()}
 	case errors.Is(err, ErrInvalidInput):
 		return Failure{Code: CodeInvalid, Message: err.Error()}
 	case errors.Is(err, ErrNotFound):

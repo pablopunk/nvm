@@ -49,6 +49,8 @@ func mapRunOutcome(outcome manager.RunOutcome) (analytics.OperationOutcome, bool
 		return analytics.OutcomeCancelled, true
 	case manager.RunOutcomeTimedOut:
 		return analytics.OutcomeTimedOut, true
+	case manager.RunOutcomeRefused:
+		return analytics.OutcomeBlocked, true
 	default:
 		return "", false
 	}

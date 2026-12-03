@@ -4,6 +4,7 @@ import (
 	"crypto/rand"
 	"encoding/hex"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"reflect"
 
@@ -24,6 +25,12 @@ func (e *extension) answer(req protocol.Request) (response protocol.Response) {
 		}
 	}()
 	data, err := e.dispatch(req)
+	if refused, ok := err.(protocol.RefusedArguments); ok {
+		failure := refused.Failure()
+		failure.Message = truncate(failure.Message)
+		response.Failure = &failure
+		return response
+	}
 	if err != nil {
 		failure := api.FailureOf(err)
 		failure.Message = truncate(failure.Message)
@@ -88,9 +95,14 @@ func (e *extension) acceptLaunchArguments(in api.Invocation) (api.Invocation, er
 	var commands []api.Command
 	listed, err := e.encode(protocol.MethodCommands, e.contextArgument(api.LaunchContext{}))
 	if err != nil || json.Unmarshal(listed, &commands) != nil {
-		return in, fmt.Errorf("%w: the extension lists no commands", api.ErrArgumentsRefused)
+		return in, protocol.RefusedArguments{Reason: errors.New("arguments refused: the extension lists no commands")}
 	}
-	return in.WithAcceptedArguments(commands)
+	accepted, err := in.WithAcceptedArguments(commands)
+	if err != nil {
+		return in, protocol.RefusedArguments{Reason: err}
+	}
+	_ = e.base.link.Call(protocol.ServiceRun, protocol.OpArgumentsAccepted, nil, nil)
+	return accepted, nil
 }
 
 // loadItems passes the loader named by the invocation to LoadItems. The loader id travels in Ref.ID.

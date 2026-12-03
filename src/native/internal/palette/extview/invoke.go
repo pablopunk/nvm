@@ -44,7 +44,7 @@ func (s *Session) invoke(h search.Host, r route) {
 		h.Toast(unavailableMessage)
 		return
 	}
-	in := api.Invocation{Ref: *r.action.Ref, Background: r.action.Background, Launch: r.launch}
+	in := api.Invocation{Ref: *r.action.Ref, Background: r.action.Background, Launch: r.launch, OnArgumentsAccepted: r.listener.Accepted}
 	var identity any
 	var pending *Session
 	var initialPending bool
@@ -91,9 +91,6 @@ func (s *Session) invoke(h search.Host, r route) {
 		return
 	}
 	done := func(result api.Result, failure *api.Failure) {
-		if r.settled != nil {
-			r.settled(failure)
-		}
 		diag.ActionTrace("extension-complete", logx.F{"failed": failure != nil, "has_view": result.View != nil, "push": result.Navigation == api.NavPush, "replace": result.Navigation == api.NavReplace, "dismissed": s.dismissed})
 		if in.ProtectSnapshot {
 			filterSnapshotDenied(&result, staleHashes)
@@ -101,7 +98,11 @@ func (s *Session) invoke(h search.Host, r route) {
 		if result.DataChanged {
 			s.revalidateMutation()
 		}
-		if !current(failure == nil) || (s.dismissed && !r.action.DismissAfterRun) {
+		owns := current(failure == nil) && !(s.dismissed && !r.action.DismissAfterRun)
+		if r.listener.Settled != nil {
+			r.listener.Settled(failure, owns)
+		}
+		if !owns {
 			return
 		}
 		if pending != nil {

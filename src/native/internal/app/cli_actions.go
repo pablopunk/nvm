@@ -107,7 +107,7 @@ func (p *App) runActionCommand(ctx context.Context, actionID string, args action
 			return p.routeActionCommandOnUI(actionID, args)
 		})
 	}
-	return awaitArgumentRun(ctx, routed)
+	return awaitArgumentRun(ctx, routed, p.argumentRunAckWait())
 }
 
 // errNoAnswer is the failure of a dispatch the UI thread did not take in time; the action may still run.

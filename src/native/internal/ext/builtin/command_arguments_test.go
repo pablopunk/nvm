@@ -21,7 +21,11 @@ func (greetingBuiltIn) Commands(api.Context) ([]api.Command, error) {
 	return []api.Command{{ID: "greet", Title: "Greet", Arguments: []api.CommandArgument{{Name: "times", Type: api.ArgumentNumber}}}}, nil
 }
 
-func (greetingBuiltIn) RunAction(ctx api.Context, _ api.Invocation) (api.Result, error) {
+func (greetingBuiltIn) RunAction(ctx api.Context, in api.Invocation) (api.Result, error) {
+	if in.Ref.ID == "mimic" {
+		_, err := api.Command{ID: "mimic", Title: "Mimic"}.AcceptArguments(map[string]string{"x": "1"})
+		return api.Result{}, err
+	}
 	times, _ := ctx.Launch().Argument("times")
 	return api.Result{Toast: &api.Toast{Message: times}}, nil
 }
@@ -46,5 +50,26 @@ func TestBuiltInRunChecksArgumentsAgainstItsOwnCommands(t *testing.T) {
 		if response := runGreeting(t, args); response.Failure == nil || response.Failure.Code != api.CodeArgumentsRefused {
 			t.Errorf("%v: %+v", args, response.Failure)
 		}
+	}
+}
+
+func TestBuiltInHandlerCannotClaimThatNothingRan(t *testing.T) {
+	response, err := New(greetingBuiltIn{}, fake.NewClock(), nil).Call(context.Background(), protocol.MethodRun, "", &api.Invocation{Ref: api.ActionRef{ID: "mimic"}})
+	if err != nil || response.Failure == nil || response.Failure.Code != api.CodeInvalid {
+		t.Fatalf("handler refusal: %+v %v", response.Failure, err)
+	}
+}
+
+func TestBuiltInAcknowledgesAcceptedArgumentsBeforeItsHandler(t *testing.T) {
+	acknowledged := 0
+	ctx := protocol.WithArgumentsAccepted(context.Background(), func() { acknowledged++ })
+	runner := New(greetingBuiltIn{}, fake.NewClock(), nil)
+	call := func(args map[string]string) {
+		_, _ = runner.Call(ctx, protocol.MethodRun, "", &api.Invocation{Ref: api.ActionRef{ID: "greet"}, Launch: api.LaunchContext{Arguments: args}})
+	}
+	call(map[string]string{"times": "two"})
+	call(map[string]string{"times": "2"})
+	if acknowledged != 1 {
+		t.Fatalf("acknowledged %d runs, want only the accepted one", acknowledged)
 	}
 }

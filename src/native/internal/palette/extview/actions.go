@@ -22,7 +22,7 @@ type route struct {
 	initialView *api.View
 	identity    any
 	launch      api.LaunchContext
-	settled     func(*api.Failure)
+	listener    RunListener
 }
 
 // ActionFor returns the palette action of one wire action of extension extID, for rows outside a view such as the
@@ -50,7 +50,7 @@ func (s *Session) commandAction(action api.Action, initial *api.View, launch com
 	mapped.Subtitle = action.Subtitle
 	if action.Kind == api.ActionRun && action.Ref != nil {
 		mapped.Dismiss = runDismissal(action)
-		token := s.issue("", route{extID: s.extID, action: action, command: true, initialView: initial, launch: launch.context, settled: launch.settled})
+		token := s.issue("", route{extID: s.extID, action: action, command: true, initialView: initial, launch: launch.context, listener: launch.listener})
 		mapped.Run = func(h search.Host) { s.runHandle(h, token) }
 	}
 	return s.withOperationGuard(mapped, action)

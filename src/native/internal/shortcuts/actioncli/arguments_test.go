@@ -147,3 +147,30 @@ func TestMalformedArgumentsAreAUsageErrorAndNeverDial(t *testing.T) {
 		t.Fatalf("dialed=%v starts=%d stderr=%q", dialed, *starts, errOut)
 	}
 }
+
+func TestServerDecodesOnlyTheExactKeysOfThisVersion(t *testing.T) {
+	called := false
+	dispatch := func(context.Context, string, Arguments) Response { called = true; return Response{Outcome: Completed} }
+	for _, raw := range []string{
+		`{"v":2,"action":"x","ARGS":[{"name":"a","value":"1"}]}`,
+		`{"v":2,"Action":"x","args":[{"name":"a","value":"1"}]}`,
+		`{"v":1,"action":"x","extra":true}`,
+		`{"action":"x"}`,
+		`{"v":1}`,
+		`{"v":2,"action":"x","args":[{"Name":"a","value":"1"}]}`,
+		`{"v":2,"action":"x","args":[{"name":"a","value":"1","note":"x"}]}`,
+		`{"v":2,"action":"x","args":[{"name":"a","\u0076alue":"1","value":"2"}]}`,
+		"{\"v\":1,\"action\":\"x\xff\"}",
+		"{\"v\":2,\"action\":\"x\",\"args\":[{\"name\":\"a\",\"value\":\"\xc3\"}]}",
+	} {
+		if r := answer(context.Background(), strings.NewReader(raw+"\n"), dispatch); r.Outcome != Rejected {
+			t.Errorf("%q: %v", raw, r)
+		}
+	}
+	if called {
+		t.Fatal("a request with an unknown shape reached the dispatcher")
+	}
+	if r := answer(context.Background(), strings.NewReader(`{"v":2,"action":"x","args":[{"name":"a","value":"1"}]}`+"\n"), dispatch); r.Outcome != Completed {
+		t.Fatalf("an exact request was refused: %v", r)
+	}
+}

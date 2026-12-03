@@ -63,7 +63,7 @@ func TestHelpAndUsage(t *testing.T) {
 }
 
 func TestOutcomesMapToExitStatuses(t *testing.T) {
-	cases := map[Outcome]int{Completed: ExitOK, Started: ExitOK, Opened: ExitOK, Rejected: ExitRejected, Failed: ExitFailed, "weird": ExitFailed}
+	cases := map[Outcome]int{Completed: ExitOK, Started: ExitOK, Opened: ExitOK, Rejected: ExitRejected, Failed: ExitFailed, Unconfirmed: ExitUnconfirmed, "weird": ExitFailed}
 	for outcome, want := range cases {
 		deps, _, _, starts := newDeps(pipeServer(func(context.Context, string, Arguments) Response { return Response{Outcome: outcome} }))
 		if code := Main([]string{"run", "command:x"}, deps); code != want {

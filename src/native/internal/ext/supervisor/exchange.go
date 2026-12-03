@@ -180,6 +180,12 @@ func (r *Runtime) awaitResponse(ctx, lifetime context.Context, child *childProce
 				if sequence != 0 {
 					return protocol.Response{}, r.failChild(child, api.CodeInvalid, "service call interrupted response chunks")
 				}
+				if call.Service == protocol.ServiceRun {
+					if err := r.answerRunSignal(ctx, child, req, call); err != nil {
+						return protocol.Response{}, err
+					}
+					continue
+				}
 				callStart := clock.Now()
 				var reply protocol.ServiceReply
 				var err error

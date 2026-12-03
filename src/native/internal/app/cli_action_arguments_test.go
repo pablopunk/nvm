@@ -41,7 +41,7 @@ func TestRunPassesDeclaredArgumentsToAFolderExtension(t *testing.T) {
 	installCLIFixture(t, dir)
 	second := startCLIInstance(t, dir)
 	r := second.runCLICommandWith(t, "extension:"+cliFixture+":greet", actioncli.Arguments{"name": "Ada Lovelace", "times": "2.50", "loud": "YES"})
-	if r.Outcome != actioncli.Completed {
+	if r.Outcome != actioncli.Started {
 		t.Fatalf("run: %+v", r)
 	}
 	second.awaitNotification(t, "greeted Ada Lovelace x2.5 loud=true via command-line")
@@ -171,7 +171,7 @@ func TestReloadBetweenLookupAndRunRefusesArgumentsTheNewLoadDoesNotDeclare(t *te
 	}
 	second.reinstallAndAwaitRunning(t, ctx, greetWithoutTimes(t))
 	routed := second.app.runExtensionCommandWithArguments(actionID, stale, actioncli.Arguments{"name": "x", "times": "2"})
-	r := awaitArgumentRun(ctx, routed)
+	r := awaitArgumentRun(ctx, routed, time.Minute)
 	if r.Outcome != actioncli.Rejected || !strings.Contains(r.Message, `no argument "times"`) || !strings.Contains(r.Message, "nothing ran") {
 		t.Fatalf("stale lookup after the reload: %+v", r)
 	}
@@ -205,8 +205,8 @@ func TestStaleLookupCanNoLongerRefuseInputTheRunningLoadAccepts(t *testing.T) {
 		t.Fatalf("the stale lookup should not declare times: %+v", stale.command.Arguments)
 	}
 	second.reinstallAndAwaitRunning(t, ctx, fixtureFiles(t, cliFixture))
-	r := awaitArgumentRun(ctx, second.app.runExtensionCommandWithArguments(actionID, stale, actioncli.Arguments{"name": "Ada", "times": "2.50"}))
-	if r.Outcome != actioncli.Completed {
+	r := awaitArgumentRun(ctx, second.app.runExtensionCommandWithArguments(actionID, stale, actioncli.Arguments{"name": "Ada", "times": "2.50"}), time.Minute)
+	if r.Outcome != actioncli.Started {
 		t.Fatalf("valid input for the running load: %+v", r)
 	}
 	second.awaitNotification(t, "greeted Ada x2.5 loud=false via command-line")
@@ -223,5 +223,72 @@ func TestPlainActionRunRefusesArguments(t *testing.T) {
 		Launch: api.LaunchContext{Arguments: map[string]string{"name": "x"}}})
 	if err != nil || failure == nil || failure.Code != api.CodeArgumentsRefused || !strings.Contains(failure.Message, "only a command takes arguments") {
 		t.Fatalf("plain run with arguments: %+v %v", failure, err)
+	}
+}
+
+// The extension is busy with another request when a run with arguments arrives, so it cannot confirm in time. The
+// command line must say the run is unconfirmed, never that it started; the run still happens once the slot frees.
+func TestBusyExtensionLeavesAnArgumentRunUnconfirmed(t *testing.T) {
+	dir := t.TempDir()
+	installCLIFixture(t, dir)
+	second := startCLIInstance(t, dir)
+	if r := second.runCLICommand(t, "extension:"+cliFixture+":hold"); r.Outcome != actioncli.Started {
+		t.Fatalf("hold: %+v", r)
+	}
+	second.app.argumentAckWait = 500 * time.Millisecond
+	r := second.runCLICommandWith(t, "extension:"+cliFixture+":greet", actioncli.Arguments{"name": "Ada"})
+	if r.Outcome != actioncli.Unconfirmed || !strings.Contains(r.Message, "may or may not run") {
+		t.Fatalf("a run queued behind a busy extension answered %+v", r)
+	}
+	second.awaitNotification(t, "held")
+	second.awaitNotification(t, "greeted Ada x0 loud=false via command-line")
+}
+
+// A confirmed run answers started as soon as the extension accepted its arguments, not when its handler ends.
+func TestArgumentRunAnswersOnTheExtensionsAcceptance(t *testing.T) {
+	ends := make(chan argumentRunEnd, 1)
+	routed := routedActionCommand{response: actioncli.Response{Outcome: actioncli.Opened}, ends: ends}
+	hear(ends, argumentRunEnd{accepted: true})
+	hear(ends, argumentRunEnd{failure: &api.Failure{Code: api.CodeArgumentsRefused, Message: "late"}})
+	if r := awaitArgumentRun(context.Background(), routed, time.Second); r.Outcome != actioncli.Opened {
+		t.Fatalf("accepted run: %+v", r)
+	}
+	silent := routedActionCommand{response: actioncli.Response{Outcome: actioncli.Started}, ends: make(chan argumentRunEnd)}
+	if r := awaitArgumentRun(context.Background(), silent, 10*time.Millisecond); r.Outcome != actioncli.Unconfirmed {
+		t.Fatalf("silent run: %+v", r)
+	}
+}
+
+// A refusal closes the palette only while the page the run opened is still its own.
+func TestRefusalClosesOnlyThePageTheRunStillOwns(t *testing.T) {
+	p := goldenPalette(t)
+	p.Attach(&testWindow{})
+	refused := &api.Failure{Code: api.CodeArgumentsRefused, Message: "arguments refused: x"}
+	p.Show()
+	p.closeRefusedArgumentRun(refused, false)
+	if !p.Visible() {
+		t.Fatal("a refusal closed a page the user had replaced")
+	}
+	p.closeRefusedArgumentRun(&api.Failure{Code: api.CodeInvalid, Message: "handler failed"}, true)
+	if !p.Visible() {
+		t.Fatal("a handler failure closed the palette")
+	}
+	p.closeRefusedArgumentRun(refused, true)
+	if p.Visible() {
+		t.Fatal("a refusal left the run's own page open")
+	}
+}
+
+// A handler that returns the error of a refusal fails as invalid input: only the check before the handler can say
+// that nothing ran.
+func TestAHandlerCannotClaimThatNothingRan(t *testing.T) {
+	dir := t.TempDir()
+	installCLIFixture(t, dir)
+	second := startCLIInstance(t, dir)
+	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
+	defer cancel()
+	_, failure, err := second.manager.RunCommand(ctx, cliFixture, api.Invocation{Ref: api.ActionRef{ID: "mimic"}})
+	if err != nil || failure == nil || failure.Code != api.CodeInvalid {
+		t.Fatalf("handler refusal: %+v %v", failure, err)
 	}
 }

@@ -22,6 +22,9 @@ const (
 	ExitFailed = 4
 	// ExitUnavailable: no instance could be reached or started in time, or the result was lost.
 	ExitUnavailable = 5
+	// ExitUnconfirmed: a run with arguments was handed to its extension, which did not confirm in time that it started;
+	// it may or may not run.
+	ExitUnconfirmed = 6
 )
 
 const (
@@ -76,7 +79,9 @@ Exit status:
   %[4]d  no action has that ID, or it is unavailable; nothing ran
   %[5]d  the action failed
   %[6]d  Nevermind could not be reached or started, or the result was lost
-`, program, ExitOK, ExitUsage, ExitRejected, ExitFailed, ExitUnavailable)
+  %[7]d  the extension did not confirm in time that it accepted the arguments;
+     the action may or may not run
+`, program, ExitOK, ExitUsage, ExitRejected, ExitFailed, ExitUnavailable, ExitUnconfirmed)
 }
 
 // Main runs the command line and returns its exit status.
@@ -137,6 +142,12 @@ func report(r Response, actionID string, deps Deps) int {
 			fmt.Fprintln(deps.Stdout, message)
 		}
 		return ExitOK
+	case Unconfirmed:
+		if message == "" {
+			message = "the extension did not confirm the run in time; it may or may not run"
+		}
+		fmt.Fprintf(deps.Stderr, "%s: %s\n", deps.Program, message)
+		return ExitUnconfirmed
 	case Rejected:
 		if message == "" {
 			message = fmt.Sprintf("no action has the ID %q", actionID)
