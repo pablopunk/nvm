@@ -1,4 +1,8 @@
-<section class="dotfiles landing-feature" aria-labelledby="dotfiles-title">
+---
+import DotField from './DotField.astro';
+---
+<section class="dotfiles landing-feature has-dot-field" aria-labelledby="dotfiles-title">
+  <DotField lights={[{ x: 0.03, y: 0.5, width: 0.24, height: 0.3 }]} />
   <div class="dotfiles__copy">
     <h2 id="dotfiles-title">Your setup, <span class="dotfiles__highlight">in one file.</span></h2>
     <p>Settings, aliases, shortcuts, job switches, and the default AI model live in <code>~/.config/nevermind/config.json</code>. Commit it, symlink it, or copy it to a new Mac.</p>

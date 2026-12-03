@@ -5,6 +5,7 @@ import LandingPaletteSection from '../components/LandingPaletteSection.astro';
 import BringYourOwnAi from '../components/BringYourOwnAi.astro';
 import DotfilesSetup from '../components/DotfilesSetup.astro';
 import Dogfooding from '../components/Dogfooding.astro';
+import DotField from '../components/DotField.astro';
 import GitHubIcon from '../components/GitHubIcon.astro';
 import LandingAccount from '../components/LandingAccount.astro';
 import LightningAccent from '../components/LightningAccent.astro';
@@ -47,7 +48,8 @@ import Layout from '../layouts/Layout.astro';
           <a href="/videos/nevermind-demo-v3.mp4">Watch the Nevermind demo</a>
         </video>
       </div>
-      <div class="landing-hero__copy">
+      <div class="landing-hero__copy has-dot-field">
+        <DotField lights={[{ x: 0.1, y: 0.5, width: 0.26, height: 0.28 }, { x: 0.9, y: 0.5, width: 0.26, height: 0.28 }]} />
         <div class="landing-platforms" aria-label="Supported platforms">
           <span class="landing-platforms__pill"><img src="/platforms/apple.svg" alt="" /> macOS (Apple silicon)</span>
           <span class="landing-platforms__pill"><img src="/platforms/windows.svg" alt="" /> Windows</span>

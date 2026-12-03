@@ -236,6 +236,7 @@ function drawEverything() {
     ),
     menuBarAppIcon: appIcon(32, true),
     webIcon: appIcon(512, true),
+    demoAppIcon: appIcon(96, true),
     favicon: appIcon(64, true),
     favicon32: appIcon(32, true),
     favicon16: appIcon(16, true),
@@ -249,7 +250,7 @@ function drawEverything() {
     Object.fromEntries(
       Object.entries(art).map(([name, canvas]) => [
         name,
-        canvas.toDataURL('image/png'),
+        canvas.toDataURL(name === 'demoAppIcon' ? 'image/webp' : 'image/png'),
       ]),
     ),
   );

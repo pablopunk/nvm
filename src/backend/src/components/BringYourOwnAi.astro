@@ -1,4 +1,8 @@
-<section class="own-ai landing-feature" aria-labelledby="own-ai-title">
+---
+import DotField from './DotField.astro';
+---
+<section class="own-ai landing-feature has-dot-field" aria-labelledby="own-ai-title">
+  <DotField lights={[{ x: 0.05, y: 0.55, width: 0.26, height: 0.28 }, { x: 0.95, y: 0.6, width: 0.2, height: 0.28 }]} />
   <div class="own-ai__copy">
     <h2 id="own-ai-title">Bring <span class="own-ai__highlight">your own AI.</span> Dotfiles ready.</h2>
     <p><strong>AI is built in</strong>, with <a href="/pricing">free monthly credits</a> to build and chat.</p>

@@ -137,6 +137,7 @@ function writeEverything() {
     'src/native/internal/menubar/icons/nevermind-dot-bolt-white@2x.png':
       art.menuBarWhite,
     'src/backend/public/icon.png': art.webIcon,
+    'src/backend/public/apps/nevermind.webp': art.demoAppIcon,
     'src/backend/public/favicon.png': art.favicon,
     'src/backend/public/favicon.ico': encodeIco([
       { size: 16, png: art.favicon16 },
