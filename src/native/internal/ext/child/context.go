@@ -145,6 +145,10 @@ func (c hostContext) Learnings() api.Learnings {
 	return remoteLearnings{link: c.link}
 }
 
+func (c hostContext) ToolServers() api.ToolServers {
+	return remoteToolServers{link: c.link}
+}
+
 func (c hostContext) Ownership() api.Ownership {
 	return remoteOwnership{link: c.link}
 }

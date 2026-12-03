@@ -20,6 +20,8 @@ func NewPorts() platform.Ports {
 		FS:               osFS{},
 		HTTP:             newHTTPClient(),
 		PublicHTTP:       newPublicHTTP(),
+		LocalPrograms:    NewLocalPrograms(),
+		ToolServerHTTP:   NewToolServerHTTP(),
 		Resolver:         resolver{},
 		Clipboard:        newClipboard(),
 		Paster:           NewPaster(helper{}, nil),

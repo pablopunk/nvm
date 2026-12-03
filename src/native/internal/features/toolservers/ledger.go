@@ -44,6 +44,12 @@ type Ledger interface {
 	SetGrants(serverID string, grants []Grant)
 	ImportJournal(nonce string) (ImportJournal, bool)
 	SetImportJournal(journal ImportJournal)
+	// SeenEntry is the hash of a server's mcp.json entry as the host last saw or wrote it. An entry whose hash moved
+	// was edited by hand.
+	SeenEntry(serverID string) (string, bool)
+	SetSeenEntry(serverID, hash string)
+	// ForgetServer drops every record of a removed server: its approval, bindings, grants and seen entry.
+	ForgetServer(serverID string)
 }
 
 // ImportJournal is the progress of one import save, so a retry resumes where an attempt stopped: the revision each
@@ -64,6 +70,7 @@ type MemoryLedger struct {
 	bindings  map[string][]CredentialBinding
 	grants    map[string][]Grant
 	journals  map[string]ImportJournal
+	seen      map[string]string
 }
 
 // NewMemoryLedger returns an empty ledger.
@@ -73,6 +80,7 @@ func NewMemoryLedger() *MemoryLedger {
 		bindings:  map[string][]CredentialBinding{},
 		grants:    map[string][]Grant{},
 		journals:  map[string]ImportJournal{},
+		seen:      map[string]string{},
 	}
 }
 
@@ -124,4 +132,26 @@ func (l *MemoryLedger) SetImportJournal(journal ImportJournal) {
 	l.mu.Lock()
 	defer l.mu.Unlock()
 	l.journals[journal.Nonce] = journal
+}
+
+func (l *MemoryLedger) SeenEntry(serverID string) (string, bool) {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	hash, ok := l.seen[serverID]
+	return hash, ok
+}
+
+func (l *MemoryLedger) SetSeenEntry(serverID, hash string) {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	l.seen[serverID] = hash
+}
+
+func (l *MemoryLedger) ForgetServer(serverID string) {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	delete(l.approvals, serverID)
+	delete(l.bindings, serverID)
+	delete(l.grants, serverID)
+	delete(l.seen, serverID)
 }

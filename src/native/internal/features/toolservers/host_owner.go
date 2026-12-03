@@ -49,8 +49,12 @@ func (h *Host) recordStartup(gen *generation, session toolSession, tools []ToolD
 		gen.state, gen.startErr = generationFailed, err
 		delete(h.generations, gen.serverID)
 		h.restartRecordLocked(gen.serverID, gen.key).recordFailure(h.deps.Clock.Now())
+		h.failures[gen.serverID] = startupFailureText(err)
 	default:
 		gen.state, gen.session, gen.tools = generationReady, session, tools
+		gen.lastActive = h.deps.Clock.Now()
+		h.known[gen.serverID] = knownTools{launch: gen.launch, tools: append([]ToolDefinition(nil), tools...)}
+		delete(h.failures, gen.serverID)
 	}
 	close(gen.ready)
 	h.mu.Unlock()

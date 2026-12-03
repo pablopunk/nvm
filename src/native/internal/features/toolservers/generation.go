@@ -54,6 +54,8 @@ type generation struct {
 	cancelStartup context.CancelFunc
 	inflight      map[int]context.CancelFunc
 	nextCall      int
+	users         int
+	lastActive    time.Time
 }
 
 func newGeneration(host *Host, prepared preparedStart) *generation {
@@ -123,6 +125,7 @@ func (g *generation) call(ctx context.Context, name string, arguments json.RawMe
 	if err := g.await(ctx); err != nil {
 		return ToolResult{}, err
 	}
+	defer g.host.beginUse(g)()
 	select {
 	case g.slots <- struct{}{}:
 	case <-ctx.Done():

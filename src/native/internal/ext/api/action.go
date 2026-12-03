@@ -54,6 +54,9 @@ const (
 	// ActionShortcut changes the user's shortcut for the action Target names: Op record opens the host's recorder for it,
 	// and remove drops the shortcut the user chose. Key capture stays with the host.
 	ActionShortcut ActionKind = "shortcut"
+	// ActionToolServerCredential asks the user for one credential of an MCP server in a host-owned, masked prompt.
+	// Credential names it. The value goes to the keychain; the extension never sees it, only the refreshed view.
+	ActionToolServerCredential ActionKind = "tool-server-credential"
 	// ActionUnavailable is a placeholder for an operation this host does not offer. It validates, and the palette
 	// shows "This action is not available yet" when it runs.
 	ActionUnavailable ActionKind = "unavailable"
@@ -150,6 +153,8 @@ type Action struct {
 	Submenu *ActionPanel      `json:"submenu,omitempty"`
 	Chat    *ChatAction       `json:"chat,omitempty"`
 	Builder *BuilderAction    `json:"builder,omitempty"`
+	// Credential is the payload of ActionToolServerCredential.
+	Credential *ToolServerCredential `json:"credential,omitempty"`
 }
 
 // ActionRef names a handler the extension registered. IDs are stable across runs because
@@ -293,6 +298,8 @@ func (a Action) validateDeclarative() error {
 		return validateOp(a.Op, cameraOps)
 	case ActionAccount:
 		return validateOp(a.Op, accountOps)
+	case ActionToolServerCredential:
+		return validateToolServerCredential(a.Credential)
 	case ActionHost:
 		return validateOp(a.Op, hostOps)
 	case ActionChat:
@@ -368,6 +375,17 @@ func validatePasteContent(content *ClipboardContent) error {
 		if len(content.Paths) == 0 {
 			return errors.New("files content needs paths")
 		}
+	}
+	return nil
+}
+
+// validateToolServerCredential checks that a credential action names a server and a secret or env reference.
+func validateToolServerCredential(credential *ToolServerCredential) error {
+	if credential == nil || credential.Server == "" || credential.Name == "" {
+		return errors.New("a tool server credential action needs a server and a reference name")
+	}
+	if credential.Kind != ToolServerCredentialSecret && credential.Kind != ToolServerCredentialEnv {
+		return fmt.Errorf("tool server credential kind %q must be secret or env", credential.Kind)
 	}
 	return nil
 }

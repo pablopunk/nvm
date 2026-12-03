@@ -32,6 +32,7 @@ import (
 	"github.com/pablopunk/nvm/native/internal/ext/builtins/syspanes"
 	"github.com/pablopunk/nvm/native/internal/ext/builtins/systemcommands"
 	timersbuiltin "github.com/pablopunk/nvm/native/internal/ext/builtins/timers"
+	toolserversbuiltin "github.com/pablopunk/nvm/native/internal/ext/builtins/toolservers"
 	updatesbuiltin "github.com/pablopunk/nvm/native/internal/ext/builtins/updates"
 	"github.com/pablopunk/nvm/native/internal/ext/builtins/websearch"
 	windowmanagementbuiltin "github.com/pablopunk/nvm/native/internal/ext/builtins/windowmanagement"
@@ -68,7 +69,7 @@ type builtInInputs struct {
 func builtInExtensions(in builtInInputs) []api.Extension {
 	return []api.Extension{
 		syspanes.Extension{}, systemcommands.Extension{}, appcommands.Extension{}, placesbuiltin.Extension{},
-		calculatorbuiltin.New(in.Rates, in.Zone), classifyimage.Extension{}, aicommands.New(), aichats.New(), learningsbuiltin.New(),
+		calculatorbuiltin.New(in.Rates, in.Zone), classifyimage.Extension{}, aicommands.New(), aichats.New(), learningsbuiltin.New(), toolserversbuiltin.New(),
 		quicklinks.New(in.Quicklinks), snippetsbuiltin.New(in.Snippets), dictationbuiltin.New(in.Dictation), gettingstarted.New(in.GuideDone), websearch.New(in.SearchEngine),
 		timersbuiltin.New(), notesbuiltin.New(), menusbuiltin.New(in.MenusAvailable),
 		appsbuiltin.New(), emojibuiltin.New(in.Clock, in.EmojiSkinTone).WithDecider(in.EmojiDecider), filesbuiltin.New(),

@@ -13,6 +13,11 @@ type Ports struct {
 	// is not a public address at connect time (see HTTP and netpolicy.go); HTTP stays unrestricted for the
 	// backend and its local development servers.
 	PublicHTTP HTTP
+	// LocalPrograms starts approved MCP server programs with an explicit environment; ToolServerHTTP reaches remote
+	// MCP servers with direct connections and the exact approved request target. Only the tool servers feature uses
+	// them.
+	LocalPrograms  LocalPrograms
+	ToolServerHTTP ToolServerHTTP
 	// Resolver looks up host names for the public network port's pre-check.
 	Resolver     Resolver
 	Clipboard    Clipboard

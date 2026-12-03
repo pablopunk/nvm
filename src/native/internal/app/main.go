@@ -75,6 +75,8 @@ type App struct {
 
 	md   markdown.Options
 	exts extensionHost
+	// toolServers is the MCP servers host, built with the extension manager.
+	toolServers toolServerRuntime
 	// argumentAckWait overrides defaultArgumentRunAckWait in tests.
 	argumentAckWait time.Duration
 	// menubar is the app's own menu bar item; nil when the platform has no tray host. menubarJobs renders every

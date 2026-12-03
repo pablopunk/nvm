@@ -32,12 +32,16 @@ type Host struct {
 	generations  map[string]*generation
 	restarts     map[string]*restartRecord
 	epochs       map[string]uint64
+	known        map[string]knownTools
+	failures     map[string]string
+	previews     map[string]ImportPreview
 }
 
 // NewHost returns a host with no running servers.
 func NewHost(deps HostDeps) *Host {
 	return &Host{
 		deps: deps, generations: map[string]*generation{}, restarts: map[string]*restartRecord{}, epochs: map[string]uint64{},
+		known: map[string]knownTools{}, failures: map[string]string{}, previews: map[string]ImportPreview{},
 	}
 }
 
