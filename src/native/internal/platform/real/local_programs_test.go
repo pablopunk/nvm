@@ -348,3 +348,25 @@ func TestLookupsRefuseAPathThatIsNotClean(t *testing.T) {
 		}
 	}
 }
+
+// TestThePathCheckReadsThePathTheChildSees: on Windows a variable named "Path" is the PATH, so a lookup, the clean
+// check and the child's environment all use the same one.
+func TestThePathCheckReadsThePathTheChildSees(t *testing.T) {
+	env := []string{`PATH=C:\clean\bin`, `Path=C:\tools\..\bin`}
+	if got := effectivePath("windows", env); got != `C:\tools\..\bin` {
+		t.Fatalf("windows effective PATH = %q", got)
+	}
+	if got := effectivePath("linux", env); got != `C:\clean\bin` {
+		t.Fatalf("linux effective PATH = %q", got)
+	}
+	merged := explicitProgramEnvironment("windows", func(string) (string, bool) { return "", false }, `C:\login`, "", map[string]string{"Path": `C:\plan`})
+	if strings.Join(merged, "|") != `Path=C:\plan` {
+		t.Fatalf("windows environment = %v, want the plan's Path alone", merged)
+	}
+	if runtime.GOOS == "windows" {
+		lookup := programLookup{env: env}
+		if _, err := lookup.find("cmd"); err == nil {
+			t.Fatal("a Path holding .. was used without the clean check")
+		}
+	}
+}

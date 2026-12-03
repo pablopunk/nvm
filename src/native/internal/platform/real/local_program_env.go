@@ -1,6 +1,9 @@
 package real
 
-import "sort"
+import (
+	"sort"
+	"strings"
+)
 
 // localeVariableNames are the locale variables a local program receives from the user's session.
 var localeVariableNames = []string{
@@ -37,9 +40,22 @@ func explicitProgramEnvironment(goos string, lookup func(string) (string, bool),
 		}
 	}
 	for name, value := range plan {
+		if goos == "windows" {
+			deleteNameWithoutCase(values, name)
+		}
 		values[name] = value
 	}
 	return sortedEnvironment(values)
+}
+
+// deleteNameWithoutCase drops every variable Windows would treat as the same name, so a plan's "Path" replaces the
+// login "PATH" instead of standing next to it.
+func deleteNameWithoutCase(values map[string]string, name string) {
+	for existing := range values {
+		if strings.EqualFold(existing, name) {
+			delete(values, existing)
+		}
+	}
 }
 
 func sortedEnvironment(values map[string]string) []string {

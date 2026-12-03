@@ -387,3 +387,19 @@ func TestAnImportRetryLeavesASecretRotatedAfterAFailedPromotion(t *testing.T) {
 		t.Fatalf("item after the retry = %+v, %v; want the user's value kept", item, err)
 	}
 }
+
+// TestTwoSpellingsOfOneFieldAreRefused: "Headers" and "headers" would decode to one value but be written as both, so
+// the import, and mcp.json itself, refuse the entry instead of checking one and persisting the other.
+func TestTwoSpellingsOfOneFieldAreRefused(t *testing.T) {
+	h := newHostHarness(t, `{}`)
+	source := `{"mcpServers": {"x": {"type": "http", "url": "https://mcp.example.com/mcp", "Headers": {"X Team": "core"}, "headers": null}}}`
+	if _, err := PreviewImport(context.Background(), h.programs, ImportPasted, []byte(source), Config{}); !errors.Is(err, ErrInvalidConfig) {
+		t.Fatalf("import preview = %v, want ErrInvalidConfig", err)
+	}
+	if _, err := ParseConfig([]byte(source)); !errors.Is(err, ErrInvalidConfig) {
+		t.Fatalf("mcp.json parse = %v, want ErrInvalidConfig", err)
+	}
+	if data, _ := h.files.ReadFile(testConfigPath); string(data) != `{}` {
+		t.Fatalf("mcp.json changed: %s", data)
+	}
+}

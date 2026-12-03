@@ -52,7 +52,7 @@ func (l programLookup) find(name string) (string, error) {
 }
 
 func (l programLookup) checkCleanPath() error {
-	path, _ := environmentValue(l.env, "PATH")
+	path := effectivePath(runtime.GOOS, l.env)
 	for _, folder := range filepath.SplitList(path) {
 		if !isCleanFolder(folder) {
 			return fmt.Errorf("PATH holds the folder %q, which is not clean", folder)
@@ -83,22 +83,12 @@ func (l programLookup) findForEnvShebang(name string) (string, error) {
 	if err := l.checkCleanPath(); err != nil {
 		return "", err
 	}
-	path, _ := environmentValue(l.env, "PATH")
-	for _, folder := range filepath.SplitList(path) {
+	for _, folder := range filepath.SplitList(effectivePath(runtime.GOOS, l.env)) {
 		if !filepath.IsAbs(folder) {
 			return "", fmt.Errorf("PATH holds the relative folder %q, which env would resolve differently", folder)
 		}
 	}
 	return l.find(name)
-}
-
-func environmentValue(env []string, name string) (string, bool) {
-	for _, entry := range env {
-		if key, value, ok := strings.Cut(entry, "="); ok && key == name {
-			return value, true
-		}
-	}
-	return "", false
 }
 
 // identifyProgram names the program at an absolute path, with its interpreters.

@@ -62,21 +62,28 @@ func commandPath(binary string, env []string) (string, error) {
 	if strings.ContainsAny(binary, `/\`) {
 		return binary, nil
 	}
-	for _, entry := range env {
-		key, value, ok := strings.Cut(entry, "=")
-		if !ok || !(key == "PATH" || (runtime.GOOS == "windows" && strings.EqualFold(key, "PATH"))) {
+	for _, dir := range filepath.SplitList(effectivePath(runtime.GOOS, env)) {
+		if !filepath.IsAbs(dir) {
 			continue
 		}
-		for _, dir := range filepath.SplitList(value) {
-			if !filepath.IsAbs(dir) {
-				continue
-			}
-			if path, err := exec.LookPath(filepath.Join(dir, binary)); err == nil {
-				return path, nil
-			}
+		if path, err := exec.LookPath(filepath.Join(dir, binary)); err == nil {
+			return path, nil
 		}
 	}
 	return "", &exec.Error{Name: binary, Err: exec.ErrNotFound}
+}
+
+// effectivePath is the PATH a child started with env sees: the last PATH entry, its name matched without case on
+// Windows, as exec keeps only the last of duplicate names. Lookups and checks read it, never another spelling.
+func effectivePath(goos string, env []string) string {
+	path := ""
+	for _, entry := range env {
+		key, value, ok := strings.Cut(entry, "=")
+		if ok && (key == "PATH" || (goos == "windows" && strings.EqualFold(key, "PATH"))) {
+			path = value
+		}
+	}
+	return path
 }
 
 // mergedEnvironment returns base with the user PATH in front of PATH, then the extra entries. Later entries win.

@@ -114,6 +114,9 @@ func PreviewImport(ctx context.Context, programs platform.LocalPrograms, source 
 
 func previewServer(ctx context.Context, programs platform.LocalPrograms, key string, raw json.RawMessage, taken map[string]bool, nonce string) (ImportedServer, error) {
 	id := uniqueServerID(SlugServerID(key), taken)
+	if err := rejectCaseVariantFields(key, raw); err != nil {
+		return ImportedServer{}, err
+	}
 	entry, moved, err := moveLiteralSecrets(raw, nonce)
 	if err != nil {
 		return ImportedServer{}, fmt.Errorf("%w: server %q: %v", ErrInvalidConfig, key, err)

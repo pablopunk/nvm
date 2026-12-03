@@ -169,7 +169,7 @@ no system or environment proxy, so the host checks the real socket destination a
   that resolves to a private or loopback address is refused.
 - No redirects in v1.
 - Covers the POST of each message, a response stream's reconnect (`Last-Event-ID`), and the session DELETE, all to
-  the same exact target. v1 opens no standalone GET stream: it takes no server-initiated messages.
+  the same exact target. No standalone SSE stream in v1: it takes no server-initiated messages.
 - Every admitted request except the session DELETE ends when its server is retired or the app quits, and a startup's
   request also ends if the startup is cancelled before its headers arrive.
 - Caps each response body and each stream event before decoding.
@@ -362,6 +362,8 @@ sampling, and Nevermind as an MCP server are later plans.
   environment included, and is checked again with its running executable right after the start. A file swapped in
   and back between those two checks is accepted: whoever can rewrite the user's own executables already controls the
   account. The owner decided that credential-bearing stdio servers must work on every platform.
+- **A request admitted just before retirement.** A request admitted in the instant before its server is retired may
+  still reach the transport; it carries the credential only to that server's own approved URL, so nothing leaks.
 
 ## 11. Pull requests, in order
 

@@ -96,7 +96,34 @@ func configFromServers(entries map[string]json.RawMessage) (Config, error) {
 	return config, nil
 }
 
+// serverFieldNames are the entry keys the parser reads. JSON decoding matches them without regard to case, so an entry
+// with two spellings of one (such as "Headers" and "headers") is refused: which one counts would differ between the
+// parser, the import's checks and the entry that is written.
+var serverFieldNames = []string{"type", "transport", "command", "args", "env", "cwd", "url", "headers", "disabled", "timeout", "alwaysallow"}
+
+func rejectCaseVariantFields(id string, raw json.RawMessage) error {
+	var fields map[string]json.RawMessage
+	if err := json.Unmarshal(raw, &fields); err != nil {
+		return fmt.Errorf("%w: server %q: %v", ErrInvalidConfig, id, err)
+	}
+	for _, name := range serverFieldNames {
+		spellings := 0
+		for key := range fields {
+			if strings.EqualFold(key, name) {
+				spellings++
+			}
+		}
+		if spellings > 1 {
+			return fmt.Errorf("%w: server %q spells %q more than one way", ErrInvalidConfig, id, name)
+		}
+	}
+	return nil
+}
+
 func parseServer(id string, raw json.RawMessage) (ServerConfig, error) {
+	if err := rejectCaseVariantFields(id, raw); err != nil {
+		return ServerConfig{}, err
+	}
 	var entry rawServer
 	if err := json.Unmarshal(raw, &entry); err != nil {
 		return ServerConfig{}, fmt.Errorf("%w: server %q: %v", ErrInvalidConfig, id, err)
