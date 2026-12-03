@@ -69,7 +69,7 @@ func TestRetypingAPrefillIsTheHumansText(t *testing.T) {
 
 // TestArrowLeftAfterAHostRewriteStaysInTheField: the host rewrites the field with the same text and a caret elsewhere,
 // and ArrowLeft arrives before a frame. The last frame's span is stale even though the text matches, so the arrow moves
-// the caret instead of leaving the page.
+// the caret, as the letter typed after it shows, instead of leaving the page or being swallowed.
 func TestArrowLeftAfterAHostRewriteStaysInTheField(t *testing.T) {
 	var ran []string
 	h := newHarness(t, rowsView("Root", &ran, "Alpha"), true)
@@ -80,8 +80,9 @@ func TestArrowLeftAfterAHostRewriteStaysInTheField(t *testing.T) {
 	h.tt.Batch(func() {
 		h.p.query.buffer.SetSelecting("abc", 3, 3)
 		h.tt.Key(0, ui.KeyLeft)
+		h.tt.Type("Z")
 	})
-	if h.p.Top().Title != "Sub" || h.p.Query() != "abc" {
-		t.Fatalf("top %q, query %q; want the page kept and the text in the field", h.p.Top().Title, h.p.Query())
+	if h.p.Top().Title != "Sub" || h.p.Query() != "abZc" {
+		t.Fatalf("top %q, query %q; want the page kept and the arrow to move the caret before Z", h.p.Top().Title, h.p.Query())
 	}
 }
