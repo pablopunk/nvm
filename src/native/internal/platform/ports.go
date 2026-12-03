@@ -36,8 +36,10 @@ type Ports struct {
 	Windows     WindowManager
 	// FrontmostChanges reports each app that comes to the front. It is nil where the platform cannot tell.
 	FrontmostChanges FrontmostChanges
-	Desktops         DesktopSwitcher
-	Capabilities     Capabilities
+	// AppLifecycle reports each app that starts or quits. It is nil where the platform cannot tell.
+	AppLifecycle AppLifecycleChanges
+	Desktops     DesktopSwitcher
+	Capabilities Capabilities
 	// Microphone records PCM for dictation; Opus encodes it. Both are used only by the dictation service.
 	Microphone Microphone
 	Opus       OpusCodec

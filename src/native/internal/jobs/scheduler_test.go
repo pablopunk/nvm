@@ -210,10 +210,34 @@ func TestBackoffDefersAutomaticRunsButNotManualOnes(t *testing.T) {
 	noRunStarted(t, st)
 
 	h.clock.Advance(time.Second)
-	if run := h.nextRun(st); run.Reason != ReasonRetry {
-		t.Fatalf("retry reason = %q", run.Reason)
+	if run := h.nextRun(st); run.Reason != reasonEventPrefix+"poke" {
+		t.Fatalf("the run after the backoff has reason %q, want the deferred event's", run.Reason)
 	}
 	h.awaitJob("b", succeeded)
+}
+
+// TestAnEventDuringTheBackoffKeepsItsPayloadForTheRetry fails a run, sends two events during the backoff, and checks
+// that the run after the backoff carries both events' payload, merged, and the event's reason.
+func TestAnEventDuringTheBackoffKeepsItsPayloadForTheRetry(t *testing.T) {
+	h := newHarness(t)
+	st := newStepper()
+	mustRegister(t, h, Definition{ID: "k", Title: "K", Triggers: eventOn("poke", 0), Run: st.fn})
+	st.results <- errBoom
+	h.sched.Emit("poke", nil)
+	h.nextRun(st)
+	h.awaitJob("k", failed)
+
+	h.sched.Emit("poke", Payload{ChangedPaths: []string{"/a"}})
+	h.sched.Emit("poke", Payload{ChangedPaths: []string{"/b"}})
+	h.awaitQueued("k", func(p Payload) bool { return len(asPaths(p)) == 2 })
+	h.clock.Advance(DefaultBackoffInitial)
+	run := h.nextRun(st)
+	paths, _ := run.Payload[ChangedPaths].([]string)
+	if run.Reason != reasonEventPrefix+"poke" || len(paths) != 2 || paths[0] != "/a" || paths[1] != "/b" {
+		t.Fatalf("retry = %q with %v, want the deferred events' reason and both paths", run.Reason, run.Payload)
+	}
+	h.awaitJob("k", succeeded)
+	noRunStarted(t, st)
 }
 
 func TestManualRunIgnoresBackoff(t *testing.T) {
@@ -265,7 +289,7 @@ func TestRepeatedFailuresHaltTheJobUntilItIsEnabledAgain(t *testing.T) {
 	h.nextRun(st)
 }
 
-func TestBudgetSkipsRunsOverTheWindowAndNeverCountsThemAsFailures(t *testing.T) {
+func TestARunOverTheBudgetWaitsForTheWindowWithItsEventsMerged(t *testing.T) {
 	h := newHarness(t)
 	st := newStepper()
 	mustRegister(t, h, Definition{
@@ -279,16 +303,18 @@ func TestBudgetSkipsRunsOverTheWindowAndNeverCountsThemAsFailures(t *testing.T) 
 	h.nextRun(st)
 	h.awaitJob("budget", func(s Snapshot) bool { return len(s.History) == 2 })
 
-	h.sched.Emit("tick", nil)
-	snap := h.awaitJob("budget", func(s Snapshot) bool { return len(s.History) == 3 })
-	if snap.History[0].Outcome != OutcomeSkipped || snap.Failures != 0 {
-		t.Fatalf("over-budget run: history %+v, failures %d", snap.History[0], snap.Failures)
-	}
+	h.sched.Emit("tick", Payload{ChangedPaths: []string{"/a"}})
+	h.sched.Emit("tick", Payload{ChangedPaths: []string{"/b"}})
+	h.awaitQueued("budget", func(p Payload) bool { return len(asPaths(p)) == 2 })
 	noRunStarted(t, st)
+	if snap := h.jobNamed("budget"); snap.Failures != 0 || len(snap.History) != 2 || snap.QueuedUntil.IsZero() {
+		t.Fatalf("over-budget run: %+v", snap)
+	}
 
-	h.clock.Advance(time.Minute)
-	h.sched.Emit("tick", nil)
-	h.nextRun(st)
+	h.advanceWhenDue(time.Minute)
+	if run := h.nextRun(st); !slices.Equal(asPaths(run.Payload), []string{"/a", "/b"}) {
+		t.Fatalf("the run after the window carries %v, want both events", run.Payload)
+	}
 	h.awaitJob("budget", succeeded)
 }
 

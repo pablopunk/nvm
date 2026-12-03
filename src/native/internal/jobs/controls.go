@@ -37,7 +37,8 @@ func (s *Scheduler) SetEnabled(id string, enabled bool) error {
 	return nil
 }
 
-// ClearError forgets the last failure, its streak and its backoff. A halted job stays halted until it is enabled.
+// ClearError forgets the last failure, its streak and its backoff, so work waiting for the backoff starts now. A halted
+// job stays halted until it is enabled.
 func (s *Scheduler) ClearError(id string) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -47,6 +48,7 @@ func (s *Scheduler) ClearError(id string) error {
 	}
 	r.lastOutcome, r.lastError = "", ""
 	forgetFailureStreakLocked(r)
+	s.dispatchLocked(r)
 	s.notifyLocked()
 	return nil
 }

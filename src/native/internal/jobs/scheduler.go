@@ -117,6 +117,7 @@ func (s *Scheduler) Register(def Definition) error {
 	r, ok := s.jobs[def.ID]
 	if ok && !r.removed && sameSchedule(r.def, def) {
 		r.def = def
+		s.dispatchLocked(r)
 		s.notifyLocked()
 		return nil
 	}
@@ -148,12 +149,12 @@ func (s *Scheduler) forgetOffAndHaltLocked(r *record) {
 	s.saveLocked(r)
 }
 
-// sameSchedule reports whether a new definition starts the job exactly as the installed one does. Registering it
-// again then keeps the job's timers and pending events, so a periodic re-registration never drops a debounced event
+// sameSchedule reports whether a new definition starts the job exactly as the installed one does, for the same
+// Instance. Registering it again then keeps the job's timers and pending events, so a periodic re-registration never drops a debounced event
 // or restarts a startup delay.
 func sameSchedule(installed, next Definition) bool {
 	return installed.StartDisabled == next.StartDisabled && installed.Continuous == next.Continuous &&
-		installed.AlwaysOn == next.AlwaysOn &&
+		installed.AlwaysOn == next.AlwaysOn && installed.Instance == next.Instance &&
 		slices.Equal(installed.Triggers, next.Triggers)
 }
 

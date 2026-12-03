@@ -133,8 +133,8 @@ func TestACrashedWatchRestartsAfterItsBackoff(t *testing.T) {
 		snap, _ := r.job(FrontmostWatchJobID)
 		return snap.Status == jobs.StatusBackingOff
 	})
-	r.clock.AwaitTimerDueIn(frontmostRestartFirst)
-	r.clock.Advance(frontmostRestartFirst)
+	r.clock.AwaitTimerDueIn(sourceRestartFirst)
+	r.clock.Advance(sourceRestartFirst)
 	waitUntil(t, "the restart", func() bool { return source.watches.Load() == 2 })
 	if snap, _ := r.job(FrontmostWatchJobID); snap.LastError != "helper crashed" {
 		t.Fatalf("last error %q, want the helper's", snap.LastError)
@@ -279,7 +279,7 @@ func waitUntil(t *testing.T, what string, done func() bool) {
 
 func TestFrontmostTriggerMapsToTheChangeEvent(t *testing.T) {
 	command := viewCommand("switched", api.Trigger{Type: api.TriggerAppFrontmostChange})
-	p, ok := planFor(extensionID, command, "/home/acme")
+	p, ok := planFor(manager.CommandResult{ExtensionID: extensionID}, command, "/home/acme", triggerGate{frontmost: true})
 	if !ok || len(p.def.Triggers) != 1 || p.def.Triggers[0].Event != FrontmostChangedEvent {
 		t.Fatalf("plan = %+v, ok %v", p.def.Triggers, ok)
 	}

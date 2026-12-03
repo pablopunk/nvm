@@ -151,6 +151,8 @@ type LaunchContext struct {
 	// Files and ChangedPaths are bounded by the host for files.changed triggers.
 	Files        []FileRef `json:"files,omitempty"`
 	ChangedPaths []string  `json:"changedPaths,omitempty"`
+	// AppEvents are the apps that started or quit, oldest first, for app.launched and app.terminated.
+	AppEvents []AppEvent `json:"appEvents,omitempty"`
 	// Refresh is true when a host-owned view refresh re-runs the handler.
 	Refresh bool `json:"refresh,omitempty"`
 	// Arguments are a command line run's checked Command.Arguments values.

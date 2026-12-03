@@ -6,8 +6,8 @@ import (
 	"time"
 )
 
-// queuedRun is the run that waits for the running one to finish: the latest reason and the merged payload, and the
-// generation of the triggers that asked for it. It starts only while that generation is still installed.
+// queuedRun is the job's pending run (pending_work.go): the work asked for that has not started, with its reason, merged
+// payload and the generation of the triggers that asked for it. It starts only while that generation is still installed.
 type queuedRun struct {
 	reason  string
 	payload Payload
@@ -30,6 +30,10 @@ type record struct {
 	halted      string
 	running     bool
 	pending     *queuedRun
+	// attemptStop and attemptAt are the one next-attempt timer: armed while a backoff or the run budget holds the
+	// pending run, for when it may start.
+	attemptStop chan struct{}
+	attemptAt   time.Time
 	gen         *generation
 	// removed marks a job that was unregistered while a run still held it. The record stays, hidden from every
 	// listing and control, until that run returns, so a new registration with the same ID waits behind it.
@@ -113,7 +117,7 @@ func (r *record) status(now time.Time) Status {
 		return StatusDisabled
 	case r.running:
 		return StatusRunning
-	case r.gen != nil && r.gen.retryArmed && now.Before(r.backoffUntil):
+	case r.attemptStop != nil && now.Before(r.backoffUntil):
 		return StatusBackingOff
 	case r.lastOutcome == OutcomeFailed:
 		return StatusFailed
@@ -140,6 +144,8 @@ func (r *record) snapshot(now time.Time) Snapshot {
 		AlwaysOn:     r.def.AlwaysOn,
 		Halted:       r.halted,
 		Running:      r.running,
+		QueuedReason: r.queuedReason(),
+		QueuedUntil:  r.attemptAt,
 		Triggers:     slices.Clone(r.def.Triggers),
 		Runs:         r.runs,
 		Failures:     r.failures,
@@ -153,6 +159,14 @@ func (r *record) snapshot(now time.Time) Snapshot {
 		BackoffUntil: r.backoffUntil,
 		History:      slices.Clone(r.history),
 	}
+}
+
+// queuedReason is the reason of the run of the current generation that waits behind the running one, or "".
+func (r *record) queuedReason() string {
+	if r.pending == nil || r.pending.gen != r.gen {
+		return ""
+	}
+	return r.pending.reason
 }
 
 // persisted is the part of the job that survives a restart.

@@ -17,7 +17,9 @@ type CommandResult struct {
 	Origin      any `json:"-"`
 	Title       string
 	Commands    []api.Command
-	Failure     *api.Failure
+	// Capabilities are the extension's declared capabilities, so triggers that report desktop data can require them.
+	Capabilities []api.Capability
+	Failure      *api.Failure
 	// Pending marks an enabled extension whose runtime is starting, for the first time or after a reload. It has no
 	// answer yet, so Commands is empty and callers keep what they knew of its commands.
 	Pending bool
@@ -71,7 +73,7 @@ func (m *Manager) commandTargets() ([]runtimeTarget, []CommandResult) {
 }
 
 func (m *Manager) commandsOf(ctx context.Context, target runtimeTarget, budget supervisor.Budget) CommandResult {
-	result := CommandResult{ExtensionID: target.id, Title: target.title, Origin: target.origin}
+	result := CommandResult{ExtensionID: target.id, Title: target.title, Origin: target.origin, Capabilities: target.capabilities}
 	callCtx, cancel := m.callContext(ctx, target.id, budget)
 	defer cancel()
 	response, err := target.runtime.Call(callCtx, protocol.MethodCommands, "", nil)
