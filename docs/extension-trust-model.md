@@ -18,6 +18,15 @@ Platform boundaries are separate from capabilities: Chromium webview allowlists 
 
 Generated source is validated, persisted, and activated as one immediate trusted write. The host evaluates and prepares the candidate once, then atomically swaps host-managed actions, jobs, file watchers, and shortcuts. A failed activation restores the previous source, enabled state, and live runtime.
 
+## Desktop effects
+
+The host owns one execution policy for what an extension makes the computer do to other apps. Every desktop effect asks it right before it reaches the operating system, and each effect has a rule: some ask the user every time, others run on the declared capability alone. An effect without a rule asks and never runs in the background, so a new effect fails closed until it has one. Input and accessibility actions will plug into the same policy.
+
+- An effect that may lose the user's work, today force quit and quitting every running app, asks in the palette before each call. The question names the exact effect and the app the host found, and the answer covers only that. The extension never holds the app's identity: the host finds the app again after the answer and refuses the call when it changed.
+- Nobody can answer in a run nobody started by hand, such as a job, a trigger, a scheduled run, a search or a menu bar render, so such a run is refused instead of allowed. A nested call keeps the background mark of the run it came from.
+- An extension's own confirmation is not consent. The built-in apps extension asks nothing itself and relies on the host's question.
+- Text the computer reads for the built-in AI, from the screen, the selection or the clipboard, reaches the model as untrusted content inside a fence that the text cannot close, so text on screen cannot pose as instructions.
+
 ## Private chat turns
 
 The private-turn rules protect against one threat: an AI that a prompt injection steers, or that makes a mistake, moving private data off the device or into extension code without the user's approval. They do not protect against trusted host code keeping data on the same user's disk, such as temporary files and local logs, and they do not protect against the user or an extension changing extension source files on disk, because local extensions are trusted code with file system access.

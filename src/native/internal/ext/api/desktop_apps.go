@@ -22,6 +22,14 @@ const MaxRunningPaths = 30
 
 // Apps lists, launches and controls applications from the host index. Every path must name an app the index lists;
 // any other path is refused, so an extension cannot act on an arbitrary binary.
+//
+// Desktop effects follow the host's execution policy, which the extension cannot change. An effect that may lose the
+// user's work, ForceQuit and QuitAll, asks the user in the palette before each call: the question names the exact
+// effect and the app the host found for the path, and the call runs only if the host finds that same app again after
+// the answer. Such a call fails with a permission failure when the user declines, when the app changed while the
+// question showed, and when nobody started the run by hand: a job, a trigger, a scheduled run, a search, a root list
+// or a menu bar render. Do not ask again in the extension; return the effect from a palette action instead. Quit and
+// Hide never ask and run in the background too.
 type Apps interface {
 	// Frontmost names the app in front. ID is its bundle id (its window class on X11). Path is set when the installed
 	// index lists the app, which is the path Icon takes; it is empty otherwise.
@@ -37,10 +45,12 @@ type Apps interface {
 	// Quit asks the app to quit. On macOS the app is asked itself, so it may decline, for example to save first; the
 	// result says whether it went within the grace period. Elsewhere its processes are signalled.
 	Quit(path string) (QuitResult, error)
-	// ForceQuit ends the app at once, without asking it.
+	// ForceQuit ends the app at once, without asking it. The host asks the user first, each time, and refuses it in a
+	// run nobody started by hand.
 	ForceQuit(path string) (QuitResult, error)
 	// QuitAll asks every running app to quit except Nevermind and the desktop's own apps. It needs the apps.control
-	// declaration as well as desktop.apps. It returns the apps it asked.
+	// declaration as well as desktop.apps. The host asks the user first, each time, and refuses it in a run nobody
+	// started by hand. It returns the apps it asked.
 	QuitAll() ([]App, error)
 	// Hide hides the app's windows. Platform: macOS only (see PlatformOperations). An extension whose source calls it
 	// is not run on another OS.
