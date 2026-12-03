@@ -21,10 +21,13 @@ type fileWatch struct {
 
 // mapTriggers turns a command's declared triggers into scheduler triggers and the folder watches they need. A trigger
 // the host cannot run yet is left out; the rest of the command still runs.
-func mapTriggers(jobID string, declared []api.Trigger, home string) ([]jobs.Trigger, []fileWatch) {
+func mapTriggers(jobID string, declared []api.Trigger, home string, granted map[api.Capability]bool) ([]jobs.Trigger, []fileWatch) {
 	var triggers []jobs.Trigger
 	var watches []fileWatch
 	for index, trigger := range declared {
+		if !triggerGranted(trigger.Type, granted) {
+			continue
+		}
 		mapped, watch, ok := mapTrigger(jobID, index, trigger, home)
 		if !ok {
 			continue
@@ -57,6 +60,10 @@ func mapTrigger(jobID string, index int, trigger api.Trigger, home string) (jobs
 		return eventTrigger(ClipboardChangedEvent, debounce), nil, true
 	case api.TriggerAppFrontmostChange:
 		return eventTrigger(FrontmostChangedEvent, debounce), nil, true
+	case api.TriggerAppLaunched:
+		return eventTrigger(AppLaunchedEvent, appEventDebounce(debounce)), nil, true
+	case api.TriggerAppTerminated:
+		return eventTrigger(AppTerminatedEvent, appEventDebounce(debounce)), nil, true
 	case api.TriggerFilesChanged:
 		watch := fileWatch{
 			event:   filesEventName(jobID, index),
@@ -67,6 +74,24 @@ func mapTrigger(jobID string, index int, trigger api.Trigger, home string) (jobs
 		return eventTrigger(watch.event, debounce), &watch, true
 	}
 	return jobs.Trigger{}, nil, false
+}
+
+// triggerGranted reports whether the extension declared what a trigger needs. The app launch and quit triggers name
+// the apps the user runs, so they need desktop.apps; the others need nothing beyond their services.
+func triggerGranted(kind api.TriggerType, granted map[api.Capability]bool) bool {
+	switch kind {
+	case api.TriggerAppLaunched, api.TriggerAppTerminated:
+		return granted[api.CapabilityDesktopApps]
+	}
+	return true
+}
+
+// appEventDebounce is the quiet period of an app trigger: its own, or the default that merges a burst into one run.
+func appEventDebounce(declared time.Duration) time.Duration {
+	if declared > 0 {
+		return declared
+	}
+	return defaultAppEventDebounce
 }
 
 // filesEventName is the event one files.changed trigger emits. It names the job and the trigger's position, so an

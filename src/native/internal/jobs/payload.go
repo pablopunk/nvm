@@ -3,11 +3,18 @@ package jobs
 // ChangedPaths is the payload key that carries the files an event names. Bursts merge their lists.
 const ChangedPaths = "changedPaths"
 
+// MergingPayloadValue is a payload value that combines itself with the value the next event of a burst carries for
+// the same key, such as a bounded list of events. Values that are not one are replaced by the later value.
+type MergingPayloadValue interface {
+	MergeNext(next any) any
+}
+
 // maxChangedPaths bounds the paths a debounced burst carries into one run, newest kept.
 const maxChangedPaths = 100
 
-// mergePayloads combines the payload of a burst with the next event. Later keys win; changedPaths are the union in
-// arrival order, bounded to the newest maxChangedPaths. Neither input is modified.
+// mergePayloads combines the payload of a burst with the next event. Later keys win, except that a
+// MergingPayloadValue merges the later value into itself; changedPaths are the union in arrival order, bounded to the
+// newest maxChangedPaths. Neither input is modified.
 func mergePayloads(previous, next Payload) Payload {
 	if previous == nil {
 		return next
@@ -20,6 +27,9 @@ func mergePayloads(previous, next Payload) Payload {
 		merged[key] = value
 	}
 	for key, value := range next {
+		if earlier, ok := previous[key].(MergingPayloadValue); ok {
+			value = earlier.MergeNext(value)
+		}
 		merged[key] = value
 	}
 	if paths := mergedChangedPaths(previous, next); paths != nil {

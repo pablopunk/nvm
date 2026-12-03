@@ -4,8 +4,10 @@ import (
 	"context"
 	"strings"
 	"sync"
+	"time"
 
 	"github.com/pablopunk/nvm/native/internal/ext/api"
+	"github.com/pablopunk/nvm/native/internal/ext/grants"
 	"github.com/pablopunk/nvm/native/internal/jobs"
 	"github.com/pablopunk/nvm/native/internal/logx"
 	"github.com/pablopunk/nvm/native/internal/safego"
@@ -24,6 +26,9 @@ type Adapter struct {
 	loginSent         bool
 	frontmostWatching bool
 	frontmostLast     string
+	appsWatching      bool
+	appHandleKey      []byte
+	now               func() time.Time
 }
 
 // watchSet is the set of watches of one job, with the signature that tells when they must change.
@@ -39,7 +44,7 @@ func New(ctx context.Context, cfg Config) *Adapter {
 	if log == nil {
 		log = logx.Default()
 	}
-	return &Adapter{cfg: cfg, log: log, ctx: ctx, cancel: cancel, watches: map[string]watchSet{}}
+	return &Adapter{cfg: cfg, log: log, ctx: ctx, cancel: cancel, watches: map[string]watchSet{}, appHandleKey: newAppHandleKey(), now: time.Now}
 }
 
 // Close stops every folder watch. The scheduler's close stops the frontmost watch job.
@@ -88,7 +93,7 @@ func (a *Adapter) reconcile(ctx context.Context) error {
 			continue
 		}
 		for _, command := range result.Commands {
-			p, ok := planFor(result.ExtensionID, command, a.cfg.Home)
+			p, ok := planFor(result.ExtensionID, command, a.cfg.Home, grants.Granted(result.Capabilities))
 			if !ok {
 				continue
 			}
@@ -98,7 +103,9 @@ func (a *Adapter) reconcile(ctx context.Context) error {
 		}
 	}
 	a.removeStale(wanted, keepJobsOf)
-	a.syncFrontmostWatch(runnableFrontmostSubscriber(a.cfg.Registry.Snapshot(), failing))
+	snapshots := a.cfg.Registry.Snapshot()
+	a.syncFrontmostWatch(runnableFrontmostSubscriber(snapshots, failing))
+	a.syncAppLifecycleWatch(runnableSubscriberOf(snapshots, failing, AppLaunchedEvent, AppTerminatedEvent))
 	a.emitLoginOnce(loginWanted)
 	return nil
 }

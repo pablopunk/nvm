@@ -4,7 +4,9 @@ package real
 
 import "github.com/pablopunk/nvm/native/internal/platform"
 
-// newFrontmostChanges follows the workspace's app activations through the Swift helper beside the app.
-func newFrontmostChanges(platform.WindowManager) platform.FrontmostChanges {
-	return macFrontmostChanges{binary: macosHelperPath(), stream: streamHelperLines}
+// newWorkspaceWatches follows the workspace's app activations, launches and terminations through one Swift helper
+// beside the app, shared by both watches.
+func newWorkspaceWatches(platform.WindowManager) (platform.FrontmostChanges, platform.AppLifecycleChanges) {
+	shared := newSharedHelperStream(macosHelperPath(), workspaceWatchArgs, streamHelperLines, isFrontmostRecord)
+	return macFrontmostChanges{subscribe: shared.Subscribe}, macAppLifecycle{subscribe: shared.Subscribe}
 }

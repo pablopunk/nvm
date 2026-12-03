@@ -41,6 +41,8 @@ const (
 const (
 	ClipboardChangedEvent = "clipboard.changed"
 	FrontmostChangedEvent = "app.frontmost.changed"
+	AppLaunchedEvent      = "app.launched"
+	AppTerminatedEvent    = "app.terminated"
 )
 
 // JobPrefix starts the ID of every job an extension command owns: "extension.<extension id>.<command id>".
@@ -55,6 +57,8 @@ type Config struct {
 	Home     string
 	// FrontmostChanges reports the app in front for app.frontmost.changed triggers. Nil disables that trigger.
 	FrontmostChanges platform.FrontmostChanges
+	// AppLifecycle reports apps that start and quit for app.launched and app.terminated triggers. Nil disables them.
+	AppLifecycle platform.AppLifecycleChanges
 	// Log receives the diagnostics of triggers the host cannot run. Nil means the process logger.
 	Log *logx.Logger
 }

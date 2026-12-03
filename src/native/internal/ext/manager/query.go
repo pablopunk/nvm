@@ -140,6 +140,7 @@ type runtimeTarget struct {
 	id            string
 	title         string
 	commandTitles map[string]string
+	capabilities  []api.Capability
 	runtime       runner
 	origin        any
 }
@@ -162,7 +163,7 @@ func (m *Manager) targetsFor(method string) ([]runtimeTarget, supervisor.Budget)
 
 // runtimeTargetOfLocked is the call target of an entry's runtime. The caller holds m.mu.
 func runtimeTargetOfLocked(e *entry) runtimeTarget {
-	return runtimeTarget{id: e.bundle.Manifest.ID, title: e.bundle.Manifest.Title, commandTitles: e.bundle.Manifest.CommandTitles, runtime: e.runtime, origin: snapshotIdentityLocked(e)}
+	return runtimeTarget{id: e.bundle.Manifest.ID, title: e.bundle.Manifest.Title, commandTitles: e.bundle.Manifest.CommandTitles, capabilities: e.bundle.Manifest.Capabilities, runtime: e.runtime, origin: snapshotIdentityLocked(e)}
 }
 
 // offersMethod is true, for one consistent read of a runtime, when a running child declares the method, and when the runtime is not running at all: then the

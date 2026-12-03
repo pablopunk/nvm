@@ -44,6 +44,8 @@ const (
 	CapabilityWindowDisplayRecovery Capability = "windows.display-recovery"
 	CapabilityFocusReturn           Capability = "focus.return"
 	CapabilityFrontmostApp          Capability = "apps.frontmost"
+	// CapabilityAppLifecycle reports apps as they start and quit, from system events rather than a poll.
+	CapabilityAppLifecycle Capability = "apps.lifecycle"
 	CapabilityMicrophone            Capability = "microphone.capture"
 	CapabilityTextRecognize         Capability = "text.recognize"
 	CapabilityScreenCapture         Capability = "screen.capture"
@@ -78,6 +80,7 @@ func AllCapabilities() []Capability {
 		CapabilitySystemShutDown, CapabilitySystemSleep, CapabilityTrayMenu, CapabilityWindowManagement,
 		CapabilityWindowPlacement, CapabilityTextRecognize, CapabilityScreenCapture, CapabilityScreenWindowCapture,
 		CapabilityWebView, CapabilityCameraPreview, CapabilityCameraDevices, CapabilityKeyboardTypeText, CapabilityKeyPressApartFromRepeat, CapabilityAppRunning, CapabilityAppQuit, CapabilityAppHide,
+		CapabilityAppLifecycle,
 		CapabilityAppUninstall, CapabilityWindowAlwaysOnTop, CapabilityWindowAllSpaces, CapabilityWindowFrameRestore,
 		CapabilityWindowDisplayRecovery,
 	}

@@ -60,6 +60,7 @@ Implementation mechanisms can change. The product capability should remain stabl
 All desktop integrations are owned by OS capabilities. The rest of the app describes user intent and receives palette-ready behavior for the current system.
 
 - App discovery, app launching, and app watching are one capability family.
+- Extensions may run when apps start or quit only where the system reports both as events (today, macOS). One event is one app process; a burst, such as the apps that open at sign-in, runs a command once. The extension learns the app's identity and an opaque handle for that process, never its path. Systems without such events omit the triggers instead of polling the process list.
 - Built-in system commands such as lock, sleep, restart, settings, and quit-related affordances are capability-driven.
 - macOS root search exposes the System Settings panes available on the current computer and opens a selected pane directly; other platforms omit these macOS-specific results.
 - File actions such as preview, reveal, open with, trash, drag, thumbnails, and selected files use OS-owned labels and availability. Open with must honor the selected application on macOS, Windows, and Linux; platforms may return all discovered applications when reliable per-file compatibility metadata is unavailable.

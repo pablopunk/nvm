@@ -14,11 +14,11 @@ type plan struct {
 }
 
 // planFor returns the job for a command, or false when the command should not be a job. A command runs as a job when
-// it declares a trigger the host runs, or when it asks for a background or no-view mode (then it runs on demand from
+// it declares a trigger the host runs for it (granted holds the extension's declared capabilities), or when it asks for a background or no-view mode (then it runs on demand from
 // the Background Tasks list). A view command without triggers stays a palette command.
-func planFor(extensionID string, command api.Command, home string) (plan, bool) {
+func planFor(extensionID string, command api.Command, home string, granted map[api.Capability]bool) (plan, bool) {
 	id := jobIDFor(extensionID, command.ID)
-	triggers, watches := mapTriggers(id, command.Triggers, home)
+	triggers, watches := mapTriggers(id, command.Triggers, home, granted)
 	background := command.Mode == api.ModeBackground || command.Mode == api.ModeNoView
 	if len(triggers) == 0 && !background {
 		return plan{}, false

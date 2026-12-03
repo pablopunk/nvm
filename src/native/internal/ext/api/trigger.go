@@ -16,6 +16,10 @@ const (
 	TriggerFilesChanged       TriggerType = "files.changed"
 	TriggerClipboardChanged   TriggerType = "clipboard.changed"
 	TriggerAppFrontmostChange TriggerType = "app.frontmost.changed"
+	// TriggerAppLaunched and TriggerAppTerminated run a command when apps start or quit. Launch.Apps names them; see
+	// AppEvent for what one event means and how a burst is merged. They take DebounceMs only.
+	TriggerAppLaunched   TriggerType = "app.launched"
+	TriggerAppTerminated TriggerType = "app.terminated"
 	TriggerWake               TriggerType = "wake"
 	TriggerLogin              TriggerType = "login"
 )
@@ -59,7 +63,7 @@ func (t Trigger) Validate() error {
 		return validateInterval(t.Every)
 	case TriggerFilesChanged:
 		return validateFilesChanged(t)
-	case TriggerClipboardChanged, TriggerAppFrontmostChange:
+	case TriggerClipboardChanged, TriggerAppFrontmostChange, TriggerAppLaunched, TriggerAppTerminated:
 		return nil
 	}
 	return fmt.Errorf("unknown trigger type %q", t.Type)

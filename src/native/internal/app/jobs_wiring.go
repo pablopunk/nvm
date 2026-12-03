@@ -42,7 +42,7 @@ func (p *App) startJobs() {
 		p.registerHostJob(hostjobs.UpdateCheck(scheduledUpdateCheck(p.updates)))
 	}
 	home, _ := os.UserHomeDir()
-	triggerCfg := extjobs.Config{Host: p.extensionTriggerHost, Registry: sched, Files: p.ports.FS, Home: home, FrontmostChanges: p.ports.FrontmostChanges}
+	triggerCfg := extjobs.Config{Host: p.extensionTriggerHost, Registry: sched, Files: p.ports.FS, Home: home, FrontmostChanges: p.ports.FrontmostChanges, AppLifecycle: p.ports.AppLifecycle}
 	triggers := extjobs.New(context.Background(), triggerCfg)
 	p.registerHostJob(triggers.SyncJob())
 	stopForwarding := p.forwardClipboardChanges()
