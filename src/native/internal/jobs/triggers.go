@@ -70,7 +70,7 @@ func (s *Scheduler) intervalLoop(id string, trigger Trigger, firstTick platform.
 	if !s.await(firstTick, stop) {
 		return
 	}
-	s.tick(id, trigger.Every)
+	s.tick(id, trigger.Every, stop)
 	periodic := s.clock.NewTicker(trigger.Every)
 	defer periodic.Stop()
 	for {
@@ -80,21 +80,32 @@ func (s *Scheduler) intervalLoop(id string, trigger Trigger, firstTick platform.
 		case <-s.ctx.Done():
 			return
 		case <-periodic.C():
-			s.tick(id, trigger.Every)
+			s.tick(id, trigger.Every, stop)
 		}
 	}
 }
 
-// tick asks for an interval run, then moves the next-run time one period ahead and tells the subscribers. The move comes
-// after the run was started or dropped, so a view that sees the new time knows this tick was handled.
-func (s *Scheduler) tick(id string, every time.Duration) {
-	_ = s.start(id, ReasonInterval, nil, false)
+// tick asks for an interval run and moves the next-run time one period ahead, under one lock, so a view that sees the
+// new time knows this tick was handled. stop is the generation of the triggers that fired: a tick of triggers that a
+// re-registration, a disable or a halt replaced does nothing, and a job the run left not runnable gets no next time.
+func (s *Scheduler) tick(id string, every time.Duration, stop <-chan struct{}) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	if r, ok := s.jobs[id]; ok {
+	r, ok := s.jobs[id]
+	if !ok || !isInstalledGeneration(r, stop) {
+		return
+	}
+	_ = s.startLocked(id, ReasonInterval, nil, false)
+	if r.runnable() && isInstalledGeneration(r, stop) {
 		r.nextAt = s.clock.Now().Add(every)
 		s.notifyLocked()
 	}
+}
+
+// isInstalledGeneration reports whether stop belongs to the triggers the job runs now. Each install makes a new stop
+// channel, so it identifies one generation of triggers. The caller holds s.mu.
+func isInstalledGeneration(r *record, stop <-chan struct{}) bool {
+	return r.stop != nil && (<-chan struct{})(r.stop) == stop
 }
 
 // startAfter runs the job once for reason after delay, unless stop closes first.

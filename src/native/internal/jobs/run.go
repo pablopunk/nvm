@@ -25,6 +25,11 @@ const (
 func (s *Scheduler) start(id, reason string, payload Payload, manual bool) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	return s.startLocked(id, reason, payload, manual)
+}
+
+// startLocked is start for a caller that holds s.mu.
+func (s *Scheduler) startLocked(id, reason string, payload Payload, manual bool) error {
 	if s.closed {
 		return ErrClosed
 	}
