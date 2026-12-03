@@ -4,7 +4,6 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"strings"
 	"time"
 
 	"github.com/pablopunk/nvm/native/internal/logx"
@@ -205,7 +204,7 @@ func (s *Scheduler) finish(id string, gen *generation, run Run, err error) {
 	if entry.Outcome == OutcomeSkipped {
 		r.restoreLastRun()
 	}
-	queued := r.pending
+	queued := s.withKeptEventsLocked(r, r.pending, now)
 	r.pending = nil
 	halted := !r.runnable()
 	if halted {
@@ -273,77 +272,4 @@ func (s *Scheduler) overBudgetLocked(r *record, now time.Time) bool {
 	}
 	r.startTimes = prune(r.startTimes, now, budget.Window)
 	return len(r.startTimes) >= budget.MaxRuns
-}
-
-// retryLocked starts the run the backoff held back: the events kept during it, or a plain retry. When another run
-// started meanwhile (a Run Now), the kept events join the run queued behind it as the older ones, so events that
-// arrived later stay later and keep their reason. The caller holds s.mu.
-func (s *Scheduler) retryLocked(r *record, gen *generation) {
-	deferred := gen.deferred
-	gen.deferred = nil
-	switch {
-	case deferred == nil:
-		_ = s.startLocked(r.def.ID, ReasonRetry, nil, false)
-	case r.running:
-		s.queueBeforeNewerLocked(r, deferred)
-	default:
-		_ = s.startLocked(r.def.ID, deferred.reason, deferred.payload, false)
-	}
-}
-
-// queueBeforeNewerLocked queues an older run behind the running one, merging it under the run already queued so that
-// run's events come last and its event reason wins. The caller holds s.mu.
-func (s *Scheduler) queueBeforeNewerLocked(r *record, older *queuedRun) {
-	newer := r.pending
-	if newer == nil || newer.gen != r.gen {
-		r.pending = &queuedRun{reason: older.reason, payload: older.payload, gen: r.gen}
-		s.notifyLocked()
-		return
-	}
-	reason := newer.reason
-	if reason == ReasonManual {
-		reason = older.reason
-	}
-	r.pending = &queuedRun{reason: reason, payload: mergePayloads(older.payload, newer.payload), gen: r.gen, manual: newer.manual}
-	s.notifyLocked()
-}
-
-// deferPastBackoffLocked keeps an event run that arrives during the backoff, merged with any kept before, for the
-// retry to start when the backoff ends. Other runs only arm the retry. The caller holds s.mu.
-func (s *Scheduler) deferPastBackoffLocked(r *record, reason string, payload Payload) {
-	if gen := r.gen; gen != nil && strings.HasPrefix(reason, reasonEventPrefix) {
-		var previous Payload
-		if gen.deferred != nil {
-			previous = gen.deferred.payload
-		}
-		gen.deferred = &queuedRun{reason: reason, payload: mergePayloads(previous, payload), gen: gen}
-	}
-	s.armRetryLocked(r)
-}
-
-// armRetryLocked starts one timer that runs the job when its backoff ends. Only one is armed per generation, and the
-// retry belongs to that generation: once the triggers are replaced, disabled or halted, it does nothing.
-func (s *Scheduler) armRetryLocked(r *record) {
-	gen := r.gen
-	if gen == nil || gen.retryArmed {
-		return
-	}
-	gen.retryArmed = true
-	id := r.def.ID
-	timer := s.once(r.backoffUntil.Sub(s.clock.Now()))
-	s.notifyLocked()
-	s.goGuarded("jobs.retry."+id, func() {
-		fired := s.await(timer, gen.done)
-		s.mu.Lock()
-		defer s.mu.Unlock()
-		r, current := s.currentLocked(id, gen)
-		if !current {
-			return
-		}
-		gen.retryArmed = false
-		if fired {
-			s.retryLocked(r, gen)
-		}
-		s.notifyLocked()
-	})
 }

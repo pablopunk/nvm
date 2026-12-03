@@ -15,8 +15,8 @@ func TestAppLifecycleRecordsAreParsedAndOtherLinesSkipped(t *testing.T) {
 		want platform.AppLifecycleEvent
 		ok   bool
 	}{
-		{`{"type":"launched","pid":42,"bundleId":"com.apple.Notes","name":"Notes","incarnation":7}`, platform.AppLifecycleEvent{Kind: platform.AppLaunched, App: notes, Incarnation: 7}, true},
-		{`{"type":"terminated","pid":42,"bundleId":"com.apple.Notes","name":"Notes","incarnation":7,"path":"/Applications/Notes.app"}`, platform.AppLifecycleEvent{Kind: platform.AppTerminated, App: notes, Incarnation: 7}, true},
+		{`{"type":"launched","pid":42,"bundleId":"com.apple.Notes","name":"Notes","incarnation":"n1-7"}`, platform.AppLifecycleEvent{Kind: platform.AppLaunched, App: notes, Incarnation: "n1-7"}, true},
+		{`{"type":"terminated","pid":42,"bundleId":"com.apple.Notes","name":"Notes","incarnation":"n1-7","path":"/Applications/Notes.app"}`, platform.AppLifecycleEvent{Kind: platform.AppTerminated, App: notes, Incarnation: "n1-7"}, true},
 		{`{"type":"launched","pid":42,"bundleId":"com.apple.Notes","name":"Notes"}`, platform.AppLifecycleEvent{Kind: platform.AppLaunched, App: notes}, true},
 		{`{"type":"frontmost","pid":42,"bundleId":"com.apple.Notes"}`, platform.AppLifecycleEvent{}, false},
 		{`{"type":"launched","pid":42}`, platform.AppLifecycleEvent{}, false},
@@ -37,8 +37,8 @@ func TestMacLifecycleWatchSharesTheHelperStreamAndReportsOnlyLifecycleRecords(t 
 		}
 		for _, text := range []string{
 			`{"type":"frontmost","pid":1,"bundleId":"a"}`,
-			`{"type":"launched","pid":2,"bundleId":"b","incarnation":4}`,
-			`{"type":"terminated","pid":2,"bundleId":"b","incarnation":4}`,
+			`{"type":"launched","pid":2,"bundleId":"b","incarnation":"n1-4"}`,
+			`{"type":"terminated","pid":2,"bundleId":"b","incarnation":"n1-4"}`,
 		} {
 			line([]byte(text))
 		}

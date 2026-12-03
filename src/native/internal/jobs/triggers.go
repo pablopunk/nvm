@@ -33,6 +33,7 @@ func (s *Scheduler) installLocked(r *record) {
 // caller holds s.mu.
 func (s *Scheduler) stopLocked(r *record) {
 	if r.gen != nil {
+		r.gen.cancelRetry()
 		close(r.gen.done)
 		r.gen = nil
 	}

@@ -6,8 +6,9 @@ import Foundation
 // the workspace's list of running apps, regular, background and menu-bar apps alike: the apps running when it starts
 // are its baseline and are not reported, then each app that leaves the list is "terminated" and each that joins it is
 // "launched". It needs no Accessibility access. Each line has a "type" so readers skip the records they do not follow.
-// A lifecycle record names the app by process ID, bundle ID, name and "incarnation", a number the helper gives each
-// running app the first time it sees it, so two processes that reused one ID differ. No record carries a path.
+// A lifecycle record names the app by process ID, bundle ID, name and "incarnation": a random nonce of this helper run
+// with a number the helper gives each running app the first time it sees it, so two processes that reused one ID
+// differ, also across helper restarts. No record carries a path.
 
 func runFrontmostCommand(_ arguments: [String]) -> Never {
   switch arguments.first ?? "" {
@@ -16,7 +17,7 @@ func runFrontmostCommand(_ arguments: [String]) -> Never {
   }
 }
 
-func workspaceRecordLine(_ type: String, _ app: NSRunningApplication, incarnation: UInt64? = nil) -> Data? {
+func workspaceRecordLine(_ type: String, _ app: NSRunningApplication, incarnation: String? = nil) -> Data? {
   var record: [String: Any] = ["type": type, "pid": Int(app.processIdentifier)]
   if let bundleID = app.bundleIdentifier { record["bundleId"] = bundleID }
   if let name = app.localizedName { record["name"] = name }
@@ -26,23 +27,24 @@ func workspaceRecordLine(_ type: String, _ app: NSRunningApplication, incarnatio
   return line
 }
 
-func emitWorkspaceRecord(_ type: String, _ app: NSRunningApplication?, incarnation: UInt64? = nil) {
+func emitWorkspaceRecord(_ type: String, _ app: NSRunningApplication?, incarnation: String? = nil) {
   guard let app, let line = workspaceRecordLine(type, app, incarnation: incarnation) else { return }
   FileHandle.standardOutput.write(line)
 }
 
-// SeenApp is a running app the helper has seen, with the incarnation it gave it.
+// SeenApp is a running app the helper has seen, with the number it gave it.
 struct SeenApp {
   let app: NSRunningApplication
-  let incarnation: UInt64
+  let number: UInt64
 }
 
-// RunningAppsDiff reports the apps that joined or left the workspace's running list since the last look. An app is
-// one NSRunningApplication instance, held while it runs, so its identity never stands for another process. Within one
-// look, quits come before launches, each in process ID then incarnation order.
+// RunningAppsDiff reports the apps that joined or left the workspace's running list since the last look. Apps are
+// compared as NSRunningApplication values (isEqual and hash), so a fresh wrapper for a process already seen is the
+// same app with the same number. Within one look, quits come before launches, each in process ID then number order.
 final class RunningAppsDiff {
-  private var seen: [ObjectIdentifier: SeenApp] = [:]
-  private var nextIncarnation: UInt64 = 0
+  private var seen: [NSRunningApplication: SeenApp] = [:]
+  private var lastNumber: UInt64 = 0
+  private let nonce = UUID().uuidString.lowercased()
   private var observation: NSKeyValueObservation?
 
   init(_ baseline: [NSRunningApplication]) {
@@ -50,27 +52,31 @@ final class RunningAppsDiff {
   }
 
   private func sight(_ app: NSRunningApplication) -> SeenApp {
-    if let known = seen[ObjectIdentifier(app)] { return known }
-    nextIncarnation += 1
-    let fresh = SeenApp(app: app, incarnation: nextIncarnation)
-    seen[ObjectIdentifier(app)] = fresh
+    if let known = seen[app] { return known }
+    lastNumber += 1
+    let fresh = SeenApp(app: app, number: lastNumber)
+    seen[app] = fresh
     return fresh
   }
 
+  private func incarnation(_ seenApp: SeenApp) -> String {
+    "\(nonce)-\(seenApp.number)"
+  }
+
   static func ordered(_ apps: [SeenApp]) -> [SeenApp] {
-    apps.sorted { ($0.app.processIdentifier, $0.incarnation) < ($1.app.processIdentifier, $1.incarnation) }
+    apps.sorted { ($0.app.processIdentifier, $0.number) < ($1.app.processIdentifier, $1.number) }
   }
 
   func emitChanges(_ current: [NSRunningApplication]) {
-    let currentIDs = Set(current.map { ObjectIdentifier($0) })
-    let gone = seen.filter { !currentIDs.contains($0.key) }
-    for (id, _) in gone { seen.removeValue(forKey: id) }
-    let joined = current.filter { seen[ObjectIdentifier($0)] == nil }.map { sight($0) }
+    let running = Set(current)
+    let gone = seen.filter { !running.contains($0.key) }
+    for app in gone.keys { seen.removeValue(forKey: app) }
+    let joined = current.filter { seen[$0] == nil }.map { sight($0) }
     for left in RunningAppsDiff.ordered(Array(gone.values)) {
-      emitWorkspaceRecord("terminated", left.app, incarnation: left.incarnation)
+      emitWorkspaceRecord("terminated", left.app, incarnation: incarnation(left))
     }
     for arrived in RunningAppsDiff.ordered(joined) {
-      emitWorkspaceRecord("launched", arrived.app, incarnation: arrived.incarnation)
+      emitWorkspaceRecord("launched", arrived.app, incarnation: incarnation(arrived))
     }
   }
 

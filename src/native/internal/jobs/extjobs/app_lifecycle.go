@@ -101,7 +101,7 @@ func (a *Adapter) appHandle(event platform.AppLifecycleEvent) string {
 		identity = "name:" + app.Name
 	}
 	mac := hmac.New(sha256.New, a.appHandleKey)
-	mac.Write([]byte(strconv.Itoa(app.PID) + "\x00" + strconv.FormatUint(event.Incarnation, 10) + "\x00" + identity))
+	mac.Write([]byte(strconv.Itoa(app.PID) + "\x00" + event.Incarnation + "\x00" + identity))
 	return "app_" + hex.EncodeToString(mac.Sum(nil)[:appHandleBytes])
 }
 

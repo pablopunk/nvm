@@ -86,3 +86,55 @@ func asPaths(p Payload) []string {
 	paths, _ := p[ChangedPaths].([]string)
 	return paths
 }
+
+// TestARunNowThatSucceedsReleasesTheEventsKeptDuringTheBackoff keeps an event during a backoff, starts a Run Now that
+// blocks while a newer event queues, and lets it succeed before the backoff would end: the next run carries the kept
+// event first and the newer reason, and no retry runs later.
+func TestARunNowThatSucceedsReleasesTheEventsKeptDuringTheBackoff(t *testing.T) {
+	h := newHarness(t)
+	runs := make(chan Run, 8)
+	release := make(chan struct{})
+	var started atomic.Int32
+	fn := func(_ context.Context, run Run) error {
+		runs <- run
+		if started.Add(1) == 1 {
+			return errBoom
+		}
+		if run.Reason == ReasonManual {
+			<-release
+		}
+		return nil
+	}
+	triggers := []Trigger{{Kind: TriggerEvent, Event: "older"}, {Kind: TriggerEvent, Event: "newer"}}
+	mustRegister(t, h, Definition{ID: "s", Title: "S", Triggers: triggers, Run: fn})
+	h.sched.Emit("older", nil)
+	<-runs
+	h.awaitJob("s", failed)
+
+	h.sched.Emit("older", Payload{ChangedPaths: []string{"/a"}})
+	h.awaitDeferredPaths("s", 1)
+	if err := h.sched.RunNow("s"); err != nil {
+		t.Fatal(err)
+	}
+	<-runs
+	h.sched.Emit("newer", Payload{ChangedPaths: []string{"/b"}})
+	h.awaitQueued("s", func(p Payload) bool { return len(asPaths(p)) == 1 })
+	close(release)
+
+	select {
+	case run := <-runs:
+		if run.Reason != reasonEventPrefix+"newer" || !slices.Equal(asPaths(run.Payload), []string{"/a", "/b"}) {
+			t.Fatalf("next run = %q with %v, want the newer reason and /a before /b", run.Reason, asPaths(run.Payload))
+		}
+	case <-time.After(watchdog):
+		t.Fatal("the queued run never started")
+	}
+	h.awaitJob("s", succeeded)
+	h.clock.Advance(DefaultBackoffInitial)
+	time.Sleep(20 * time.Millisecond)
+	select {
+	case run := <-runs:
+		t.Fatalf("the cancelled retry still ran: %q", run.Reason)
+	default:
+	}
+}
