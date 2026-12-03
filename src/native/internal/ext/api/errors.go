@@ -13,6 +13,9 @@ var (
 	ErrInvalidInput  = errors.New("invalid input")
 	ErrNotFound      = errors.New("not found")
 	ErrQuotaExceeded = errors.New("quota exceeded")
+	// ErrAlreadyRunning refuses to start work that is already running and runs until it is stopped, such as a
+	// background job that watches the system. Nothing failed; the work goes on.
+	ErrAlreadyRunning = errors.New("already running")
 	// ErrUnsupported is the failure of an operation that this operating system does not have (see
 	// PlatformOperations), such as AppleScript off macOS. It is a kind of ErrNotAvailable, so code that checks for
 	// that keeps working. The host never shows it to the user: an extension that needs the operation is not run on
@@ -39,8 +42,10 @@ const (
 	CodeInvalid     ErrorCode = "invalid-input"
 	CodeNotFound    ErrorCode = "not-found"
 	CodeQuota       ErrorCode = "quota"
-	CodeTimeout     ErrorCode = "timeout"
-	CodeCancelled   ErrorCode = "cancelled"
+	// CodeAlreadyRunning is ErrAlreadyRunning on the wire.
+	CodeAlreadyRunning ErrorCode = "already-running"
+	CodeTimeout        ErrorCode = "timeout"
+	CodeCancelled      ErrorCode = "cancelled"
 )
 
 // Failure is the serializable form of an error. Message is palette-safe text and must not contain
@@ -73,6 +78,8 @@ func FailureOf(err error) Failure {
 		return Failure{Code: CodeNotFound, Message: err.Error()}
 	case errors.Is(err, ErrQuotaExceeded):
 		return Failure{Code: CodeQuota, Message: err.Error()}
+	case errors.Is(err, ErrAlreadyRunning):
+		return Failure{Code: CodeAlreadyRunning, Message: err.Error()}
 	}
 	return Failure{Code: CodeInternal, Message: err.Error()}
 }

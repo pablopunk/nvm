@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/pablopunk/nvm/native/internal/ext/api"
+	"github.com/pablopunk/nvm/native/internal/ext/manager"
 	"github.com/pablopunk/nvm/native/internal/jobs"
 	"github.com/pablopunk/nvm/native/internal/platform"
 	"github.com/pablopunk/nvm/native/internal/platform/fake"
@@ -272,6 +273,28 @@ func TestResubscribingBeforeTheOldWatchExitsKeepsTheNewWatch(t *testing.T) {
 	r.nextInvocation()
 	if snap, _ := r.job(FrontmostWatchJobID); !snap.Running {
 		t.Fatalf("the new watch stopped: %+v", snap)
+	}
+}
+
+func TestAReloadingExtensionKeepsItsJobsAndTheWatch(t *testing.T) {
+	r, source := frontmostRig(t)
+	r.sync(frontmostCommand())
+	waitUntil(t, "the watch", func() bool { return source.watches.Load() == 1 })
+
+	r.host.setCommands(manager.CommandResult{ExtensionID: extensionID, Pending: true})
+	if err := r.adapter.reconcile(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	if _, ok := r.job(JobPrefix + extensionID + ".switched"); !ok {
+		t.Fatal("a reload removed the command's job")
+	}
+	if _, ok := r.job(FrontmostWatchJobID); !ok {
+		t.Fatal("a reload stopped the watch")
+	}
+	select {
+	case <-source.cancelled:
+		t.Fatal("a reload cancelled the watch")
+	case <-time.After(20 * time.Millisecond):
 	}
 }
 

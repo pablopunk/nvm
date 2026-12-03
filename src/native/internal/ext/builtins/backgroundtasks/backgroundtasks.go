@@ -6,6 +6,7 @@
 package backgroundtasks
 
 import (
+	"errors"
 	"fmt"
 
 	"github.com/pablopunk/nvm/native/internal/ext/api"
@@ -86,15 +87,15 @@ func showPage(ctx api.Context, message string) api.Result {
 	return api.Result{View: &view, Navigation: api.NavReplace, Toast: &api.Toast{Message: message}}
 }
 
-// runResult runs a job now. A run that fails shows the reason as a page, as the native page does. A refusal of a job
-// that is running, such as a watch, is a toast: nothing failed.
+// runResult runs a job now. A run that fails shows the reason as a page, as the native page does. The refusal of a job
+// that runs until it is stopped and is running now, such as a watch, is a toast: nothing failed.
 func runResult(ctx api.Context, id string) api.Result {
 	job, ok := findJob(ctx, id)
 	if !ok {
 		return unknownJob(id)
 	}
 	err := ctx.Jobs().Run(id)
-	if err != nil && job.Running {
+	if errors.Is(err, api.ErrAlreadyRunning) {
 		return api.Result{Toast: &api.Toast{Message: job.Title + " is already running", Tone: "error"}}
 	}
 	if err != nil {

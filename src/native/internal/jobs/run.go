@@ -201,11 +201,11 @@ func (s *Scheduler) finish(id string, token uint64, run Run, err error) {
 	} else if r.def.Continuous && entry.Outcome == OutcomeFailed {
 		s.armRetryLocked(r)
 	}
+	if queued != nil && !halted {
+		_ = s.startLocked(id, queued.reason, queued.payload, false)
+	}
 	s.notifyLocked()
 	s.mu.Unlock()
-	if queued != nil && !halted {
-		_ = s.start(id, queued.reason, queued.payload, false)
-	}
 }
 
 // endContinuousRunLocked cancels the context of a continuous job's run in progress, if any. The caller holds s.mu.
@@ -264,24 +264,28 @@ func (s *Scheduler) overBudgetLocked(r *record, now time.Time) bool {
 	return len(r.startTimes) >= budget.MaxRuns
 }
 
-// armRetryLocked starts one timer that runs the job when its backoff ends. Only one is armed at a time.
+// armRetryLocked starts one timer that runs the job when its backoff ends. Only one is armed per generation, and the
+// retry belongs to that generation: once the triggers are replaced, disabled or halted, it does nothing.
 func (s *Scheduler) armRetryLocked(r *record) {
-	if r.retryArmed || r.stop == nil {
+	gen := r.gen
+	if gen == nil || gen.retryArmed {
 		return
 	}
-	r.retryArmed = true
-	id, stop := r.def.ID, r.stop
-	timer := s.clock.NewTicker(r.backoffUntil.Sub(s.clock.Now()))
+	gen.retryArmed = true
+	id := r.def.ID
+	timer := s.once(r.backoffUntil.Sub(s.clock.Now()))
 	s.notifyLocked()
 	s.goGuarded("jobs.retry."+id, func() {
-		ok := s.await(timer, stop)
+		fired := s.await(timer, gen.done)
 		s.mu.Lock()
-		if current, found := s.jobs[id]; found {
-			current.retryArmed = false
+		defer s.mu.Unlock()
+		if _, current := s.currentLocked(id, gen); !current {
+			return
 		}
-		s.mu.Unlock()
-		if ok {
-			_ = s.start(id, ReasonRetry, nil, false)
+		gen.retryArmed = false
+		if fired {
+			_ = s.startLocked(id, ReasonRetry, nil, false)
 		}
+		s.notifyLocked()
 	})
 }

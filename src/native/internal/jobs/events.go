@@ -41,33 +41,30 @@ func (s *Scheduler) debounceLocked(r *record, index int, trigger Trigger, payloa
 	}
 	pending.stop = make(chan struct{})
 	pending.payload = mergePayloads(pending.payload, payload)
-	id, stop := r.def.ID, pending.stop
+	id, stop, gen := r.def.ID, pending.stop, r.gen
 	timer := s.once(debounceDelay(trigger, pending.firstAt, now))
 	reason := reasonEventPrefix + trigger.Event
 	s.goGuarded("jobs.event."+id, func() {
-		s.fireEvent(id, index, stop, timer, reason)
+		s.fireEvent(id, index, gen, stop, timer, reason)
 	})
 }
 
 // fireEvent runs the job for a debounced event once its quiet period passes. A newer event for the same trigger
-// replaces stop, so an older timer does nothing.
-func (s *Scheduler) fireEvent(id string, index int, stop chan struct{}, timer platform.Ticker, reason string) {
+// replaces stop, and replaced triggers replace the generation, so an older timer does nothing.
+func (s *Scheduler) fireEvent(id string, index int, gen *generation, stop chan struct{}, timer platform.Ticker, reason string) {
 	if !s.await(timer, stop) {
 		return
 	}
 	s.mu.Lock()
-	r, ok := s.jobs[id]
+	defer s.mu.Unlock()
+	r, ok := s.currentLocked(id, gen)
 	if !ok {
-		s.mu.Unlock()
 		return
 	}
 	pending, ok := r.events[index]
 	if !ok || pending.stop != stop {
-		s.mu.Unlock()
 		return
 	}
 	delete(r.events, index)
-	payload := pending.payload
-	s.mu.Unlock()
-	_ = s.start(id, reason, payload, false)
+	_ = s.startLocked(id, reason, pending.payload, false)
 }

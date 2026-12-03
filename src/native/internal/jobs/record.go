@@ -26,9 +26,8 @@ type record struct {
 	halted      string
 	running     bool
 	pending     *queuedRun
-	stop        chan struct{}
+	gen         *generation
 	events      map[int]*pendingEvent
-	retryArmed  bool
 	// runToken names the run in progress; zero when none runs. cancelRun ends it when the job is continuous.
 	runToken  uint64
 	cancelRun context.CancelFunc
@@ -104,7 +103,7 @@ func (r *record) status(now time.Time) Status {
 		return StatusDisabled
 	case r.running:
 		return StatusRunning
-	case r.retryArmed && now.Before(r.backoffUntil):
+	case r.gen != nil && r.gen.retryArmed && now.Before(r.backoffUntil):
 		return StatusBackingOff
 	case r.lastOutcome == OutcomeFailed:
 		return StatusFailed

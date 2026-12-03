@@ -6,21 +6,22 @@ import (
 	"time"
 )
 
-// installedStop is the generation token of the job's current triggers.
-func (h *harness) installedStop(id string) <-chan struct{} {
+// installedGeneration is the generation of the job's current triggers.
+func (h *harness) installedGeneration(id string) *generation {
 	h.sched.mu.Lock()
 	defer h.sched.mu.Unlock()
-	return h.sched.jobs[id].stop
+	return h.sched.jobs[id].gen
 }
 
-// A tick of triggers that a re-registration replaced neither runs the job nor moves its next run.
+// A tick of triggers that a re-registration with a new schedule replaced neither runs the job nor moves its next run.
 func TestTickOfReplacedTriggersDoesNothing(t *testing.T) {
 	h := newHarness(t)
 	st := newStepper()
 	def := Definition{ID: "g", Title: "G", Triggers: []Trigger{{Kind: TriggerInterval, Every: time.Hour}}, Run: st.fn}
 	mustRegister(t, h, def)
-	stale := h.installedStop("g")
+	stale := h.installedGeneration("g")
 	h.clock.Advance(10 * time.Minute)
+	def.Triggers = []Trigger{{Kind: TriggerInterval, Every: 2 * time.Hour}}
 	mustRegister(t, h, def)
 	installed := h.jobNamed("g").NextRunAt
 
@@ -39,7 +40,7 @@ func TestFastFailureThatHaltsLeavesNoNextRun(t *testing.T) {
 		ID: "f", Title: "F", Halt: HaltPolicy{Failures: 1, Within: time.Hour},
 		Triggers: []Trigger{{Kind: TriggerInterval, Every: time.Hour}}, Run: failFast,
 	})
-	stale := h.installedStop("f")
+	stale := h.installedGeneration("f")
 	h.advanceWhenDue(time.Hour)
 	h.awaitJob("f", func(s Snapshot) bool { return s.Halted != "" })
 

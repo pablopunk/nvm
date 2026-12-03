@@ -2,6 +2,7 @@ package backgroundtasks
 
 import (
 	"errors"
+	"fmt"
 	"strings"
 	"testing"
 	"time"
@@ -175,13 +176,26 @@ func TestRunNowFailureShowsItsReasonAsAPage(t *testing.T) {
 	}
 }
 
-func TestRunNowOfARunningWatchIsAToastNotAFailure(t *testing.T) {
+func TestRunNowOfARunningWatchIsAToastEvenWhenTheListSaysItIsIdle(t *testing.T) {
 	jobs := fixtureJobs()
-	jobs.jobs[0].Running = true
-	jobs.refusal = errors.New("jobs: the job is already running")
+	jobs.refusal = fmt.Errorf("the job is %w", api.ErrAlreadyRunning)
 	result := act(t, jobs, runAction, map[string]string{argID: jobs.jobs[0].ID})
 	if result.View != nil || result.Toast == nil || result.Toast.Message != jobs.jobs[0].Title+" is already running" {
 		t.Fatalf("result = %+v", result)
+	}
+}
+
+func TestRunNowOfAJobTheListShowsRunningFollowsTheAnswer(t *testing.T) {
+	jobs := fixtureJobs()
+	jobs.jobs[1].Running = true
+	ran := act(t, jobs, runAction, map[string]string{argID: jobs.jobs[1].ID})
+	if ran.Toast == nil || ran.Toast.Message != "Ran Fetch Feed" {
+		t.Fatalf("a run the list showed as running = %+v", ran)
+	}
+	jobs.refusal = errors.New("the feed is down")
+	failed := act(t, jobs, runAction, map[string]string{argID: jobs.jobs[1].ID})
+	if failed.View == nil || failed.View.Title != "Fetch Feed Failed" {
+		t.Fatalf("a failure the list showed as running = %+v", failed)
 	}
 }
 

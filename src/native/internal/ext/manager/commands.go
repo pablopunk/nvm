@@ -18,6 +18,9 @@ type CommandResult struct {
 	Title       string
 	Commands    []api.Command
 	Failure     *api.Failure
+	// Pending marks an enabled extension whose runtime is starting, for the first time or after a reload. It has no
+	// answer yet, so Commands is empty and callers keep what they knew of its commands.
+	Pending bool
 }
 
 // Commands asks every running extension for its durable commands and waits for each, within the Commands budget. The
@@ -40,7 +43,22 @@ func (m *Manager) commandsWithin(ctx context.Context, budget supervisor.Budget) 
 		}
 		results = append(results, result)
 	}
-	return results
+	return append(results, m.pendingCommandResults()...)
+}
+
+// pendingCommandResults lists the enabled extensions whose runtime cannot answer yet because it is starting.
+func (m *Manager) pendingCommandResults() []CommandResult {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	var pending []CommandResult
+	for _, key := range m.sortedKeysLocked() {
+		e := m.entries[key]
+		if e.runtime == nil || !m.isRunnable(e) || isAnswerable(e.runtime.Status()) {
+			continue
+		}
+		pending = append(pending, CommandResult{ExtensionID: e.bundle.Manifest.ID, Title: e.bundle.Manifest.Title, Origin: snapshotIdentityLocked(e), Pending: true})
+	}
+	return pending
 }
 
 func (m *Manager) commandsOf(ctx context.Context, target runtimeTarget, budget supervisor.Budget) CommandResult {

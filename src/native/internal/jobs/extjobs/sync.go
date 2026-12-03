@@ -78,11 +78,11 @@ func (a *Adapter) reconcile(ctx context.Context) error {
 		return jobs.Skipped{Reason: "the extensions are still loading"}
 	}
 	wanted := map[string]bool{}
-	failing := map[string]bool{}
+	keepJobsOf := map[string]bool{}
 	loginWanted := false
 	for _, result := range host.Commands(ctx) {
-		if result.Failure != nil {
-			failing[result.ExtensionID] = true
+		if result.Failure != nil || result.Pending {
+			keepJobsOf[result.ExtensionID] = true
 			continue
 		}
 		for _, command := range result.Commands {
@@ -95,7 +95,7 @@ func (a *Adapter) reconcile(ctx context.Context) error {
 			a.apply(p)
 		}
 	}
-	a.removeStale(wanted, failing)
+	a.removeStale(wanted, keepJobsOf)
 	a.syncFrontmostWatch(runnableFrontmostSubscriber(a.cfg.Registry.Snapshot()))
 	a.emitLoginOnce(loginWanted)
 	return nil
@@ -120,13 +120,14 @@ func (a *Adapter) apply(p plan) {
 }
 
 // removeStale unregisters the extension jobs that no running extension still declares: the jobs of a removed command
-// or extension. An extension that failed to answer keeps its jobs until it answers again.
-func (a *Adapter) removeStale(wanted, failing map[string]bool) {
+// or extension. An extension that failed to answer, or is still starting or reloading, keeps its jobs untouched until
+// it answers.
+func (a *Adapter) removeStale(wanted, keepJobsOf map[string]bool) {
 	for _, snap := range a.cfg.Registry.Snapshot() {
 		if snap.Owner != jobs.OwnerExtension || !strings.HasPrefix(snap.ID, JobPrefix) {
 			continue
 		}
-		if wanted[snap.ID] || failing[snap.Scope] {
+		if wanted[snap.ID] || keepJobsOf[snap.Scope] {
 			continue
 		}
 		a.cfg.Registry.Unregister(snap.ID)
