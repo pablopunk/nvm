@@ -10,10 +10,9 @@ import (
 // fakeServers is a server list in memory that records the changes the built-in asks for.
 type fakeServers struct {
 	api.ToolServers
-	servers  []api.ToolServer
-	sources  []api.ToolServerImportSource
-	calls    []string
-	previews map[string]api.ToolServerImportPreview
+	servers []api.ToolServer
+	sources []api.ToolServerImportSource
+	calls   []string
 }
 
 func (f *fakeServers) List() ([]api.ToolServer, error)                      { return f.servers, nil }
