@@ -2,6 +2,7 @@ package app
 
 import (
 	"errors"
+	"fmt"
 
 	"github.com/pablopunk/nvm/native/internal/ext/api"
 	"github.com/pablopunk/nvm/native/internal/jobs"
@@ -28,20 +29,30 @@ func (s jobsSurface) List() []api.Job {
 	return out
 }
 
-// Run starts a job now, outside its triggers.
+// Run starts a job now, outside its triggers. A running watch refuses with api.ErrAlreadyRunning, which keeps its own
+// code across the extension boundary.
 func (s jobsSurface) Run(id string) error {
 	if s.p.background == nil {
 		return errJobsNotStarted
 	}
-	return s.p.background.RunNow(id)
+	err := s.p.background.RunNow(id)
+	if errors.Is(err, jobs.ErrAlreadyRunning) {
+		return fmt.Errorf("the job is %w", api.ErrAlreadyRunning)
+	}
+	return err
 }
 
-// SetEnabled turns a job on or off.
+// SetEnabled turns a job on or off, and asks the trigger sync to follow, so host watches that serve only enabled jobs
+// start or stop with them.
 func (s jobsSurface) SetEnabled(id string, enabled bool) error {
 	if s.p.background == nil {
 		return errJobsNotStarted
 	}
-	return s.p.background.SetEnabled(id, enabled)
+	if err := s.p.background.SetEnabled(id, enabled); err != nil {
+		return err
+	}
+	s.p.extensionsChanged()
+	return nil
 }
 
 // ClearError forgets the last error of a job.

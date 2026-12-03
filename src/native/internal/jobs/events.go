@@ -1,6 +1,7 @@
 package jobs
 
 import (
+	"context"
 	"time"
 
 	"github.com/pablopunk/nvm/native/internal/platform"
@@ -17,6 +18,24 @@ func (s *Scheduler) Emit(event string, payload Payload) {
 	if s.closed {
 		return
 	}
+	s.emitLocked(event, payload)
+}
+
+// EmitFor is Emit on behalf of work that ctx bounds, such as the run of a continuous job, and reports whether it
+// accepted the event. The check that ctx is live and the emit happen under the lock that cancels a continuous run, so
+// once turning that job off or removing it returns, its run emits nothing more.
+func (s *Scheduler) EmitFor(ctx context.Context, event string, payload Payload) bool {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.closed || ctx.Err() != nil {
+		return false
+	}
+	s.emitLocked(event, payload)
+	return true
+}
+
+// emitLocked debounces every runnable job with an event trigger for event. The caller holds s.mu.
+func (s *Scheduler) emitLocked(event string, payload Payload) {
 	now := s.clock.Now()
 	for _, r := range s.jobs {
 		if !r.runnable() {
@@ -41,33 +60,30 @@ func (s *Scheduler) debounceLocked(r *record, index int, trigger Trigger, payloa
 	}
 	pending.stop = make(chan struct{})
 	pending.payload = mergePayloads(pending.payload, payload)
-	id, stop := r.def.ID, pending.stop
+	id, stop, gen := r.def.ID, pending.stop, r.gen
 	timer := s.once(debounceDelay(trigger, pending.firstAt, now))
 	reason := reasonEventPrefix + trigger.Event
 	s.goGuarded("jobs.event."+id, func() {
-		s.fireEvent(id, index, stop, timer, reason)
+		s.fireEvent(id, index, gen, stop, timer, reason)
 	})
 }
 
 // fireEvent runs the job for a debounced event once its quiet period passes. A newer event for the same trigger
-// replaces stop, so an older timer does nothing.
-func (s *Scheduler) fireEvent(id string, index int, stop chan struct{}, timer platform.Ticker, reason string) {
+// replaces stop, and replaced triggers replace the generation, so an older timer does nothing.
+func (s *Scheduler) fireEvent(id string, index int, gen *generation, stop chan struct{}, timer platform.Ticker, reason string) {
 	if !s.await(timer, stop) {
 		return
 	}
 	s.mu.Lock()
-	r, ok := s.jobs[id]
+	defer s.mu.Unlock()
+	r, ok := s.currentLocked(id, gen)
 	if !ok {
-		s.mu.Unlock()
 		return
 	}
 	pending, ok := r.events[index]
 	if !ok || pending.stop != stop {
-		s.mu.Unlock()
 		return
 	}
 	delete(r.events, index)
-	payload := pending.payload
-	s.mu.Unlock()
-	_ = s.start(id, reason, payload, false)
+	_ = s.startLocked(id, reason, pending.payload, false)
 }

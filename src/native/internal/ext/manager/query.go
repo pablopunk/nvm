@@ -153,18 +153,23 @@ func (m *Manager) targetsFor(method string) ([]runtimeTarget, supervisor.Budget)
 	var targets []runtimeTarget
 	for _, key := range m.sortedKeysLocked() {
 		e := m.entries[key]
-		if e.runtime != nil && m.isRunnable(e) && offersMethod(e.runtime, e.runtime.Status(), method) {
-			targets = append(targets, runtimeTarget{id: e.bundle.Manifest.ID, title: e.bundle.Manifest.Title, commandTitles: e.bundle.Manifest.CommandTitles, runtime: e.runtime, origin: snapshotIdentityLocked(e)})
+		if e.runtime != nil && m.isRunnable(e) && offersMethod(e.runtime.Offers(method)) {
+			targets = append(targets, runtimeTargetOfLocked(e))
 		}
 	}
 	return targets, m.config.BudgetFor(method)
 }
 
-// offersMethod is true when a running child declares method, and when the runtime is not running at all: then the
+// runtimeTargetOfLocked is the call target of an entry's runtime. The caller holds m.mu.
+func runtimeTargetOfLocked(e *entry) runtimeTarget {
+	return runtimeTarget{id: e.bundle.Manifest.ID, title: e.bundle.Manifest.Title, commandTitles: e.bundle.Manifest.CommandTitles, runtime: e.runtime, origin: snapshotIdentityLocked(e)}
+}
+
+// offersMethod is true, for one consistent read of a runtime, when a running child declares the method, and when the runtime is not running at all: then the
 // call answers with why it is not running, which is how a failed extension shows its pointer row.
-func offersMethod(runtime runner, status supervisor.Status, method string) bool {
+func offersMethod(status supervisor.Status, provides bool) bool {
 	state := status.State
-	return isAnswerable(status) && ((state != supervisor.StateRunning && state != supervisor.StateDormant) || runtime.Provides(method))
+	return isAnswerable(status) && ((state != supervisor.StateRunning && state != supervisor.StateDormant) || provides)
 }
 
 // isAnswerable leaves out a runtime that never ran or is starting for the first time. One that is starting again

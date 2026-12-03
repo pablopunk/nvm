@@ -14,26 +14,30 @@ func (s *Scheduler) installLocked(r *record) {
 	if !r.runnable() {
 		return
 	}
-	stop := make(chan struct{})
-	r.stop = stop
+	gen := newGeneration()
+	r.gen = gen
 	now := s.clock.Now()
 	for _, trigger := range r.def.Triggers {
 		switch trigger.Kind {
 		case TriggerStartup:
 			r.nextAt = now.Add(trigger.Delay)
-			s.startAfter(r.def.ID, stop, trigger.Delay, ReasonStartup)
+			s.startAfter(r.def.ID, gen, trigger.Delay, ReasonStartup)
 		case TriggerInterval:
-			s.intervalTrigger(r, trigger, stop, now)
+			s.intervalTrigger(r, trigger, gen, now)
 		}
 	}
 }
 
-// stopLocked cancels the job's triggers and pending events. A run in progress is not touched. The caller holds s.mu.
+// stopLocked ends the job's generation: its triggers, its pending events, the run queued behind the running one and
+// the run of a continuous job, which is cancelled. Any other run in progress goes on and retires when it returns. The
+// caller holds s.mu.
 func (s *Scheduler) stopLocked(r *record) {
-	if r.stop != nil {
-		close(r.stop)
-		r.stop = nil
+	if r.gen != nil {
+		close(r.gen.done)
+		r.gen = nil
 	}
+	r.pending = nil
+	endContinuousRunLocked(r)
 	for index, pending := range r.events {
 		close(pending.stop)
 		delete(r.events, index)
@@ -43,16 +47,16 @@ func (s *Scheduler) stopLocked(r *record) {
 
 // intervalTrigger starts the interval loop and, when the last finished run is overdue under the missed policy,
 // one catch-up run.
-func (s *Scheduler) intervalTrigger(r *record, trigger Trigger, stop <-chan struct{}, now time.Time) {
+func (s *Scheduler) intervalTrigger(r *record, trigger Trigger, gen *generation, now time.Time) {
 	id := r.def.ID
 	first := firstInterval(trigger)
 	r.nextAt = now.Add(first)
 	if missedDue(trigger, r.lastFinished, now) {
-		s.startAfter(id, stop, trigger.Delay, ReasonMissed)
+		s.startAfter(id, gen, trigger.Delay, ReasonMissed)
 	}
 	firstTick := s.clock.NewTicker(first)
 	s.goGuarded("jobs.interval."+id, func() {
-		s.intervalLoop(id, trigger, firstTick, stop)
+		s.intervalLoop(id, trigger, firstTick, gen)
 	})
 }
 
@@ -66,54 +70,48 @@ func firstInterval(trigger Trigger) time.Duration {
 
 // intervalLoop runs the job after the first wait and then every period until stop closes. A run that falls due while
 // a previous one still runs is dropped by start, so a period never overlaps itself.
-func (s *Scheduler) intervalLoop(id string, trigger Trigger, firstTick platform.Ticker, stop <-chan struct{}) {
-	if !s.await(firstTick, stop) {
+func (s *Scheduler) intervalLoop(id string, trigger Trigger, firstTick platform.Ticker, gen *generation) {
+	if !s.await(firstTick, gen.done) {
 		return
 	}
-	s.tick(id, trigger.Every, stop)
+	s.tick(id, trigger.Every, gen)
 	periodic := s.clock.NewTicker(trigger.Every)
 	defer periodic.Stop()
 	for {
 		select {
-		case <-stop:
+		case <-gen.done:
 			return
 		case <-s.ctx.Done():
 			return
 		case <-periodic.C():
-			s.tick(id, trigger.Every, stop)
+			s.tick(id, trigger.Every, gen)
 		}
 	}
 }
 
 // tick asks for an interval run and moves the next-run time one period ahead, under one lock, so a view that sees the
-// new time knows this tick was handled. stop is the generation of the triggers that fired: a tick of triggers that a
+// new time knows this tick was handled. gen is the generation of the triggers that fired: a tick of triggers that a
 // re-registration, a disable or a halt replaced does nothing, and a job the run left not runnable gets no next time.
-func (s *Scheduler) tick(id string, every time.Duration, stop <-chan struct{}) {
+func (s *Scheduler) tick(id string, every time.Duration, gen *generation) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	r, ok := s.jobs[id]
-	if !ok || !isInstalledGeneration(r, stop) {
+	r, ok := s.currentLocked(id, gen)
+	if !ok {
 		return
 	}
 	_ = s.startLocked(id, ReasonInterval, nil, false)
-	if r.runnable() && isInstalledGeneration(r, stop) {
+	if _, current := s.currentLocked(id, gen); current && r.runnable() {
 		r.nextAt = s.clock.Now().Add(every)
 		s.notifyLocked()
 	}
 }
 
-// isInstalledGeneration reports whether stop belongs to the triggers the job runs now. Each install makes a new stop
-// channel, so it identifies one generation of triggers. The caller holds s.mu.
-func isInstalledGeneration(r *record, stop <-chan struct{}) bool {
-	return r.stop != nil && (<-chan struct{})(r.stop) == stop
-}
-
-// startAfter runs the job once for reason after delay, unless stop closes first.
-func (s *Scheduler) startAfter(id string, stop <-chan struct{}, delay time.Duration, reason string) {
+// startAfter runs the job once for reason after delay, while gen is still its installed generation.
+func (s *Scheduler) startAfter(id string, gen *generation, delay time.Duration, reason string) {
 	timer := s.once(delay)
 	s.goGuarded("jobs.once."+id, func() {
-		if s.await(timer, stop) {
-			_ = s.start(id, reason, nil, false)
+		if s.await(timer, gen.done) {
+			s.startForGeneration(id, gen, reason, nil)
 		}
 	})
 }

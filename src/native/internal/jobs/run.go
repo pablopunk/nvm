@@ -33,7 +33,7 @@ func (s *Scheduler) startLocked(id, reason string, payload Payload, manual bool)
 	if s.closed {
 		return ErrClosed
 	}
-	r, ok := s.jobs[id]
+	r, ok := s.registeredLocked(id)
 	if !ok {
 		return ErrUnknownJob
 	}
@@ -45,8 +45,10 @@ func (s *Scheduler) startLocked(id, reason string, payload Payload, manual bool)
 	}
 	now := s.clock.Now()
 	switch {
+	case r.running && manual && r.def.Continuous && !r.retiring():
+		return ErrAlreadyRunning
 	case r.running:
-		s.queueLocked(r, reason, payload)
+		s.queueLocked(r, reason, payload, manual)
 		return nil
 	case !manual && now.Before(r.backoffUntil):
 		s.armRetryLocked(r)
@@ -61,36 +63,48 @@ func (s *Scheduler) startLocked(id, reason string, payload Payload, manual bool)
 }
 
 // queueLocked keeps the latest reason of a run that waits for the running one and merges the payloads of the events
-// that arrive meanwhile. Interval ticks are not queued.
-func (s *Scheduler) queueLocked(r *record, reason string, payload Payload) {
-	if reason == ReasonInterval {
+// that arrive meanwhile. An interval tick is dropped while a run of the current generation is active, since that run
+// does the period's work; behind a retiring run it is queued like any other trigger. A queued Run Now stays manual,
+// so it skips the backoff, but an event merged with it gives the run its reason, so the run says which event it
+// carries; the reason is manual only when no event was merged.
+func (s *Scheduler) queueLocked(r *record, reason string, payload Payload, manual bool) {
+	if reason == ReasonInterval && !r.retiring() {
 		return
 	}
 	var previous Payload
-	if r.pending != nil {
+	if r.pending != nil && r.pending.gen == r.gen {
 		previous = r.pending.payload
+		manual = manual || r.pending.manual
+		if reason == ReasonManual {
+			reason = r.pending.reason
+		}
 	}
-	r.pending = &queuedRun{reason: reason, payload: mergePayloads(previous, payload)}
+	r.pending = &queuedRun{reason: reason, payload: mergePayloads(previous, payload), gen: r.gen, manual: manual}
 	s.notifyLocked()
 }
 
 // beginLocked marks the job running and hands its function to a goroutine.
 func (s *Scheduler) beginLocked(r *record, reason string, payload Payload, now time.Time) {
 	r.running = true
+	r.runGen = r.gen
+	gen := r.gen
 	r.lastReason = reason
 	r.lastStarted = now
 	r.startTimes = append(prune(r.startTimes, now, r.def.Budget.Window), now)
 	run := Run{ID: r.def.ID, Reason: reason, Payload: payload, StartedAt: now}
 	def := r.def
+	ctx := s.ctx
+	if def.Continuous {
+		ctx, r.cancelRun = context.WithCancel(s.ctx)
+	}
 	s.goGuarded("jobs.run."+def.ID, func() {
-		s.execute(def, run)
+		s.execute(ctx, gen, def, run)
 	})
 	s.notifyLocked()
 }
 
 // execute calls the job's function under safego with its budget and reports the outcome to finish.
-func (s *Scheduler) execute(def Definition, run Run) {
-	ctx := s.ctx
+func (s *Scheduler) execute(ctx context.Context, gen *generation, def Definition, run Run) {
 	finishObservation := func(RunOutcome) {}
 	if s.runObserver != nil {
 		observedCtx, done := s.runObserver.BeginRun(ctx)
@@ -109,12 +123,20 @@ func (s *Scheduler) execute(def Definition, run Run) {
 			return nil
 		}
 		return err
-	}, s.safegoOptions(safego.WithContext(ctx), safego.WithClock(s.clock), safego.WithTimeout(def.Budget.timeout()))...)
+	}, s.safegoOptions(safego.WithContext(ctx), safego.WithClock(s.clock), safego.WithTimeout(runTimeout(def)))...)
 	if err == nil && unreported != nil {
 		err = unreported
 	}
 	finishObservation(observedOutcome(err))
-	s.finish(def.ID, run, err)
+	s.finish(def.ID, gen, run, err)
+}
+
+// runTimeout is the definition's budget, or none for a continuous job, whose run lasts until it is stopped.
+func runTimeout(def Definition) time.Duration {
+	if def.Continuous {
+		return 0
+	}
+	return def.Budget.timeout()
 }
 
 // isUnreportedOutcome reports whether a run's error is a skip or an expected failure, which the history records but the
@@ -142,17 +164,24 @@ func observedOutcome(err error) RunOutcome {
 	return RunFailed
 }
 
-// finish records the outcome of a run, halts the job when its policy says so, and starts the run queued behind it.
-func (s *Scheduler) finish(id string, run Run, err error) {
+// finish records the outcome of a run of the current generation, halts the job when its policy says so, and starts
+// the run queued behind it. A retiring run only releases the job; a run of a removed job does nothing.
+func (s *Scheduler) finish(id string, gen *generation, run Run, err error) {
 	s.mu.Lock()
+	defer s.mu.Unlock()
 	r, ok := s.jobs[id]
-	if !ok {
-		s.mu.Unlock()
+	if !ok || !r.running || r.runGen != gen || s.savesCut {
 		return
 	}
+	if r.retiring() {
+		s.retireLocked(r, run, err)
+		return
+	}
+	r.runGen = nil
 	now := s.clock.Now()
 	entry := HistoryEntry{StartedAt: run.StartedAt, FinishedAt: now, Duration: now.Sub(run.StartedAt), Reason: run.Reason, Outcome: OutcomeSucceeded}
 	r.running = false
+	endContinuousRunLocked(r)
 	var skipped Skipped
 	if errors.As(err, &skipped) {
 		entry.Outcome, entry.Error = OutcomeSkipped, skipped.Reason
@@ -161,6 +190,9 @@ func (s *Scheduler) finish(id string, run Run, err error) {
 		}
 	} else if err != nil {
 		entry.Outcome, entry.Error = OutcomeFailed, err.Error()
+		if r.def.Continuous && entry.Duration >= ContinuousHealthyRun {
+			forgetFailureStreakLocked(r)
+		}
 		s.noteFailureLocked(r, now, err)
 	} else {
 		noteSuccessLocked(r)
@@ -177,11 +209,20 @@ func (s *Scheduler) finish(id string, run Run, err error) {
 	halted := !r.runnable()
 	if halted {
 		s.stopLocked(r)
+	} else if r.def.Continuous && entry.Outcome == OutcomeFailed {
+		s.armRetryLocked(r)
+	}
+	if queued != nil && !halted {
+		s.startQueuedLocked(r, queued)
 	}
 	s.notifyLocked()
-	s.mu.Unlock()
-	if queued != nil && !halted {
-		_ = s.start(id, queued.reason, queued.payload, false)
+}
+
+// endContinuousRunLocked cancels the context of a continuous job's run in progress, if any. The caller holds s.mu.
+func endContinuousRunLocked(r *record) {
+	if r.cancelRun != nil {
+		r.cancelRun()
+		r.cancelRun = nil
 	}
 }
 
@@ -199,6 +240,13 @@ func (s *Scheduler) noteFailureLocked(r *record, now time.Time, err error) {
 	}
 	r.halted = fmt.Sprintf("Stopped after %d failures within %s. Last error: %s", len(r.failureTimes), within, err)
 	s.log.Warn("jobs.halted", logx.F{"job": r.def.ID, "failures": len(r.failureTimes)})
+}
+
+// forgetFailureStreakLocked starts the job's failure count afresh: no streak, no backoff, an empty halt window.
+func forgetFailureStreakLocked(r *record) {
+	r.consecutive = 0
+	r.backoffUntil = time.Time{}
+	r.failureTimes = nil
 }
 
 // noteSuccessLocked counts a successful run and clears the failure streak.
@@ -226,24 +274,28 @@ func (s *Scheduler) overBudgetLocked(r *record, now time.Time) bool {
 	return len(r.startTimes) >= budget.MaxRuns
 }
 
-// armRetryLocked starts one timer that runs the job when its backoff ends. Only one is armed at a time.
+// armRetryLocked starts one timer that runs the job when its backoff ends. Only one is armed per generation, and the
+// retry belongs to that generation: once the triggers are replaced, disabled or halted, it does nothing.
 func (s *Scheduler) armRetryLocked(r *record) {
-	if r.retryArmed || r.stop == nil {
+	gen := r.gen
+	if gen == nil || gen.retryArmed {
 		return
 	}
-	r.retryArmed = true
-	id, stop := r.def.ID, r.stop
-	timer := s.clock.NewTicker(r.backoffUntil.Sub(s.clock.Now()))
+	gen.retryArmed = true
+	id := r.def.ID
+	timer := s.once(r.backoffUntil.Sub(s.clock.Now()))
 	s.notifyLocked()
 	s.goGuarded("jobs.retry."+id, func() {
-		ok := s.await(timer, stop)
+		fired := s.await(timer, gen.done)
 		s.mu.Lock()
-		if current, found := s.jobs[id]; found {
-			current.retryArmed = false
+		defer s.mu.Unlock()
+		if _, current := s.currentLocked(id, gen); !current {
+			return
 		}
-		s.mu.Unlock()
-		if ok {
-			_ = s.start(id, ReasonRetry, nil, false)
+		gen.retryArmed = false
+		if fired {
+			_ = s.startLocked(id, ReasonRetry, nil, false)
 		}
+		s.notifyLocked()
 	})
 }

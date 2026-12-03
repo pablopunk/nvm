@@ -50,12 +50,14 @@ type Scheduler struct {
 	ctx         context.Context
 	cancel      context.CancelFunc
 
-	mu      sync.Mutex
-	closed  bool
-	jobs    map[string]*record
-	state   State
-	subs    map[int]chan struct{}
-	nextSub int
+	mu     sync.Mutex
+	closed bool
+	// savesCut is set once Close has flushed: a run that returns later writes nothing.
+	savesCut bool
+	jobs     map[string]*record
+	state    State
+	subs     map[int]chan struct{}
+	nextSub  int
 }
 
 // New starts a scheduler on cfg. Triggers start when jobs are registered, and wake detection starts now.
@@ -97,7 +99,9 @@ func positiveOr(value, fallback time.Duration) time.Duration {
 }
 
 // Register adds a job or replaces the definition of one with the same ID. The job keeps its saved state: whether the
-// user enabled it, its history and any halt. Its triggers are installed when it is enabled.
+// user enabled it, its history and any halt. Its triggers are installed when it is enabled, and kept as they are when
+// the new definition schedules the job the same way. A new schedule cancels the run of a continuous job, and the new
+// triggers' run starts once that run has exited.
 func (s *Scheduler) Register(def Definition) error {
 	if err := def.validate(); err != nil {
 		return err
@@ -111,7 +115,16 @@ func (s *Scheduler) Register(def Definition) error {
 		return ErrClosed
 	}
 	r, ok := s.jobs[def.ID]
+	if ok && !r.removed && sameSchedule(r.def, def) {
+		r.def = def
+		s.notifyLocked()
+		return nil
+	}
 	if ok {
+		if r.removed {
+			r.removed = false
+			r.restoreLastRun()
+		}
 		r.def = def
 	} else {
 		r = newRecord(def, s.state.Jobs[def.ID])
@@ -135,16 +148,30 @@ func (s *Scheduler) forgetOffAndHaltLocked(r *record) {
 	s.saveLocked(r)
 }
 
-// Unregister removes a job and stops its triggers. A run already in progress finishes, and its result is dropped.
+// sameSchedule reports whether a new definition starts the job exactly as the installed one does. Registering it
+// again then keeps the job's timers and pending events, so a periodic re-registration never drops a debounced event
+// or restarts a startup delay.
+func sameSchedule(installed, next Definition) bool {
+	return installed.StartDisabled == next.StartDisabled && installed.Continuous == next.Continuous &&
+		installed.AlwaysOn == next.AlwaysOn &&
+		slices.Equal(installed.Triggers, next.Triggers)
+}
+
+// Unregister removes a job and stops its triggers. The run of a continuous job is cancelled; any run in progress keeps
+// the job's ID until it returns, so a job registered again with that ID starts only after it.
 func (s *Scheduler) Unregister(id string) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	r, ok := s.jobs[id]
+	r, ok := s.registeredLocked(id)
 	if !ok {
 		return
 	}
 	s.stopLocked(r)
-	delete(s.jobs, id)
+	if r.running {
+		r.removed = true
+	} else {
+		delete(s.jobs, id)
+	}
 	s.notifyLocked()
 }
 
@@ -152,7 +179,7 @@ func (s *Scheduler) Unregister(id string) {
 func (s *Scheduler) Has(id string) bool {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	_, ok := s.jobs[id]
+	_, ok := s.registeredLocked(id)
 	return ok
 }
 
@@ -163,7 +190,9 @@ func (s *Scheduler) Snapshot() []Snapshot {
 	now := s.clock.Now()
 	snapshots := make([]Snapshot, 0, len(s.jobs))
 	for _, r := range s.jobs {
-		snapshots = append(snapshots, r.snapshot(now))
+		if !r.removed {
+			snapshots = append(snapshots, r.snapshot(now))
+		}
 	}
 	slices.SortFunc(snapshots, func(a, b Snapshot) int {
 		if a.Title != b.Title {
@@ -190,8 +219,9 @@ func (s *Scheduler) Subscribe() (<-chan struct{}, func()) {
 	}
 }
 
-// Close stops every trigger and the wake detector, cancels the context of runs in progress and flushes the saved
-// state. Calls after Close return ErrClosed or do nothing.
+// Close stops every trigger and the wake detector, cancels the context of runs in progress, waits up to closeDrain for
+// them to return so their results are saved, and flushes the saved state. A run that returns after that saves nothing.
+// Calls after Close return ErrClosed or do nothing.
 func (s *Scheduler) Close() error {
 	s.mu.Lock()
 	if s.closed {
@@ -204,10 +234,43 @@ func (s *Scheduler) Close() error {
 	}
 	s.mu.Unlock()
 	s.cancel()
+	s.drainRuns()
+	s.mu.Lock()
+	s.savesCut = true
+	s.mu.Unlock()
 	if s.doc != nil {
 		return s.doc.Flush()
 	}
 	return nil
+}
+
+// closeDrain bounds how long Close waits for cancelled runs to return.
+const closeDrain = 2 * time.Second
+
+// drainRuns waits until no run is in progress, or closeDrain has passed.
+func (s *Scheduler) drainRuns() {
+	changes, unsubscribe := s.Subscribe()
+	defer unsubscribe()
+	deadline := s.clock.NewTicker(closeDrain)
+	defer deadline.Stop()
+	for s.anyRunning() {
+		select {
+		case <-changes:
+		case <-deadline.C():
+			return
+		}
+	}
+}
+
+func (s *Scheduler) anyRunning() bool {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	for _, r := range s.jobs {
+		if r.running {
+			return true
+		}
+	}
+	return false
 }
 
 // notifyLocked tells subscribers that state changed. The caller holds s.mu; sends never block.
@@ -222,6 +285,9 @@ func (s *Scheduler) notifyLocked() {
 
 // saveLocked writes one job's persisted state to memory and, when there is a document, to the store.
 func (s *Scheduler) saveLocked(r *record) {
+	if s.savesCut {
+		return
+	}
 	id := r.def.ID
 	saved := r.persisted()
 	s.state.Jobs[id] = saved

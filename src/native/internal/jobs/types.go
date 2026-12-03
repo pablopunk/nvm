@@ -42,6 +42,9 @@ const (
 	MissedSkip MissedPolicy = "skip"
 )
 
+// ContinuousHealthyRun is how long a continuous run must last before its failure no longer adds to the previous ones.
+const ContinuousHealthyRun = time.Minute
+
 // MinInterval floors interval triggers so that a typo cannot schedule a busy loop.
 const MinInterval = time.Second
 
@@ -113,10 +116,15 @@ type Definition struct {
 	// is ignored, and failures back it off but never halt it. Use it for host work that a dedicated setting governs,
 	// or that has no off switch, so a generic job control cannot silently stop it.
 	AlwaysOn bool
-	Triggers []Trigger
-	Budget   Budget
-	Backoff  Backoff
-	Halt     HaltPolicy
+	// Continuous marks a job whose run lasts until it is stopped, such as a watch. Its run has no timeout, turning
+	// the job off or removing it cancels the run's context, and a failed run starts again when its backoff ends. A
+	// run that failed after ContinuousHealthyRun counts as the first failure of a new streak. Run Now refuses a
+	// continuous job that is already running.
+	Continuous bool
+	Triggers   []Trigger
+	Budget     Budget
+	Backoff    Backoff
+	Halt       HaltPolicy
 	// Run does the work. It must return when ctx is done; a run that ignores ctx holds the job until it returns.
 	Run func(ctx context.Context, run Run) error
 }
@@ -151,6 +159,9 @@ type HistoryEntry struct {
 	Outcome    Outcome       `json:"outcome"`
 	Reason     string        `json:"reason"`
 	Error      string        `json:"error,omitempty"`
+	// Retired marks a run whose triggers were replaced, disabled or removed before it returned. It is logged but never
+	// restored as the job's last run.
+	Retired bool `json:"retired,omitempty"`
 }
 
 // Snapshot is a copy of one job's state for views.
@@ -185,4 +196,5 @@ var (
 	ErrAlwaysOn          = errors.New("jobs: the job is always on and cannot be disabled")
 	ErrClosed            = errors.New("jobs: the scheduler is closed")
 	ErrInvalidDefinition = errors.New("jobs: invalid definition")
+	ErrAlreadyRunning    = errors.New("jobs: the job is already running")
 )

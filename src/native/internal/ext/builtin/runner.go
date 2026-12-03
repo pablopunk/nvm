@@ -90,6 +90,11 @@ func (r *Runner) Provides(method string) bool {
 	return false
 }
 
+// Offers is Status and Provides: a built-in's answer never changes.
+func (r *Runner) Offers(method string) (supervisor.Status, bool) {
+	return r.Status(), r.Provides(method)
+}
+
 // Status is always running: a built-in has no start-up to fail.
 func (r *Runner) Status() supervisor.Status {
 	return supervisor.Status{State: supervisor.StateRunning}

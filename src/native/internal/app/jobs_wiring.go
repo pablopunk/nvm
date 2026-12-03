@@ -4,6 +4,7 @@ import (
 	"context"
 	"log"
 	"os"
+	"sync"
 
 	"github.com/egoist/mygo"
 
@@ -41,18 +42,16 @@ func (p *App) startJobs() {
 		p.registerHostJob(hostjobs.UpdateCheck(scheduledUpdateCheck(p.updates)))
 	}
 	home, _ := os.UserHomeDir()
-	triggerCfg := extjobs.Config{Host: p.extensionTriggerHost, Registry: sched, Files: p.ports.FS, Home: home}
-	if p.ports.Windows != nil {
-		triggerCfg.Frontmost = p.frontmostAppID
-	}
+	triggerCfg := extjobs.Config{Host: p.extensionTriggerHost, Registry: sched, Files: p.ports.FS, Home: home, FrontmostChanges: p.ports.FrontmostChanges}
 	triggers := extjobs.New(context.Background(), triggerCfg)
 	p.registerHostJob(triggers.SyncJob())
 	stopForwarding := p.forwardClipboardChanges()
-	mygo.App.OnQuit(func() {
+	p.stopJobs = sync.OnceFunc(func() {
 		stopForwarding()
 		triggers.Close()
 		_ = sched.Close()
 	})
+	mygo.App.OnQuit(p.stopJobs)
 }
 
 func (p *App) jobConfig() jobs.Config {
@@ -121,18 +120,6 @@ func newestClipboardID(history *clipboard.History) string {
 		return ""
 	}
 	return entries[0].ID
-}
-
-// frontmostAppID names the app in front by bundle ID, then by name, or "" when no app is.
-func (p *App) frontmostAppID(ctx context.Context) (string, error) {
-	app, found, err := p.ports.Windows.Frontmost(ctx)
-	if err != nil || !found {
-		return "", err
-	}
-	if app.BundleID != "" {
-		return app.BundleID, nil
-	}
-	return app.Name, nil
 }
 
 // backgroundTasksPage is the Background Tasks page the root's command opens. The Background Tasks built-in declares its

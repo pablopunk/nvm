@@ -46,5 +46,5 @@ func sentinelOfCode(code api.ErrorCode) error {
 var failureSentinels = map[api.ErrorCode]error{
 	api.CodeCancelled: context.Canceled, api.CodeTimeout: context.DeadlineExceeded, api.CodeUnsupported: api.ErrUnsupported,
 	api.CodeUnavailable: api.ErrNotAvailable, api.CodePermission: api.ErrPermission, api.CodeInvalid: api.ErrInvalidInput,
-	api.CodeNotFound: api.ErrNotFound, api.CodeQuota: api.ErrQuotaExceeded,
+	api.CodeNotFound: api.ErrNotFound, api.CodeQuota: api.ErrQuotaExceeded, api.CodeAlreadyRunning: api.ErrAlreadyRunning,
 }

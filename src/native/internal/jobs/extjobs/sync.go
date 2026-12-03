@@ -19,11 +19,11 @@ type Adapter struct {
 	ctx    context.Context
 	cancel context.CancelFunc
 
-	mu               sync.Mutex
-	watches          map[string]watchSet
-	loginSent        bool
-	frontmostPolling bool
-	frontmostLast    string
+	mu                sync.Mutex
+	watches           map[string]watchSet
+	loginSent         bool
+	frontmostWatching bool
+	frontmostLast     string
 }
 
 // watchSet is the set of watches of one job, with the signature that tells when they must change.
@@ -42,7 +42,7 @@ func New(ctx context.Context, cfg Config) *Adapter {
 	return &Adapter{cfg: cfg, log: log, ctx: ctx, cancel: cancel, watches: map[string]watchSet{}}
 }
 
-// Close stops every folder watch.
+// Close stops every folder watch. The scheduler's close stops the frontmost watch job.
 func (a *Adapter) Close() {
 	a.cancel()
 	a.mu.Lock()
@@ -78,12 +78,13 @@ func (a *Adapter) reconcile(ctx context.Context) error {
 		return jobs.Skipped{Reason: "the extensions are still loading"}
 	}
 	wanted := map[string]bool{}
-	answering := map[string]bool{}
+	keepJobsOf := map[string]bool{}
+	failing := map[string]bool{}
 	loginWanted := false
-	frontmostWanted := false
 	for _, result := range host.Commands(ctx) {
-		answering[result.ExtensionID] = true
-		if result.Failure != nil {
+		if result.Failure != nil || result.Pending {
+			keepJobsOf[result.ExtensionID] = true
+			failing[result.ExtensionID] = result.Failure != nil
 			continue
 		}
 		for _, command := range result.Commands {
@@ -93,12 +94,11 @@ func (a *Adapter) reconcile(ctx context.Context) error {
 			}
 			wanted[p.def.ID] = true
 			loginWanted = loginWanted || declaresLogin(command)
-			frontmostWanted = frontmostWanted || declaresFrontmost(command)
 			a.apply(p)
 		}
 	}
-	a.removeStale(wanted, answering)
-	a.syncFrontmostPoll(frontmostWanted)
+	a.removeStale(wanted, keepJobsOf)
+	a.syncFrontmostWatch(runnableFrontmostSubscriber(a.cfg.Registry.Snapshot(), failing))
 	a.emitLoginOnce(loginWanted)
 	return nil
 }
@@ -121,13 +121,15 @@ func (a *Adapter) apply(p plan) {
 	a.syncWatches(p.def.ID, p.watches)
 }
 
-// removeStale unregisters the extension jobs that no running extension still declares.
-func (a *Adapter) removeStale(wanted, answering map[string]bool) {
+// removeStale unregisters the extension jobs that no running extension still declares: the jobs of a removed command
+// or extension. An extension that failed to answer, or is still starting or reloading, keeps its jobs untouched until
+// it answers.
+func (a *Adapter) removeStale(wanted, keepJobsOf map[string]bool) {
 	for _, snap := range a.cfg.Registry.Snapshot() {
 		if snap.Owner != jobs.OwnerExtension || !strings.HasPrefix(snap.ID, JobPrefix) {
 			continue
 		}
-		if wanted[snap.ID] || answering[snap.Scope] {
+		if wanted[snap.ID] || keepJobsOf[snap.Scope] {
 			continue
 		}
 		a.cfg.Registry.Unregister(snap.ID)
