@@ -169,6 +169,7 @@ func (r *Runtime) awaitResponse(ctx, lifetime context.Context, child *childProce
 	evidence := &api.SnapshotEvidence{}
 	deniedAuthorityNotified := false
 	deniedPathsNotified := make(map[string]bool)
+	argumentsAcknowledged := false
 	for {
 		select {
 		case <-lifetime.Done():
@@ -179,6 +180,12 @@ func (r *Runtime) awaitResponse(ctx, lifetime context.Context, child *childProce
 			if call, ok := serviceCallFrom(line, open); ok {
 				if sequence != 0 {
 					return protocol.Response{}, r.failChild(child, api.CodeInvalid, "service call interrupted response chunks")
+				}
+				if call.Service == protocol.ServiceRun {
+					if err := r.answerRunSignal(ctx, child, req, call, &argumentsAcknowledged); err != nil {
+						return protocol.Response{}, err
+					}
+					continue
 				}
 				callStart := clock.Now()
 				var reply protocol.ServiceReply

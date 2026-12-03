@@ -30,7 +30,7 @@ func TestBoundActionsAreTheOnesRunResolves(t *testing.T) {
 	bound := p.runnableActions(actions)
 	for _, id := range ids {
 		_, isBound := bound[id]
-		rejected := p.runActionCommandOnUI(id).Outcome == actioncli.Rejected
+		rejected := p.runActionCommandOnUI(id, nil).Outcome == actioncli.Rejected
 		if isBound == rejected {
 			t.Errorf("%s: bound=%v but run rejected=%v", id, isBound, rejected)
 		}

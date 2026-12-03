@@ -37,7 +37,7 @@ func (s *Session) withOperationGuard(mapped search.Action, action api.Action) se
 }
 
 func (s *Session) runRoute(h search.Host, r route) {
-	if !actionSupported(s.deps, r.action) {
+	if r.guardsOperations() && !actionSupported(s.deps, r.action) {
 		h.Toast("This action requires an operation unavailable on this system.")
 		return
 	}

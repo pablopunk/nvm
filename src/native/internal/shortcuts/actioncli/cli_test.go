@@ -63,9 +63,9 @@ func TestHelpAndUsage(t *testing.T) {
 }
 
 func TestOutcomesMapToExitStatuses(t *testing.T) {
-	cases := map[Outcome]int{Completed: ExitOK, Started: ExitOK, Opened: ExitOK, Rejected: ExitRejected, Failed: ExitFailed, "weird": ExitFailed}
+	cases := map[Outcome]int{Completed: ExitOK, Started: ExitOK, Opened: ExitOK, Rejected: ExitRejected, Failed: ExitFailed, Unconfirmed: ExitUnconfirmed, "weird": ExitFailed}
 	for outcome, want := range cases {
-		deps, _, _, starts := newDeps(pipeServer(func(context.Context, string) Response { return Response{Outcome: outcome} }))
+		deps, _, _, starts := newDeps(pipeServer(func(context.Context, string, Arguments) Response { return Response{Outcome: outcome} }))
 		if code := Main([]string{"run", "command:x"}, deps); code != want {
 			t.Errorf("%s: exit %d, want %d", outcome, code, want)
 		}
@@ -77,7 +77,7 @@ func TestOutcomesMapToExitStatuses(t *testing.T) {
 
 func TestWarmRunDispatchesTheIDOnce(t *testing.T) {
 	var got []string
-	deps, _, _, _ := newDeps(pipeServer(func(_ context.Context, id string) Response {
+	deps, _, _, _ := newDeps(pipeServer(func(_ context.Context, id string, _ Arguments) Response {
 		got = append(got, id)
 		return Response{Outcome: Completed}
 	}))
@@ -89,7 +89,7 @@ func TestWarmRunDispatchesTheIDOnce(t *testing.T) {
 
 func TestColdStartStartsOnceAndDispatchesOnceReady(t *testing.T) {
 	var dials, dispatches atomic.Int32
-	ready := pipeServer(func(context.Context, string) Response { dispatches.Add(1); return Response{Outcome: Opened} })
+	ready := pipeServer(func(context.Context, string, Arguments) Response { dispatches.Add(1); return Response{Outcome: Opened} })
 	deps, _, _, starts := newDeps(func(d time.Duration) (net.Conn, error) {
 		if dials.Add(1) < 5 {
 			return refuse(d)

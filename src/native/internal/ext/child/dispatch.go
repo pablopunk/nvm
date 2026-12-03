@@ -4,6 +4,7 @@ import (
 	"crypto/rand"
 	"encoding/hex"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"reflect"
 
@@ -24,6 +25,12 @@ func (e *extension) answer(req protocol.Request) (response protocol.Response) {
 		}
 	}()
 	data, err := e.dispatch(req)
+	if refused, ok := err.(protocol.RefusedArguments); ok {
+		failure := refused.Failure()
+		failure.Message = truncate(failure.Message)
+		response.Failure = &failure
+		return response
+	}
 	if err != nil {
 		failure := api.FailureOf(err)
 		failure.Message = truncate(failure.Message)
@@ -72,7 +79,33 @@ func (e *extension) runAction(invocation *api.Invocation) (json.RawMessage, erro
 	if invocation != nil {
 		in = *invocation
 	}
+	in, err := e.acceptLaunchArguments(in)
+	if err != nil {
+		return nil, err
+	}
 	return e.encode(protocol.MethodRun, e.contextArgument(in.Launch), reflect.ValueOf(in))
+}
+
+// acceptLaunchArguments checks a run's command line arguments against the commands this very child lists, so the
+// declarations that decide are those of the code about to run.
+func (e *extension) acceptLaunchArguments(in api.Invocation) (api.Invocation, error) {
+	if len(in.Launch.Arguments) == 0 {
+		return in, nil
+	}
+	if _, handles := e.functions[protocol.MethodRun]; !handles {
+		return in, fmt.Errorf("extension does not implement %s: %w", protocol.MethodRun, api.ErrNotAvailable)
+	}
+	var commands []api.Command
+	listed, err := e.encode(protocol.MethodCommands, e.contextArgument(api.LaunchContext{}))
+	if err != nil || json.Unmarshal(listed, &commands) != nil {
+		return in, protocol.RefusedArguments{Reason: errors.New("arguments refused: the extension lists no commands")}
+	}
+	accepted, err := in.WithAcceptedArguments(commands)
+	if err != nil {
+		return in, protocol.RefusedArguments{Reason: err}
+	}
+	_ = e.base.link.Call(protocol.ServiceRun, protocol.OpArgumentsAccepted, nil, nil)
+	return accepted, nil
 }
 
 // loadItems passes the loader named by the invocation to LoadItems. The loader id travels in Ref.ID.

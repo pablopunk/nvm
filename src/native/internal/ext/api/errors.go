@@ -45,6 +45,9 @@ const (
 	CodeAlreadyRunning ErrorCode = "already-running"
 	CodeTimeout        ErrorCode = "timeout"
 	CodeCancelled      ErrorCode = "cancelled"
+	// CodeArgumentsRefused says the host refused a command's command line arguments before its handler ran; nothing ran.
+	// A handler's own error never carries it.
+	CodeArgumentsRefused ErrorCode = "arguments-refused"
 )
 
 // Failure is the serializable form of an error. Message is palette-safe text and must not contain

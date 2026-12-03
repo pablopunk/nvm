@@ -75,6 +75,8 @@ type App struct {
 
 	md   markdown.Options
 	exts extensionHost
+	// argumentAckWait overrides defaultArgumentRunAckWait in tests.
+	argumentAckWait time.Duration
 	// menubar is the app's own menu bar item; nil when the platform has no tray host. menubarJobs renders every
 	// status item on its cadence, and menubarItems shows the items the extensions declare.
 	menubar      *menubar.Item

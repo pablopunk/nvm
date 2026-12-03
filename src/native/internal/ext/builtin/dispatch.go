@@ -3,6 +3,7 @@ package builtin
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 
 	"github.com/pablopunk/nvm/native/internal/ext/api"
@@ -73,6 +74,10 @@ func (r *Runner) run(ctx context.Context, invocation *api.Invocation) (json.RawM
 	in := api.Invocation{}
 	if invocation != nil {
 		in = *invocation
+	}
+	in, err := r.acceptLaunchArguments(ctx, in)
+	if err != nil {
+		return nil, err
 	}
 	out, err := handler.RunAction(r.context.For(ctx, in.Launch), in)
 	data, marshalErr := encode(protocol.MethodRun, out, nil)
@@ -170,4 +175,26 @@ func encode(method string, out any, err error) (json.RawMessage, error) {
 
 func notImplemented(method string) error {
 	return fmt.Errorf("the extension does not implement %s: %w", method, api.ErrNotAvailable)
+}
+
+// acceptLaunchArguments checks a run's command line arguments against the commands this built-in lists now, right
+// before its handler runs.
+func (r *Runner) acceptLaunchArguments(ctx context.Context, in api.Invocation) (api.Invocation, error) {
+	if len(in.Launch.Arguments) == 0 {
+		return in, nil
+	}
+	provider, ok := r.ext.(api.CommandProvider)
+	if !ok {
+		return in, protocol.RefusedArguments{Reason: errors.New("arguments refused: the extension lists no commands")}
+	}
+	commands, err := provider.Commands(r.context.For(ctx, api.LaunchContext{}))
+	if err != nil {
+		return in, protocol.RefusedArguments{Reason: errors.New("arguments refused: the extension's commands are unavailable")}
+	}
+	accepted, err := in.WithAcceptedArguments(commands)
+	if err != nil {
+		return in, protocol.RefusedArguments{Reason: err}
+	}
+	protocol.ReportArgumentsAccepted(ctx)
+	return accepted, nil
 }

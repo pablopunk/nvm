@@ -14,8 +14,8 @@ import (
 
 func TestMalformedRequestsAreRejectedBeforeDispatch(t *testing.T) {
 	called := false
-	dispatch := func(context.Context, string) Response { called = true; return Response{Outcome: Completed} }
-	for _, raw := range []string{"", "not json\n", `{"v":2,"action":"x"}` + "\n", `{"v":1,"action":""}` + "\n", `{"v":1,"action":"a\u0000b"}` + "\n"} {
+	dispatch := func(context.Context, string, Arguments) Response { called = true; return Response{Outcome: Completed} }
+	for _, raw := range []string{"", "not json\n", `{"v":3,"action":"x"}` + "\n", `{"v":1,"action":""}` + "\n", `{"v":1,"action":"a\u0000b"}` + "\n"} {
 		r := answer(context.Background(), strings.NewReader(raw), dispatch)
 		if r.Outcome != Rejected {
 			t.Errorf("%q: %v", raw, r)
@@ -27,7 +27,7 @@ func TestMalformedRequestsAreRejectedBeforeDispatch(t *testing.T) {
 }
 
 func TestDispatchHasADeadline(t *testing.T) {
-	r := answer(context.Background(), strings.NewReader(`{"v":1,"action":"x"}`+"\n"), func(ctx context.Context, _ string) Response {
+	r := answer(context.Background(), strings.NewReader(`{"v":1,"action":"x"}`+"\n"), func(ctx context.Context, _ string, _ Arguments) Response {
 		if _, ok := ctx.Deadline(); !ok {
 			return Response{Outcome: Failed, Message: "no deadline"}
 		}
@@ -55,7 +55,7 @@ func TestConcurrentRequestsRunOnceEach(t *testing.T) {
 	var mu sync.Mutex
 	counts := map[string]int{}
 	var total atomic.Int32
-	go Serve(ctx, ln, time.Now, func(_ context.Context, id string) Response {
+	go Serve(ctx, ln, time.Now, func(_ context.Context, id string, _ Arguments) Response {
 		mu.Lock()
 		counts[id]++
 		mu.Unlock()
@@ -68,7 +68,7 @@ func TestConcurrentRequestsRunOnceEach(t *testing.T) {
 		wg.Add(1)
 		go func() {
 			defer wg.Done()
-			if r, err := Forward(dial, time.Now, "action-"+string(rune('a'+i))); err != nil || r.Outcome != Completed {
+			if r, err := Forward(dial, time.Now, "action-"+string(rune('a'+i)), nil); err != nil || r.Outcome != Completed {
 				t.Errorf("forward: %v %v", r, err)
 			}
 		}()

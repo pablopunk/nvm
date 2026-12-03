@@ -83,6 +83,8 @@ func wireSamples() []namedSample {
 		{"result-patch", Result{Patch: &ViewPatch{Mode: PatchMerge, Items: []Item{{ID: "tokyo", Title: "Tokyo 09:01"}}, RemoveItemIDs: []string{"old"}}}},
 		{"result-draft", Result{Draft: &DraftResolution{Key: "note:1", Resolution: "migrate", Content: "merged"}}},
 		{"launch-context", LaunchContext{Trigger: &Trigger{Type: TriggerFilesChanged, Roots: []string{"~/Downloads"}, FileKind: FileKindImage}, Event: "files.changed", ChangedPaths: []string{"/home/u/Downloads/a.png"}, StartedAtMs: 1}},
+		{"command-arguments", Command{ID: "greet", Title: "Greet", Mode: ModeNoView, Arguments: []CommandArgument{{Name: "name", Required: true}, {Name: "times", Type: ArgumentNumber}}}},
+		{"launch-arguments", LaunchContext{Reason: "command-line", Arguments: map[string]string{"name": "Ada", "times": "2"}, StartedAtMs: 1}},
 		{"trigger-files", Trigger{Type: TriggerFilesChanged, Roots: []string{"~/Desktop"}, DebounceMs: 500, Ignore: []string{"*.tmp"}}},
 		{"item-full", Item{ID: "x", Title: "X", Subtitle: "s", Keywords: []string{"k"}, Icon: "camera", Glyph: "⌘", Video: "https://example.com/v.mp4",
 			File: &FileRef{Path: "/tmp/a.png", Name: "a.png", Size: 1}, Appearance: &Appearance{Foreground: ColorBlue, Prominence: "primary"},

@@ -108,12 +108,19 @@ func (p *App) refreshGlobalShortcuts() {
 // runExtensionCommandInPlace runs a command that never opens the palette. It starts off the UI thread, and the run's
 // outcome is reported as a notification.
 func (p *App) runExtensionCommandInPlace(entry extensionCommandEntry) {
+	p.runExtensionCommandInPlaceWith(entry, api.Invocation{Launch: manualLaunch()})
+}
+
+// runExtensionCommandInPlaceWith is runExtensionCommandInPlace for a run that says why it started, such as a command
+// line that passed arguments, with base's launch and host hooks. A refusal of command line arguments is the command
+// line's to report, so it is not notified.
+func (p *App) runExtensionCommandInPlaceWith(entry extensionCommandEntry, base api.Invocation) {
 	m := p.extensionManager()
 	if m == nil {
 		return
 	}
 	safego.Go("shortcuts.command", func(ctx context.Context) {
-		result, failure, err := runShortcutCommand(manager.WithCommandRunOrigin(ctx, m.ResolveCommandOrigin(entry.extID, entry.command.ID)), m, entry, func() error {
+		result, failure, err := runShortcutCommandWith(manager.WithCommandRunOrigin(ctx, m.ResolveCommandOrigin(entry.extID, entry.command.ID)), m, entry, base, func() error {
 			hidden := make(chan struct{})
 			p.onUI(func() {
 				if p.Palette != nil && p.Palette.Visible() {
@@ -128,7 +135,9 @@ func (p *App) runExtensionCommandInPlace(entry extensionCommandEntry) {
 				return ctx.Err()
 			}
 		})
-		p.reportShortcutOutcome(entry.command.Title, result, failure, err)
+		if !argumentsRefused(failure) {
+			p.reportShortcutOutcome(entry.command.Title, result, failure, err)
+		}
 	})
 }
 
@@ -138,11 +147,19 @@ type shortcutCommandRunner interface {
 	PerformPaste(string, api.Action) error
 }
 
+func manualLaunch() api.LaunchContext {
+	return api.LaunchContext{Reason: "manual"}
+}
+
 func runShortcutCommand(ctx context.Context, runner shortcutCommandRunner, entry extensionCommandEntry, beforePaste func() error) (api.Result, *api.Failure, error) {
-	invocation := api.Invocation{
-		Ref: api.ActionRef{ID: entry.command.ID}, Launch: api.LaunchContext{Reason: "manual"},
-		Background: entry.command.Mode == api.ModeBackground,
-	}
+	return runShortcutCommandWith(ctx, runner, entry, api.Invocation{Launch: manualLaunch()}, beforePaste)
+}
+
+// runShortcutCommandWith runs entry's command with the launch and host hooks of base.
+func runShortcutCommandWith(ctx context.Context, runner shortcutCommandRunner, entry extensionCommandEntry, base api.Invocation, beforePaste func() error) (api.Result, *api.Failure, error) {
+	invocation := base
+	invocation.Ref = api.ActionRef{ID: entry.command.ID}
+	invocation.Background = entry.command.Mode == api.ModeBackground
 	result, failure, err := runner.RunCommand(ctx, entry.extID, invocation)
 	if failure != nil || err != nil || result.View != nil || result.Next == nil {
 		return result, failure, err

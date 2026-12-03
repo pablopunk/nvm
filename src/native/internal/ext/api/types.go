@@ -12,6 +12,7 @@ func SerializableTypes() []reflect.Type {
 		reflect.TypeFor[Manifest](),
 		reflect.TypeFor[Identity](),
 		reflect.TypeFor[Command](),
+		reflect.TypeFor[CommandArgument](),
 		reflect.TypeFor[Invocation](),
 		reflect.TypeFor[DraftConflict](),
 		reflect.TypeFor[LaunchContext](),

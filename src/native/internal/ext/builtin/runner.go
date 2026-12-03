@@ -123,7 +123,13 @@ func (r *Runner) WaitFor(ctx context.Context, pred func(supervisor.Status) bool)
 // call finishes in the background and its answer is dropped.
 func (r *Runner) Call(ctx context.Context, method, query string, invocation *api.Invocation) (protocol.Response, error) {
 	answered := make(chan protocol.Response, 1)
-	go func() { answered <- r.answer(ctx, method, query, invocation) }()
+	go func() {
+		response := r.answer(ctx, method, query, invocation)
+		if method == protocol.MethodRun && invocation != nil && len(invocation.Launch.Arguments) != 0 {
+			protocol.ReportArgumentsEnded(ctx, response.Failure)
+		}
+		answered <- response
+	}()
 	select {
 	case response := <-answered:
 		return response, nil
@@ -160,6 +166,10 @@ func (r *Runner) answer(ctx context.Context, method, query string, invocation *a
 	call, finishEvidence := serving.observedCall()
 	defer func() { response.SnapshotEvidence = finishEvidence() }()
 	data, err := call.dispatch(ctx, method, query, invocation)
+	if refused, ok := err.(protocol.RefusedArguments); ok {
+		failure := refused.Failure()
+		return protocol.Response{Failure: &failure}
+	}
 	if err != nil {
 		failure := api.FailureOf(err)
 		return protocol.Response{Data: data, Failure: &failure}

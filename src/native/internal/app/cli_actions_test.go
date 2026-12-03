@@ -22,14 +22,14 @@ import (
 func TestActionCommandOutcomes(t *testing.T) {
 	p := goldenPalette(t)
 	p.Attach(&testWindow{})
-	if r := p.runActionCommandOnUI(shortcuts.PaletteID); r.Outcome != actioncli.Opened || !p.Visible() {
+	if r := p.runActionCommandOnUI(shortcuts.PaletteID, nil); r.Outcome != actioncli.Opened || !p.Visible() {
 		t.Fatalf("palette: %+v visible=%v", r, p.Visible())
 	}
-	if r := p.runActionCommandOnUI(shortcuts.CommandKeyboardShortcuts); r.Outcome != actioncli.Opened {
+	if r := p.runActionCommandOnUI(shortcuts.CommandKeyboardShortcuts, nil); r.Outcome != actioncli.Opened {
 		t.Fatalf("keyboard shortcuts: %+v", r)
 	}
 	for _, id := range []string{"command:no-such-command", "extension:gone.example:run", "unknown"} {
-		r := p.runActionCommandOnUI(id)
+		r := p.runActionCommandOnUI(id, nil)
 		if r.Outcome != actioncli.Rejected || r.Message == "" {
 			t.Errorf("%s: %+v", id, r)
 		}
@@ -86,7 +86,7 @@ func TestRunFindsExtensionCommandBeforeTheCacheLearnedIt(t *testing.T) {
 
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
-	if r := app.runActionCommand(ctx, "extension:nevermind.slow-probe:declared"); r.Outcome != actioncli.Started {
+	if r := app.runActionCommand(ctx, "extension:nevermind.slow-probe:declared", nil); r.Outcome != actioncli.Started {
 		t.Fatalf("cold run: %+v", r)
 	}
 	select {

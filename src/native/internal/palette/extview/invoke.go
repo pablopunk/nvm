@@ -11,7 +11,7 @@ import (
 // A declarative action is performed by the host instead, with no extension call.
 func (s *Session) invoke(h search.Host, r route) {
 	diag.ActionTrace("extension-enter", logx.F{"extension_run": r.action.Kind == api.ActionRun, "dismissed": s.dismissed})
-	if !actionSupported(s.deps, r.action) {
+	if r.guardsOperations() && !actionSupported(s.deps, r.action) {
 		h.Toast("This action requires an operation unavailable on this system.")
 		return
 	}
@@ -44,14 +44,14 @@ func (s *Session) invoke(h search.Host, r route) {
 		h.Toast(unavailableMessage)
 		return
 	}
-	in := api.Invocation{Ref: *r.action.Ref, Background: r.action.Background}
+	in := api.Invocation{Ref: *r.action.Ref, Background: r.action.Background, Launch: r.launch, OnArgumentsOutcome: r.listener.Outcome}
 	var identity any
 	var pending *Session
 	var initialPending bool
 	var snapshotVersion uint64
 	var staleHashes map[[32]byte]bool
 	var snapshotPaths map[[32]byte]bool
-	if r.command && !in.Background && s.deps.CommandSnapshots != nil && s.deps.CommandSnapshotIdentity != nil {
+	if r.command && !in.Background && !r.carriesArguments() && s.deps.CommandSnapshots != nil && s.deps.CommandSnapshotIdentity != nil {
 		identity = s.deps.CommandSnapshotIdentity(r.extID)
 		staleHashes = s.deps.CommandSnapshots.StaleHashes(identity, in.Ref)
 		snapshotPaths = s.deps.CommandSnapshots.SnapshotPaths(identity, in.Ref)
@@ -98,7 +98,11 @@ func (s *Session) invoke(h search.Host, r route) {
 		if result.DataChanged {
 			s.revalidateMutation()
 		}
-		if !current(failure == nil) || (s.dismissed && !r.action.DismissAfterRun) {
+		owns := current(failure == nil) && !(s.dismissed && !r.action.DismissAfterRun)
+		if r.listener.Settled != nil {
+			r.listener.Settled(failure, owns)
+		}
+		if !owns {
 			return
 		}
 		if pending != nil {

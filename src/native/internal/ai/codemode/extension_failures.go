@@ -11,7 +11,7 @@ import (
 var knownErrorCodes = map[api.ErrorCode]bool{
 	api.CodeInternal: true, api.CodeUnavailable: true, api.CodeUnsupported: true, api.CodePermission: true,
 	api.CodeInvalid: true, api.CodeNotFound: true, api.CodeQuota: true, api.CodeTimeout: true, api.CodeCancelled: true,
-	api.CodeAlreadyRunning: true,
+	api.CodeAlreadyRunning: true, api.CodeArgumentsRefused: true,
 }
 
 func modelSafeErrorCode(code api.ErrorCode) api.ErrorCode {

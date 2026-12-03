@@ -208,21 +208,8 @@ func (r *Runtime) Do(ctx context.Context, req protocol.Request) (protocol.Respon
 	r.mu.Lock()
 	lifetime := r.lifetime
 	r.mu.Unlock()
-	if _, _, err := r.childForCall(ctx, lifetime, req.Method); err != nil {
-		return protocol.Response{}, err
-	}
-	queued := r.cfg.Clock.Now()
-	select {
-	case r.slots <- struct{}{}:
-		r.noteSlowSlot(req.Method, r.cfg.Clock.Now().Sub(queued), "waited")
-	case <-ctx.Done():
-		r.noteSlowSlot(req.Method, r.cfg.Clock.Now().Sub(queued), "gave up")
-		return protocol.Response{}, ctx.Err()
-	case <-lifetime.Done():
-		return protocol.Response{}, unavailable("stopped")
-	}
-	if err := ctx.Err(); err != nil {
-		<-r.slots
+	if err := r.takeSlot(ctx, lifetime, req); err != nil {
+		reportArgumentsEnd(ctx, req, nil, err)
 		return protocol.Response{}, err
 	}
 	req.ID = r.newRequestID()
@@ -237,10 +224,11 @@ func (r *Runtime) Do(ctx context.Context, req protocol.Request) (protocol.Respon
 		defer func() { <-r.slots }()
 		exchangeCtx, release := protocol.NestedServiceContext(ctx)
 		defer release()
-		if req.Method == protocol.MethodSearch || req.Invocation != nil && req.Invocation.AwaitInitialView {
+		if (req.Method == protocol.MethodSearch || req.Invocation != nil && req.Invocation.AwaitInitialView) && !carriesArguments(req) {
 			exchangeCtx = ctx
 		}
 		response, err := r.exchange(ctx, exchangeCtx, lifetime, gate, req, onDenied)
+		reportArgumentsEnd(ctx, req, response.Failure, err)
 		result <- callResult{response: response, err: err}
 	}()
 	select {
@@ -250,6 +238,29 @@ func (r *Runtime) Do(ctx context.Context, req protocol.Request) (protocol.Respon
 		gate.cancel()
 		return protocol.Response{}, ctx.Err()
 	}
+}
+
+// takeSlot binds the request to a child and takes the runtime's request slot, or says why it may not wait for one.
+// Nothing is sent to the child before it returns.
+func (r *Runtime) takeSlot(ctx, lifetime context.Context, req protocol.Request) error {
+	if _, _, err := r.childForCall(ctx, lifetime, req.Method); err != nil {
+		return err
+	}
+	queued := r.cfg.Clock.Now()
+	select {
+	case r.slots <- struct{}{}:
+		r.noteSlowSlot(req.Method, r.cfg.Clock.Now().Sub(queued), "waited")
+	case <-ctx.Done():
+		r.noteSlowSlot(req.Method, r.cfg.Clock.Now().Sub(queued), "gave up")
+		return ctx.Err()
+	case <-lifetime.Done():
+		return unavailable("stopped")
+	}
+	if err := ctx.Err(); err != nil {
+		<-r.slots
+		return err
+	}
+	return nil
 }
 
 // Load runs the extension's data loader and returns its items. A child-side failure is a *CallError too, so the
