@@ -69,6 +69,10 @@ func TestRequirementsAreReadFromTheManagersCurrentDeclaration(t *testing.T) {
 	probe := requiringProbe{requires: new(atomic.Bool), ran: new(atomic.Int32)}
 	p := goldenPalette(t)
 	p.Attach(&testWindow{})
+	// The palette finishes a run on the UI thread, as the app's main-thread queue does, never on the run's goroutine.
+	// The answer under test comes from the run's reported outcome, not from that finish, so the queued UI work is left
+	// unrun: draining it would also run unrelated UI work that opens real windows.
+	p.uiQueue = &queuedWindow{}
 	m := newManagerWithApps(t, []api.Extension{probe}, nil, nil, p.appsvc, extensionPorts{})
 	p.exts.mgr.Store(m)
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
@@ -84,6 +88,7 @@ func TestRequirementsAreReadFromTheManagersCurrentDeclaration(t *testing.T) {
 	m.InvalidateCommands("nevermind.requiring-probe")
 	m.Commands(ctx)
 	r := awaitArgumentRun(ctx, p.runExtensionCommandWithArguments(actionID, stale, actioncli.Arguments{"name": "Ada"}), 5*time.Second)
+	p.settleExtensionCalls()
 	if r.Outcome != actioncli.Failed || probe.ran.Load() != 0 {
 		t.Fatalf("the manager's current requirement was not applied: %+v, ran %d", r, probe.ran.Load())
 	}
@@ -93,6 +98,7 @@ func TestRequirementsAreReadFromTheManagersCurrentDeclaration(t *testing.T) {
 	m.InvalidateCommands("nevermind.requiring-probe")
 	m.Commands(ctx)
 	r = awaitArgumentRun(ctx, p.runExtensionCommandWithArguments(actionID, stale, actioncli.Arguments{"name": "Ada"}), 5*time.Second)
+	p.settleExtensionCalls()
 	if r.Outcome != actioncli.Opened {
 		t.Fatalf("a stale table requirement refused the run: %+v", r)
 	}
