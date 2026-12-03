@@ -6,6 +6,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/pablopunk/nvm/native/internal/ai/agent"
 	"github.com/pablopunk/nvm/native/internal/ext/services"
 	appfeature "github.com/pablopunk/nvm/native/internal/features/apps"
 	"github.com/pablopunk/nvm/native/internal/platform"
@@ -59,7 +60,7 @@ func TestTwoInstallsOfANameAreAmbiguousInTheProductionCatalog(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !strings.Contains(listing, system) || !strings.Contains(listing, user) {
+	if !strings.Contains(listing, agent.VisiblePayload(system)) || !strings.Contains(listing, agent.VisiblePayload(user)) {
 		t.Fatalf("listing %q does not say where each Notes is", listing)
 	}
 }
