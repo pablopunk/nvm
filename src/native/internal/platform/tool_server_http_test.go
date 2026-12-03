@@ -225,7 +225,7 @@ func TestBoundClientSendsTheCanonicalRequestAndAsksAdmission(t *testing.T) {
 		t.Fatal(err)
 	}
 	admitted := true
-	client := BindToolServerClient(server.Client().Transport, ToolServerBinding{Target: target, Admit: func() error {
+	client := BindToolServerClient(server.Client().Transport, ToolServerBinding{Target: target, Admit: func(string) error {
 		if !admitted {
 			return ErrToolServerTargetMismatch
 		}

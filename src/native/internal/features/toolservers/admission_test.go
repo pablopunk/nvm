@@ -164,3 +164,15 @@ func TestATimeoutChangeStartsANewGeneration(t *testing.T) {
 		t.Fatalf("callTimeout(1e300) = %v, want the clamp", got)
 	}
 }
+
+func TestARetiredGenerationMayOnlyCloseItsSession(t *testing.T) {
+	gen := newGeneration("remote", "key", time.Minute)
+	admit := admitRequest(gen.admit)
+	if admit("POST") != nil || admit("GET") != nil {
+		t.Fatal("a live generation was refused")
+	}
+	gen.retire()
+	if !errors.Is(admit("POST"), ErrRetired) || !errors.Is(admit("GET"), ErrRetired) || admit("DELETE") != nil {
+		t.Fatal("a retired generation may send only the session DELETE")
+	}
+}

@@ -24,12 +24,13 @@ var (
 )
 
 // ToolServerBinding is what one approved HTTP tool server may receive: its exact target and the headers lent to it,
-// such as a resolved credential. Admit, when set, runs before every request; an error stops the request before any
-// header is lent, which is how a retired server stops sending its credential.
+// such as a resolved credential. Admit, when set, runs before every request with its method; an error stops the
+// request before any header is lent, which is how a retired server stops sending its credential while still closing
+// its session.
 type ToolServerBinding struct {
 	Target  ToolServerTarget
 	Headers map[string]string
-	Admit   func() error
+	Admit   func(method string) error
 }
 
 // ToolServerHTTP is the intent "talk to one approved tool server over HTTP". It is separate from HTTP (the backend)
@@ -66,7 +67,7 @@ func (t boundToolServerTransport) RoundTrip(req *http.Request) (*http.Response, 
 		return nil, fmt.Errorf("%w: %s", ErrToolServerTargetMismatch, req.Method)
 	}
 	if t.binding.Admit != nil {
-		if err := t.binding.Admit(); err != nil {
+		if err := t.binding.Admit(req.Method); err != nil {
 			closeRequestBody(req)
 			return nil, err
 		}

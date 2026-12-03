@@ -78,13 +78,27 @@ func connectHTTP(ctx context.Context, port platform.ToolServerHTTP, plan LaunchP
 			headers[sink.Name] = value
 		}
 	}
-	client := port.Client(platform.ToolServerBinding{Target: *plan.Target, Headers: headers, Admit: admit})
+	client := port.Client(platform.ToolServerBinding{Target: *plan.Target, Headers: headers, Admit: admitRequest(admit)})
 	transport := &mcp.StreamableClientTransport{
 		Endpoint:     plan.Target.URL,
 		HTTPClient:   client,
 		MaxEventSize: platform.MaxToolServerEventBytes,
 	}
 	return connectSession(ctx, transport, nil)
+}
+
+// sessionCloseMethod is the HTTP method that ends a Streamable HTTP session.
+const sessionCloseMethod = "DELETE"
+
+// admitRequest refuses every request of a retired generation except the DELETE that ends its own session at the
+// approved target.
+func admitRequest(admit func() error) func(method string) error {
+	return func(method string) error {
+		if method == sessionCloseMethod {
+			return nil
+		}
+		return admit()
+	}
 }
 
 func connectSession(ctx context.Context, transport mcp.Transport, program platform.LocalProgram) (toolSession, error) {
