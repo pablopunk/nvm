@@ -6,6 +6,7 @@ import (
 	"maps"
 	"strings"
 	"testing"
+	"time"
 )
 
 func TestParseRunArgumentsAcceptsBothFlagForms(t *testing.T) {
@@ -172,5 +173,48 @@ func TestServerDecodesOnlyTheExactKeysOfThisVersion(t *testing.T) {
 	}
 	if r := answer(context.Background(), strings.NewReader(`{"v":2,"action":"x","args":[{"name":"a","value":"1"}]}`+"\n"), dispatch); r.Outcome != Completed {
 		t.Fatalf("an exact request was refused: %v", r)
+	}
+}
+
+func TestArgsPresenceFollowsTheVersion(t *testing.T) {
+	dispatch := func(context.Context, string, Arguments) Response { return Response{Outcome: Completed} }
+	for _, raw := range []string{
+		`{"v":1,"action":"x","args":null}`,
+		`{"v":1,"action":"x","args":[]}`,
+		`{"v":2,"action":"x","args":null}`,
+		`{"v":2,"action":"x","args":[]}`,
+		`{"v":2,"action":"x","args":{}}`,
+		`{"v":2,"action":"x"}`,
+	} {
+		if r := answer(context.Background(), strings.NewReader(raw+"\n"), dispatch); r.Outcome != Rejected {
+			t.Errorf("%s: %v", raw, r)
+		}
+	}
+	if r := answer(context.Background(), strings.NewReader(`{"v":1,"action":"x"}`+"\n"), dispatch); r.Outcome != Completed {
+		t.Fatalf("a plain request was refused: %v", r)
+	}
+}
+
+func TestOnlyRequestsWithArgumentsGetTheLongerDeadlines(t *testing.T) {
+	if got := dispatchTimeoutOf(newRequest("x", nil)); got != 20*time.Second {
+		t.Errorf("plain dispatch bound %s", got)
+	}
+	if got := answerTimeoutOf(nil); got != 25*time.Second {
+		t.Errorf("plain answer bound %s, older clients wait 25s", got)
+	}
+	if got := dispatchTimeoutOf(newRequest("x", Arguments{"a": "1"})); got != ArgumentsDispatchTimeout {
+		t.Errorf("arguments dispatch bound %s", got)
+	}
+	if answerTimeoutOf(Arguments{"a": "1"}) <= ArgumentsDispatchTimeout {
+		t.Error("a client with arguments gives up before the server")
+	}
+	var deadline time.Duration
+	answer(context.Background(), strings.NewReader(`{"v":1,"action":"x"}`+"\n"), func(ctx context.Context, _ string, _ Arguments) Response {
+		at, _ := ctx.Deadline()
+		deadline = time.Until(at)
+		return Response{Outcome: Completed}
+	})
+	if deadline > DispatchTimeout {
+		t.Errorf("a plain dispatch got %s", deadline)
 	}
 }

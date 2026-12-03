@@ -22,8 +22,8 @@ type Dial func(timeout time.Duration) (net.Conn, error)
 
 const (
 	dialTimeout = time.Second
-	// answerTimeout is how long the client waits for an answer: the server's dispatch bound and some slack.
-	answerTimeout = DispatchTimeout + 5*time.Second
+	// answerSlack is how much longer than the server's dispatch bound the client waits for an answer.
+	answerSlack = 5 * time.Second
 )
 
 // Forward sends one request, with its arguments, to the running instance and waits for its answer. A dial failure is ErrNoInstance and is
@@ -34,7 +34,7 @@ func Forward(dial Dial, now func() time.Time, actionID string, args Arguments) (
 		return Response{}, fmt.Errorf("%w: %v", ErrNoInstance, err)
 	}
 	defer conn.Close()
-	_ = conn.SetDeadline(now().Add(answerTimeout))
+	_ = conn.SetDeadline(now().Add(answerTimeoutOf(args)))
 	if err := json.NewEncoder(conn).Encode(newRequest(actionID, args)); err != nil {
 		return Response{}, fmt.Errorf("%w: %v", ErrUnknownOutcome, err)
 	}
@@ -50,4 +50,10 @@ func Forward(dial Dial, now func() time.Time, actionID string, args Arguments) (
 		return Response{}, fmt.Errorf("%w: %v", ErrUnknownOutcome, err)
 	}
 	return normalize(response), nil
+}
+
+// answerTimeoutOf is how long the client waits for the answer to a request with args: the server's bound for it and
+// some slack.
+func answerTimeoutOf(args Arguments) time.Duration {
+	return dispatchTimeoutOf(newRequest("", args)) + answerSlack
 }

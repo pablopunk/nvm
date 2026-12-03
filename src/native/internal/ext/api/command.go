@@ -111,8 +111,8 @@ type Invocation struct {
 	AwaitInitialView bool                  `json:"-"`
 	ProtectSnapshot  bool                  `json:"-"`
 	OnSnapshotDenied func(*SnapshotDenial) `json:"-"`
-	// OnArgumentsAccepted is host-only: the extension process accepted the run's command line arguments and its
-	// handler is starting.
+	// OnArgumentsAccepted is host-only: the extension says it accepted the run's command line arguments and its
+	// handler is starting. It is the extension's word, not a check the host made.
 	OnArgumentsAccepted func()    `json:"-"`
 	Ref                 ActionRef `json:"ref"`
 	// SelectedItemID is the focused item for item actions and onSelectionChange.

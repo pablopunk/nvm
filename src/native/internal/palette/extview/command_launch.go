@@ -32,3 +32,34 @@ type commandLaunch struct {
 func (r route) carriesArguments() bool {
 	return len(r.launch.Arguments) != 0
 }
+
+// unrunMessage is the failure a listener hears when the palette could not start the run at all.
+const unrunMessage = "This command requires an operation unavailable on this system."
+
+// settleUnrun tells the listener the run never started. The palette page is not the run's to close.
+func (l RunListener) settleUnrun(message string) {
+	if l.Settled != nil {
+		l.Settled(&api.Failure{Code: api.CodeUnavailable, Message: message}, false)
+	}
+}
+
+// settlingWhenUnsupported settles the listener when the guarded action turns out to be unsupported when it runs.
+func (l RunListener) settlingWhenUnsupported(deps Deps, action api.Action, mapped search.Action) search.Action {
+	run := mapped.Run
+	if l.Settled == nil || run == nil {
+		return mapped
+	}
+	mapped.Run = func(h search.Host) {
+		if !actionSupported(deps, action) {
+			l.settleUnrun(unrunMessage)
+		}
+		run(h)
+	}
+	return mapped
+}
+
+// CommandRunnable reports whether the palette can start action here, so a caller that needs a definite answer can
+// refuse it before opening the palette.
+func CommandRunnable(deps Deps, action api.Action) bool {
+	return actionSupported(deps, action)
+}

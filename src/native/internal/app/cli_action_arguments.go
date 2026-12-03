@@ -71,11 +71,15 @@ func (p *App) runExtensionCommandWithArguments(actionID string, entry extensionC
 	}
 	title, _ := p.resolveShortcutTitle(actionID)
 	deps := p.extensionViewDeps(p.extensionManager())
+	action := commandAction(entry.command)
+	if !extview.CommandRunnable(deps, action) {
+		return routedActionCommand{response: actioncli.Response{Outcome: actioncli.Failed, Message: entry.command.Title + " needs an operation unavailable on this system; nothing ran"}}
+	}
 	listener := extview.RunListener{Accepted: accepted, Settled: func(failure *api.Failure, owns bool) {
 		p.closeRefusedArgumentRun(failure, owns)
 		hear(ends, argumentRunEnd{failure: failure})
 	}}
-	p.Palette.OpenAction(title, extview.CommandActionWithLaunch(deps, entry.extID, commandAction(entry.command), launch, commandInitialView(entry.command), listener))
+	p.Palette.OpenAction(title, extview.CommandActionWithLaunch(deps, entry.extID, action, launch, commandInitialView(entry.command), listener))
 	return routedActionCommand{response: actioncli.Response{Outcome: actioncli.Opened}, ends: ends}
 }
 

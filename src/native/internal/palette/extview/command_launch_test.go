@@ -65,3 +65,27 @@ func TestArgumentRunSettlesWithOwnershipOfItsPage(t *testing.T) {
 		t.Fatalf("a replaced page showed the refusal: %v", replaced.toasts)
 	}
 }
+
+// A command the palette cannot start settles its listener at once instead of leaving the caller waiting.
+func TestUnsupportedCommandSettlesItsListener(t *testing.T) {
+	var settled []*api.Failure
+	invoked := false
+	deps := Deps{
+		OperationsSupported: func([]api.Operation) bool { return false },
+		InvokeCommand:       func(string, api.Invocation, func(api.Result, *api.Failure)) { invoked = true },
+	}
+	listener := RunListener{Settled: func(failure *api.Failure, owns bool) {
+		if owns {
+			t.Error("an unrun command claimed the palette page")
+		}
+		settled = append(settled, failure)
+	}}
+	action := api.Action{Kind: api.ActionRun, Ref: &api.ActionRef{ID: "greet"}, Requires: []api.Operation{"desktop.apps"}}
+	if CommandRunnable(deps, action) {
+		t.Fatal("an unsupported command reads as runnable")
+	}
+	CommandActionWithLaunch(deps, "acme", action, api.LaunchContext{Arguments: map[string]string{"n": "1"}}, nil, listener).Run(&fakeHost{})
+	if invoked || len(settled) == 0 || settled[0] == nil {
+		t.Fatalf("invoked=%v settled=%v", invoked, settled)
+	}
+}

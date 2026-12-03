@@ -15,7 +15,8 @@ import (
 //
 // The extension's own process checks each run against these declarations right before the handler runs: undeclared
 // names, missing required arguments and values of the wrong type are refused with CodeArgumentsRefused and nothing
-// runs. The handler reads the accepted values from LaunchContext.Arguments, in canonical form.
+// runs. Otherwise the extension says it accepted the arguments, which is what `nvm run` reports as started; that is
+// the extension's word, not a check the host made. The handler reads the accepted values from LaunchContext.Arguments.
 type CommandArgument struct {
 	// Name is a letter, then letters, digits, - or _.
 	//
@@ -105,6 +106,9 @@ func (c Command) AcceptArguments(given map[string]string) (map[string]string, er
 	}
 	if len(c.Arguments) == 0 {
 		return nil, refuseArguments("%s takes no arguments", c.Title)
+	}
+	if err := validateArgumentDeclarations(c.Arguments); err != nil {
+		return nil, refuseArguments("%s declares its arguments wrongly: %v", c.Title, err)
 	}
 	if len(given) > MaxCommandArguments {
 		return nil, refuseArguments("at most %d arguments", MaxCommandArguments)

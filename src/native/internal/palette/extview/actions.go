@@ -53,7 +53,7 @@ func (s *Session) commandAction(action api.Action, initial *api.View, launch com
 		token := s.issue("", route{extID: s.extID, action: action, command: true, initialView: initial, launch: launch.context, listener: launch.listener})
 		mapped.Run = func(h search.Host) { s.runHandle(h, token) }
 	}
-	return s.withOperationGuard(mapped, action)
+	return launch.listener.settlingWhenUnsupported(s.deps, action, s.withOperationGuard(mapped, action))
 }
 
 // actionAt maps the index-th action of an item to a palette action, keyed by the item so handles stay stable across

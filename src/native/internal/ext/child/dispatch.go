@@ -92,6 +92,9 @@ func (e *extension) acceptLaunchArguments(in api.Invocation) (api.Invocation, er
 	if len(in.Launch.Arguments) == 0 {
 		return in, nil
 	}
+	if _, handles := e.functions[protocol.MethodRun]; !handles {
+		return in, fmt.Errorf("extension does not implement %s: %w", protocol.MethodRun, api.ErrNotAvailable)
+	}
 	var commands []api.Command
 	listed, err := e.encode(protocol.MethodCommands, e.contextArgument(api.LaunchContext{}))
 	if err != nil || json.Unmarshal(listed, &commands) != nil {

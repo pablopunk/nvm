@@ -9,10 +9,11 @@ import (
 )
 
 // answerRunSignal answers a child's signal about the request it is running. The acceptance of command line arguments
-// reaches whoever started the run only for a run that carries arguments, so a child cannot claim it for any other.
-func (r *Runtime) answerRunSignal(ctx context.Context, child *childProcess, req protocol.Request, call protocol.ServiceCall) error {
+// reaches whoever started the run only for the active request when it carries arguments, and only once. It is the
+// extension's word that it accepted them, not a proof the host checked.
+func (r *Runtime) answerRunSignal(ctx context.Context, child *childProcess, req protocol.Request, call protocol.ServiceCall, acknowledged *bool) error {
 	reply := protocol.ServiceReply{ReplyTo: call.CallID}
-	if call.Op == protocol.OpArgumentsAccepted && carriesArguments(req) {
+	if forwardsArgumentsAcceptance(req, call, acknowledged) {
 		protocol.NoteArgumentsAccepted(ctx)
 	} else {
 		reply.Failure = &api.Failure{Code: api.CodeInvalid, Message: "this request does not take that signal"}
@@ -25,6 +26,16 @@ func (r *Runtime) answerRunSignal(ctx context.Context, child *childProcess, req 
 		return r.failChild(child, api.CodeInternal, "cannot answer a run signal: "+err.Error())
 	}
 	return nil
+}
+
+// forwardsArgumentsAcceptance reports whether call is the first acceptance signal of req, a run with arguments, and
+// marks it seen.
+func forwardsArgumentsAcceptance(req protocol.Request, call protocol.ServiceCall, acknowledged *bool) bool {
+	if call.Op != protocol.OpArgumentsAccepted || !carriesArguments(req) || *acknowledged {
+		return false
+	}
+	*acknowledged = true
+	return true
 }
 
 func carriesArguments(req protocol.Request) bool {

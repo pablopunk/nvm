@@ -67,8 +67,9 @@ request goes to it; otherwise Nevermind starts in the background first. The
 palette opens only for actions that need it.
 
 --arg passes a named value to an extension command that declares that
-argument. Repeat it for more values. Nevermind refuses arguments an action
-does not declare, and values of the wrong type.
+argument. Repeat it for more values. The extension checks them: it refuses
+arguments the command does not declare and values of the wrong type. With
+arguments, status %[2]d means the extension says it accepted them and started.
 
 Copy an action's exact command from Command-K: open Keyboard Shortcuts, select
 the action and choose "Copy Command Line".

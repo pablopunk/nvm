@@ -6,8 +6,8 @@ import (
 	"github.com/pablopunk/nvm/native/internal/ext/api"
 )
 
-// ServiceRun carries signals about the request that is running. OpArgumentsAccepted says that the run's command line
-// arguments passed the extension process's own check and its handler is starting.
+// ServiceRun carries signals about the request that is running. OpArgumentsAccepted is the extension's word that the
+// run's command line arguments passed its own check and its handler is starting; the host cannot verify it.
 const (
 	ServiceRun          = "run"
 	OpArgumentsAccepted = "arguments-accepted"

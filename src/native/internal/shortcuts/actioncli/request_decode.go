@@ -26,6 +26,9 @@ func decodeRequest(line []byte) (Request, error) {
 	if json.Unmarshal(line, &fields) != nil || !onlyKnownKeys(fields, requestKeys) || fields["v"] == nil || fields["action"] == nil {
 		return Request{}, errUnknownRequestShape
 	}
+	if !argumentsPresenceFitsVersion(fields) {
+		return Request{}, errUnknownRequestShape
+	}
 	if raw, ok := fields["args"]; ok {
 		var pairs []map[string]json.RawMessage
 		if json.Unmarshal(raw, &pairs) != nil {
@@ -51,4 +54,18 @@ func onlyKnownKeys(fields map[string]json.RawMessage, known map[string]bool) boo
 		}
 	}
 	return true
+}
+
+// argumentsPresenceFitsVersion requires "args" to be absent from a plain request, null included, and to be a list in
+// a request at the arguments version; the decoded request still has to carry at least one argument.
+func argumentsPresenceFitsVersion(fields map[string]json.RawMessage) bool {
+	var version int
+	if json.Unmarshal(fields["v"], &version) != nil {
+		return false
+	}
+	raw, present := fields["args"]
+	if version != argumentsVersion {
+		return !present
+	}
+	return present && len(raw) > 0 && raw[0] == '['
 }

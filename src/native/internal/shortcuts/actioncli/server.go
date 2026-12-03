@@ -19,7 +19,10 @@ const (
 	// readTimeout bounds how long a client may take to send its request.
 	readTimeout = 2 * time.Second
 	// DispatchTimeout bounds a dispatch, readiness wait included, so a client never waits forever.
-	DispatchTimeout = 40 * time.Second
+	DispatchTimeout = 20 * time.Second
+	// ArgumentsDispatchTimeout bounds a dispatch with arguments, which also waits for the extension to confirm that it
+	// accepted them. Only clients that send arguments wait this long, so older clients keep their deadline.
+	ArgumentsDispatchTimeout = 40 * time.Second
 )
 
 // Serve answers requests on ln until it is closed or ctx ends. Each connection carries one request and one response;
@@ -62,7 +65,7 @@ func answer(ctx context.Context, conn io.Reader, dispatch Dispatcher) Response {
 	if err := errors.Join(ValidateActionID(request.Action), ValidateArguments(request.Arguments)); err != nil {
 		return Response{Outcome: Rejected, Message: err.Error()}
 	}
-	dispatchCtx, cancel := context.WithTimeout(ctx, DispatchTimeout)
+	dispatchCtx, cancel := context.WithTimeout(ctx, dispatchTimeoutOf(request))
 	defer cancel()
 	return normalize(dispatch(dispatchCtx, request.Action, request.Arguments))
 }
@@ -74,4 +77,12 @@ func normalize(r Response) Response {
 		return r
 	}
 	return Response{Outcome: Failed, Message: "the action gave no result"}
+}
+
+// dispatchTimeoutOf is the dispatch bound of request: longer only for a request with arguments.
+func dispatchTimeoutOf(request Request) time.Duration {
+	if len(request.Arguments) != 0 {
+		return ArgumentsDispatchTimeout
+	}
+	return DispatchTimeout
 }

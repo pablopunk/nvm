@@ -133,3 +133,16 @@ func TestCheckArgumentBoundsIgnoresDeclarations(t *testing.T) {
 		}
 	}
 }
+
+// A command whose declarations are invalid accepts nothing, rather than reading an unknown type as a string.
+func TestAcceptArgumentsRefusesInvalidDeclarations(t *testing.T) {
+	for name, declared := range map[string][]CommandArgument{
+		"misspelled type": {{Name: "n", Type: "numbr"}},
+		"duplicate name":  {{Name: "n"}, {Name: "n", Type: ArgumentNumber}},
+	} {
+		command := Command{ID: "c", Title: "C", Arguments: declared}
+		if got, err := command.AcceptArguments(map[string]string{"n": "1"}); !errors.Is(err, ErrInvalidInput) || got != nil {
+			t.Errorf("%s: %v %v", name, got, err)
+		}
+	}
+}
