@@ -2,7 +2,6 @@ package manager
 
 import (
 	"context"
-	"sync/atomic"
 	"testing"
 
 	"github.com/pablopunk/nvm/native/internal/ext/api"
@@ -13,8 +12,11 @@ import (
 
 type stateRunner struct{ state supervisor.State }
 
-func (r stateRunner) Provides(string) bool                                        { return true }
-func (r stateRunner) Status() supervisor.Status                                   { return supervisor.Status{State: r.state} }
+func (r stateRunner) Provides(string) bool      { return true }
+func (r stateRunner) Status() supervisor.Status { return supervisor.Status{State: r.state} }
+func (r stateRunner) Offers(method string) (supervisor.Status, bool) {
+	return r.Status(), r.Provides(method)
+}
 func (r stateRunner) Start()                                                      {}
 func (r stateRunner) Stop()                                                       {}
 func (r stateRunner) Reset()                                                      {}
@@ -62,28 +64,26 @@ func TestStartingExtensionsAreReportedAsPending(t *testing.T) {
 	}
 }
 
-// startedOnSecondLook is a runtime that finishes starting right after its status is first read.
-type startedOnSecondLook struct {
-	stateRunner
-	looks *atomic.Int32
-}
+// restartedBetweenReads is a runtime whose child restarts right after its status is read on its own: Status says
+// running, Provides then finds no child. Read together, it is starting and provides nothing.
+type restartedBetweenReads struct{ stateRunner }
 
-func (r startedOnSecondLook) Status() supervisor.Status {
-	if r.looks.Add(1) == 1 {
-		return supervisor.Status{State: supervisor.StateStarting}
-	}
+func (restartedBetweenReads) Status() supervisor.Status {
 	return supervisor.Status{State: supervisor.StateRunning}
 }
+func (restartedBetweenReads) Provides(string) bool { return false }
+func (restartedBetweenReads) Offers(string) (supervisor.Status, bool) {
+	return supervisor.Status{State: supervisor.StateStarting}, false
+}
 
-// A runtime that finishes starting while the commands are collected is a target or pending, never neither, so the
-// trigger sync never mistakes it for a removed extension.
-func TestARuntimeThatStartsMeanwhileIsTargetOrPending(t *testing.T) {
-	looks := &atomic.Int32{}
+// A runtime that restarts while the commands are collected is a target or pending, never neither, so the trigger sync
+// never mistakes it for a removed extension.
+func TestARuntimeThatRestartsMeanwhileIsTargetOrPending(t *testing.T) {
 	m := &Manager{entries: map[string]*entry{
-		builtinKeyPrefix + "acme.walls": {builtin: true, runtime: startedOnSecondLook{looks: looks}, bundle: bundleWithID("acme.walls")},
+		builtinKeyPrefix + "acme.walls": {builtin: true, runtime: restartedBetweenReads{}, bundle: bundleWithID("acme.walls")},
 	}}
 	targets, pending := m.commandTargets()
-	if len(targets)+len(pending) != 1 {
-		t.Fatalf("targets %d, pending %d: want the runtime in exactly one", len(targets), len(pending))
+	if len(targets) != 0 || len(pending) != 1 || pending[0].ExtensionID != "acme.walls" {
+		t.Fatalf("targets %+v, pending %+v: want the restarting runtime pending", targets, pending)
 	}
 }

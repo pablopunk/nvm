@@ -209,8 +209,35 @@ func TestEmitForACancelledContextRunsNothing(t *testing.T) {
 	mustRegister(t, h, Definition{ID: "front", Title: "Front", Triggers: []Trigger{{Kind: TriggerEvent, Event: "a"}}, Run: st.fn})
 	ctx, cancel := context.WithCancel(context.Background())
 	cancel()
-	h.sched.EmitFor(ctx, "a", nil)
+	if h.sched.EmitFor(ctx, "a", nil) {
+		t.Fatal("a cancelled emit was accepted")
+	}
 	noRunStarted(t, st)
-	h.sched.EmitFor(context.Background(), "a", nil)
+	if !h.sched.EmitFor(context.Background(), "a", nil) {
+		t.Fatal("a live emit was refused")
+	}
 	h.nextRun(st)
+}
+
+func TestANewScheduleRestartsARunningContinuousJob(t *testing.T) {
+	h := newHarness(t)
+	run := newBlockingRun()
+	def := continuousJob(run)
+	mustRegister(t, h, def)
+	awaitSignal(t, run.started, "first run")
+
+	mustRegister(t, h, def)
+	select {
+	case <-run.cancelled:
+		t.Fatal("the same schedule cancelled the run")
+	case <-time.After(20 * time.Millisecond):
+	}
+
+	def.Triggers = append(def.Triggers, Trigger{Kind: TriggerEvent, Event: "restart"})
+	mustRegister(t, h, def)
+	awaitSignal(t, run.cancelled, "cancel of the old run")
+	awaitSignal(t, run.started, "run of the new schedule")
+	if snap := h.jobNamed("watch"); !snap.Running {
+		t.Fatalf("job = %+v, want the new run running", snap)
+	}
 }

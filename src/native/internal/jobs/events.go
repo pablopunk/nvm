@@ -21,16 +21,17 @@ func (s *Scheduler) Emit(event string, payload Payload) {
 	s.emitLocked(event, payload)
 }
 
-// EmitFor is Emit on behalf of work that ctx bounds, such as the run of a continuous job. The check that ctx is live
-// and the emit happen under the lock that cancels a continuous run, so once turning that job off or removing it
-// returns, its run emits nothing more.
-func (s *Scheduler) EmitFor(ctx context.Context, event string, payload Payload) {
+// EmitFor is Emit on behalf of work that ctx bounds, such as the run of a continuous job, and reports whether it
+// accepted the event. The check that ctx is live and the emit happen under the lock that cancels a continuous run, so
+// once turning that job off or removing it returns, its run emits nothing more.
+func (s *Scheduler) EmitFor(ctx context.Context, event string, payload Payload) bool {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if s.closed || ctx.Err() != nil {
-		return
+		return false
 	}
 	s.emitLocked(event, payload)
+	return true
 }
 
 // emitLocked debounces every runnable job with an event trigger for event. The caller holds s.mu.

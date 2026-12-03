@@ -22,6 +22,8 @@ type recordingRegistry struct {
 	registered   []string
 	unregistered []string
 	emitted      []string
+	// refuseEmits makes EmitFor refuse, as the scheduler does for a run cancelled after its last check.
+	refuseEmits atomic.Bool
 }
 
 func (r *recordingRegistry) Register(def jobs.Definition) error {
@@ -45,10 +47,12 @@ func (r *recordingRegistry) Emit(event string, _ jobs.Payload) {
 	r.emitted = append(r.emitted, event)
 }
 
-func (r *recordingRegistry) EmitFor(ctx context.Context, event string, payload jobs.Payload) {
-	if ctx.Err() == nil {
-		r.Emit(event, payload)
+func (r *recordingRegistry) EmitFor(ctx context.Context, event string, payload jobs.Payload) bool {
+	if ctx.Err() != nil || r.refuseEmits.Load() {
+		return false
 	}
+	r.Emit(event, payload)
+	return true
 }
 
 // frontmostSession is what one Watch of the scripted source reports: its apps, then the error it stops with after
@@ -313,6 +317,18 @@ func TestACancelledWatchEmitsNothingAndKeepsTheLastApp(t *testing.T) {
 	adapter.emitWhenFrontmostChanged(ctx, platform.WindowApp{BundleID: "com.apple.Safari"})
 	if len(reg.emitted) != 1 || adapter.frontmostLast != "com.apple.Notes" {
 		t.Fatalf("emitted %v, last %q: a cancelled watch emitted", reg.emitted, adapter.frontmostLast)
+	}
+}
+
+func TestARefusedEmitDoesNotHideTheSameAppFromTheNextSubscription(t *testing.T) {
+	reg := &recordingRegistry{}
+	adapter := newWatchAdapter(reg, newScriptedFrontmost(fake.NewClock()))
+	reg.refuseEmits.Store(true)
+	adapter.emitWhenFrontmostChanged(context.Background(), platform.WindowApp{BundleID: "com.apple.Notes"})
+	reg.refuseEmits.Store(false)
+	adapter.emitWhenFrontmostChanged(context.Background(), platform.WindowApp{BundleID: "com.apple.Notes"})
+	if len(reg.emitted) != 1 || adapter.frontmostLast != "com.apple.Notes" {
+		t.Fatalf("emitted %v, last %q: the refused emit hid the app", reg.emitted, adapter.frontmostLast)
 	}
 }
 

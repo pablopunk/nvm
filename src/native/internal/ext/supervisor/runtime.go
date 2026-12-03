@@ -124,6 +124,18 @@ func (r *Runtime) Reset() {
 func (r *Runtime) Provides(method string) bool {
 	r.mu.Lock()
 	defer r.mu.Unlock()
+	return r.providesLocked(method)
+}
+
+// Offers reads the status and whether the method is provided in one look, so a child that exits or restarts between
+// two separate reads can never make the runtime seem running without its methods.
+func (r *Runtime) Offers(method string) (Status, bool) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	return r.statusLocked(), r.providesLocked(method)
+}
+
+func (r *Runtime) providesLocked(method string) bool {
 	if r.child == nil {
 		return (r.state == StateDormant || r.state == StateStarting && r.restartingSearch) && slices.Contains(r.declared, method)
 	}

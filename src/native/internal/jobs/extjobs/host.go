@@ -23,7 +23,7 @@ type Registry interface {
 	Unregister(id string)
 	Snapshot() []jobs.Snapshot
 	Emit(event string, payload jobs.Payload)
-	EmitFor(ctx context.Context, event string, payload jobs.Payload)
+	EmitFor(ctx context.Context, event string, payload jobs.Payload) bool
 }
 
 // Names and timings of the host job that keeps the extension jobs in step with the running extensions. The

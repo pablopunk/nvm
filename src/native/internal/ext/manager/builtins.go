@@ -22,6 +22,8 @@ var ErrBuiltIn = errors.New("built-in extensions are always on")
 type runner interface {
 	Provides(method string) bool
 	Status() supervisor.Status
+	// Offers is Status and Provides read together, consistent with each other.
+	Offers(method string) (supervisor.Status, bool)
 	Call(ctx context.Context, method, query string, invocation *api.Invocation) (protocol.Response, error)
 	Start()
 	Stop()

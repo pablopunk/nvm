@@ -100,7 +100,8 @@ func positiveOr(value, fallback time.Duration) time.Duration {
 
 // Register adds a job or replaces the definition of one with the same ID. The job keeps its saved state: whether the
 // user enabled it, its history and any halt. Its triggers are installed when it is enabled, and kept as they are when
-// the new definition schedules the job the same way.
+// the new definition schedules the job the same way. A new schedule cancels the run of a continuous job, and the new
+// triggers' run starts once that run has exited.
 func (s *Scheduler) Register(def Definition) error {
 	if err := def.validate(); err != nil {
 		return err
@@ -121,6 +122,7 @@ func (s *Scheduler) Register(def Definition) error {
 	}
 	if ok {
 		r.def = def
+		endContinuousRunLocked(r)
 	} else {
 		r = newRecord(def, s.state.Jobs[def.ID])
 		s.jobs[def.ID] = r

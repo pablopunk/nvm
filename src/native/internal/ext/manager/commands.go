@@ -46,7 +46,7 @@ func (m *Manager) commandsWithin(ctx context.Context, budget supervisor.Budget) 
 	return append(results, pending...)
 }
 
-// commandTargets takes one snapshot, under the lock and reading each runtime's status once, of the runtimes to ask
+// commandTargets takes one snapshot, under the lock and reading each runtime's status and methods once, of the runtimes to ask
 // for their commands and of the enabled extensions that cannot answer yet because they are starting or reloading. A
 // runtime that changes state meanwhile is in exactly one of the two, never in neither.
 func (m *Manager) commandTargets() ([]runtimeTarget, []CommandResult) {
@@ -59,11 +59,11 @@ func (m *Manager) commandTargets() ([]runtimeTarget, []CommandResult) {
 		if e.runtime == nil || !m.isRunnable(e) {
 			continue
 		}
-		status := e.runtime.Status()
+		status, provides := e.runtime.Offers(protocol.MethodCommands)
 		switch {
 		case !isAnswerable(status):
 			pending = append(pending, CommandResult{ExtensionID: e.bundle.Manifest.ID, Title: e.bundle.Manifest.Title, Origin: snapshotIdentityLocked(e), Pending: true})
-		case offersMethod(e.runtime, status, protocol.MethodCommands):
+		case offersMethod(status, provides):
 			targets = append(targets, runtimeTargetOfLocked(e))
 		}
 	}

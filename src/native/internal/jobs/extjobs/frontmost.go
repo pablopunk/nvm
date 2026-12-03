@@ -82,17 +82,17 @@ func (a *Adapter) watchFrontmost(ctx context.Context) error {
 
 // emitWhenFrontmostChanged emits app.frontmost.changed for the first app a subscription sees and then only when the
 // app differs from the last one, also across restarts of the source. A cancelled watch emits nothing: the scheduler
-// checks ctx under the lock it cancels the run with.
+// checks ctx under the lock it cancels the run with, and the last app moves only when the scheduler accepted the event,
+// so a refused emit never hides the same app from the next subscription.
 func (a *Adapter) emitWhenFrontmostChanged(ctx context.Context, app platform.WindowApp) {
 	current := frontmostIdentity(app)
 	a.mu.Lock()
-	changed := current != "" && current != a.frontmostLast && ctx.Err() == nil
-	if changed {
-		a.frontmostLast = current
+	defer a.mu.Unlock()
+	if current == "" || current == a.frontmostLast {
+		return
 	}
-	a.mu.Unlock()
-	if changed {
-		a.cfg.Registry.EmitFor(ctx, FrontmostChangedEvent, nil)
+	if a.cfg.Registry.EmitFor(ctx, FrontmostChangedEvent, nil) {
+		a.frontmostLast = current
 	}
 }
 
