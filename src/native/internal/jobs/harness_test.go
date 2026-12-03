@@ -185,24 +185,3 @@ func (h *harness) awaitQueued(id string, pred func(Payload) bool) {
 		}
 	}
 }
-
-// awaitDeferredPaths waits until the run kept for after the backoff carries count changed paths.
-func (h *harness) awaitDeferredPaths(id string, count int) {
-	h.t.Helper()
-	deadline := time.Now().Add(watchdog)
-	for {
-		h.sched.mu.Lock()
-		var paths []string
-		if r, ok := h.sched.jobs[id]; ok && r.gen != nil && r.gen.deferred != nil {
-			paths, _ = r.gen.deferred.payload[ChangedPaths].([]string)
-		}
-		h.sched.mu.Unlock()
-		if len(paths) == count {
-			return
-		}
-		if time.Now().After(deadline) {
-			h.t.Fatalf("job %s kept %d paths for its retry, want %d", id, len(paths), count)
-		}
-		time.Sleep(time.Millisecond)
-	}
-}

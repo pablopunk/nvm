@@ -63,8 +63,8 @@ type Trigger struct {
 type Budget struct {
 	// Timeout is the longest a run may take before its context is cancelled. Zero means DefaultTimeout.
 	Timeout time.Duration
-	// MaxRuns is how many runs may start within Window. Zero means no limit; a run over the limit is skipped and
-	// recorded in the history, and it is not a failure.
+	// MaxRuns is how many runs may start within Window. Zero means no limit. A run asked for over the limit waits,
+	// with any later requests merged into it, until the window has room again; it is never dropped or a failure.
 	MaxRuns int
 	Window  time.Duration
 }
@@ -182,6 +182,8 @@ type Snapshot struct {
 	// QueuedReason is the reason of the run that waits behind the running one, such as "event:app.launched", or
 	// empty when none waits.
 	QueuedReason string
+	// QueuedUntil is when the waiting run may start, when a backoff or the run budget holds it; zero otherwise.
+	QueuedUntil  time.Time
 	Triggers     []Trigger
 	Runs         int
 	Failures     int

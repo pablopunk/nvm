@@ -12,16 +12,15 @@ import (
 
 // Reasons a run starts for, as the run's Reason and the history show them.
 const (
-	ReasonManual     = "manual"
-	ReasonStartup    = "startup"
-	ReasonInterval   = "interval"
-	ReasonMissed     = "missed"
-	ReasonRetry      = "retry"
-	reasonOverBudget = "over the run budget"
+	ReasonManual   = "manual"
+	ReasonStartup  = "startup"
+	ReasonInterval = "interval"
+	ReasonMissed   = "missed"
+	ReasonRetry    = "retry"
 )
 
-// start runs the job now, or queues it behind the run in progress, or defers it past a backoff, or skips it when the
-// budget is spent. Manual runs ignore backoff. Interval runs that find the job busy are dropped, not queued.
+// start asks for a run of the job: it joins the job's pending run, which starts when no run is in progress, no
+// backoff holds it (a manual run ignores the backoff) and the run budget has room. See pending_work.go.
 func (s *Scheduler) start(id, reason string, payload Payload, manual bool) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -43,44 +42,11 @@ func (s *Scheduler) startLocked(id, reason string, payload Payload, manual bool)
 		}
 		return nil
 	}
-	now := s.clock.Now()
-	switch {
-	case r.running && manual && r.def.Continuous && !r.retiring():
+	if r.running && manual && r.def.Continuous && !r.retiring() {
 		return ErrAlreadyRunning
-	case r.running:
-		s.queueLocked(r, reason, payload, manual)
-		return nil
-	case !manual && now.Before(r.backoffUntil):
-		s.deferPastBackoffLocked(r, reason, payload)
-		return nil
-	case s.overBudgetLocked(r, now):
-		s.recordLocked(r, HistoryEntry{StartedAt: now, FinishedAt: now, Outcome: OutcomeSkipped, Reason: reason, Error: reasonOverBudget})
-		s.notifyLocked()
-		return nil
 	}
-	s.beginLocked(r, reason, payload, now)
+	s.requestLocked(r, reason, payload, manual)
 	return nil
-}
-
-// queueLocked keeps the latest reason of a run that waits for the running one and merges the payloads of the events
-// that arrive meanwhile. An interval tick is dropped while a run of the current generation is active, since that run
-// does the period's work; behind a retiring run it is queued like any other trigger. A queued Run Now stays manual,
-// so it skips the backoff, but an event merged with it gives the run its reason, so the run says which event it
-// carries; the reason is manual only when no event was merged.
-func (s *Scheduler) queueLocked(r *record, reason string, payload Payload, manual bool) {
-	if reason == ReasonInterval && !r.retiring() {
-		return
-	}
-	var previous Payload
-	if r.pending != nil && r.pending.gen == r.gen {
-		previous = r.pending.payload
-		manual = manual || r.pending.manual
-		if reason == ReasonManual {
-			reason = r.pending.reason
-		}
-	}
-	r.pending = &queuedRun{reason: reason, payload: mergePayloads(previous, payload), gen: r.gen, manual: manual}
-	s.notifyLocked()
 }
 
 // beginLocked marks the job running and hands its function to a goroutine.
@@ -204,16 +170,13 @@ func (s *Scheduler) finish(id string, gen *generation, run Run, err error) {
 	if entry.Outcome == OutcomeSkipped {
 		r.restoreLastRun()
 	}
-	queued := s.withKeptEventsLocked(r, r.pending, now)
-	r.pending = nil
-	halted := !r.runnable()
-	if halted {
+	switch {
+	case !r.runnable():
 		s.stopLocked(r)
-	} else if r.def.Continuous && entry.Outcome == OutcomeFailed {
-		s.armRetryLocked(r)
-	}
-	if queued != nil && !halted {
-		s.startQueuedLocked(r, queued)
+	case r.def.Continuous && entry.Outcome == OutcomeFailed:
+		s.requestLocked(r, ReasonRetry, nil, false)
+	default:
+		s.dispatchLocked(r)
 	}
 	s.notifyLocked()
 }
@@ -262,14 +225,4 @@ func (s *Scheduler) recordLocked(r *record, entry HistoryEntry) {
 	history := append([]HistoryEntry{entry}, r.history...)
 	r.history = history[:min(len(history), maxHistory)]
 	s.saveLocked(r)
-}
-
-// overBudgetLocked reports whether the job already started its budgeted number of runs in the window.
-func (s *Scheduler) overBudgetLocked(r *record, now time.Time) bool {
-	budget := r.def.Budget
-	if budget.MaxRuns <= 0 {
-		return false
-	}
-	r.startTimes = prune(r.startTimes, now, budget.Window)
-	return len(r.startTimes) >= budget.MaxRuns
 }

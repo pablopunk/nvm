@@ -8,13 +8,6 @@ import "errors"
 // replaced, disabled or halted triggers does nothing and never touches the state of the triggers that replaced it.
 type generation struct {
 	done chan struct{}
-	// retryArmed is set while a retry timer of this generation waits for the backoff to end.
-	retryArmed bool
-	// retryStop cancels the armed retry timer.
-	retryStop chan struct{}
-	// deferred is the event run that arrived during the backoff, with its merged payload. The retry starts it, so the
-	// event is not lost; replacing the generation drops it with the triggers that asked for it.
-	deferred *queuedRun
 }
 
 func newGeneration() *generation {
@@ -71,19 +64,8 @@ func (s *Scheduler) retireLocked(r *record, run Run, err error) {
 		s.notifyLocked()
 		return
 	}
-	queued := r.pending
-	r.pending = nil
-	if queued != nil {
-		s.startQueuedLocked(r, queued)
-	}
+	s.dispatchLocked(r)
 	s.notifyLocked()
-}
-
-// startQueuedLocked starts a queued run while the generation that queued it is still installed. The caller holds s.mu.
-func (s *Scheduler) startQueuedLocked(r *record, queued *queuedRun) {
-	if queued.gen != nil && queued.gen == r.gen {
-		_ = s.startLocked(r.def.ID, queued.reason, queued.payload, queued.manual)
-	}
 }
 
 // outcomeOf is how a run that returned err ended, and the text the history keeps for it.

@@ -32,8 +32,8 @@ func (s *Scheduler) installLocked(r *record) {
 // the run of a continuous job, which is cancelled. Any other run in progress goes on and retires when it returns. The
 // caller holds s.mu.
 func (s *Scheduler) stopLocked(r *record) {
+	s.cancelAttemptLocked(r)
 	if r.gen != nil {
-		r.gen.cancelRetry()
 		close(r.gen.done)
 		r.gen = nil
 	}

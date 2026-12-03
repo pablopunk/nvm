@@ -229,7 +229,7 @@ func TestAnEventDuringTheBackoffKeepsItsPayloadForTheRetry(t *testing.T) {
 
 	h.sched.Emit("poke", Payload{ChangedPaths: []string{"/a"}})
 	h.sched.Emit("poke", Payload{ChangedPaths: []string{"/b"}})
-	h.awaitDeferredPaths("k", 2)
+	h.awaitQueued("k", func(p Payload) bool { return len(asPaths(p)) == 2 })
 	h.clock.Advance(DefaultBackoffInitial)
 	run := h.nextRun(st)
 	paths, _ := run.Payload[ChangedPaths].([]string)
@@ -289,7 +289,7 @@ func TestRepeatedFailuresHaltTheJobUntilItIsEnabledAgain(t *testing.T) {
 	h.nextRun(st)
 }
 
-func TestBudgetSkipsRunsOverTheWindowAndNeverCountsThemAsFailures(t *testing.T) {
+func TestARunOverTheBudgetWaitsForTheWindowWithItsEventsMerged(t *testing.T) {
 	h := newHarness(t)
 	st := newStepper()
 	mustRegister(t, h, Definition{
@@ -303,16 +303,18 @@ func TestBudgetSkipsRunsOverTheWindowAndNeverCountsThemAsFailures(t *testing.T) 
 	h.nextRun(st)
 	h.awaitJob("budget", func(s Snapshot) bool { return len(s.History) == 2 })
 
-	h.sched.Emit("tick", nil)
-	snap := h.awaitJob("budget", func(s Snapshot) bool { return len(s.History) == 3 })
-	if snap.History[0].Outcome != OutcomeSkipped || snap.Failures != 0 {
-		t.Fatalf("over-budget run: history %+v, failures %d", snap.History[0], snap.Failures)
-	}
+	h.sched.Emit("tick", Payload{ChangedPaths: []string{"/a"}})
+	h.sched.Emit("tick", Payload{ChangedPaths: []string{"/b"}})
+	h.awaitQueued("budget", func(p Payload) bool { return len(asPaths(p)) == 2 })
 	noRunStarted(t, st)
+	if snap := h.jobNamed("budget"); snap.Failures != 0 || len(snap.History) != 2 || snap.QueuedUntil.IsZero() {
+		t.Fatalf("over-budget run: %+v", snap)
+	}
 
-	h.clock.Advance(time.Minute)
-	h.sched.Emit("tick", nil)
-	h.nextRun(st)
+	h.advanceWhenDue(time.Minute)
+	if run := h.nextRun(st); !slices.Equal(asPaths(run.Payload), []string{"/a", "/b"}) {
+		t.Fatalf("the run after the window carries %v, want both events", run.Payload)
+	}
 	h.awaitJob("budget", succeeded)
 }
 
