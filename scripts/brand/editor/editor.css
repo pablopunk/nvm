@@ -212,3 +212,15 @@ figcaption {
     position: static;
   }
 }
+.guide {
+  fill: none;
+  stroke: #fff7d3;
+  stroke-width: 0.12;
+}
+.corner {
+  fill: #fff7d3;
+}
+.ghost-dot {
+  fill: #fff7d3;
+  opacity: 0.6;
+}

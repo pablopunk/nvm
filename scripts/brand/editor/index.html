@@ -28,6 +28,8 @@
       <section id="editor" aria-label="Editor">
         <div class="bar">
           <button type="button" data-tool="draw" title="Draw (B)">Draw</button>
+          <button type="button" data-tool="line" title="Line (L)">Line</button>
+          <button type="button" data-tool="shape" title="Shape (S)">Shape</button>
           <button type="button" data-tool="erase" title="Erase (E)">Erase</button>
           <button type="button" data-tool="select" title="Select (V)">Select</button>
           <button type="button" id="undo" title="Undo (Ctrl/⌘ Z)">Undo</button>
@@ -49,6 +51,11 @@
           <label class="check"><input id="mirror" type="checkbox" /> Mirror left and right</label>
           <label class="check"><input id="reflow" type="checkbox" /> Move dots with the grid</label>
         </div>
+        <p class="hint">
+          Line: drag; dots sit on every row of a steep line and replace uneven ones under it. Shape: click corners, then
+          the first one or Enter to fill. Both catch the grid’s slant and angles you already used: Shift forces one,
+          Alt ignores them, Escape cancels.
+        </p>
         <p class="hint">
           Drag to draw, right-drag to erase. Select: drag to move, drag empty space to pick several, arrows nudge,
           [ and ] resize, Delete removes. Importing an SVG or image turns its shape into dots on this grid.

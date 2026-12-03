@@ -12,6 +12,15 @@ import {
   smallestGap,
   snapToGrid,
 } from './icon.mjs';
+import {
+  aimAtFirstCorner,
+  aimLine,
+  angleOf,
+  layDots,
+  lineDots,
+  rememberAngle,
+  shapeDots,
+} from './lines.mjs';
 import { renderPreviews } from './previews.mjs';
 
 const STORE = 'nevermind-dotted-icons';
@@ -26,6 +35,7 @@ const state = loadState();
 const history = { past: [], future: [] };
 let picked = new Set();
 let gesture = null;
+let outline = null;
 let frame = 0;
 
 function freshState() {
@@ -66,6 +76,7 @@ function remember() {
 }
 
 function travel(from, to) {
+  outline = null;
   const snapshot = from.pop();
   if (!snapshot) return;
   to.push(JSON.stringify(icon()));
@@ -83,6 +94,7 @@ function redo() {
 }
 
 function openIcon(id) {
+  outline = null;
   state.current = id;
   history.past = [];
   history.future = [];
@@ -100,6 +112,40 @@ function shape(tag, attributes) {
   for (const [key, value] of Object.entries(attributes))
     node.setAttribute(key, value);
   return node;
+}
+
+function draftParts() {
+  const line = gesture?.kind === 'line' ? gesture : null;
+  if (!line && !outline) return [];
+  const { box } = icon();
+  const points = line
+    ? [line.start, line.end]
+    : [...outline.corners, ...(outline.next ? [outline.next] : [])];
+  const d = points.map(({ x, y }, index) => `${index ? 'L' : 'M'}${x} ${y}`);
+  const dots = line
+    ? draftLine()
+    : points.length > 2
+      ? shapeDots(icon(), points, state.dot / 2)
+      : [];
+  return [
+    ...dots.map(({ x, y, r }) =>
+      shape('circle', { cx: x, cy: y, r, class: 'ghost-dot' }),
+    ),
+    shape('path', { d: d.join(''), class: 'guide' }),
+    ...points.map(({ x, y }) =>
+      shape('circle', { cx: x, cy: y, r: box / 100, class: 'corner' }),
+    ),
+  ];
+}
+
+function draftStatus() {
+  const line = gesture?.kind === 'line' ? gesture : null;
+  const from = line?.start ?? outline?.corners.at(-1);
+  const to = line?.end ?? outline?.next;
+  if (!from || !to) return '';
+  const length = Math.hypot(to.x - from.x, to.y - from.y);
+  const caught = (line ?? outline).angle === null ? '' : ' (matched)';
+  return `${angleOf(from, to).toFixed(1)}°${caught} · ${length.toFixed(1)} units`;
 }
 
 function renderCanvas() {
@@ -138,10 +184,16 @@ function renderCanvas() {
       }),
     );
   }
+  parts.push(...draftParts());
   canvas.replaceChildren(...parts);
 }
 
 function renderStats() {
+  const draft = draftStatus();
+  if (draft) {
+    find('stats').textContent = draft;
+    return;
+  }
   const { dots, box } = icon();
   const area = bounds(dots);
   if (!area) {
@@ -257,6 +309,113 @@ function eraseAt(point) {
   }
 }
 
+function draftLine() {
+  const { start, end } = gesture;
+  return lineDots(icon(), start, end, state.dot / 2, state.snap);
+}
+
+function aim(start, point, event) {
+  return aimLine(icon(), start, point, {
+    shift: event.shiftKey,
+    alt: event.altKey,
+  });
+}
+
+function beginLine(point) {
+  const dot = dotUnder(point);
+  let start = { x: round(point.x), y: round(point.y) };
+  if (state.snap)
+    start = dot ? { x: dot.x, y: dot.y } : snapToGrid(icon(), point);
+  gesture = { kind: 'line', start, end: start, angle: null };
+}
+
+function stretchLine(point, event) {
+  const aimed = aim(gesture.start, point, event);
+  const free = aimed.angle === null && state.snap && !event.altKey;
+  gesture.end = free ? snapToGrid(icon(), point) : aimed.point;
+  gesture.angle = aimed.angle;
+}
+
+function mirrorDots(dots) {
+  if (!state.mirror) return dots;
+  const { box } = icon();
+  const other = dots.map((dot) => ({ ...dot, x: round(box - dot.x) }));
+  return [
+    ...dots,
+    ...other.filter((copy) =>
+      dots.every((dot) => Math.hypot(dot.x - copy.x, dot.y - copy.y) > 0.5),
+    ),
+  ];
+}
+
+function finishLine() {
+  const { start, end } = gesture;
+  remember();
+  layDots(icon(), mirrorDots(draftLine()));
+  if (start.x !== end.x || start.y !== end.y) rememberAngle(icon(), start, end);
+}
+
+function closesOutline(point) {
+  const first = outline?.corners[0];
+  return (
+    outline?.corners.length > 2 &&
+    Math.hypot(point.x - first.x, point.y - first.y) < icon().box / 32
+  );
+}
+
+function aimCorner(point, event) {
+  const last = outline.corners.at(-1);
+  if (closesOutline(point)) {
+    outline.next = outline.corners[0];
+    outline.angle = null;
+    return;
+  }
+  let aimed = aim(last, point, event);
+  if (outline.corners.length > 1)
+    aimed = aimAtFirstCorner(icon(), last, aimed, outline.corners[0]);
+  outline.next = aimed.point;
+  outline.angle = aimed.angle;
+}
+
+function addCorner(point, event) {
+  if (!outline) {
+    const corner = { x: round(point.x), y: round(point.y) };
+    outline = { corners: [corner], next: null, angle: null };
+    return;
+  }
+  if (closesOutline(point)) {
+    fillOutline();
+    return;
+  }
+  aimCorner(point, event);
+  const { next } = outline;
+  const last = outline.corners.at(-1);
+  if (Math.hypot(next.x - last.x, next.y - last.y) < 0.5) return;
+  outline.corners.push(next);
+  outline.next = null;
+}
+
+function fillOutline() {
+  const { corners } = outline;
+  outline = null;
+  if (corners.length < 3) return;
+  remember();
+  layDots(
+    icon(),
+    mirrorDots(shapeDots(icon(), corners, state.dot / 2)),
+    corners,
+  );
+  corners.forEach(function rememberEdge(corner, index) {
+    rememberAngle(icon(), corner, corners[(index + 1) % corners.length]);
+  });
+}
+
+function chooseTool(tool) {
+  state.tool = tool;
+  outline = null;
+  schedule();
+}
+
 function beginSelect(event, point) {
   const dot = dotUnder(point, 0.2);
   if (!dot) {
@@ -335,6 +494,8 @@ canvas.addEventListener('pointerdown', function beginGesture(event) {
   const point = pointAt(event);
   const erasing = event.button === 2 || state.tool === 'erase';
   if (state.tool === 'select' && !erasing) beginSelect(event, point);
+  else if (state.tool === 'line' && !erasing) beginLine(point);
+  else if (state.tool === 'shape' && !erasing) addCorner(point, event);
   else {
     remember();
     picked = new Set();
@@ -345,9 +506,14 @@ canvas.addEventListener('pointerdown', function beginGesture(event) {
 });
 
 canvas.addEventListener('pointermove', function continueGesture(event) {
-  if (!gesture) return;
   const point = pointAt(event);
+  if (outline && !gesture) {
+    aimCorner(point, event);
+    schedule();
+  }
+  if (!gesture) return;
   if (gesture.kind === 'move') moveSelection(point);
+  else if (gesture.kind === 'line') stretchLine(point, event);
   else if (gesture.kind === 'marquee') stretchMarquee(point);
   else strokeTo(point);
   schedule();
@@ -358,7 +524,10 @@ function endGesture() {
   schedule();
 }
 
-canvas.addEventListener('pointerup', endGesture);
+canvas.addEventListener('pointerup', function finishGesture() {
+  if (gesture?.kind === 'line') finishLine();
+  endGesture();
+});
 canvas.addEventListener('pointercancel', endGesture);
 canvas.addEventListener('contextmenu', (event) => event.preventDefault());
 
@@ -383,10 +552,12 @@ const nudges = {
   ArrowUp: [0, -1],
   ArrowDown: [0, 1],
 };
-const toolKeys = { b: 'draw', e: 'erase', v: 'select' };
+const toolKeys = { b: 'draw', l: 'line', s: 'shape', e: 'erase', v: 'select' };
 
 window.addEventListener('keydown', function handleKey(event) {
   if (event.target.matches('input, select')) return;
+  if (event.target.matches('button') && event.key === 'Enter' && !outline)
+    return;
   const key = event.key.toLowerCase();
   if (event.metaKey || event.ctrlKey) {
     if (key === 'z') event.shiftKey ? redo() : undo();
@@ -396,8 +567,7 @@ window.addEventListener('keydown', function handleKey(event) {
       schedule();
     } else return;
   } else if (toolKeys[key]) {
-    state.tool = toolKeys[key];
-    schedule();
+    chooseTool(toolKeys[key]);
   } else if (nudges[event.key] && picked.size) {
     const [dx, dy] = nudges[event.key];
     const step = event.shiftKey ? 1 : 0.1;
@@ -410,7 +580,12 @@ window.addEventListener('keydown', function handleKey(event) {
       dot.r = round(Math.max(0.2, dot.r + (key === ']' ? 0.05 : -0.05)));
     });
   } else if (key === 'delete' || key === 'backspace') deletePicked();
-  else if (key === 'escape') {
+  else if (key === 'enter' && outline) {
+    fillOutline();
+    schedule();
+  } else if (key === 'escape') {
+    outline = null;
+    gesture = null;
     picked = new Set();
     schedule();
   } else return;
@@ -474,10 +649,7 @@ for (const id of ['snap', 'mirror', 'reflow'])
   });
 
 for (const button of document.querySelectorAll('[data-tool]'))
-  button.addEventListener('click', function chooseTool() {
-    state.tool = button.dataset.tool;
-    schedule();
-  });
+  button.addEventListener('click', () => chooseTool(button.dataset.tool));
 
 /** Moves and scales the dots and their grid together, so snapping still lines up. */
 function transform(scale, dx, dy) {
