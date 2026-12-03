@@ -30,6 +30,7 @@ type generation struct {
 	ready    chan struct{}
 	slots    chan struct{}
 
+	launchMu      sync.Mutex
 	mu            sync.Mutex
 	session       toolSession
 	tools         []ToolDefinition
@@ -195,12 +196,32 @@ func (g *generation) unregisterAndCheckRetired(id int) bool {
 	return g.retired
 }
 
+// Enter is the generation's launch gate: it refuses once the generation is retired, and otherwise holds retirement
+// off until the process it admits exists, so a retirement either prevents the process or stops it.
+func (g *generation) Enter() (func(), error) {
+	g.launchMu.Lock()
+	if g.isRetired() {
+		g.launchMu.Unlock()
+		return nil, ErrRetired
+	}
+	return g.launchMu.Unlock, nil
+}
+
 // retire stops the generation: new calls are refused, calls in flight are cancelled and their results dropped.
 func (g *generation) retire() {
+	g.markRetired()()
+}
+
+// markRetired refuses every new launch, call and credential-bearing request at once, and returns the teardown that
+// cancels the startup and the calls in flight and closes the session. RetireAll marks every generation before it
+// tears any of them down.
+func (g *generation) markRetired() (teardown func()) {
+	g.launchMu.Lock()
+	defer g.launchMu.Unlock()
 	g.mu.Lock()
+	defer g.mu.Unlock()
 	if g.retired {
-		g.mu.Unlock()
-		return
+		return func() {}
 	}
 	g.retired = true
 	cancels := make([]context.CancelFunc, 0, len(g.inflight)+1)
@@ -211,12 +232,13 @@ func (g *generation) retire() {
 		cancels = append(cancels, cancel)
 	}
 	session := g.session
-	g.mu.Unlock()
-	for _, cancel := range cancels {
-		cancel()
-	}
-	if session != nil {
-		session.close()
+	return func() {
+		for _, cancel := range cancels {
+			cancel()
+		}
+		if session != nil {
+			session.close()
+		}
 	}
 }
 

@@ -94,7 +94,14 @@ func fillStdioPlan(ctx context.Context, programs platform.LocalPrograms, server 
 	if server.Cwd != "" && !filepath.IsAbs(server.Cwd) {
 		return fmt.Errorf("%w: cwd %q is not absolute", ErrInvalidConfig, server.Cwd)
 	}
-	identity, err := programs.Identify(ctx, server.Command)
+	literals, credentials, err := splitCredentials(SinkEnv, server.Env)
+	if err != nil {
+		return err
+	}
+	if err := refuseCredentialsInLookupVariables(credentials); err != nil {
+		return err
+	}
+	identity, err := programs.Identify(ctx, server.Command, literals)
 	if err != nil {
 		return fmt.Errorf("%w: %v", ErrServerUnavailable, err)
 	}
@@ -102,9 +109,19 @@ func fillStdioPlan(ctx context.Context, programs platform.LocalPrograms, server 
 	plan.Args = append([]string(nil), server.Args...)
 	plan.Dir = server.Cwd
 	plan.StandingGrant = runsUnpinnedPackage(server.Command, server.Args)
-	literals, credentials, err := splitCredentials(SinkEnv, server.Env)
 	plan.Env, plan.Credentials = literals, credentials
-	return err
+	return nil
+}
+
+// refuseCredentialsInLookupVariables keeps PATH literal: the program and its interpreter are identified with the
+// plan's literal PATH, so a PATH that only exists at launch could run something else.
+func refuseCredentialsInLookupVariables(credentials []CredentialSlot) error {
+	for _, slot := range credentials {
+		if strings.EqualFold(slot.Sink.Name, "PATH") {
+			return fmt.Errorf("%w: PATH cannot hold a placeholder", ErrInvalidConfig)
+		}
+	}
+	return nil
 }
 
 func fillHTTPPlan(server ServerConfig, plan *LaunchPlan) error {

@@ -39,6 +39,10 @@ type MovedSecret struct {
 	value string
 }
 
+func (s MovedSecret) reference() Reference {
+	return Reference{Kind: ReferenceSecret, Name: s.Slot}
+}
+
 // ImportedServer is one server of an import preview: its final id, what will activate (its launch plan, or why it
 // cannot), the secret slots that still need values, the literal secrets that will move to the keychain, and the
 // grants its source proposed.
@@ -54,16 +58,21 @@ type ImportedServer struct {
 	entry          json.RawMessage
 }
 
-// ImportPreview is everything an import would save. Nothing activates until SaveImport.
+// ImportPreview is everything an import would save. Nothing activates until SaveImport. Its
+// nonce names the keychain items it stages, so two previews never write the same item.
 type ImportPreview struct {
 	Source  ImportSource
 	Servers []ImportedServer
+	nonce   string
 }
 
 // ReadImportSource reads an app's config file, a regular file of at most MaxConfigBytes. A missing file reports
 // present false, so its import row is hidden.
 func ReadImportSource(files platform.FS, path string) (data []byte, present bool, err error) {
-	data, err = readBoundedRegularFile(files, path)
+	resolved, err := files.EvalSymlinks(path)
+	if err == nil {
+		data, _, err = readBoundedRegularFile(files, resolved)
+	}
 	if errors.Is(err, fs.ErrNotExist) {
 		return nil, false, nil
 	}
@@ -90,7 +99,7 @@ func PreviewImport(ctx context.Context, programs platform.LocalPrograms, source 
 	for _, server := range existing.Servers {
 		taken[server.ID] = true
 	}
-	preview := ImportPreview{Source: source}
+	preview := ImportPreview{Source: source, nonce: randomSuffix()}
 	for _, key := range sortedKeys(entries) {
 		imported, err := previewServer(ctx, programs, key, entries[key], taken)
 		if err != nil {

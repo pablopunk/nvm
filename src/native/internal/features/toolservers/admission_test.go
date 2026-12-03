@@ -50,10 +50,11 @@ func TestRetiringDuringStartupCancelsItAndCountsNoFailure(t *testing.T) {
 		t.Fatalf("Start during retirement = %v, want ErrRetired", err)
 	}
 	h.host.mu.Lock()
-	record := h.host.restarts["mute"]
-	h.host.mu.Unlock()
-	if record != nil && len(record.failures) != 0 {
-		t.Fatalf("the retired startup counted as a failure: %+v", record)
+	defer h.host.mu.Unlock()
+	for id, record := range h.host.restarts {
+		if len(record.failures) != 0 {
+			t.Fatalf("the retired startup counted as a failure under %q: %+v", id, record)
+		}
 	}
 }
 

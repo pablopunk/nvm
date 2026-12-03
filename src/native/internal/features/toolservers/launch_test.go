@@ -32,11 +32,8 @@ func TestStartRefusesWithoutAValidLaunchApprovalAndLendsOnlyBoundCredentials(t *
 	if _, err := h.host.Start(ctx, "echo"); !errors.Is(err, ErrNeedsBinding) {
 		t.Fatalf("Start without a bound credential = %v, want ErrNeedsBinding", err)
 	}
-	if err := BindCredential(h.ledger, plan, tokenSink, tokenReference); err != nil {
-		t.Fatal(err)
-	}
-	if _, err := h.host.Start(ctx, "echo"); !errors.Is(err, ErrNeedsCredential) {
-		t.Fatalf("Start without a stored value = %v, want ErrNeedsCredential", err)
+	if err := BindCredential(h.ledger, h.keychain, plan, tokenSink, tokenReference); !errors.Is(err, ErrNeedsCredential) {
+		t.Fatalf("binding a credential that was never stored = %v, want ErrNeedsCredential", err)
 	}
 	if len(h.programs.Starts()) != 0 {
 		t.Fatal("a refused start launched the program")
@@ -106,7 +103,7 @@ func TestHandEditRecordsANewApprovalButLendsNoExistingCredential(t *testing.T) {
 	if len(h.programs.Starts()) != 1 {
 		t.Fatal("the edited plan started without a fresh binding")
 	}
-	if err := BindCredential(h.ledger, edited, tokenSink, tokenReference); err != nil {
+	if err := BindCredential(h.ledger, h.keychain, edited, tokenSink, tokenReference); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := h.host.Start(ctx, "echo"); err != nil {

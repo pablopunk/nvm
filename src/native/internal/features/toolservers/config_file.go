@@ -5,8 +5,10 @@ import (
 	"crypto/rand"
 	"crypto/sha256"
 	"encoding/hex"
+	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"io/fs"
 	"path/filepath"
 	"sync"
@@ -32,24 +34,37 @@ var (
 	ErrConfigTooLarge     = errors.New("larger than 1 MiB")
 )
 
-// readBoundedRegularFile reads a regular file of at most MaxConfigBytes through the file port. A folder, device or
-// pipe is refused before any read, and a larger file is refused without being loaded.
-func readBoundedRegularFile(files platform.FS, name string) ([]byte, error) {
-	info, err := files.Stat(name)
+// readBoundedRegularFile reads a regular file of at most MaxConfigBytes through one handle opened without following
+// a final link and without blocking, so a folder, device or pipe is refused on the handle itself, before any read,
+// and a larger file is refused without being loaded. It returns the content and the identity of what it read.
+func readBoundedRegularFile(files platform.FS, name string) ([]byte, string, error) {
+	sources, ok := files.(platform.FileSources)
+	if !ok {
+		return nil, "", fmt.Errorf("%s: %w: this file system cannot open files safely", name, ErrConfigNotRegular)
+	}
+	source, err := sources.OpenReadNoFollow(name)
+	if errors.Is(err, fs.ErrNotExist) || errors.Is(err, fs.ErrPermission) {
+		return nil, "", err
+	}
 	if err != nil {
-		return nil, err
+		return nil, "", fmt.Errorf("%s: %w: %v", name, ErrConfigNotRegular, err)
+	}
+	defer source.Close()
+	info, err := source.Stat()
+	if err != nil {
+		return nil, "", err
 	}
 	if !info.Mode().IsRegular() {
-		return nil, fmt.Errorf("%s: %w", name, ErrConfigNotRegular)
+		return nil, "", fmt.Errorf("%s: %w", name, ErrConfigNotRegular)
 	}
-	data, size, err := files.ReadFilePrefix(name, MaxConfigBytes+1)
+	data, err := io.ReadAll(io.LimitReader(source, MaxConfigBytes+1))
 	if err != nil {
-		return nil, err
+		return nil, "", err
 	}
-	if size > MaxConfigBytes || len(data) > MaxConfigBytes {
-		return nil, fmt.Errorf("%s: %w", name, ErrConfigTooLarge)
+	if len(data) > MaxConfigBytes {
+		return nil, "", fmt.Errorf("%s: %w", name, ErrConfigTooLarge)
 	}
-	return data, nil
+	return data, source.Identity(), nil
 }
 
 // ConfigFile reads and writes mcp.json at one path. Every Update rereads the file, notes the identity of the file the
@@ -74,7 +89,7 @@ func OpenConfigFile(files platform.FS, path string) *ConfigFile {
 type configSnapshot struct {
 	target   string
 	exists   bool
-	identity platform.FileIdentity
+	identity string
 	hash     string
 }
 
@@ -85,6 +100,19 @@ func (f *ConfigFile) Read() (Config, error) {
 		return Config{}, err
 	}
 	return ParseConfig(data)
+}
+
+// serverEntries returns the raw server entries on disk.
+func (f *ConfigFile) serverEntries() (map[string]json.RawMessage, error) {
+	_, data, err := f.snapshot()
+	if err != nil {
+		return nil, err
+	}
+	doc, err := decodeConfigDocument(data)
+	if err != nil {
+		return nil, err
+	}
+	return doc.servers(), nil
 }
 
 // Update applies change to the servers on disk and writes the result with mode 0600. It never writes over an
@@ -106,6 +134,9 @@ func (f *ConfigFile) Update(change func(*ConfigEditor) error) error {
 	encoded, err := doc.encode()
 	if err != nil {
 		return err
+	}
+	if len(encoded) > MaxConfigBytes {
+		return ErrConfigTooLarge
 	}
 	if _, err := ParseConfig(encoded); err != nil {
 		return err
@@ -167,13 +198,9 @@ func (f *ConfigFile) snapshot() (configSnapshot, []byte, error) {
 	if err != nil {
 		return configSnapshot{}, nil, err
 	}
-	data, err := readBoundedRegularFile(f.files, target)
+	data, identity, err := readBoundedRegularFile(f.files, target)
 	if err != nil {
 		return configSnapshot{}, nil, fmt.Errorf("mcp.json could not be read: %w", err)
-	}
-	identity, err := platform.ReadFileIdentity(f.files, target)
-	if err != nil {
-		return configSnapshot{}, nil, fmt.Errorf("mcp.json identity could not be read: %w", err)
 	}
 	sum := sha256.Sum256(data)
 	return configSnapshot{target: target, exists: true, identity: identity, hash: hex.EncodeToString(sum[:])}, data, nil

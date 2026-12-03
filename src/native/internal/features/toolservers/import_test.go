@@ -70,8 +70,8 @@ func TestSaveImportWritesConfigKeychainAndApprovals(t *testing.T) {
 	if strings.Contains(string(data), "_literal") || !strings.Contains(string(data), "x-top-level") || !strings.Contains(string(data), `"github-tools-2"`) {
 		t.Fatalf("mcp.json = %s", data)
 	}
-	if value, err := h.keychain.Get(KeychainService, "github-tools/github-token"); err != nil || string(value) != "ghp_literal" {
-		t.Fatalf("keychain = %q, %v", value, err)
+	if item, err := readCredentialItem(h.keychain, "github-tools/github-token"); err != nil || item.Value != "ghp_literal" {
+		t.Fatalf("keychain = %+v, %v", item, err)
 	}
 	if _, err := h.host.Start(ctx, "github-tools"); err != nil {
 		t.Fatalf("imported server with a moved secret did not start: %v", err)
@@ -212,8 +212,8 @@ func TestSaveImportFailingOnTheSecondServerCanBeRetried(t *testing.T) {
 	if err := SaveImport(ctx, stores, preview); err != nil {
 		t.Fatalf("retry = %v", err)
 	}
-	if value, err := h.keychain.Get(KeychainService, "two/two-token"); err != nil || string(value) != "2" {
-		t.Fatalf("second secret = %q, %v", value, err)
+	if item, err := readCredentialItem(h.keychain, "two/two-token"); err != nil || item.Value != "2" {
+		t.Fatalf("second secret = %+v, %v", item, err)
 	}
 	if _, err := h.host.Start(ctx, "two"); err != nil {
 		t.Fatalf("retried import did not start: %v", err)
@@ -231,5 +231,70 @@ func TestConfigReadsAreBoundedAndRegularOnly(t *testing.T) {
 	files.Seed(testConfigPath, []byte(`{"x":"`+strings.Repeat("a", MaxConfigBytes)+`"}`))
 	if _, err := OpenConfigFile(files, testConfigPath).Read(); !errors.Is(err, ErrConfigTooLarge) {
 		t.Fatalf("large mcp.json = %v, want ErrConfigTooLarge", err)
+	}
+}
+
+// TestAStdioHeaderSecretIsMovedButNeverBoundAndSavingTwiceIsHarmless: a transport that ignores headers still gets its
+// literal moved out of mcp.json; nothing tries to bind it, and saving the same preview again completes instead of
+// reporting a conflict with itself.
+func TestAStdioHeaderSecretIsMovedButNeverBoundAndSavingTwiceIsHarmless(t *testing.T) {
+	h := newHostHarness(t, `{}`)
+	ctx := context.Background()
+	source := `{"mcpServers": {"local": {"command": "echo-mcp", "headers": {"Authorization": "Bearer literal"}}}}`
+	preview, err := PreviewImport(ctx, h.programs, ImportClaudeDesktop, []byte(source), Config{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	stores := ImportStores{File: h.file, Programs: h.programs, Keychain: h.keychain, Ledger: h.ledger}
+	for attempt := range 2 {
+		if err := SaveImport(ctx, stores, preview); err != nil {
+			t.Fatalf("save %d = %v", attempt+1, err)
+		}
+	}
+	if data, _ := h.files.ReadFile(testConfigPath); strings.Contains(string(data), "literal") {
+		t.Fatalf("the literal stayed in mcp.json: %s", data)
+	}
+	if _, err := h.host.Start(ctx, "local"); err != nil {
+		t.Fatalf("the imported server did not start: %v", err)
+	}
+}
+
+// TestConcurrentPreviewsStageTheirOwnSecrets: the losing save of two previews of the same source is stale and leaves
+// the winner's secret as the winner stored it.
+func TestConcurrentPreviewsStageTheirOwnSecrets(t *testing.T) {
+	h := newHostHarness(t, `{}`)
+	ctx := context.Background()
+	stores := ImportStores{File: h.file, Programs: h.programs, Keychain: h.keychain, Ledger: h.ledger}
+	first, err := PreviewImport(ctx, h.programs, ImportClaudeDesktop, []byte(`{"mcpServers": {"gh": {"command": "echo-mcp", "env": {"GH_TOKEN": "first"}}}}`), Config{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	second, err := PreviewImport(ctx, h.programs, ImportCursor, []byte(`{"mcpServers": {"gh": {"command": "echo-mcp", "env": {"GH_TOKEN": "second"}}}}`), Config{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := SaveImport(ctx, stores, first); err != nil {
+		t.Fatal(err)
+	}
+	if err := SaveImport(ctx, stores, second); !errors.Is(err, ErrImportStale) {
+		t.Fatalf("second save = %v, want ErrImportStale", err)
+	}
+	if item, err := readCredentialItem(h.keychain, "gh/gh-token"); err != nil || item.Value != "first" {
+		t.Fatalf("winner's secret = %+v, %v", item, err)
+	}
+}
+
+func TestConfigUpdateNeverWritesAFileReadWouldRefuse(t *testing.T) {
+	files := fake.NewFS()
+	files.Seed(testConfigPath, []byte(echoConfig))
+	file := OpenConfigFile(files, testConfigPath)
+	err := file.Update(func(editor *ConfigEditor) error {
+		return editor.SetField("echo", "x-blob", strings.Repeat("a", MaxConfigBytes))
+	})
+	if !errors.Is(err, ErrConfigTooLarge) {
+		t.Fatalf("oversized update = %v, want ErrConfigTooLarge", err)
+	}
+	if data, _ := files.ReadFile(testConfigPath); string(data) != echoConfig {
+		t.Fatal("the oversized document was written")
 	}
 }

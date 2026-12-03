@@ -2,6 +2,7 @@ package toolservers
 
 import (
 	"context"
+	"strings"
 	"sync"
 
 	"github.com/pablopunk/nvm/native/internal/platform"
@@ -95,11 +96,11 @@ func (h *Host) liveGeneration(ctx context.Context, prepared preparedStart) (*gen
 	}
 	if existing != nil {
 		if existing.ended() {
-			h.restartRecordLocked(serverID).recordFailure(h.deps.Clock.Now())
+			h.restartRecordLocked(serverID, existing.key).recordFailure(h.deps.Clock.Now())
 		}
 		delete(h.generations, serverID)
 	}
-	if err := h.restartRecordLocked(serverID).blocked(h.deps.Clock.Now()); err != nil {
+	if err := h.restartRecordLocked(serverID, prepared.key()).blocked(h.deps.Clock.Now()); err != nil {
 		h.mu.Unlock()
 		retireIfPresent(existing)
 		return nil, err
@@ -110,7 +111,7 @@ func (h *Host) liveGeneration(ctx context.Context, prepared preparedStart) (*gen
 	retireIfPresent(existing)
 
 	gen.runStartup(ctx, func(ctx context.Context) (toolSession, error) {
-		return h.connect(ctx, prepared, gen.admit)
+		return h.connect(ctx, prepared, gen)
 	})
 	if err := gen.await(ctx); err != nil {
 		h.forgetFailedGeneration(gen)
@@ -119,13 +120,13 @@ func (h *Host) liveGeneration(ctx context.Context, prepared preparedStart) (*gen
 	return gen, nil
 }
 
-// connect starts the server. admit runs before the program starts with its credentials and before every HTTP
-// request that carries them, so a generation retired meanwhile lends nothing.
-func (h *Host) connect(ctx context.Context, prepared preparedStart, admit func() error) (toolSession, error) {
+// connect starts the server. The generation is the launch gate of a program's creation and admits every HTTP
+// request that carries credentials, so a generation retired meanwhile lends nothing.
+func (h *Host) connect(ctx context.Context, prepared preparedStart, gen *generation) (toolSession, error) {
 	if prepared.plan.Transport == TransportHTTP {
-		return connectHTTP(ctx, h.deps.HTTP, prepared.plan, prepared.credentials, admit)
+		return connectHTTP(ctx, h.deps.HTTP, prepared.plan, prepared.credentials, gen.admit)
 	}
-	return connectStdio(ctx, h.deps.Programs, prepared.plan, prepared.credentials, admit)
+	return connectStdio(ctx, h.deps.Programs, prepared.plan, prepared.credentials, gen)
 }
 
 func retireIfPresent(gen *generation) {
@@ -143,16 +144,23 @@ func (h *Host) forgetFailedGeneration(gen *generation) {
 		return
 	}
 	delete(h.generations, gen.serverID)
-	h.restartRecordLocked(gen.serverID).recordFailure(h.deps.Clock.Now())
+	h.restartRecordLocked(gen.serverID, gen.key).recordFailure(h.deps.Clock.Now())
 }
 
-func (h *Host) restartRecordLocked(serverID string) *restartRecord {
-	record := h.restarts[serverID]
+// restartRecordLocked is the failure record of one server under one generation identity: an edit, a rebinding or a
+// rotation starts a fresh record, while repeated failures of the same identity back off.
+func (h *Host) restartRecordLocked(serverID, key string) *restartRecord {
+	id := restartRecordID(serverID, key)
+	record := h.restarts[id]
 	if record == nil {
 		record = &restartRecord{}
-		h.restarts[serverID] = record
+		h.restarts[id] = record
 	}
 	return record
+}
+
+func restartRecordID(serverID, key string) string {
+	return serverID + "\x00" + key
 }
 
 // epochMark is the server's retirement count together with the count of RetireAll.
@@ -170,11 +178,15 @@ func (h *Host) currentEpoch(serverID string) epochMark {
 	return h.epochMarkLocked(serverID)
 }
 
-// ResetFailures clears a server's failure record, as testing or editing it does.
+// ResetFailures clears a server's failure records, as testing or editing it does.
 func (h *Host) ResetFailures(serverID string) {
 	h.mu.Lock()
 	defer h.mu.Unlock()
-	delete(h.restarts, serverID)
+	for id := range h.restarts {
+		if strings.HasPrefix(id, serverID+"\x00") {
+			delete(h.restarts, id)
+		}
+	}
 }
 
 // Retire stops a server's generation, as disable, remove and reconfigure do, and refuses every start prepared before.
@@ -187,14 +199,29 @@ func (h *Host) Retire(serverID string) {
 	retireIfPresent(gen)
 }
 
-// RetireAll stops every generation, as quitting the app does, and refuses every start prepared before.
+// RetireAll stops every generation, as quitting the app does, and refuses every start prepared before. Every
+// generation is marked retired before any is torn down, so none launches or lends while another closes.
 func (h *Host) RetireAll() {
 	h.mu.Lock()
 	h.allEpoch++
 	generations := h.generations
 	h.generations = map[string]*generation{}
 	h.mu.Unlock()
+	teardowns := make([]func(), 0, len(generations))
 	for _, gen := range generations {
-		gen.retire()
+		teardowns = append(teardowns, gen.markRetired())
 	}
+	for _, teardown := range teardowns {
+		teardown()
+	}
+}
+
+// RotateCredential publishes a new value for a credential and retires the running generation, so no call made after
+// the rotation uses a session or a grant of the old value.
+func (h *Host) RotateCredential(plan LaunchPlan, sink Sink, reference Reference, value []byte) error {
+	if err := StoreCredential(h.deps.Keychain, h.deps.Ledger, plan, sink, reference, value); err != nil {
+		return err
+	}
+	h.Retire(plan.ServerID)
+	return nil
 }

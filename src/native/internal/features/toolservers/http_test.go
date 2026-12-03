@@ -15,7 +15,7 @@ import (
 )
 
 type seenRequest struct {
-	method, path, query, authorization string
+	method, path, query, authorization, session string
 }
 
 // TestHTTPServerReceivesTheCredentialOnlyAtTheApprovedTarget runs the SDK's Streamable HTTP client against the SDK's
@@ -28,7 +28,7 @@ func TestHTTPServerReceivesTheCredentialOnlyAtTheApprovedTarget(t *testing.T) {
 	var seen []seenRequest
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		mu.Lock()
-		seen = append(seen, seenRequest{r.Method, r.URL.Path, r.URL.RawQuery, r.Header.Get("Authorization")})
+		seen = append(seen, seenRequest{r.Method, r.URL.Path, r.URL.RawQuery, r.Header.Get("Authorization"), r.Header.Get("Mcp-Session-Id")})
 		mu.Unlock()
 		handler.ServeHTTP(w, r)
 	}))
@@ -61,9 +61,10 @@ func TestHTTPServerReceivesTheCredentialOnlyAtTheApprovedTarget(t *testing.T) {
 			t.Errorf("request %+v left the approved target or lacked the credential", request)
 		}
 	}
-	if !methods[http.MethodPost] || !methods[http.MethodDelete] {
-		t.Errorf("methods = %v, want the POSTs and the session DELETE", methods)
+	if !methods[http.MethodPost] {
+		t.Errorf("methods = %v, want the POSTs", methods)
 	}
+	assertOneDeleteOfTheIssuedSession(t, seen)
 	if bindings := port.Bindings(); len(bindings) != 1 || bindings[0].Target.URL != server.URL+"/mcp?tenant=a" {
 		t.Errorf("bindings = %+v", bindings)
 	}
@@ -104,5 +105,30 @@ func TestTheSDKNeverReadsPastTheBodyCaps(t *testing.T) {
 		if got := written.Load(); got >= total/2 {
 			t.Fatalf("%s: the server wrote %d bytes before the client stopped reading", kind, got)
 		}
+	}
+}
+
+// assertOneDeleteOfTheIssuedSession: after the initialize POST every request carries the session the server issued,
+// and retiring the server sends exactly one DELETE, for that session.
+func assertOneDeleteOfTheIssuedSession(t *testing.T, seen []seenRequest) {
+	t.Helper()
+	issued := ""
+	deletes := 0
+	for i, request := range seen {
+		if i == 0 {
+			continue
+		}
+		if issued == "" {
+			issued = request.session
+		}
+		if request.session == "" || request.session != issued {
+			t.Errorf("request %d (%s) carried session %q, want the issued %q", i, request.method, request.session, issued)
+		}
+		if request.method == http.MethodDelete {
+			deletes++
+		}
+	}
+	if deletes != 1 {
+		t.Errorf("retiring sent %d DELETEs, want exactly one", deletes)
 	}
 }
