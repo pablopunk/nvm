@@ -5,6 +5,8 @@ import (
 	"os/exec"
 	"strconv"
 	"strings"
+
+	"github.com/pablopunk/nvm/native/internal/platform"
 )
 
 // heldProgramDescriptor is the descriptor the checked program file gets in the child: the first of ExtraFiles.
@@ -20,6 +22,11 @@ func programCommand(opened *openedProgram, args []string) (*exec.Cmd, bool) {
 	cmd.Path = heldProgramDescriptor
 	cmd.ExtraFiles = []*os.File{opened.file}
 	return cmd, true
+}
+
+// runsFromHandle: a native executable runs from the checked handle; a script runs by path.
+func runsFromHandle(identity platform.ProgramIdentity) bool {
+	return len(identity.Interpreters) == 0
 }
 
 // runningExecutable is the executable the kernel reports for a started process.

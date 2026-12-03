@@ -159,14 +159,15 @@ func TestBoundClientCapsBodiesAndEventsBeforeDecoding(t *testing.T) {
 	}
 }
 
+// TestLineFrameLimitedReaderStopsAnOversizedLine: the terminating newline counts toward its frame.
 func TestLineFrameLimitedReaderStopsAnOversizedLine(t *testing.T) {
 	small := strings.Repeat("x", 10) + "\n"
-	reader := LineFrameLimitedReader(io.NopCloser(strings.NewReader(small+small+strings.Repeat("y", 11)+"\n")), 10)
+	reader := LineFrameLimitedReader(io.NopCloser(strings.NewReader(small+small+strings.Repeat("y", 11)+"\n")), 11)
 	data, err := io.ReadAll(reader)
 	if !errors.Is(err, ErrFrameTooLarge) {
 		t.Fatalf("ReadAll = %v, want ErrFrameTooLarge", err)
 	}
-	if string(data) != small+small+strings.Repeat("y", 10) {
+	if string(data) != small+small+strings.Repeat("y", 11) {
 		t.Fatalf("read %q before the limit", data)
 	}
 	if _, err := reader.Read(make([]byte, 4)); !errors.Is(err, ErrFrameTooLarge) {

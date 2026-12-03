@@ -28,7 +28,7 @@ cat >/dev/null`
 func TestStopKillsADescendantThatIgnoresTerminateAndLeftThePipes(t *testing.T) {
 	pidFile := filepath.Join(t.TempDir(), "grandchild.pid")
 	programs := testPrograms()
-	identity, err := programs.Identify(context.Background(), "/bin/sh")
+	identity, err := programs.Identify(context.Background(), "/bin/sh", nil)
 	if err != nil {
 		t.Fatal(err)
 	}

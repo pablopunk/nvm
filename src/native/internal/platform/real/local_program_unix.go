@@ -36,7 +36,8 @@ type processGroup struct {
 	pid int
 }
 
-func adoptProcessTree(cmd *exec.Cmd) (processTree, error) {
+// adoptAndResumeProcessTree names the program's process group; the program already runs.
+func adoptAndResumeProcessTree(cmd *exec.Cmd) (processTree, error) {
 	if cmd.Process == nil {
 		return nil, errors.New("the program did not start")
 	}

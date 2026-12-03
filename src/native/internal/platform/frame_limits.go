@@ -8,7 +8,7 @@ import (
 // ErrFrameTooLarge is returned by a line-framed reader when one line outgrows its limit.
 var ErrFrameTooLarge = errors.New("message frame is too large")
 
-// frameCounter counts every byte of the current frame, carriage returns included, and fails as soon as it outgrows
+// frameCounter counts every byte of the current frame, carriage returns and the terminating newline included, and fails as soon as it outgrows
 // limit, so a decoder never receives more than limit bytes of one frame. A frame ends at a newline (lines), at a blank
 // line (server-sent events, where a line of only a carriage return is blank too), or never (a whole body).
 type frameCounter struct {
@@ -22,19 +22,16 @@ type frameCounter struct {
 // admit returns how many leading bytes of chunk fit, and whether the frame overflowed inside chunk.
 func (c *frameCounter) admit(chunk []byte) (int, bool) {
 	for i, b := range chunk {
-		if b == '\n' && (c.perLine || (c.perEvent && c.lineLength == 0)) {
-			c.count, c.lineLength = 0, 0
-			continue
-		}
 		c.count++
 		if c.count > c.limit {
 			return i, true
 		}
-		switch b {
-		case '\n':
+		switch {
+		case b == '\n' && (c.perLine || (c.perEvent && c.lineLength == 0)):
+			c.count, c.lineLength = 0, 0
+		case b == '\n':
 			c.lineLength = 0
-		case '\r':
-		default:
+		case b != '\r':
 			c.lineLength++
 		}
 	}

@@ -40,16 +40,16 @@ func TestSamePathReplacementOfAProgramOrShimChangesItsIdentityAndBlocksStart(t *
 	for _, name := range []string{"server", "server.cmd"} {
 		path := filepath.Join(dir, name)
 		writeProgramFile(t, path, "@rem one\n")
-		approved, err := identifyProgram(path, unixLookPath)
+		approved, err := identifyProgram(context.Background(), path, unixLookPath)
 		if err != nil {
 			t.Fatal(err)
 		}
-		again, err := identifyProgram(path, unixLookPath)
+		again, err := identifyProgram(context.Background(), path, unixLookPath)
 		if err != nil || !approved.Same(again) {
 			t.Fatalf("%s: unchanged file has a new identity: %v", name, err)
 		}
 		writeProgramFile(t, path, "@rem two\n")
-		replaced, err := identifyProgram(path, unixLookPath)
+		replaced, err := identifyProgram(context.Background(), path, unixLookPath)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -77,7 +77,7 @@ func TestReplacingAScriptInterpreterBlocksStart(t *testing.T) {
 	writeProgramFile(t, interpreter, string(shell))
 	script := filepath.Join(dir, "server")
 	writeProgramFile(t, script, "#!"+interpreter+"\ncat\n")
-	approved, err := identifyProgram(script, unixLookPath)
+	approved, err := identifyProgram(context.Background(), script, unixLookPath)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -111,7 +111,7 @@ func TestEnvShebangsNameEnvAndTheResolvedInterpreter(t *testing.T) {
 	}
 	script := filepath.Join(t.TempDir(), "server")
 	writeProgramFile(t, script, "#!/usr/bin/env sh\ncat\n")
-	identity, err := identifyProgram(script, unixLookPath)
+	identity, err := identifyProgram(context.Background(), script, unixLookPath)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -130,7 +130,7 @@ func TestWindowsShimsRunThroughTheCheckedInterpreter(t *testing.T) {
 	shim := filepath.Join(t.TempDir(), "server.cmd")
 	writeProgramFile(t, shim, "@echo off\r\necho shim-%~1\r\n")
 	programs := localPrograms{userPath: fixedUserPath("")}
-	identity, err := programs.Identify(context.Background(), shim)
+	identity, err := programs.Identify(context.Background(), shim, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -172,7 +172,7 @@ func TestStartedProgramSeesOnlyTheExplicitEnvironment(t *testing.T) {
 	}
 	t.Setenv("NVM_CANARY_SECRET", "must-not-leak")
 	programs := testPrograms()
-	identity, err := programs.Identify(context.Background(), "env")
+	identity, err := programs.Identify(context.Background(), "env", nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -227,4 +227,88 @@ func containsEntry(env []string, entry string) bool {
 		}
 	}
 	return false
+}
+
+// TestCredentialBearingStartsNeedAnEnforcedIdentity: only a program the OS runs from its checked handle may start
+// when the caller requires it; a script never does, and on macOS and Windows nothing does.
+func TestCredentialBearingStartsNeedAnEnforcedIdentity(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("Windows runs nothing from a handle; covered by runsFromHandle")
+	}
+	script := filepath.Join(t.TempDir(), "server")
+	writeProgramFile(t, script, "#!/bin/sh\ncat\n")
+	programs := testPrograms()
+	scriptIdentity, err := programs.Identify(context.Background(), script, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if programs.EnforcesIdentity(scriptIdentity) {
+		t.Fatal("a script was reported as run from its handle")
+	}
+	if _, err := programs.Start(context.Background(), platform.LocalProgramSpec{Identity: scriptIdentity, RequireEnforcedIdentity: true}); !errors.Is(err, platform.ErrIdentityNotEnforceable) {
+		t.Fatalf("credential-bearing script start = %v, want ErrIdentityNotEnforceable", err)
+	}
+	native, err := programs.Identify(context.Background(), "cat", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got, want := programs.EnforcesIdentity(native), runtime.GOOS == "linux"; got != want {
+		t.Fatalf("EnforcesIdentity(cat) = %v on %s, want %v", got, runtime.GOOS, want)
+	}
+}
+
+// TestEnvShebangsResolveWithTheLaunchPath: "#!/usr/bin/env X" is resolved on the PATH the program will get, including
+// a PATH the plan sets.
+func TestEnvShebangsResolveWithTheLaunchPath(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("#! scripts are a Unix feature")
+	}
+	dir := t.TempDir()
+	shell, err := os.ReadFile("/bin/sh")
+	if err != nil {
+		t.Fatal(err)
+	}
+	writeProgramFile(t, filepath.Join(dir, "myinterp"), string(shell))
+	script := filepath.Join(dir, "server")
+	writeProgramFile(t, script, "#!/usr/bin/env myinterp\ncat\n")
+	programs := testPrograms()
+	if _, err := programs.Identify(context.Background(), script, nil); err == nil {
+		t.Fatal("myinterp resolved without the plan's PATH")
+	}
+	identity, err := programs.Identify(context.Background(), script, map[string]string{"PATH": dir})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if last := identity.Interpreters[len(identity.Interpreters)-1]; !strings.HasSuffix(last.Path, "myinterp") {
+		t.Fatalf("interpreters = %+v, want the plan PATH's myinterp", identity.Interpreters)
+	}
+}
+
+type recordingGate struct {
+	refuse  error
+	entered int
+}
+
+func (g *recordingGate) Enter() (func(), error) {
+	g.entered++
+	if g.refuse != nil {
+		return nil, g.refuse
+	}
+	return func() {}, nil
+}
+
+func TestARefusingGateCreatesNoProcess(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("cat(1) is a Unix program")
+	}
+	programs := testPrograms()
+	identity, err := programs.Identify(context.Background(), "cat", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	retired := errors.New("retired")
+	gate := &recordingGate{refuse: retired}
+	if _, err := programs.Start(context.Background(), platform.LocalProgramSpec{Identity: identity, Gate: gate}); !errors.Is(err, retired) || gate.entered != 1 {
+		t.Fatalf("Start through a refusing gate = %v after %d entries", err, gate.entered)
+	}
 }

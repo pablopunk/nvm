@@ -2,6 +2,7 @@ package real
 
 import (
 	"bytes"
+	"context"
 	"crypto/sha256"
 	"encoding/hex"
 	"errors"
@@ -40,8 +41,8 @@ func (p *openedProgram) close() {
 type lookPathFunc func(name string) (string, error)
 
 // identifyProgram names the program at an absolute path, with its interpreters.
-func identifyProgram(path string, lookPath lookPathFunc) (platform.ProgramIdentity, error) {
-	opened, err := openProgram(path, lookPath, 0)
+func identifyProgram(ctx context.Context, path string, lookPath lookPathFunc) (platform.ProgramIdentity, error) {
+	opened, err := openProgram(ctx, path, lookPath, 0)
 	if err != nil {
 		return platform.ProgramIdentity{}, err
 	}
@@ -49,8 +50,9 @@ func identifyProgram(path string, lookPath lookPathFunc) (platform.ProgramIdenti
 	return opened.identity, nil
 }
 
-// openProgram opens the file behind path and reads its identity, hash and first line from that one handle.
-func openProgram(path string, lookPath lookPathFunc, depth int) (*openedProgram, error) {
+// openProgram opens the file behind path and reads its identity, hash and first line from that one handle. Hashing
+// stops when ctx ends, so a large program never holds up a cancelled start.
+func openProgram(ctx context.Context, path string, lookPath lookPathFunc, depth int) (*openedProgram, error) {
 	if depth > maxInterpreterDepth {
 		return nil, errors.New("too many interpreters behind one program")
 	}
@@ -65,7 +67,7 @@ func openProgram(path string, lookPath lookPathFunc, depth int) (*openedProgram,
 	if err != nil {
 		return nil, err
 	}
-	opened, err := readOpenedProgram(file, resolved, lookPath, depth)
+	opened, err := readOpenedProgram(ctx, file, resolved, lookPath, depth)
 	if err != nil {
 		_ = file.Close()
 		return nil, err
@@ -73,7 +75,7 @@ func openProgram(path string, lookPath lookPathFunc, depth int) (*openedProgram,
 	return opened, nil
 }
 
-func readOpenedProgram(file *os.File, resolved string, lookPath lookPathFunc, depth int) (*openedProgram, error) {
+func readOpenedProgram(ctx context.Context, file *os.File, resolved string, lookPath lookPathFunc, depth int) (*openedProgram, error) {
 	info, err := file.Stat()
 	if err != nil {
 		return nil, err
@@ -85,12 +87,12 @@ func readOpenedProgram(file *os.File, resolved string, lookPath lookPathFunc, de
 	if err != nil {
 		return nil, err
 	}
-	head, sum, err := hashWithHead(file)
+	head, sum, err := hashWithHead(ctx, file)
 	if err != nil {
 		return nil, err
 	}
 	identity := platform.ProgramIdentity{Path: resolved, File: fileIdentity, SHA256: sum}
-	interpreters, err := interpretersOf(resolved, head, lookPath, depth)
+	interpreters, err := interpretersOf(ctx, resolved, head, lookPath, depth)
 	if err != nil {
 		return nil, err
 	}
@@ -99,13 +101,26 @@ func readOpenedProgram(file *os.File, resolved string, lookPath lookPathFunc, de
 }
 
 // hashWithHead hashes the whole file and keeps its first bytes, in one read.
-func hashWithHead(file *os.File) ([]byte, string, error) {
+func hashWithHead(ctx context.Context, file *os.File) ([]byte, string, error) {
 	hash := sha256.New()
 	head := &headBuffer{limit: maxShebangBytes}
-	if _, err := io.Copy(io.MultiWriter(hash, head), file); err != nil {
+	if _, err := io.Copy(io.MultiWriter(hash, head), contextReader{ctx: ctx, reader: file}); err != nil {
 		return nil, "", err
 	}
 	return head.data, hex.EncodeToString(hash.Sum(nil)), nil
+}
+
+// contextReader stops a read once its context ends.
+type contextReader struct {
+	ctx    context.Context
+	reader io.Reader
+}
+
+func (r contextReader) Read(p []byte) (int, error) {
+	if err := r.ctx.Err(); err != nil {
+		return 0, err
+	}
+	return r.reader.Read(p)
 }
 
 type headBuffer struct {
@@ -122,20 +137,20 @@ func (h *headBuffer) Write(p []byte) (int, error) {
 
 // interpretersOf names what runs a script: the command interpreter of a Windows shim, or the #! interpreter, and for
 // "#!/usr/bin/env X" also X as the program's own PATH resolves it.
-func interpretersOf(path string, head []byte, lookPath lookPathFunc, depth int) ([]platform.ProgramIdentity, error) {
+func interpretersOf(ctx context.Context, path string, head []byte, lookPath lookPathFunc, depth int) ([]platform.ProgramIdentity, error) {
 	if isWindowsShim(path) {
 		interpreter := windowsShimInterpreterPath(runtime.GOOS, os.Getenv)
 		if interpreter == "" {
 			return nil, nil
 		}
-		return identifyInterpreters(depth, lookPath, interpreter)
+		return identifyInterpreters(ctx, depth, lookPath, interpreter)
 	}
 	interpreter, target, ok := parseShebang(head)
 	if !ok {
 		return nil, nil
 	}
 	if target == "" {
-		return identifyInterpreters(depth, lookPath, interpreter)
+		return identifyInterpreters(ctx, depth, lookPath, interpreter)
 	}
 	resolvedTarget := target
 	if !filepath.IsAbs(target) {
@@ -145,13 +160,13 @@ func interpretersOf(path string, head []byte, lookPath lookPathFunc, depth int) 
 		}
 		resolvedTarget = found
 	}
-	return identifyInterpreters(depth, lookPath, interpreter, resolvedTarget)
+	return identifyInterpreters(ctx, depth, lookPath, interpreter, resolvedTarget)
 }
 
-func identifyInterpreters(depth int, lookPath lookPathFunc, paths ...string) ([]platform.ProgramIdentity, error) {
+func identifyInterpreters(ctx context.Context, depth int, lookPath lookPathFunc, paths ...string) ([]platform.ProgramIdentity, error) {
 	identities := make([]platform.ProgramIdentity, 0, len(paths))
 	for _, path := range paths {
-		opened, err := openProgram(path, lookPath, depth+1)
+		opened, err := openProgram(ctx, path, lookPath, depth+1)
 		if err != nil {
 			return nil, fmt.Errorf("interpreter %s: %w", path, err)
 		}

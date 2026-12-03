@@ -1,8 +1,10 @@
 package platform
 
 import (
+	"bytes"
 	"errors"
 	"fmt"
+	"io"
 	"net/http"
 	"net/url"
 	"strings"
@@ -84,6 +86,9 @@ func (t boundToolServerTransport) RoundTrip(req *http.Request) (*http.Response, 
 	if err != nil {
 		return nil, err
 	}
+	if !isSuccessful(resp) {
+		return bufferedErrorResponse(resp)
+	}
 	resp.Body = capToolServerBody(resp)
 	return resp, nil
 }
@@ -107,11 +112,29 @@ func canonicalToolServerRequest(req *http.Request, target ToolServerTarget) (*ht
 	return lent, nil
 }
 
-// capToolServerBody caps each event of a successful event stream, and the whole body of anything else, including an
-// error response labelled as a stream, which a client reads to its end.
+func isSuccessful(resp *http.Response) bool {
+	return resp.StatusCode >= 200 && resp.StatusCode < 300
+}
+
+// bufferedErrorResponse reads a whole error response, whatever its content type says, and refuses it when it is
+// larger than MaxToolServerBodyBytes, so the client never sees an oversized error body.
+func bufferedErrorResponse(resp *http.Response) (*http.Response, error) {
+	defer resp.Body.Close()
+	body, err := io.ReadAll(io.LimitReader(resp.Body, MaxToolServerBodyBytes+1))
+	if err != nil {
+		return nil, err
+	}
+	if len(body) > MaxToolServerBodyBytes {
+		return nil, ErrToolServerBodyTooLarge
+	}
+	resp.Body = io.NopCloser(bytes.NewReader(body))
+	resp.ContentLength = int64(len(body))
+	return resp, nil
+}
+
+// capToolServerBody caps each event of a successful event stream and the whole body of anything else.
 func capToolServerBody(resp *http.Response) *cappedBody {
-	successful := resp.StatusCode >= 200 && resp.StatusCode < 300
-	if successful && strings.HasPrefix(strings.ToLower(resp.Header.Get("Content-Type")), "text/event-stream") {
+	if strings.HasPrefix(strings.ToLower(resp.Header.Get("Content-Type")), "text/event-stream") {
 		return &cappedBody{body: resp.Body, limit: MaxToolServerEventBytes, perEvent: true}
 	}
 	return &cappedBody{body: resp.Body, limit: MaxToolServerBodyBytes}
