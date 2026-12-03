@@ -7,6 +7,7 @@ import (
 	"strings"
 
 	"github.com/pablopunk/nvm/native/internal/ext/api"
+	"github.com/pablopunk/nvm/native/internal/ext/effects"
 	"github.com/pablopunk/nvm/native/internal/ext/manager"
 	"github.com/pablopunk/nvm/native/internal/features/files"
 	"github.com/pablopunk/nvm/native/internal/jobs"
@@ -25,7 +26,8 @@ func (e failureError) Error() string {
 
 // runCommand is the job's function: it runs the command through the extension host with a launch context built from
 // the run. A failure the extension reports fails the run, so the scheduler backs off and halts a broken command. A
-// view the command returns is not shown, since a background run has no palette.
+// view the command returns is not shown, since a background run has no palette, and an effect that asks the user is
+// refused, even for a run the user asked for with Run now.
 func (a *Adapter) runCommand(p plan) func(context.Context, jobs.Run) error {
 	return func(ctx context.Context, run jobs.Run) error {
 		host := a.cfg.Host()
@@ -35,7 +37,7 @@ func (a *Adapter) runCommand(p plan) func(context.Context, jobs.Run) error {
 		if support, ok := host.(interface{ OperationsSupported([]api.Operation) bool }); ok && !support.OperationsSupported(p.command.Requires) {
 			return jobs.Skipped{Reason: "required operation is unavailable on this system"}
 		}
-		result, failure, err := host.RunCommandFor(ctx, p.target, launchInvocation(p.command, run))
+		result, failure, err := host.RunCommandFor(effects.WithBackground(ctx), p.target, launchInvocation(p.command, run))
 		if errors.Is(err, manager.ErrStaleCommandTarget) {
 			return jobs.Skipped{Reason: err.Error()}
 		}

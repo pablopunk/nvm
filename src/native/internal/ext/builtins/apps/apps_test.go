@@ -119,8 +119,9 @@ func TestCommandsAreTheTwoQuitCommandsWithTheirNativeKeys(t *testing.T) {
 	}
 }
 
-// TestForceQuitListsTheRunningAppsAndAsksBeforeEachOne: the list shows only running apps, and each force quit asks.
-func TestForceQuitListsTheRunningAppsAndAsksBeforeEachOne(t *testing.T) {
+// TestForceQuitListsTheRunningApps: the list shows only running apps. The row asks nothing itself: the host's effect
+// policy asks before each force quit.
+func TestForceQuitListsTheRunningApps(t *testing.T) {
 	apps := &fakeApps{list: fixtureApps, running: map[string]bool{"/Applications/Zed.app": true}}
 	ctx := newTestContext(apps)
 	result, err := New().RunAction(ctx, api.Invocation{Ref: api.ActionRef{ID: ForceQuitCommandID}})
@@ -131,11 +132,8 @@ func TestForceQuitListsTheRunningAppsAndAsksBeforeEachOne(t *testing.T) {
 		t.Fatalf("list = %v, want %v", titlesOf(result.View.Items), want)
 	}
 	quit := result.View.Items[0].Primary
-	if quit == nil || quit.Confirm == nil || quit.Confirm.Title != "Force Quit?" || quit.Confirm.ConfirmLabel != "Force Quit" {
-		t.Fatalf("force quit action = %+v, want the Force Quit confirmation", quit)
-	}
-	if quit.Confirm.Message != "Force quit Zed? Unsaved data may be lost." {
-		t.Fatalf("confirmation message = %q", quit.Confirm.Message)
+	if quit == nil || quit.Confirm != nil || quit.Ref == nil || quit.Ref.ID != refForceQuit {
+		t.Fatalf("force quit action = %+v, want the force quit run without an extension confirmation", quit)
 	}
 }
 
@@ -158,18 +156,34 @@ func TestForceQuitReportsWhatHappened(t *testing.T) {
 	}
 }
 
-// TestQuitAllAsksOnceThenQuitsTheRunningApps: the command asks, and only the confirmed run asks the host to quit.
-func TestQuitAllAsksOnceThenQuitsTheRunningApps(t *testing.T) {
+// TestQuitAllQuitsThroughTheHost: the command asks the host to quit, whose effect policy asks the user first.
+func TestQuitAllQuitsThroughTheHost(t *testing.T) {
 	apps := &fakeApps{list: fixtureApps}
 	ctx := newTestContext(apps)
-	result, _ := New().RunAction(ctx, api.Invocation{Ref: api.ActionRef{ID: QuitAllCommandID}})
-	if result.Next == nil || result.Next.Confirm == nil || result.Next.Confirm.Title != "Quit All Apps?" {
-		t.Fatalf("result = %+v, want a Quit All Apps confirmation", result)
+	for _, id := range []string{QuitAllCommandID, refQuitAll} {
+		result, err := New().RunAction(ctx, api.Invocation{Ref: api.ActionRef{ID: id}})
+		if err != nil || result.Next != nil || result.Toast == nil {
+			t.Fatalf("%s = %+v, %v; want a toast and no extension confirmation", id, result, err)
+		}
 	}
-	if apps.quitAsked != 0 {
-		t.Fatal("Quit All Apps quit before it was confirmed")
+	if apps.quitAsked != 2 {
+		t.Fatalf("quit all asked %d times, want 2", apps.quitAsked)
 	}
-	if _, err := New().RunAction(ctx, api.Invocation{Ref: api.ActionRef{ID: refQuitAll}}); err != nil || apps.quitAsked != 1 {
-		t.Fatalf("quit all asked %d times, err %v", apps.quitAsked, err)
+}
+
+// TestForceQuitOffersOnlyTheAppsTheHostCanEnd: a running app the host cannot force quit, such as Nevermind, has no row.
+func TestForceQuitOffersOnlyTheAppsTheHostCanEnd(t *testing.T) {
+	list := []api.App{{Name: "Nevermind", Path: "/Applications/Nevermind.app"}, {Name: "Zed", Path: "/Applications/Zed.app"}}
+	apps := &fakeApps{
+		list:       list,
+		running:    map[string]bool{"/Applications/Nevermind.app": true, "/Applications/Zed.app": true},
+		ineligible: map[string]bool{"/Applications/Nevermind.app": true},
+	}
+	result, err := New().RunAction(newTestContext(apps), api.Invocation{Ref: api.ActionRef{ID: ForceQuitCommandID}})
+	if err != nil || result.View == nil {
+		t.Fatalf("result = %+v, %v", result, err)
+	}
+	if got := titlesOf(result.View.Items); !slices.Equal(got, []string{"Zed"}) {
+		t.Fatalf("list = %v; want only Zed", got)
 	}
 }

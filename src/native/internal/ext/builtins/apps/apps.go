@@ -181,9 +181,7 @@ func (e Extension) RunAction(ctx api.Context, in api.Invocation) (api.Result, er
 		return forceQuit(ctx, args[argPath], args[argName])
 	case ForceQuitCommandID:
 		return forceQuitCommand(ctx)
-	case QuitAllCommandID:
-		return quitAllCommand()
-	case refQuitAll:
+	case QuitAllCommandID, refQuitAll:
 		return quitAll(ctx)
 	}
 	return api.Result{}, unknownAction(in.Ref.ID)

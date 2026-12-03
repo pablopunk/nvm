@@ -95,7 +95,7 @@ func (p *Palette) replaceRoot(v *View) {
 		p.leave(p.stack[0])
 	}
 	p.stack[0] = v
-	p.query = ""
+	p.clearQuery()
 	p.resetActionMenu()
 	p.shownView = nil
 	p.search()

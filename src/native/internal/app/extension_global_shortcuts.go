@@ -4,6 +4,7 @@ import (
 	"context"
 
 	"github.com/pablopunk/nvm/native/internal/ext/api"
+	"github.com/pablopunk/nvm/native/internal/ext/effects"
 	"github.com/pablopunk/nvm/native/internal/ext/manager"
 	"github.com/pablopunk/nvm/native/internal/logx"
 	"github.com/pablopunk/nvm/native/internal/safego"
@@ -120,7 +121,7 @@ func (p *App) runExtensionCommandInPlaceWith(entry extensionCommandEntry, base a
 		return
 	}
 	safego.Go("shortcuts.command", func(ctx context.Context) {
-		result, failure, err := runShortcutCommandWith(manager.WithCommandRunOrigin(ctx, m.ResolveCommandOrigin(entry.extID, entry.command.ID)), m, entry, base, func() error {
+		result, failure, err := runShortcutCommandWith(manager.WithCommandRunOrigin(effects.WithUserPresence(ctx), m.ResolveCommandOrigin(entry.extID, entry.command.ID)), m, entry, base, func() error {
 			hidden := make(chan struct{})
 			p.onUI(func() {
 				if p.Palette != nil && p.Palette.Visible() {

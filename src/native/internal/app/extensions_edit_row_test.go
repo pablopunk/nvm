@@ -85,7 +85,7 @@ func TestEditWithAINamesTheChatTweakOfTheExtension(t *testing.T) {
 	p := &App{chats: chats}
 	p.exts.mgr.Store(m)
 
-	id, err := extensionChatPages{p: p}.Start("builder", "", "acme.good")
+	id, err := extensionChatPages{p: p}.Start("builder", "", "acme.good", false)
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -22,7 +22,7 @@ type activation struct {
 // its run returns.
 func (p *Palette) runRowAction(key string, a search.Action) {
 	outer := p.activation
-	act := &activation{key: key, query: strings.TrimSpace(p.query), concealed: p.cur().Concealed}
+	act := &activation{key: key, query: strings.TrimSpace(p.queryText()), concealed: p.cur().Concealed}
 	p.activation = act
 	defer func() { p.activation = outer }()
 	p.runAction(a)

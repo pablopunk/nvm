@@ -9,6 +9,7 @@ type fakeApps struct {
 	api.Apps
 	list       []api.App
 	running    map[string]bool
+	ineligible map[string]bool
 	launched   []string
 	forced     []string
 	quitAsked  int
@@ -27,6 +28,17 @@ func (f *fakeApps) Running(paths []string) ([]string, error) {
 	for _, path := range paths {
 		if f.running[path] {
 			out = append(out, path)
+		}
+	}
+	return out, nil
+}
+
+// ForceQuittable lists the running apps the test did not mark as ineligible, as the host's eligibility would.
+func (f *fakeApps) ForceQuittable() ([]api.App, error) {
+	var out []api.App
+	for _, app := range f.list {
+		if f.running[app.Path] && !f.ineligible[app.Path] {
+			out = append(out, app)
 		}
 	}
 	return out, nil

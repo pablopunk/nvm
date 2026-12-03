@@ -15,9 +15,11 @@ type SearchData struct {
 	HideInput bool
 	// Back makes the icon a button that goes back a level.
 	Back bool
-	// Placeholder, Query and Input are the input's hint, text and focus handle.
+	// Placeholder, Query and Input are the input's hint, text and focus handle. Buffer, when set, is the text in place
+	// of Query: the caller can replace it at once, and the input edits the new text with the next key.
 	Placeholder string
 	Query       *string
+	Buffer      *ui.TextBuffer
 	Input       *ui.Handle
 	// AIHint shows the "Tab to ask AI" chip beside the input.
 	AIHint bool
@@ -54,13 +56,13 @@ func SearchRow(c *ui.Context, d SearchData) SearchEvents {
 			ui.Text(c, d.Title).FontSize(21).TextColor(k.Strong).Grow(1).SingleLine()
 			return
 		}
-		in := ui.TextInputBase(c.Key("search-input"), d.Query).Bind(d.Input).Grow(1).FontSize(21).TextColor(k.Strong).
+		in := searchInput(c.Key("search-input"), d).Bind(d.Input).Grow(1).FontSize(21).TextColor(k.Strong).
 			Placeholder(d.Placeholder).PlaceholderColor(k.Faint).Label("Search")
 		if d.Concealed {
 			in = in.Password()
 		}
 		if d.CaretAtEnd {
-			end := utf8.RuneCountInString(*d.Query)
+			end := searchTextLength(d)
 			in = in.SetTextSelection(end, end)
 		}
 		if d.OnKey != nil {
@@ -76,4 +78,20 @@ func SearchRow(c *ui.Context, d SearchData) SearchEvents {
 		}
 	})
 	return events
+}
+
+// searchInput is the field's input over the caller's buffer, or over its string.
+func searchInput(c *ui.Context, d SearchData) ui.Element {
+	if d.Buffer != nil {
+		return ui.TextInputBufferBase(c, d.Buffer)
+	}
+	return ui.TextInputBase(c, d.Query)
+}
+
+// searchTextLength is the field's text length in runes.
+func searchTextLength(d SearchData) int {
+	if d.Buffer != nil {
+		return d.Buffer.Len()
+	}
+	return utf8.RuneCountInString(*d.Query)
 }

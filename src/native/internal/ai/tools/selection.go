@@ -84,7 +84,7 @@ func (s selectionTools) readFrom(summon selection.Summon) agent.RunFunc {
 		}
 		app := summon.DisplayName()
 		if text == "" {
-			return agent.Result{Text: "No text is selected in " + app + ".", Outcome: "No selected text"}, nil
+			return agent.Result{Text: agent.UntrustedContent("No text is selected", sourceBody(app, "")), Outcome: "No selected text"}, nil
 		}
 		clipped, cut := clipRunes(text, maxSelectionRunes)
 		note := ""
@@ -92,7 +92,7 @@ func (s selectionTools) readFrom(summon selection.Summon) agent.RunFunc {
 			note = fmt.Sprintf(" (cut to the first %d characters)", maxSelectionRunes)
 		}
 		return agent.Result{
-			Text:    "Text selected in " + app + note + ":\n" + clipped,
+			Text:    agent.UntrustedContent("Selected text"+note, sourceBody(app, clipped)),
 			Outcome: fmt.Sprintf("Read %d characters from %s", utf8.RuneCountInString(text), app),
 		}, nil
 	}

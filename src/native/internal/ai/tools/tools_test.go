@@ -243,7 +243,7 @@ func TestClipboardTools(t *testing.T) {
 		t.Fatal(err)
 	}
 	result, err := r.run("read_clipboard", `{}`)
-	if err != nil || result.Text != "Text on the clipboard:\nhello" || result.Outcome != "Read 5 characters" {
+	if err != nil || result.Text != agent.UntrustedContent("Text on the clipboard", "hello") || result.Outcome != "Read 5 characters" {
 		t.Fatalf("read after copy = %+v, %v", result, err)
 	}
 }

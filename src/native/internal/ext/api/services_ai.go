@@ -170,6 +170,10 @@ type ChatAction struct {
 	Index   int         `json:"index,omitempty"`
 	// Replace, on a New, shows the new chat in place of the page the action runs from.
 	Replace bool `json:"replace,omitempty"`
+	// TypedByUser is host-only: the palette sets it on the New or Continue that carries the text the human typed into
+	// the built-in chat composer, and only such a turn, or one the palette's own Ask AI starts, may ask the user about a
+	// desktop effect. No extension can set it.
+	TypedByUser bool `json:"-"`
 }
 
 // BuilderAction is the payload of an ActionBuilder. ChatID names a builder chat, Prompt starts or seeds one, and

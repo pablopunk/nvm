@@ -20,11 +20,10 @@ func (f ScriptFailure) Error() string {
 	return fmt.Sprintf("script exited with %d", f.ExitCode)
 }
 
-// lifecycleScriptTimeout bounds one AppleScript or killall run. The quit request waits its grace period on top.
+// lifecycleScriptTimeout bounds one AppleScript or kill run. The quit request waits its grace period on top.
 const (
 	lifecycleScriptTimeout = 10 * time.Second
 	osascriptBinary        = "/usr/bin/osascript"
-	killallBinary          = "/usr/bin/killall"
 	quitPollInterval       = 250 * time.Millisecond
 )
 
@@ -84,14 +83,6 @@ func (s *Services) QuitApp(app App) (QuitOutcome, error) {
 		return s.quitMacApp(app)
 	}
 	return s.Quitter.Quit(s.ProcessNames(app))
-}
-
-// ForceQuitApp ends app at once, without asking it.
-func (s *Services) ForceQuitApp(app App) (QuitOutcome, error) {
-	if s.platform == "darwin" {
-		return s.forceQuitMacApp(app)
-	}
-	return s.Quitter.ForceQuit(s.ProcessNames(app))
 }
 
 // QuitAllApps asks every running app but Nevermind and the desktop's own apps to quit. It returns the apps it asked.
@@ -168,22 +159,6 @@ func (s *Services) waitMacAppGone(app App) bool {
 		}
 	}
 	return false
-}
-
-func (s *Services) forceQuitMacApp(app App) (QuitOutcome, error) {
-	running, err := runningMacApp(s.ports.Helper, app.Path)
-	if err != nil || !running {
-		return QuitOutcome{}, err
-	}
-	for _, name := range s.ProcessNames(app) {
-		ctx, cancel := context.WithTimeout(context.Background(), lifecycleScriptTimeout)
-		result, err := s.ports.Helper.Run(ctx, killallBinary, []string{"-KILL", name}, nil)
-		cancel()
-		if err == nil && result.ExitCode == 0 {
-			return QuitOutcome{Found: 1, Killed: 1}, nil
-		}
-	}
-	return QuitOutcome{Found: 1, Failed: 1}, fmt.Errorf("could not force quit %s", app.Name)
 }
 
 // runMacScript runs an AppleScript with the arguments as its argv, and returns what it printed. A script that exits
