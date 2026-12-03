@@ -11,8 +11,8 @@ func TestBrandBoltSwitchesToTheSmallBoltBelowItsSmallestSize(t *testing.T) {
 	}
 }
 
-func TestFullBrandBoltHasThirtySixDots(t *testing.T) {
-	if got := bytes.Count(dotBoltSource, []byte("M")); got != 36 {
-		t.Fatalf("dots = %d, want 36", got)
+func TestFullBrandBoltHasThirtyEightDots(t *testing.T) {
+	if got := bytes.Count(dotBoltSource, []byte("M")); got != 38 {
+		t.Fatalf("dots = %d, want 38", got)
 	}
 }

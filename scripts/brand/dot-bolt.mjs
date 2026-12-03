@@ -1,64 +1,50 @@
 /** The dot bolt's geometry. docs/branding.md holds the measurements; every drawn bolt comes from here. */
+import { shapeDots } from './dot-fill.mjs';
 
-const PITCH = 3;
 const DOT = 2.5;
-const GAP = PITCH - DOT;
-const SLANT = 2;
-const SMALLEST_PARTIAL_DOT = 0.9;
+/** How far each edge moves sideways per unit down, measured on the glass bolt. */
+const LEFT_EDGE = 22 / 34;
+const RIGHT_EDGES = 19 / 21;
+const TAIL_EDGE = 5 / 22;
+/** Where the glass bolt's outline turns, as shares of its height. */
+const NOTCH = 25 / 65;
+const SHOULDER = 39 / 65;
+const TOP_WIDTH = 0.432;
+const TAIL_START = 20.5 / 65;
+/** The glass tip is rounded; here it is wide enough for one whole dot. */
+const TIP_WIDTH = 1.75;
 
-function fillRow(left, width, y) {
-  const whole = Math.floor((width + GAP + 0.01) / PITCH);
-  const rest = width - whole * PITCH;
-  const partial = rest >= SMALLEST_PARTIAL_DOT;
-  // Spare width too small for a dot goes on the left, so the right edge stays exact.
-  const shift = partial ? 0 : Math.max(0, width - (whole * PITCH - GAP));
-  const dots = Array.from({ length: whole }, function wholeDot(_, index) {
-    return { x: left + shift + DOT / 2 + index * PITCH, y, r: DOT / 2 };
-  });
-  if (partial) dots.push({ x: left + width - rest / 2, y, r: rest / 2 });
-  return dots;
+function boltOutline(box) {
+  const height = box - DOT;
+  const notch = NOTCH * height;
+  const shoulder = SHOULDER * height;
+  const shoulderLeft = -LEFT_EDGE * shoulder;
+  const tailLeft = shoulderLeft + TAIL_START * height;
+  const tip = tailLeft - TAIL_EDGE * (height - shoulder);
+  const corners = [
+    [0, 0],
+    [TOP_WIDTH * height, 0],
+    [TOP_WIDTH * height - RIGHT_EDGES * notch, notch],
+    [tip + TIP_WIDTH + RIGHT_EDGES * (height - notch), notch],
+    [tip + TIP_WIDTH, height],
+    [tip, height],
+    [tailLeft, shoulder],
+    [shoulderLeft, shoulder],
+  ];
+  const xs = corners.map(([x]) => x);
+  const shift = (box - Math.min(...xs) - Math.max(...xs)) / 2;
+  return corners.map(([x, y]) => ({ x: x + shift, y: y + DOT / 2 }));
 }
 
-function rowWidth(count) {
-  return count * PITCH - GAP;
+function buildBolt(box) {
+  const grid = { pitch: 3, slant: -3 * LEFT_EDGE, x: 0, y: DOT };
+  return { box, dots: shapeDots({ grid }, boltOutline(box), DOT / 2) };
 }
 
-function buildBolt({ box, left, upper, middle, tail }) {
-  const rows = upper.rows + middle.rows + tail.rows;
-  const top = (box - (rows * PITCH - GAP)) / 2 + DOT / 2;
-  const dots = [];
-  for (let row = 0; row < rows; row++) {
-    const y = top + row * PITCH;
-    const bodyLeft = left - SLANT * row;
-    if (row < upper.rows) {
-      dots.push(...fillRow(bodyLeft, rowWidth(upper.dots), y));
-    } else if (row < upper.rows + middle.rows) {
-      dots.push(...fillRow(bodyLeft, rowWidth(middle.dots), y));
-    } else {
-      const step = row - upper.rows - middle.rows;
-      const width = tail.width - tail.taper * step;
-      dots.push(...fillRow(bodyLeft + rowWidth(middle.dots) - width, width, y));
-    }
-  }
-  return { box, dots };
-}
+export const dotBolt = buildBolt(32);
 
-export const dotBolt = buildBolt({
-  box: 32,
-  left: 15.25,
-  upper: { rows: 4, dots: 4 },
-  middle: { rows: 2, dots: 6 },
-  tail: { rows: 4, width: 7.1, taper: 1.4 },
-});
-
-/** The bolt for sizes where the full grid blurs: the same slant and proportions with fewer, larger dots. */
-export const smallDotBolt = buildBolt({
-  box: 26,
-  left: 12.75,
-  upper: { rows: 3, dots: 3 },
-  middle: { rows: 2, dots: 5 },
-  tail: { rows: 3, width: 5.5, taper: 1.4 },
-});
+/** The bolt for sizes where the full grid blurs: the same outline with fewer, larger dots. */
+export const smallDotBolt = buildBolt(26);
 
 function round(value) {
   return Number(value.toFixed(3));

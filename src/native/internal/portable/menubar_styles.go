@@ -16,6 +16,7 @@ var MenuBarStyles = []MenuBarStyle{
 	{Value: "bolt-outline", Title: "Bolt Outline"},
 	{Value: "emoji", Title: "Emoji ⚡"},
 	{Value: "app-icon", Title: "App Icon"},
+	{Value: "gold-dot-bolt", Title: "Gold Dot Bolt"},
 	{Value: "gold-outline", Title: "Gold Bolt Outline"},
 	{Value: "gold-filled", Title: "Gold Bolt"},
 	{Value: "gold-glossy", Title: "Glossy Gold Bolt"},

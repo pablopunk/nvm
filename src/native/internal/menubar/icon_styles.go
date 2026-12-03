@@ -30,6 +30,7 @@ var iconStyles = []iconStyle{
 	{value: "bolt-outline", glyph: "bolt-outline", template: true},
 	{value: "emoji", glyph: "emoji", emojiTitle: true},
 	{value: "app-icon", glyph: "app-icon"},
+	{value: "gold-dot-bolt", glyph: "gold-dot-bolt"},
 	{value: "gold-outline", glyph: "gold-outline"},
 	{value: "gold-filled", glyph: "gold-filled"},
 	{value: "gold-glossy", glyph: "gold-glossy"},
