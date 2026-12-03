@@ -66,7 +66,7 @@ func launchInvocation(command api.Command, run jobs.Run) api.Invocation {
 			Event:        eventOf(run.Reason, event),
 			Files:        fileRefs(paths),
 			ChangedPaths: paths,
-			Apps:         launchApps(run.Payload),
+			AppEvents:    launchApps(run.Payload),
 			Reason:       publicReason(run.Reason, event),
 			StartedAtMs:  run.StartedAt.UnixMilli(),
 		},

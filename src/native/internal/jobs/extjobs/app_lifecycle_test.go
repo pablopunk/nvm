@@ -100,7 +100,7 @@ func TestABurstOfLaunchesRunsTheCommandOnceWithEveryApp(t *testing.T) {
 		t.Fatalf("launch = %+v", launch)
 	}
 	var ids []string
-	for _, app := range launch.Apps {
+	for _, app := range launch.AppEvents {
 		if app.Kind != api.AppEventLaunched || app.Handle == "" {
 			t.Fatalf("app = %+v", app)
 		}
@@ -206,20 +206,20 @@ func TestAppEventsCrossTheExtensionBoundaryWithoutAPath(t *testing.T) {
 	adapter := New(context.Background(), Config{})
 	adapter.now = func() time.Time { return time.UnixMilli(1700) }
 	event, _ := adapter.publicAppEvent(platform.AppLifecycleEvent{Kind: platform.AppLaunched, App: platform.WindowApp{PID: 7, BundleID: "com.apple.Notes", Name: "Notes"}})
-	data, err := json.Marshal(api.Invocation{Launch: api.LaunchContext{Apps: []api.AppEvent{event}}})
+	data, err := json.Marshal(api.Invocation{Launch: api.LaunchContext{AppEvents: []api.AppEvent{event}}})
 	if err != nil {
 		t.Fatal(err)
 	}
 	var wire struct {
 		Launch struct {
-			Apps []map[string]any `json:"apps"`
+			AppEvents []map[string]any `json:"appEvents"`
 		} `json:"launch"`
 	}
-	if err := json.Unmarshal(data, &wire); err != nil || len(wire.Launch.Apps) != 1 {
+	if err := json.Unmarshal(data, &wire); err != nil || len(wire.Launch.AppEvents) != 1 {
 		t.Fatalf("wire = %s, %v", data, err)
 	}
 	var keys []string
-	for key := range wire.Launch.Apps[0] {
+	for key := range wire.Launch.AppEvents[0] {
 		keys = append(keys, key)
 	}
 	slices.Sort(keys)
@@ -227,8 +227,8 @@ func TestAppEventsCrossTheExtensionBoundaryWithoutAPath(t *testing.T) {
 		t.Fatalf("app event keys = %v", keys)
 	}
 	var back api.Invocation
-	if err := json.Unmarshal(data, &back); err != nil || back.Launch.Apps[0] != event {
-		t.Fatalf("round trip = %+v, %v", back.Launch.Apps, err)
+	if err := json.Unmarshal(data, &back); err != nil || back.Launch.AppEvents[0] != event {
+		t.Fatalf("round trip = %+v, %v", back.Launch.AppEvents, err)
 	}
 }
 
@@ -263,7 +263,7 @@ func TestLaunchesAndQuitsReachABusyCommandInTheOrderTheyHappened(t *testing.T) {
 
 	r.nextInvocation()
 	var order []string
-	for _, app := range r.nextInvocation().Launch.Apps {
+	for _, app := range r.nextInvocation().Launch.AppEvents {
 		order = append(order, string(app.Kind)+":"+app.ID)
 	}
 	if !slices.Equal(order, []string{"launched:launched-second", "terminated:first"}) {

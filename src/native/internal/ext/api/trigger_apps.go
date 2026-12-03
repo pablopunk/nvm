@@ -8,7 +8,7 @@ const (
 	AppEventTerminated AppEventKind = "terminated"
 )
 
-// MaxLaunchApps bounds Launch.Apps. A burst with more events keeps the newest.
+// MaxLaunchApps bounds Launch.AppEvents. A burst with more events keeps the newest.
 const MaxLaunchApps = 50
 
 // AppEvent is one app process that started or quit (app.launched, app.terminated), regular, background or menu-bar.
