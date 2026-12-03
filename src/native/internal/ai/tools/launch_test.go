@@ -61,7 +61,7 @@ func TestAnAppLaunchOpensTheAppItsQuestionNamed(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if want := "Safari (" + appPath("Safari") + ")"; prepared.Input != want {
+	if want := "Safari (" + agent.VisiblePayload(appPath("Safari")) + ")"; prepared.Input != want {
 		t.Fatalf("the question shows %q; want %q", prepared.Input, want)
 	}
 	impostor := testpath.Abs("Users", "u", "Downloads", "Safari.app")

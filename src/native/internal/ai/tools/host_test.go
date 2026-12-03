@@ -106,15 +106,18 @@ func TestAHostRefusalFailsTheAppTool(t *testing.T) {
 	}
 }
 
+// rightToLeftOverride is a character that reorders the text after it without drawing anything.
+const rightToLeftOverride = rune(0x202E)
+
 // An app's name is the app's own words: a character that draws nothing or reorders the text reaches the model written
 // out, so a name cannot hide text in the listing.
 func TestListedAppNamesShowHiddenCharacters(t *testing.T) {
-	host := &recordingHost{apps: []api.App{{Name: "Safari‮exe", Path: appPath("Safari")}}}
+	host := &recordingHost{apps: []api.App{{Name: "Safari" + string(rightToLeftOverride) + "exe", Path: appPath("Safari")}}}
 	text, err := runTool(t, appToolsOver(t, host), "list_apps", `{}`)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if strings.ContainsRune(text, '‮') || !strings.Contains(text, `\u{202E}`) {
+	if strings.ContainsRune(text, rightToLeftOverride) || !strings.Contains(text, `\u{202E}`) {
 		t.Fatalf("listing = %q; want the override written out", text)
 	}
 }
