@@ -149,3 +149,13 @@ func TestKeyPressApartFromRepeatIsOmittedOnX11(t *testing.T) {
 		}
 	}
 }
+
+// TestForceQuitIsOfferedOnlyWhereProcessesTieToApps keeps force quit on macOS, whose app instances are exact, and off
+// Linux, where nothing ties a process to its app for certain.
+func TestForceQuitIsOfferedOnlyWhereProcessesTieToApps(t *testing.T) {
+	mac := capabilitiesFor("darwin", environment(map[string]string{}), allLinuxToolsInstalled)
+	linux := capabilitiesFor("linux", environment(map[string]string{"XDG_SESSION_TYPE": "x11", "DISPLAY": ":0"}), allLinuxToolsInstalled)
+	if !mac.Supported(platform.CapabilityAppForceQuit) || linux.Supported(platform.CapabilityAppForceQuit) {
+		t.Fatal("force quit must be offered on macOS and omitted on Linux")
+	}
+}

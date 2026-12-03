@@ -24,6 +24,10 @@ func (fixedApps) AppInstances(app appfeature.App) ([]appfeature.Instance, error)
 	return []appfeature.Instance{{PID: 42, Executable: app.Path + "/Contents/MacOS/Notes", Started: "t0"}}, nil
 }
 
+func (fixedApps) ForceQuittableApps(list []appfeature.App) ([]appfeature.App, error) {
+	return list, nil
+}
+
 func (fixedApps) ForceQuitInstances(instances []appfeature.Instance) (appfeature.QuitOutcome, error) {
 	return appfeature.QuitOutcome{Found: len(instances), Killed: len(instances)}, nil
 }

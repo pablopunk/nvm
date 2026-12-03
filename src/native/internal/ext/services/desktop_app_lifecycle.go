@@ -23,7 +23,9 @@ type AppLifecycle interface {
 	RunningApps(list []appfeature.App) ([]appfeature.App, error)
 	QuitApp(app appfeature.App) (appfeature.QuitOutcome, error)
 	// AppInstances lists the live processes of app, and ForceQuitInstances ends exactly those that still run.
+	// ForceQuittableApps keeps the apps of list that have one, read from the same snapshot.
 	AppInstances(app appfeature.App) ([]appfeature.Instance, error)
+	ForceQuittableApps(list []appfeature.App) ([]appfeature.App, error)
 	ForceQuitInstances(instances []appfeature.Instance) (appfeature.QuitOutcome, error)
 	QuitAllApps() ([]appfeature.App, error)
 	HideApp(app appfeature.App) error
@@ -61,11 +63,11 @@ func (h *Handler) quitApp(ctx context.Context, raw json.RawMessage, force bool) 
 	if err := decodeArgs(raw, &args); err != nil {
 		return api.QuitResult{}, err
 	}
-	action := "quit"
+	action, capability := "quit", platform.CapabilityAppQuit
 	if force {
-		action = "force quit"
+		action, capability = "force quit", platform.CapabilityAppForceQuit
 	}
-	lifecycle, err := h.lifecycle(platform.CapabilityAppQuit, action)
+	lifecycle, err := h.lifecycle(capability, action)
 	if err != nil {
 		return api.QuitResult{}, err
 	}

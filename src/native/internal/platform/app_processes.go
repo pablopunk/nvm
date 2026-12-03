@@ -5,12 +5,14 @@ import (
 	"strconv"
 )
 
-// AppProcess is one live process of an app, identified well enough that a later process reusing its ID is never taken
-// for it: its process ID, the program it runs and when it started, in the system's own units.
+// AppProcess is one running instance of an app, identified well enough that a later process reusing its ID is never
+// taken for it: its process ID, the program it runs and when it started, in the system's own units. AppPath is the
+// installed app it runs from, such as a macOS bundle.
 type AppProcess struct {
 	PID        int
 	Executable string
 	Started    string
+	AppPath    string
 }
 
 // Key is the process's identity as one string.
@@ -21,22 +23,16 @@ func (p AppProcess) Key() string {
 // Complete reports whether the process carries every identity field. A process missing one cannot be checked again,
 // so it is never offered for a force quit.
 func (p AppProcess) Complete() bool {
-	return p.PID > 1 && p.Executable != "" && p.Started != ""
+	return p.PID > 1 && p.Executable != "" && p.Started != "" && p.AppPath != ""
 }
 
-// AppTarget names an installed app: its bundle or desktop entry path, and on Linux its desktop file ID, which names the
-// launch scope the desktop starts the app in.
-type AppTarget struct {
-	Path      string
-	DesktopID string
-}
-
-// AppProcesses is the intent "force quit exactly the app processes the user saw". Instances lists an app's live
-// processes; ForceQuit ends one of them only while it is still that process, checked through a handle that keeps its ID
-// from being reused before the signal. A system without such a handle answers ErrUnsupported, and force quit is then
-// unavailable rather than signalling a number.
+// AppProcesses is the intent "force quit exactly the app processes the user saw". Running is the one snapshot of every
+// app instance the system can attribute to an installed app, Nevermind left out; the Force Quit list and each force
+// quit read it. ForceQuit ends one instance only while it is still that instance, checked through the system's own
+// handle on it. A system that cannot attribute processes to apps positively answers ErrUnsupported, and force quit is
+// then unavailable there rather than guessed.
 type AppProcesses interface {
-	Instances(ctx context.Context, app AppTarget) ([]AppProcess, error)
-	// ForceQuit ends process at once. A process that ended or is no longer the same one answers ErrNotFound.
+	Running(ctx context.Context) ([]AppProcess, error)
+	// ForceQuit ends process at once. An instance that ended or is no longer the same one answers ErrNotFound.
 	ForceQuit(ctx context.Context, process AppProcess) error
 }

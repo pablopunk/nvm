@@ -41,7 +41,7 @@ func (p *Palette) prepareShow() {
 		p.win.SetPosition(x, y)
 	}
 	p.phIndex++
-	p.query = ""
+	p.clearQuery()
 	p.resetActionMenu()
 	p.shownView = nil
 	p.resetRootHistory()
@@ -178,7 +178,7 @@ func (p *Palette) push(v *View) {
 	covered := p.cur()
 	p.stack = append(p.stack, v)
 	p.pushes++
-	p.query = ""
+	p.clearQuery()
 	p.resetActionMenu()
 	p.syncActive(covered)
 	p.syncPresentation()
@@ -267,7 +267,7 @@ func (p *Palette) popOne() {
 	p.navigation.advance()
 	p.leave(p.cur())
 	p.stack = p.stack[:len(p.stack)-1]
-	p.query = ""
+	p.clearQuery()
 	p.resetActionMenu()
 	p.syncActive(nil)
 	p.syncPresentation()

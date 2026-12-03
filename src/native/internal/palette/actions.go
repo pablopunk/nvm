@@ -202,7 +202,7 @@ func (p *Palette) onEnter() {
 		if v.OnSubmit != nil {
 			q := strings.TrimSpace(p.query)
 			if !v.KeepQuery {
-				p.query = ""
+				p.clearQuery()
 			}
 			v.OnSubmit(q)
 		}

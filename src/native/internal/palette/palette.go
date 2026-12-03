@@ -239,6 +239,14 @@ func (p *Palette) replaceQuery(q string) {
 	p.caretToEnd = true
 }
 
+// clearQuery empties the search field and forgets where its text came from, as navigation and reopening do, so text
+// the human types next is theirs whatever the palette placed there before.
+func (p *Palette) clearQuery() {
+	p.query = ""
+	p.placedQuery = ""
+	p.draftPlacedQuery = ""
+}
+
 // queryTypedByHuman reports whether the search field holds text the human typed or edited, not text the palette put
 // there and the human left as it was.
 func (p *Palette) queryTypedByHuman() bool {

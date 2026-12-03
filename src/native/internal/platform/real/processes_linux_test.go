@@ -55,14 +55,3 @@ func writeProcEntry(t *testing.T, root, name, comm, statm string) {
 		t.Fatal(err)
 	}
 }
-
-func TestProcessStartTicksCountsFieldsAfterTheNamesLastParenthesis(t *testing.T) {
-	dir := t.TempDir()
-	stat := "404 (odd ) name) S 1 404 404 0 -1 4194304 10 0 0 0 5 2 0 0 20 0 1 0 987654 1000 25\n"
-	if err := os.WriteFile(filepath.Join(dir, "stat"), []byte(stat), 0o644); err != nil {
-		t.Fatal(err)
-	}
-	if got := processStartTicks(dir); got != "987654" {
-		t.Fatalf("start ticks = %q, want 987654", got)
-	}
-}

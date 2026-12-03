@@ -56,6 +56,10 @@ func (p *Palette) stepRootHistory(up, down bool) bool {
 		return ok
 	case down && h.Navigating():
 		recalled, _ := h.Newer()
+		if !h.Navigating() {
+			p.restoreDraftQuery(recalled)
+			return true
+		}
 		p.recallQuery(recalled)
 		return true
 	}
@@ -70,9 +74,15 @@ func (p *Palette) restoreRootDraft() bool {
 		return false
 	}
 	typed, _ := h.Restore()
-	p.recallQuery(typed)
-	p.placedQuery = p.draftPlacedQuery
+	p.restoreDraftQuery(typed)
 	return true
+}
+
+// restoreDraftQuery puts back the text the field held before a history walk, with the provenance it had: the human's
+// own text stays theirs. ArrowDown past the newest query and Escape both end a walk here.
+func (p *Palette) restoreDraftQuery(draft string) {
+	p.recallQuery(draft)
+	p.placedQuery = p.draftPlacedQuery
 }
 
 // recallQuery puts a query on the search field and searches it.

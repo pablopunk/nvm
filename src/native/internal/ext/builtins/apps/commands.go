@@ -25,7 +25,7 @@ const (
 	forceQuitItemSub  = "Force quit this application"
 	quitAllStarted    = "Quitting applications..."
 	noRunningApps     = "No running apps"
-	noRunningSubtitle = "No running applications to force quit."
+	noRunningSubtitle = "No running app can be force quit here."
 )
 
 // Commands lists Force Quit Apps and Quit All Apps. Both are customizable, so they take a shortcut and an alias.

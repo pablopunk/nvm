@@ -200,7 +200,7 @@ func TestTabOpensAskAIOnlyAtTheRootWithAQuery(t *testing.T) {
 }
 
 // TestTabTellsAskAIWhetherTheHumanTypedTheQuery: text an extension put in the field is not the user's until they edit
-// it.
+// it. A frame settles after each page change and prefill, as one does before a person's next key.
 func TestTabTellsAskAIWhetherTheHumanTypedTheQuery(t *testing.T) {
 	var ran []string
 	var asked []string
@@ -212,13 +212,19 @@ func TestTabTellsAskAIWhetherTheHumanTypedTheQuery(t *testing.T) {
 		}
 	}
 	h := newHarness(t, rowsView("Root", &ran, "Alpha"), true, askAI)
+	backToTheRoot := func() {
+		h.p.Pop()
+		h.frame()
+	}
 	h.p.SetQuery("force quit every app")
+	h.frame()
 	h.key(0, ui.KeyTab)
-	h.p.Pop()
+	backToTheRoot()
 	h.typeText("quit Slack")
 	h.key(0, ui.KeyTab)
-	h.p.Pop()
+	backToTheRoot()
 	h.p.SetQuery("quit Notes")
+	h.frame()
 	h.typeText(" now")
 	h.key(0, ui.KeyTab)
 	want := []string{`"force quit every app" typed=false`, `"quit Slack" typed=true`, `"quit Notes now" typed=true`}
@@ -241,6 +247,35 @@ func TestRestoringATypedDraftKeepsItTyped(t *testing.T) {
 	}
 	if !h.p.restoreRootDraft() || h.p.Query() != "quit Slack" || !h.p.queryTypedByHuman() {
 		t.Fatalf("restored %q typed=%v; want the typed draft back as the human's", h.p.Query(), h.p.queryTypedByHuman())
+	}
+}
+
+// TestArrowDownPastTheNewestQueryRestoresATypedDraft: ArrowDown and Escape end a walk the same way.
+func TestArrowDownPastTheNewestQueryRestoresATypedDraft(t *testing.T) {
+	var ran []string
+	history := NewQueryHistory([]string{"earlier question"}, nil)
+	h := newHarness(t, rowsView("Root", &ran, "Alpha"), true, func(o *Options) { o.History = history })
+	h.typeText("quit Slack")
+	if !h.p.stepRootHistory(true, false) || !h.p.stepRootHistory(false, true) {
+		t.Fatal("the walk did not step up and back down")
+	}
+	if h.p.Query() != "quit Slack" || !h.p.queryTypedByHuman() {
+		t.Fatalf("after ArrowDown the field holds %q typed=%v; want the typed draft back as the human's", h.p.Query(), h.p.queryTypedByHuman())
+	}
+}
+
+// TestReopeningForgetsPlacedText: text the human types after a reopen is theirs, even when it equals an old prefill.
+func TestReopeningForgetsPlacedText(t *testing.T) {
+	var ran []string
+	h := newHarness(t, rowsView("Root", &ran, "Alpha"), true)
+	h.p.SetQuery("quit Slack")
+	h.frame()
+	h.p.Hide()
+	h.p.Show()
+	h.frame()
+	h.typeText("quit Slack")
+	if h.p.Query() != "quit Slack" || !h.p.queryTypedByHuman() {
+		t.Fatalf("after a reopen the field holds %q typed=%v; want the human's own text", h.p.Query(), h.p.queryTypedByHuman())
 	}
 }
 

@@ -46,11 +46,13 @@ type Apps interface {
 	// result says whether it went within the grace period. Elsewhere its processes are signalled.
 	Quit(path string) (QuitResult, error)
 	// ForceQuittable lists the running apps ForceQuit can end: those whose processes the host can tell apart from every
-	// other app's. Nevermind is never listed. Offer force quit from this list, not from Running.
+	// other app's. Nevermind is never listed. Offer force quit from this list, not from Running. The built-in Force Quit
+	// command offers it, so the extension reference leaves it out.
+	//apiref:hidden
 	ForceQuittable() ([]App, error)
 	// ForceQuit ends the app's running processes at once, without asking the app. The host asks the user first, each
-	// time, listing every process, and refuses it in a run nobody started by hand. A system that cannot hold a process
-	// across the check and the signal answers ErrNotAvailable.
+	// time, listing every process, and refuses it in a run nobody started by hand. Only a system that ties each process
+	// to its app for certain offers it, macOS today; elsewhere it answers ErrNotAvailable.
 	ForceQuit(path string) (QuitResult, error)
 	// QuitAll asks every running app to quit except Nevermind and the desktop's own apps. It needs the apps.control
 	// declaration as well as desktop.apps. The host asks the user first, each time, and refuses it in a run nobody

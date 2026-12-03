@@ -51,7 +51,7 @@ func (s *swappingIndex) IndexedApps() []appfeature.App { return s.index }
 
 func effectHandler(t *testing.T, port AppLifecycle, confirm ConfirmFunc) *Handler {
 	t.Helper()
-	h, _, _ := lifecycleTestHandler(t, port, platform.CapabilityAppQuit, platform.CapabilityAppHide)
+	h, _, _ := lifecycleTestHandler(t, port, platform.CapabilityAppQuit, platform.CapabilityAppForceQuit, platform.CapabilityAppHide)
 	h.deps.Confirm = confirm
 	return h
 }
@@ -194,19 +194,37 @@ func TestForceQuitListsEveryProcessItCovers(t *testing.T) {
 	}
 }
 
-// TestForceQuittableListsOnlyRunningAppsWithIdentifiedProcesses: an app the host cannot identify a process of is left
-// out, so the picker never offers it.
-func TestForceQuittableListsOnlyRunningAppsWithIdentifiedProcesses(t *testing.T) {
-	port := &lifecycleRecorder{running: []appfeature.App{{Name: "Notes", Path: notesApp}}}
+// TestForceQuittableListsOnlyAppsWithIdentifiedProcesses: the list comes from the force quit snapshot, not the cached
+// running state, so an app the host cannot identify a process of is never offered.
+func TestForceQuittableListsOnlyAppsWithIdentifiedProcesses(t *testing.T) {
+	port := &lifecycleRecorder{}
 	h := effectHandler(t, port, answering(true, nil, &[]Question{}))
 	var eligible []api.App
 	mustDecode(t, mustOK(t, serve(t, h, protocol.ServiceDesktopApps, protocol.OpForceQuittable, nil)), &eligible)
-	if len(eligible) != 1 || eligible[0].Path != notesApp {
-		t.Fatalf("eligible = %+v; want Notes", eligible)
+	if len(eligible) != 1 || eligible[0].Path != notesApp || len(port.asked) != 0 {
+		t.Fatalf("eligible = %+v after %d running checks; want Notes, with no cached running check", eligible, len(port.asked))
 	}
 	port.instances = []appfeature.Instance{}
 	mustDecode(t, mustOK(t, serve(t, h, protocol.ServiceDesktopApps, protocol.OpForceQuittable, nil)), &eligible)
 	if len(eligible) != 0 {
 		t.Fatalf("eligible = %+v; want none when no process can be identified", eligible)
+	}
+}
+
+// TestForceQuitIsUnavailableWhereProcessesDoNotTieToApps: on a system without the capability, as Linux, the list is
+// empty and a force quit is refused before anything is asked or ended.
+func TestForceQuitIsUnavailableWhereProcessesDoNotTieToApps(t *testing.T) {
+	port := &lifecycleRecorder{}
+	var asked []Question
+	h, _, _ := lifecycleTestHandler(t, port, platform.CapabilityAppQuit)
+	h.deps.Confirm = answering(true, nil, &asked)
+	var eligible []api.App
+	mustDecode(t, mustOK(t, serveAsUser(t, h, protocol.ServiceDesktopApps, protocol.OpForceQuittable, nil)), &eligible)
+	if len(eligible) != 0 {
+		t.Fatalf("eligible = %+v; want none", eligible)
+	}
+	requireCode(t, serveAsUser(t, h, protocol.ServiceDesktopApps, protocol.OpForceQuit, protocol.PathArgs{Path: notesApp}), api.CodeUnavailable, "not available")
+	if len(asked) != 0 || len(port.forced) != 0 {
+		t.Fatalf("asked %+v, forced %v; want nothing", asked, port.forced)
 	}
 }

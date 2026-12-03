@@ -9,18 +9,19 @@ import (
 	"github.com/pablopunk/nvm/native/internal/platform"
 )
 
-// recordingAppProcesses answers Instances with a fixed list, records the target it was asked about and each force quit,
-// and answers ErrNotFound for processes listed as gone.
+// recordingAppProcesses answers Running with a fixed snapshot, counts the snapshots taken, records each force quit, and
+// answers ErrNotFound for instances listed as gone.
 type recordingAppProcesses struct {
-	instances []platform.AppProcess
+	running   []platform.AppProcess
+	err       error
+	snapshots int
 	gone      map[int]bool
-	asked     []platform.AppTarget
 	ended     []platform.AppProcess
 }
 
-func (r *recordingAppProcesses) Instances(_ context.Context, app platform.AppTarget) ([]platform.AppProcess, error) {
-	r.asked = append(r.asked, app)
-	return r.instances, nil
+func (r *recordingAppProcesses) Running(context.Context) ([]platform.AppProcess, error) {
+	r.snapshots++
+	return r.running, r.err
 }
 
 func (r *recordingAppProcesses) ForceQuit(_ context.Context, process platform.AppProcess) error {
@@ -31,47 +32,56 @@ func (r *recordingAppProcesses) ForceQuit(_ context.Context, process platform.Ap
 	return nil
 }
 
-func TestLinuxInstancesAskByTheDesktopFileID(t *testing.T) {
-	port := &recordingAppProcesses{instances: []platform.AppProcess{
-		{PID: 10, Executable: "/usr/bin/gnome-notes", Started: "500"},
-		{PID: 11, Executable: "/usr/bin/gnome-notes"},
-	}}
+var (
+	notesInstance = platform.AppProcess{PID: 10, Executable: "/Applications/Notes.app/Contents/MacOS/Notes", Started: "500", AppPath: "/Applications/Notes.app"}
+	mailInstance  = platform.AppProcess{PID: 11, Executable: "/Applications/Mail.app/Contents/MacOS/Mail", Started: "600", AppPath: "/Applications/Mail.app"}
+)
+
+func TestAppInstancesComeFromTheSnapshotByBundle(t *testing.T) {
+	incomplete := platform.AppProcess{PID: 12, Executable: notesInstance.Executable, AppPath: "/Applications/Notes.app"}
+	port := &recordingAppProcesses{running: []platform.AppProcess{notesInstance, mailInstance, incomplete}}
+	s := &Services{ports: platform.Ports{AppProcesses: port}, platform: "darwin"}
+	got, err := s.AppInstances(App{Name: "Notes", Path: "/applications/notes.app/"})
+	if err != nil || !slices.Equal(got, []Instance{notesInstance}) {
+		t.Fatalf("AppInstances = %+v, %v; want only the complete Notes instance", got, err)
+	}
+}
+
+// TestForceQuittableAppsReadOneSnapshot: the list comes from the same snapshot a force quit checks, taken once.
+func TestForceQuittableAppsReadOneSnapshot(t *testing.T) {
+	port := &recordingAppProcesses{running: []platform.AppProcess{notesInstance}}
+	s := &Services{ports: platform.Ports{AppProcesses: port}, platform: "darwin"}
+	list := []App{{Name: "Mail", Path: "/Applications/Mail.app"}, {Name: "Notes", Path: "/Applications/Notes.app"}}
+	got, err := s.ForceQuittableApps(list)
+	if err != nil || len(got) != 1 || got[0].Name != "Notes" || port.snapshots != 1 {
+		t.Fatalf("ForceQuittableApps = %+v, %v after %d snapshots; want Notes from one snapshot", got, err, port.snapshots)
+	}
+}
+
+// TestASystemWithoutAttributionHasNothingToForceQuit: Linux and Windows list no app and refuse every force quit.
+func TestASystemWithoutAttributionHasNothingToForceQuit(t *testing.T) {
+	port := &recordingAppProcesses{err: platform.ErrUnsupported}
 	s := &Services{ports: platform.Ports{AppProcesses: port}, platform: "linux"}
-	got, err := s.AppInstances(App{Name: "Notes", Path: "/usr/share/applications/org.gnome.Notes.desktop"})
-	if err != nil || len(got) != 1 || got[0].PID != 10 {
-		t.Fatalf("AppInstances = %+v, %v; want only the process with a full identity", got, err)
+	got, err := s.ForceQuittableApps([]App{{Name: "Notes", Path: "/usr/share/applications/org.gnome.Notes.desktop"}})
+	if err != nil || len(got) != 0 {
+		t.Fatalf("ForceQuittableApps = %+v, %v; want none", got, err)
 	}
-	if len(port.asked) != 1 || port.asked[0].DesktopID != "org.gnome.Notes" {
-		t.Fatalf("asked %+v; want the desktop file ID", port.asked)
-	}
-}
-
-func TestDesktopFileIDFollowsTheSpecification(t *testing.T) {
-	cases := map[string]string{
-		"/usr/share/applications/org.gnome.Notes.desktop":             "org.gnome.Notes",
-		"/home/a/.local/share/applications/kde4/kate.desktop":         "kde4-kate",
-		"/var/lib/flatpak/exports/share/applications/org.foo.desktop": "org.foo",
-		"/Applications/Notes.app":                                     "",
-		"/opt/notes/notes.desktop":                                    "",
-	}
-	for path, want := range cases {
-		if got := DesktopFileID(path); got != want {
-			t.Errorf("DesktopFileID(%q) = %q, want %q", path, got, want)
-		}
+	if _, err := s.AppInstances(App{Name: "Notes"}); !errors.Is(err, platform.ErrUnsupported) {
+		t.Fatalf("AppInstances = %v; want ErrUnsupported", err)
 	}
 }
 
-func TestForceQuitEndsEachApprovedProcessThroughThePort(t *testing.T) {
-	approved := []Instance{{PID: 10, Executable: "/usr/bin/notes", Started: "500"}, {PID: 11, Executable: "/usr/bin/notes", Started: "600"}}
+func TestForceQuitEndsEachApprovedInstanceThroughThePort(t *testing.T) {
+	approved := []Instance{notesInstance, mailInstance}
 	port := &recordingAppProcesses{gone: map[int]bool{11: true}}
-	s := &Services{ports: platform.Ports{AppProcesses: port}, platform: "linux"}
+	s := &Services{ports: platform.Ports{AppProcesses: port}, platform: "darwin"}
 	outcome, err := s.ForceQuitInstances(approved)
 	if err != nil || outcome != (QuitOutcome{Found: 2, Killed: 1}) || !slices.Equal(port.ended, approved[:1]) {
-		t.Fatalf("ForceQuitInstances = %+v, %v, ended %+v; want only PID 10 ended", outcome, err, port.ended)
+		t.Fatalf("ForceQuitInstances = %+v, %v, ended %+v; want only Notes ended", outcome, err, port.ended)
 	}
 }
 
-func TestForceQuitIsUnavailableWithoutAProcessHandle(t *testing.T) {
+func TestForceQuitIsUnavailableWithoutAProcessPort(t *testing.T) {
 	s := &Services{platform: "windows"}
 	if _, err := s.AppInstances(App{Name: "Notes"}); !errors.Is(err, platform.ErrUnsupported) {
 		t.Fatalf("AppInstances = %v; want ErrUnsupported", err)

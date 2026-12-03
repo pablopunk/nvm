@@ -78,6 +78,17 @@ func (r *lifecycleRecorder) AppInstances(app appfeature.App) ([]appfeature.Insta
 	return []appfeature.Instance{{PID: 42, Executable: app.Path + "/Contents/MacOS/" + app.Name, Started: "t0"}}, nil
 }
 
+// ForceQuittableApps keeps the apps AppInstances answers a process for.
+func (r *lifecycleRecorder) ForceQuittableApps(list []appfeature.App) ([]appfeature.App, error) {
+	out := []appfeature.App{}
+	for _, app := range list {
+		if instances, err := r.AppInstances(app); err == nil && len(instances) > 0 {
+			out = append(out, app)
+		}
+	}
+	return out, nil
+}
+
 func (r *lifecycleRecorder) ForceQuitInstances(instances []appfeature.Instance) (appfeature.QuitOutcome, error) {
 	for _, instance := range instances {
 		r.forced = append(r.forced, instance.Executable)
@@ -159,7 +170,7 @@ func TestLifecycleIsRefusedWithoutItsCapability(t *testing.T) {
 // TestQuitAndForceQuitReportTheOutcome maps the host's quit outcome to the result an extension reads.
 func TestQuitAndForceQuitReportTheOutcome(t *testing.T) {
 	port := &lifecycleRecorder{outcome: appfeature.QuitOutcome{Found: 1, Terminated: 1}}
-	h, _, _ := lifecycleTestHandler(t, port, platform.CapabilityAppQuit)
+	h, _, _ := lifecycleTestHandler(t, port, platform.CapabilityAppQuit, platform.CapabilityAppForceQuit)
 	var quit api.QuitResult
 	mustDecode(t, mustOK(t, serve(t, h, protocol.ServiceDesktopApps, protocol.OpQuit, protocol.PathArgs{Path: notesApp})), &quit)
 	if quit != (api.QuitResult{WasRunning: true, Quit: true}) {
@@ -241,7 +252,7 @@ func TestScriptFailureReachesTheHUDAndTheLog(t *testing.T) {
 // TestOtherLifecycleFailureReachesTheHUDAndTheLog: a failure that is not a script still shows its message and is logged.
 func TestOtherLifecycleFailureReachesTheHUDAndTheLog(t *testing.T) {
 	port := &lifecycleRecorder{err: errors.New("could not force quit Notes")}
-	h, notices, logged := lifecycleTestHandler(t, port, platform.CapabilityAppQuit)
+	h, notices, logged := lifecycleTestHandler(t, port, platform.CapabilityAppQuit, platform.CapabilityAppForceQuit)
 	var asked []Question
 	h.deps.Confirm = answering(true, nil, &asked)
 	_, err := h.quitApp(userRunContext(), mustRaw(t, protocol.PathArgs{Path: notesApp}), true)

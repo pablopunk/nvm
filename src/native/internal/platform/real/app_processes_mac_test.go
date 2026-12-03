@@ -3,24 +3,25 @@ package real
 import (
 	"context"
 	"errors"
-	"os"
 	"slices"
-	"strconv"
 	"testing"
 
 	"github.com/pablopunk/nvm/native/internal/platform"
 	"github.com/pablopunk/nvm/native/internal/platform/fake"
 )
 
-func TestMacAppProcessesKeepOnlyCompleteInstances(t *testing.T) {
+const notesProgram = "/Applications/Notes.app/Contents/MacOS/Notes"
+
+func TestMacRunningKeepsCompleteInstancesWithTheirBundle(t *testing.T) {
 	h := fake.NewHelper()
-	h.Script("helper", fake.HelperScript{Stdout: []byte(`[{"pid":101,"executable":"/Applications/Notes.app/Contents/MacOS/Notes","started":"1764756000000"},{"pid":102,"executable":"","started":"1"}]`)})
-	got, err := macAppProcesses{macHelper{helper: h, binary: "helper"}}.Instances(context.Background(), platform.AppTarget{Path: "/Applications/Notes.app"})
-	want := []platform.AppProcess{{PID: 101, Executable: "/Applications/Notes.app/Contents/MacOS/Notes", Started: "1764756000000"}}
+	h.Script("helper", fake.HelperScript{Stdout: []byte(`[{"pid":101,"executable":"` + notesProgram + `","started":"1764756000000","app":"/Applications/Notes.app"},` +
+		`{"pid":102,"executable":"","started":"1","app":"/Applications/Mail.app"}]`)})
+	got, err := macAppProcesses{macHelper{helper: h, binary: "helper"}}.Running(context.Background())
+	want := []platform.AppProcess{{PID: 101, Executable: notesProgram, Started: "1764756000000", AppPath: "/Applications/Notes.app"}}
 	if err != nil || !slices.Equal(got, want) {
-		t.Fatalf("Instances = %+v, %v; want %+v", got, err, want)
+		t.Fatalf("Running = %+v, %v; want %+v", got, err, want)
 	}
-	if args := h.Calls()[0].Args; !slices.Equal(args, []string{"apps", "instances", "/Applications/Notes.app"}) {
+	if args := h.Calls()[0].Args; !slices.Equal(args, []string{"apps", "running"}) {
 		t.Fatalf("args = %v", args)
 	}
 }
@@ -30,7 +31,7 @@ func TestMacForceQuitHandsTheWholeIdentityToTheHelper(t *testing.T) {
 	h := fake.NewHelper()
 	h.Script("helper", fake.HelperScript{}, fake.HelperScript{ExitCode: helperProcessGone})
 	m := macAppProcesses{macHelper{helper: h, binary: "helper"}}
-	process := platform.AppProcess{PID: 101, Executable: "/Applications/Notes.app/Contents/MacOS/Notes", Started: "1764756000000"}
+	process := platform.AppProcess{PID: 101, Executable: notesProgram, Started: "1764756000000", AppPath: "/Applications/Notes.app"}
 	if err := m.ForceQuit(context.Background(), process); err != nil {
 		t.Fatalf("ForceQuit = %v", err)
 	}
@@ -45,18 +46,20 @@ func TestMacForceQuitHandsTheWholeIdentityToTheHelper(t *testing.T) {
 	}
 }
 
-// TestMacAppProcessesNeverOfferOrEndNevermindItself: the host's own PID is left out of the list and refused at once.
-func TestMacAppProcessesNeverOfferOrEndNevermindItself(t *testing.T) {
-	self := os.Getpid()
-	list := []byte(`[{"pid":` + strconv.Itoa(self) + `,"executable":"/Applications/Nevermind.app/Contents/MacOS/Nevermind","started":"1"},` +
-		`{"pid":101,"executable":"/Applications/Notes.app/Contents/MacOS/Notes","started":"2"}]`)
+// TestNevermindIsNeverOfferedOrEnded: its own process and every instance of its bundle are left out and refused.
+func TestNevermindIsNeverOfferedOrEnded(t *testing.T) {
+	self := selfIdentity{pid: 500, bundle: "/Applications/Nevermind.app"}
+	list := []byte(`[{"pid":500,"executable":"/Applications/Nevermind.app/Contents/MacOS/Nevermind","started":"1","app":"/Applications/Nevermind.app"},` +
+		`{"pid":501,"executable":"/Applications/Nevermind.app/Contents/MacOS/Nevermind","started":"2","app":"/applications/nevermind.app"},` +
+		`{"pid":101,"executable":"` + notesProgram + `","started":"3","app":"/Applications/Notes.app"}]`)
 	got, err := parseMacAppProcesses(list, self)
 	if err != nil || len(got) != 1 || got[0].PID != 101 {
 		t.Fatalf("parsed %+v, %v; want only Notes", got, err)
 	}
-	h := fake.NewHelper()
-	m := macAppProcesses{macHelper{helper: h, binary: "helper"}}
-	if err := m.ForceQuit(context.Background(), platform.AppProcess{PID: self, Executable: "/x", Started: "1"}); !errors.Is(err, platform.ErrNotFound) || len(h.Calls()) != 0 {
-		t.Fatalf("ForceQuit of Nevermind = %v after %d helper calls; want a refusal before the helper", err, len(h.Calls()))
+	if !self.owns(platform.AppProcess{PID: 777, AppPath: "/Applications/Nevermind.app"}) {
+		t.Fatal("another Nevermind instance is not recognized as Nevermind")
+	}
+	if bundleOf("/Applications/Nevermind.app/Contents/MacOS/Nevermind") != "/Applications/Nevermind.app" || bundleOf("/usr/local/bin/nvm") != "" {
+		t.Fatal("bundleOf does not find the .app bundle a program sits in")
 	}
 }
