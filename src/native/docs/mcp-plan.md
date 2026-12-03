@@ -148,6 +148,9 @@ Starts one program with an **explicit** environment: the user's login `PATH`, `H
 env. Nothing from the app's environment is inherited. It takes the approved identity and refuses to start when the file
 at the path no longer matches it, checked as close to exec as the OS allows. It owns process groups (terminate, then
 kill), Windows shim resolution, stdin and stdout pipes with a line-frame limit, and a 64 KiB stderr ring.
+Interpreters are resolved exactly as the child would resolve them; a form the check cannot reproduce (an `env` line with
+flags or assignments, a relative `PATH` folder for `env`, a shim argument `cmd.exe` would not pass on unchanged) is
+refused rather than approximated.
 
 ### 3.3 `platform.ToolServerHTTP`
 
@@ -188,6 +191,12 @@ capabilities advertised: none (no sampling, roots or elicitation). Tool argument
 `$ref` make the tool unavailable with that reason.
 
 ### 4.2 Generations
+
+The host is the one owner of server state: generations, their recorded startup outcome, admission of every process
+creation and credential-bearing request, credential rotation, retirement, shutdown and import saves all change through
+it in one order. Admission checks the live state (not retired, not shutting down, the approval and credential revisions
+the generation was prepared with). Import saves are journaled, so a retry resumes and never overwrites a value that
+changed after it was moved.
 
 Each start of a server is a **generation**, tied to one launch fingerprint.
 

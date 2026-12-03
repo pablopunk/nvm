@@ -124,27 +124,48 @@ func (f *ConfigFile) Update(change func(*ConfigEditor) error) error {
 	if err != nil {
 		return err
 	}
-	doc, err := decodeConfigDocument(data)
+	encoded, err := applyConfigChange(data, change)
 	if err != nil {
-		return err
-	}
-	if err := change(&ConfigEditor{doc: doc}); err != nil {
-		return err
-	}
-	encoded, err := doc.encode()
-	if err != nil {
-		return err
-	}
-	if len(encoded) > MaxConfigBytes {
-		return ErrConfigTooLarge
-	}
-	if _, err := ParseConfig(encoded); err != nil {
 		return err
 	}
 	if before.exists && bytes.Equal(encoded, data) {
 		return nil
 	}
 	return f.commit(before, encoded)
+}
+
+// checkFits reports, without writing, whether change applied to the file on disk gives a document Read accepts.
+func (f *ConfigFile) checkFits(change func(*ConfigEditor) error) error {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	_, data, err := f.snapshot()
+	if err != nil {
+		return err
+	}
+	_, err = applyConfigChange(data, change)
+	return err
+}
+
+// applyConfigChange is the document change applied to data, refused when it is invalid or larger than Read accepts.
+func applyConfigChange(data []byte, change func(*ConfigEditor) error) ([]byte, error) {
+	doc, err := decodeConfigDocument(data)
+	if err != nil {
+		return nil, err
+	}
+	if err := change(&ConfigEditor{doc: doc}); err != nil {
+		return nil, err
+	}
+	encoded, err := doc.encode()
+	if err != nil {
+		return nil, err
+	}
+	if len(encoded) > MaxConfigBytes {
+		return nil, ErrConfigTooLarge
+	}
+	if _, err := ParseConfig(encoded); err != nil {
+		return nil, err
+	}
+	return encoded, nil
 }
 
 func (f *ConfigFile) commit(before configSnapshot, encoded []byte) error {

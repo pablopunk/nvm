@@ -20,7 +20,7 @@ type preparedStart struct {
 	credentials map[Sink]string
 	launch      string
 	bindings    string
-	epoch       epochMark
+	epoch       uint64
 }
 
 // key is the generation identity: the launch fingerprint, the bindings (with their revisions) and the call timeout.
@@ -48,13 +48,21 @@ func (h *Host) prepare(ctx context.Context, serverID string) (preparedStart, err
 	if err := checkLaunchApproval(h.deps.Ledger, plan); err != nil {
 		return preparedStart{}, err
 	}
-	credentials, err := resolveCredentials(h.deps.Ledger, h.deps.Keychain, plan)
+	launch := plan.Fingerprint()
+	bindings := h.deps.Ledger.CredentialBindings(serverID)
+	credentials, err := resolveCredentials(bindings, h.deps.Keychain, plan)
 	if err != nil {
 		return preparedStart{}, err
 	}
-	launch := plan.Fingerprint()
 	return preparedStart{
 		server: server, plan: plan, credentials: credentials, launch: launch, epoch: epoch,
-		bindings: bindingsFingerprint(h.deps.Ledger.CredentialBindings(serverID), launch),
+		bindings: bindingsFingerprint(bindings, launch),
 	}, nil
+}
+
+// currentEpoch is the server's retirement count. A start prepared under an older count installs nothing.
+func (h *Host) currentEpoch(serverID string) uint64 {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	return h.epochs[serverID]
 }

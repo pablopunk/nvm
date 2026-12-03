@@ -2,13 +2,11 @@ package toolservers
 
 import (
 	"context"
-	"encoding/json"
 	"errors"
 	"io"
 	"strings"
 	"sync/atomic"
 	"testing"
-	"time"
 )
 
 // TestARetirementAfterPrepareInstallsNothing: Retire moves the epoch, so a start prepared before it launches nothing.
@@ -73,29 +71,16 @@ func TestNeverPromptingCallersAreRefusedBeforeAnythingStarts(t *testing.T) {
 	}
 }
 
-// countingSession is a toolSession that counts the calls that reach the server.
-type countingSession struct {
-	calls atomic.Int32
-	done  chan struct{}
-}
-
-func (s *countingSession) listTools(context.Context) ([]ToolDefinition, error) { return nil, nil }
-
-func (s *countingSession) callTool(context.Context, string, json.RawMessage) (ToolResult, error) {
-	s.calls.Add(1)
-	return ToolResult{}, nil
-}
-
-func (s *countingSession) close()                 {}
-func (s *countingSession) ended() <-chan struct{} { return s.done }
-func (s *countingSession) stderrTail() []byte     { return nil }
-
 // TestAQueuedCallIsCheckedAgainstGrantsWhenItGetsASlot: a grant revoked while the call waited for a slot refuses it
 // before it reaches the server.
 func TestAQueuedCallIsCheckedAgainstGrantsWhenItGetsASlot(t *testing.T) {
-	session := &countingSession{done: make(chan struct{})}
-	gen := newGeneration("echo", "key", time.Minute)
-	gen.runStartup(context.Background(), func(context.Context) (toolSession, error) { return session, nil })
+	h := newHostHarness(t, echoConfig)
+	h.readyEcho()
+	started, err := h.host.Start(context.Background(), "echo")
+	if err != nil {
+		t.Fatal(err)
+	}
+	gen := started.generation
 	for range MaxCallsInFlight {
 		gen.slots <- struct{}{}
 	}
@@ -112,8 +97,8 @@ func TestAQueuedCallIsCheckedAgainstGrantsWhenItGetsASlot(t *testing.T) {
 	}()
 	revoked.Store(true)
 	<-gen.slots
-	if err := <-result; !errors.Is(err, ErrCallRefused) || session.calls.Load() != 0 {
-		t.Fatalf("queued call = %v after %d server calls; want refused before the server", err, session.calls.Load())
+	if err := <-result; !errors.Is(err, ErrCallRefused) || h.echo.calls.Load() != 0 {
+		t.Fatalf("queued call = %v after %d server calls; want refused before the server", err, h.echo.calls.Load())
 	}
 }
 
@@ -167,13 +152,18 @@ func TestATimeoutChangeStartsANewGeneration(t *testing.T) {
 }
 
 func TestARetiredGenerationMayOnlyCloseItsSession(t *testing.T) {
-	gen := newGeneration("remote", "key", time.Minute)
-	admit := admitRequest(gen.admit)
-	if admit("POST") != nil || admit("GET") != nil {
+	h := newHostHarness(t, echoConfig)
+	h.readyEcho()
+	started, err := h.host.Start(context.Background(), "echo")
+	if err != nil {
+		t.Fatal(err)
+	}
+	gen := started.generation
+	if gen.admitRequest("POST") != nil || gen.admitRequest("GET") != nil {
 		t.Fatal("a live generation was refused")
 	}
-	gen.retire()
-	if !errors.Is(admit("POST"), ErrRetired) || !errors.Is(admit("GET"), ErrRetired) || admit("DELETE") != nil {
+	h.host.Retire("echo")
+	if !errors.Is(gen.admitRequest("POST"), ErrRetired) || !errors.Is(gen.admitRequest("GET"), ErrRetired) || gen.admitRequest("DELETE") != nil {
 		t.Fatal("a retired generation may send only the session DELETE")
 	}
 }

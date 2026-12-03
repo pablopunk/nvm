@@ -19,17 +19,19 @@ type HostDeps struct {
 	Clock    platform.Clock
 }
 
-// Host owns the running servers. Start is the only authorized startup path: discovery, Test, restarts and every call
-// go through it, and it starts nothing and lends nothing unless the current config's plan matches the approved
-// launch fingerprint and every credential it would lend is bound to that fingerprint and sink. Retiring a server
-// moves its epoch, so a start prepared before the retirement installs nothing after it.
+// Host owns the running servers and is their one state owner: generations, their startup outcomes, admission of
+// every process creation and credential-bearing request, credential rotation, retirement, restart records and import
+// saves all change under its single lock. Start is the only authorized startup path: discovery, Test, restarts and
+// every call go through it, and it starts nothing and lends nothing unless the current config's plan matches the
+// approved launch fingerprint and every credential it would lend is bound to that fingerprint and sink.
 type Host struct {
-	deps        HostDeps
-	mu          sync.Mutex
-	generations map[string]*generation
-	restarts    map[string]*restartRecord
-	epochs      map[string]uint64
-	allEpoch    uint64
+	deps HostDeps
+
+	mu           sync.Mutex
+	shuttingDown bool
+	generations  map[string]*generation
+	restarts     map[string]*restartRecord
+	epochs       map[string]uint64
 }
 
 // NewHost returns a host with no running servers.
@@ -79,103 +81,33 @@ func (h *Host) launch(ctx context.Context, prepared preparedStart) (Started, err
 	}, nil
 }
 
-// liveGeneration returns the server's generation for the prepared start, sharing one startup among concurrent
-// callers. The check that no retirement happened since prepare and the install of a new generation happen under one
-// lock, so Retire either refuses this start or retires what it installed.
+// liveGeneration returns the server's ready or starting generation for the prepared start, or installs a new one and
+// runs its startup. Install, reuse and the retirement of a replaced generation are one transition of the owner.
 func (h *Host) liveGeneration(ctx context.Context, prepared preparedStart) (*generation, error) {
-	serverID := prepared.server.ID
-	h.mu.Lock()
-	if h.epochMarkLocked(serverID) != prepared.epoch {
-		h.mu.Unlock()
-		return nil, ErrRetired
-	}
-	existing := h.generations[serverID]
-	if existing != nil && existing.key == prepared.key() && !existing.ended() {
-		h.mu.Unlock()
-		return existing, existing.await(ctx)
-	}
-	if existing != nil {
-		if existing.ended() {
-			h.restartRecordLocked(serverID, existing.key).recordFailure(h.deps.Clock.Now())
-		}
-		delete(h.generations, serverID)
-	}
-	if err := h.restartRecordLocked(serverID, prepared.key()).blocked(h.deps.Clock.Now()); err != nil {
-		h.mu.Unlock()
-		retireIfPresent(existing)
+	gen, created, teardown, err := h.installGeneration(ctx, prepared)
+	teardown()
+	if err != nil {
 		return nil, err
 	}
-	gen := newGeneration(serverID, prepared.key(), prepared.server.Timeout)
-	h.generations[serverID] = gen
-	h.mu.Unlock()
-	retireIfPresent(existing)
-
-	gen.runStartup(ctx, func(ctx context.Context) (toolSession, error) {
-		return h.connect(ctx, prepared, gen)
-	})
+	if created {
+		session, tools, startErr := connectAndList(gen.startContext(), func(ctx context.Context) (toolSession, error) {
+			return h.connect(ctx, prepared, gen)
+		})
+		h.recordStartup(gen, session, tools, startErr)
+	}
 	if err := gen.await(ctx); err != nil {
-		h.forgetFailedGeneration(gen)
 		return nil, err
 	}
 	return gen, nil
 }
 
 // connect starts the server. The generation is the launch gate of a program's creation and admits every HTTP
-// request that carries credentials, so a generation retired meanwhile lends nothing.
+// request, so a generation retired meanwhile, or one whose credential rotated, lends nothing.
 func (h *Host) connect(ctx context.Context, prepared preparedStart, gen *generation) (toolSession, error) {
 	if prepared.plan.Transport == TransportHTTP {
-		return connectHTTP(ctx, h.deps.HTTP, prepared.plan, prepared.credentials, gen.admit)
+		return connectHTTP(ctx, h.deps.HTTP, prepared.plan, prepared.credentials, gen.admitRequest, gen.sessionEnded)
 	}
-	return connectStdio(ctx, h.deps.Programs, prepared.plan, prepared.credentials, gen)
-}
-
-func retireIfPresent(gen *generation) {
-	if gen != nil {
-		gen.retire()
-	}
-}
-
-// forgetFailedGeneration drops a generation whose startup failed. Only the current generation's failure counts
-// toward the restart backoff; an obsolete one failed because it was replaced or retired.
-func (h *Host) forgetFailedGeneration(gen *generation) {
-	h.mu.Lock()
-	defer h.mu.Unlock()
-	if h.generations[gen.serverID] != gen || gen.isRetired() {
-		return
-	}
-	delete(h.generations, gen.serverID)
-	h.restartRecordLocked(gen.serverID, gen.key).recordFailure(h.deps.Clock.Now())
-}
-
-// restartRecordLocked is the failure record of one server under one generation identity: an edit, a rebinding or a
-// rotation starts a fresh record, while repeated failures of the same identity back off.
-func (h *Host) restartRecordLocked(serverID, key string) *restartRecord {
-	id := restartRecordID(serverID, key)
-	record := h.restarts[id]
-	if record == nil {
-		record = &restartRecord{}
-		h.restarts[id] = record
-	}
-	return record
-}
-
-func restartRecordID(serverID, key string) string {
-	return serverID + "\x00" + key
-}
-
-// epochMark is the server's retirement count together with the count of RetireAll.
-type epochMark struct {
-	server, all uint64
-}
-
-func (h *Host) epochMarkLocked(serverID string) epochMark {
-	return epochMark{server: h.epochs[serverID], all: h.allEpoch}
-}
-
-func (h *Host) currentEpoch(serverID string) epochMark {
-	h.mu.Lock()
-	defer h.mu.Unlock()
-	return h.epochMarkLocked(serverID)
+	return connectStdio(ctx, h.deps.Programs, prepared.plan, prepared.credentials, gen, gen.sessionEnded)
 }
 
 // ResetFailures clears a server's failure records, as testing or editing it does.
@@ -192,36 +124,46 @@ func (h *Host) ResetFailures(serverID string) {
 // Retire stops a server's generation, as disable, remove and reconfigure do, and refuses every start prepared before.
 func (h *Host) Retire(serverID string) {
 	h.mu.Lock()
-	h.epochs[serverID]++
-	gen := h.generations[serverID]
-	delete(h.generations, serverID)
+	teardown := h.retireServerLocked(serverID)
 	h.mu.Unlock()
-	retireIfPresent(gen)
+	teardown()
 }
 
-// RetireAll stops every generation, as quitting the app does, and refuses every start prepared before. Every
-// generation is marked retired before any is torn down, so none launches or lends while another closes.
+// RetireAll is shutdown: it first closes the shared admission gate, so no generation launches or sends another
+// request, then retires every generation, and refuses every later start.
 func (h *Host) RetireAll() {
 	h.mu.Lock()
-	h.allEpoch++
-	generations := h.generations
-	h.generations = map[string]*generation{}
-	h.mu.Unlock()
-	teardowns := make([]func(), 0, len(generations))
-	for _, gen := range generations {
-		teardowns = append(teardowns, gen.markRetired())
+	h.shuttingDown = true
+	teardowns := make([]func(), 0, len(h.generations))
+	for serverID := range h.generations {
+		teardowns = append(teardowns, h.retireServerLocked(serverID))
 	}
+	h.mu.Unlock()
 	for _, teardown := range teardowns {
 		teardown()
 	}
 }
 
-// RotateCredential publishes a new value for a credential and retires the running generation, so no call made after
-// the rotation uses a session or a grant of the old value.
+// RotateCredential publishes a new value for a credential and retires the running generation in one transition, so
+// no launch, request or call after the rotation uses the old value, its session or its grants.
 func (h *Host) RotateCredential(plan LaunchPlan, sink Sink, reference Reference, value []byte) error {
+	h.mu.Lock()
 	if err := StoreCredential(h.deps.Keychain, h.deps.Ledger, plan, sink, reference, value); err != nil {
+		h.mu.Unlock()
 		return err
 	}
-	h.Retire(plan.ServerID)
+	teardown := h.retireServerLocked(plan.ServerID)
+	h.mu.Unlock()
+	teardown()
 	return nil
+}
+
+func (h *Host) retireServerLocked(serverID string) func() {
+	h.epochs[serverID]++
+	gen := h.generations[serverID]
+	delete(h.generations, serverID)
+	if gen == nil {
+		return func() {}
+	}
+	return gen.retireLocked()
 }

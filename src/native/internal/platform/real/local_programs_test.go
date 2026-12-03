@@ -25,9 +25,7 @@ func writeProgramFile(t *testing.T, path, content string) {
 	}
 }
 
-func unixLookPath(name string) (string, error) {
-	return commandPath(name, []string{"PATH=/usr/bin:/bin"})
-}
+var unixLookPath = programLookup{env: []string{"PATH=/usr/bin:/bin"}}
 
 func testPrograms() localPrograms {
 	return localPrograms{userPath: fixedUserPath("/usr/bin:/bin")}
@@ -92,19 +90,30 @@ func TestReplacingAScriptInterpreterBlocksStart(t *testing.T) {
 
 func TestEnvShebangsNameEnvAndTheResolvedInterpreter(t *testing.T) {
 	cases := map[string][2]string{
-		"#!/bin/sh\n":                       {"/bin/sh", ""},
-		"#!/usr/bin/env node\n":             {"/usr/bin/env", "node"},
-		"#!/usr/bin/env -S node --flag\r\n": {"/usr/bin/env", "node"},
-		"#!/usr/bin/env A=1 python3\n":      {"/usr/bin/env", "python3"},
+		"#!/bin/sh\n":                    {"/bin/sh", ""},
+		"#!/usr/bin/env node\n":          {"/usr/bin/env", "node"},
+		"#!/usr/bin/env node --flag\r\n": {"/usr/bin/env", "node"},
 	}
 	for head, want := range cases {
-		interpreter, target, ok := parseShebang([]byte(head))
-		if !ok || interpreter != want[0] || target != want[1] {
-			t.Errorf("parseShebang(%q) = %q, %q, %v", head, interpreter, target, ok)
+		interpreter, target, ok, err := parseShebang([]byte(head))
+		if err != nil || !ok || interpreter != want[0] || target != want[1] {
+			t.Errorf("parseShebang(%q) = %q, %q, %v, %v", head, interpreter, target, ok, err)
 		}
 	}
-	if _, _, ok := parseShebang([]byte("\x7fELF")); ok {
+	for _, head := range []string{"#!/usr/bin/env -S node --flag\n", "#!/usr/bin/env A=1 python3\n", "#!/usr/bin/env -i node\n", "#!/usr/bin/env\n"} {
+		if _, _, _, err := parseShebang([]byte(head)); err == nil {
+			t.Errorf("parseShebang(%q) accepted an env form the check cannot reproduce", head)
+		}
+	}
+	if _, _, ok, _ := parseShebang([]byte("\x7fELF")); ok {
 		t.Error("a binary was read as a script")
+	}
+	relative := programLookup{env: []string{"PATH=bin:/usr/bin"}}
+	if _, err := relative.findForEnvShebang("sh"); err == nil {
+		t.Error("an env interpreter was resolved on a PATH with a relative folder")
+	}
+	if _, err := unixLookPath.findForEnvShebang("./sh"); err == nil {
+		t.Error("a relative env interpreter path was accepted")
 	}
 	if runtime.GOOS == "windows" {
 		return
@@ -128,7 +137,7 @@ func TestWindowsShimsRunThroughTheCheckedInterpreter(t *testing.T) {
 		t.Skip("shims run on Windows")
 	}
 	shim := filepath.Join(t.TempDir(), "server.cmd")
-	writeProgramFile(t, shim, "@echo off\r\necho shim-%~1-%SERVER_TOKEN%\r\n")
+	writeProgramFile(t, shim, "@echo off\r\necho [%~1][%~2][%~3]-%SERVER_TOKEN%\r\n")
 	programs := localPrograms{userPath: fixedUserPath("")}
 	identity, err := programs.Identify(context.Background(), shim, nil)
 	if err != nil {
@@ -137,13 +146,13 @@ func TestWindowsShimsRunThroughTheCheckedInterpreter(t *testing.T) {
 	if len(identity.Interpreters) != 1 || !strings.EqualFold(filepath.Base(identity.Interpreters[0].Path), "cmd.exe") {
 		t.Fatalf("interpreters = %+v, want cmd.exe", identity.Interpreters)
 	}
-	program, err := programs.Start(context.Background(), platform.LocalProgramSpec{Identity: identity, Args: []string{"hello world"}, Env: map[string]string{"SERVER_TOKEN": "secret-1"}})
+	program, err := programs.Start(context.Background(), platform.LocalProgramSpec{Identity: identity, Args: []string{"hello world", "a,b;c=d", "plain"}, Env: map[string]string{"SERVER_TOKEN": "secret-1"}})
 	if err != nil {
 		t.Fatal(err)
 	}
 	defer program.Stop()
 	output, err := io.ReadAll(program.Stdout())
-	if err != nil || strings.TrimSpace(string(output)) != "shim-hello world-secret-1" {
+	if err != nil || strings.TrimSpace(string(output)) != "[hello world][a,b;c=d][plain]-secret-1" {
 		t.Fatalf("shim output = %q, %v", output, err)
 	}
 }
@@ -308,5 +317,22 @@ func TestARefusingGateCreatesNoProcess(t *testing.T) {
 	gate := &recordingGate{refuse: retired}
 	if _, err := programs.Start(context.Background(), platform.LocalProgramSpec{Identity: identity, Gate: gate}); !errors.Is(err, retired) || gate.entered != 1 {
 		t.Fatalf("Start through a refusing gate = %v after %d entries", err, gate.entered)
+	}
+}
+
+func TestCmdShimArgumentsArriveUnchangedOrAreRefused(t *testing.T) {
+	for arg, want := range map[string]string{"plain": "plain", "hello world": `"hello world"`, "a,b;c=d": `"a,b;c=d"`, "": `""`} {
+		if got, err := encodeCmdShimArgument(arg); err != nil || got != want {
+			t.Errorf("encodeCmdShimArgument(%q) = %q, %v; want %q", arg, got, err, want)
+		}
+	}
+	for _, arg := range []string{"a&b", "a|b", "a<b", "a>b", "a^b", "%PATH%", "!x!", `say "hi"`, "line\nbreak"} {
+		if _, err := encodeCmdShimArgument(arg); err == nil {
+			t.Errorf("encodeCmdShimArgument(%q) was accepted", arg)
+		}
+	}
+	line, err := cmdShimCommandLine(`C:\Windows\System32\cmd.exe`, `C:\tools\server.cmd`, []string{"hello world", "x"})
+	if err != nil || line != `"C:\Windows\System32\cmd.exe" /d /s /c ""C:\tools\server.cmd" "hello world" x"` {
+		t.Fatalf("command line = %q, %v", line, err)
 	}
 }

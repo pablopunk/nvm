@@ -7,7 +7,6 @@ import (
 	"io/fs"
 	"os"
 	"os/exec"
-	"strings"
 	"syscall"
 	"unsafe"
 
@@ -30,21 +29,20 @@ func openedFileIdentity(file *os.File, _ fs.FileInfo) (platform.FileIdentity, er
 }
 
 // programCommand runs a .cmd or .bat shim through the checked command interpreter with the checked script, instead
-// of letting the system pick an interpreter. Other programs run by path; Start checks them again after the start.
-func programCommand(opened *openedProgram, args []string) (*exec.Cmd, bool) {
+// of letting the system pick an interpreter, and refuses arguments the shim could not receive unchanged. Other
+// programs run by path; Start checks them again after the start.
+func programCommand(opened *openedProgram, args []string) (*exec.Cmd, bool, error) {
 	if len(opened.identity.Interpreters) == 0 || !isWindowsShim(opened.identity.Path) {
-		return exec.Command(opened.identity.Path, args...), false
+		return exec.Command(opened.identity.Path, args...), false, nil
 	}
 	interpreter := opened.identity.Interpreters[0].Path
+	commandLine, err := cmdShimCommandLine(interpreter, opened.identity.Path, args)
+	if err != nil {
+		return nil, false, err
+	}
 	cmd := exec.Command(interpreter)
-	quoted := []string{syscall.EscapeArg(opened.identity.Path)}
-	for _, arg := range args {
-		quoted = append(quoted, syscall.EscapeArg(arg))
-	}
-	cmd.SysProcAttr = &syscall.SysProcAttr{
-		CmdLine: syscall.EscapeArg(interpreter) + ` /d /s /c "` + strings.Join(quoted, " ") + `"`,
-	}
-	return cmd, false
+	cmd.SysProcAttr = &syscall.SysProcAttr{CmdLine: commandLine}
+	return cmd, false, nil
 }
 
 // runsFromHandle is false: Windows creates processes from a path, never from a handle.

@@ -63,8 +63,7 @@ func TestSaveImportWritesConfigKeychainAndApprovals(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	stores := ImportStores{File: h.file, Programs: h.programs, Keychain: h.keychain, Ledger: h.ledger}
-	if err := SaveImport(ctx, stores, preview); err != nil {
+	if err := h.host.SaveImport(ctx, preview); err != nil {
 		t.Fatal(err)
 	}
 	data, _ := h.files.ReadFile(testConfigPath)
@@ -83,7 +82,7 @@ func TestSaveImportWritesConfigKeychainAndApprovals(t *testing.T) {
 	if _, ok := h.ledger.LaunchApproval("missing"); ok {
 		t.Fatal("a server without a plan was approved")
 	}
-	if err := SaveImport(ctx, stores, preview); err != nil {
+	if err := h.host.SaveImport(ctx, preview); err != nil {
 		t.Fatalf("saving the same preview again = %v, want it to complete", err)
 	}
 }
@@ -215,14 +214,14 @@ func TestSaveImportFailingOnTheSecondServerCanBeRetried(t *testing.T) {
 		t.Fatal(err)
 	}
 	keychain := &failingSetKeychain{Keychain: h.keychain, failAt: 2}
-	stores := ImportStores{File: h.file, Programs: h.programs, Keychain: keychain, Ledger: h.ledger}
-	if err := SaveImport(ctx, stores, preview); err == nil {
+	h.host.deps.Keychain = keychain
+	if err := h.host.SaveImport(ctx, preview); err == nil {
 		t.Fatal("the save succeeded despite the keychain failure")
 	}
 	if config, _ := h.file.Read(); len(config.Servers) != 0 {
 		t.Fatalf("mcp.json was written before the secrets were stored: %+v", config.Servers)
 	}
-	if err := SaveImport(ctx, stores, preview); err != nil {
+	if err := h.host.SaveImport(ctx, preview); err != nil {
 		t.Fatalf("retry = %v", err)
 	}
 	if item, err := readCredentialItem(h.keychain, "two/"+movedSlot(t, preview, "two")); err != nil || item.Value != "2" {
@@ -258,9 +257,8 @@ func TestAStdioHeaderSecretIsMovedButNeverBoundAndSavingTwiceIsHarmless(t *testi
 	if err != nil {
 		t.Fatal(err)
 	}
-	stores := ImportStores{File: h.file, Programs: h.programs, Keychain: h.keychain, Ledger: h.ledger}
 	for attempt := range 2 {
-		if err := SaveImport(ctx, stores, preview); err != nil {
+		if err := h.host.SaveImport(ctx, preview); err != nil {
 			t.Fatalf("save %d = %v", attempt+1, err)
 		}
 	}
@@ -277,7 +275,6 @@ func TestAStdioHeaderSecretIsMovedButNeverBoundAndSavingTwiceIsHarmless(t *testi
 func TestConcurrentPreviewsStageTheirOwnSecrets(t *testing.T) {
 	h := newHostHarness(t, `{}`)
 	ctx := context.Background()
-	stores := ImportStores{File: h.file, Programs: h.programs, Keychain: h.keychain, Ledger: h.ledger}
 	first, err := PreviewImport(ctx, h.programs, ImportClaudeDesktop, []byte(`{"mcpServers": {"gh": {"command": "echo-mcp", "env": {"GH_TOKEN": "first"}}}}`), Config{})
 	if err != nil {
 		t.Fatal(err)
@@ -286,10 +283,10 @@ func TestConcurrentPreviewsStageTheirOwnSecrets(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := SaveImport(ctx, stores, first); err != nil {
+	if err := h.host.SaveImport(ctx, first); err != nil {
 		t.Fatal(err)
 	}
-	if err := SaveImport(ctx, stores, second); !errors.Is(err, ErrImportStale) {
+	if err := h.host.SaveImport(ctx, second); !errors.Is(err, ErrImportStale) {
 		t.Fatalf("second save = %v, want ErrImportStale", err)
 	}
 	if item, err := readCredentialItem(h.keychain, "gh/"+movedSlot(t, first, "gh")); err != nil || item.Value != "first" {
@@ -309,5 +306,56 @@ func TestConfigUpdateNeverWritesAFileReadWouldRefuse(t *testing.T) {
 	}
 	if data, _ := files.ReadFile(testConfigPath); string(data) != echoConfig {
 		t.Fatal("the oversized document was written")
+	}
+}
+
+// TestARetriedImportNeverOverwritesARotatedSecret: once the journal shows a secret as moved, saving the preview again
+// leaves the server's item alone, even after the user rotated it.
+func TestARetriedImportNeverOverwritesARotatedSecret(t *testing.T) {
+	h := newHostHarness(t, `{}`)
+	ctx := context.Background()
+	preview, err := PreviewImport(ctx, h.programs, ImportClaudeDesktop, []byte(`{"mcpServers": {"gh": {"command": "echo-mcp", "env": {"GH_TOKEN": "imported"}}}}`), Config{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := h.host.SaveImport(ctx, preview); err != nil {
+		t.Fatal(err)
+	}
+	slot := movedSlot(t, preview, "gh")
+	plan := h.plan("gh")
+	if err := h.host.RotateCredential(plan, Sink{Kind: SinkEnv, Name: "GH_TOKEN"}, Reference{Kind: ReferenceSecret, Name: slot}, []byte("rotated")); err != nil {
+		t.Fatal(err)
+	}
+	if err := h.host.SaveImport(ctx, preview); err != nil {
+		t.Fatalf("retry = %v", err)
+	}
+	if item, err := readCredentialItem(h.keychain, "gh/"+slot); err != nil || item.Value != "rotated" {
+		t.Fatalf("item after the retry = %+v, %v; want the rotated value kept", item, err)
+	}
+}
+
+// TestImportValidatesSinksAndSizeBeforeAnyWrite: an invalid header name or a document Read would refuse stops the
+// save before the keychain or mcp.json changes.
+func TestImportValidatesSinksAndSizeBeforeAnyWrite(t *testing.T) {
+	sources := map[string]error{
+		`{"mcpServers": {"bad": {"type": "http", "url": "https://mcp.example.com/mcp", "headers": {"Bad Header-Token": "literal"}}}}`:                ErrInvalidConfig,
+		`{"mcpServers": {"big": {"command": "echo-mcp", "env": {"BIG_TOKEN": "literal"}, "args": ["` + strings.Repeat("a", MaxConfigBytes) + `"]}}}`: ErrConfigTooLarge,
+	}
+	for source, want := range sources {
+		h := newHostHarness(t, `{}`)
+		ctx := context.Background()
+		preview, err := PreviewImport(ctx, h.programs, ImportPasted, []byte(source), Config{})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := h.host.SaveImport(ctx, preview); !errors.Is(err, want) {
+			t.Fatalf("save = %v, want %v", err, want)
+		}
+		if data, _ := h.files.ReadFile(testConfigPath); string(data) != `{}` {
+			t.Fatalf("mcp.json changed: %.80s", data)
+		}
+		if _, err := h.keychain.Get(KeychainService, stagedAccount(preview.nonce, preview.Servers[0].ID, preview.Servers[0].MovedSecrets[0].reference())); err == nil {
+			t.Fatal("a secret was staged before validation")
+		}
 	}
 }

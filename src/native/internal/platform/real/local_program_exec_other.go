@@ -10,8 +10,8 @@ import (
 
 // programCommand runs the program by path. This OS cannot run a file from a handle, so Start checks the files again
 // after the start.
-func programCommand(opened *openedProgram, args []string) (*exec.Cmd, bool) {
-	return exec.Command(opened.identity.Path, args...), false
+func programCommand(opened *openedProgram, args []string) (*exec.Cmd, bool, error) {
+	return exec.Command(opened.identity.Path, args...), false, nil
 }
 
 // runsFromHandle is false: this OS cannot run a file from a handle.

@@ -29,7 +29,7 @@ func newMCPClient() *mcp.Client {
 // connectStdio starts the approved program with the plan's env plus its resolved env credentials, and talks to it
 // over its standard streams. The generation's gate admits the process creation. The port's stdout is already line-framed; the SDK's own frame cap is set to the
 // same bound as a second guard.
-func connectStdio(ctx context.Context, programs platform.LocalPrograms, plan LaunchPlan, credentials map[Sink]string, gate platform.LaunchGate) (toolSession, error) {
+func connectStdio(ctx context.Context, programs platform.LocalPrograms, plan LaunchPlan, credentials map[Sink]string, gate platform.LaunchGate, onEnd func()) (toolSession, error) {
 	env := map[string]string{}
 	for name, value := range plan.Env {
 		env[name] = value
@@ -44,12 +44,12 @@ func connectStdio(ctx context.Context, programs platform.LocalPrograms, plan Lau
 		return nil, err
 	}
 	transport := &mcp.IOTransport{Reader: program.Stdout(), Writer: program.Stdin(), MaxLineLength: platform.MaxLocalProgramFrameBytes}
-	return connectSession(ctx, transport, program)
+	return connectSession(ctx, transport, program, onEnd)
 }
 
 // connectHTTP talks Streamable HTTP to the plan's exact target through a client bound to it. admit runs before every
 // request, so a retired generation sends no credential-bearing request.
-func connectHTTP(ctx context.Context, port platform.ToolServerHTTP, plan LaunchPlan, credentials map[Sink]string, admit func() error) (toolSession, error) {
+func connectHTTP(ctx context.Context, port platform.ToolServerHTTP, plan LaunchPlan, credentials map[Sink]string, admit func(method string) error, onEnd func()) (toolSession, error) {
 	headers := map[string]string{}
 	for name, value := range plan.Headers {
 		headers[name] = value
@@ -59,30 +59,20 @@ func connectHTTP(ctx context.Context, port platform.ToolServerHTTP, plan LaunchP
 			headers[sink.Name] = value
 		}
 	}
-	client := port.Client(platform.ToolServerBinding{Target: *plan.Target, Headers: headers, Admit: admitRequest(admit)})
+	client := port.Client(platform.ToolServerBinding{Target: *plan.Target, Headers: headers, Admit: admit})
 	transport := &mcp.StreamableClientTransport{
 		Endpoint:     plan.Target.URL,
 		HTTPClient:   client,
 		MaxEventSize: platform.MaxToolServerEventBytes,
 	}
-	return connectSession(ctx, transport, nil)
+	return connectSession(ctx, transport, nil, onEnd)
 }
 
 // sessionCloseMethod is the HTTP method that ends a Streamable HTTP session.
 const sessionCloseMethod = "DELETE"
 
-// admitRequest refuses every request of a retired generation except the DELETE that ends its own session at the
-// approved target.
-func admitRequest(admit func() error) func(method string) error {
-	return func(method string) error {
-		if method == sessionCloseMethod {
-			return nil
-		}
-		return admit()
-	}
-}
-
-func connectSession(ctx context.Context, transport mcp.Transport, program platform.LocalProgram) (toolSession, error) {
+// connectSession initializes the session. onEnd runs once its connection is gone, before the session reports its end.
+func connectSession(ctx context.Context, transport mcp.Transport, program platform.LocalProgram, onEnd func()) (toolSession, error) {
 	initCtx, cancel := context.WithTimeout(ctx, InitializeTimeout)
 	defer cancel()
 	session, err := newMCPClient().Connect(initCtx, transport, &mcp.ClientSessionOptions{ProtocolVersion: pinnedProtocolVersion})
@@ -98,7 +88,7 @@ func connectSession(ctx context.Context, transport mcp.Transport, program platfo
 		}
 		return nil, err
 	}
-	connected := &sdkToolSession{session: session, program: program, done: make(chan struct{})}
+	connected := &sdkToolSession{session: session, program: program, onEnd: onEnd, done: make(chan struct{})}
 	safego.Go("toolservers.session", connected.waitForEnd)
 	return connected, nil
 }

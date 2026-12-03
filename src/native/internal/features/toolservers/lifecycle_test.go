@@ -18,17 +18,12 @@ func (h *hostHarness) readyEcho() {
 	h.storeToken(h.approve("echo"), "t1")
 }
 
-func (h *hostHarness) waitForSessionEnd(serverID string) {
+// waitForSessionEnd waits until the generation's session has ended and the host has recorded it.
+func (h *hostHarness) waitForSessionEnd(gen *generation) {
 	h.t.Helper()
 	h.host.mu.Lock()
-	gen := h.host.generations[serverID]
-	h.host.mu.Unlock()
-	if gen == nil {
-		h.t.Fatalf("no generation for %q", serverID)
-	}
-	gen.mu.Lock()
 	session := gen.session
-	gen.mu.Unlock()
+	h.host.mu.Unlock()
 	<-session.ended()
 }
 
@@ -85,10 +80,14 @@ func TestUnknownOutcomesAreReportedAndNeverReplayed(t *testing.T) {
 	h.host.deps.Asker = &allowAll{}
 	ctx := context.Background()
 	caller := Caller{Kind: CallerChat, ChatID: "c1", UserPresent: true}
+	started, err := h.host.Start(ctx, "echo")
+	if err != nil {
+		t.Fatal(err)
+	}
 	if _, err := h.host.Invoke(ctx, caller, ToolRef{ServerID: "echo", Tool: "break"}, nil); !errors.Is(err, ErrOutcomeUnknown) {
 		t.Fatalf("broken call = %v, want ErrOutcomeUnknown", err)
 	}
-	h.waitForSessionEnd("echo")
+	h.waitForSessionEnd(started.generation)
 	if _, err := h.host.Invoke(ctx, caller, ToolRef{ServerID: "echo", Tool: "echo"}, nil); !errors.Is(err, ErrRestartBackoff) {
 		t.Fatalf("call right after the crash = %v, want ErrRestartBackoff", err)
 	}

@@ -37,12 +37,45 @@ func (p *openedProgram) close() {
 	}
 }
 
-// lookPathFunc resolves a program name the way the program's own environment would.
-type lookPathFunc func(name string) (string, error)
+// programLookup resolves program names on the PATH of the exact environment the program will get.
+type programLookup struct {
+	env []string
+}
+
+func (l programLookup) find(name string) (string, error) {
+	return commandPath(name, l.env)
+}
+
+// findForEnvShebang resolves the X of "#!/usr/bin/env X" exactly as env will: only a bare name, and only on a PATH of
+// absolute folders, since env would resolve a relative folder against a working folder this check does not see.
+func (l programLookup) findForEnvShebang(name string) (string, error) {
+	if filepath.IsAbs(name) {
+		return name, nil
+	}
+	if strings.ContainsAny(name, `/\`) {
+		return "", fmt.Errorf("the env interpreter %q is neither a name nor an absolute path", name)
+	}
+	path, _ := environmentValue(l.env, "PATH")
+	for _, folder := range filepath.SplitList(path) {
+		if !filepath.IsAbs(folder) {
+			return "", fmt.Errorf("PATH holds the relative folder %q, which env would resolve differently", folder)
+		}
+	}
+	return l.find(name)
+}
+
+func environmentValue(env []string, name string) (string, bool) {
+	for _, entry := range env {
+		if key, value, ok := strings.Cut(entry, "="); ok && key == name {
+			return value, true
+		}
+	}
+	return "", false
+}
 
 // identifyProgram names the program at an absolute path, with its interpreters.
-func identifyProgram(ctx context.Context, path string, lookPath lookPathFunc) (platform.ProgramIdentity, error) {
-	opened, err := openProgram(ctx, path, lookPath, 0)
+func identifyProgram(ctx context.Context, path string, lookup programLookup) (platform.ProgramIdentity, error) {
+	opened, err := openProgram(ctx, path, lookup, 0)
 	if err != nil {
 		return platform.ProgramIdentity{}, err
 	}
@@ -52,7 +85,7 @@ func identifyProgram(ctx context.Context, path string, lookPath lookPathFunc) (p
 
 // openProgram opens the file behind path and reads its identity, hash and first line from that one handle. Hashing
 // stops when ctx ends, so a large program never holds up a cancelled start.
-func openProgram(ctx context.Context, path string, lookPath lookPathFunc, depth int) (*openedProgram, error) {
+func openProgram(ctx context.Context, path string, lookup programLookup, depth int) (*openedProgram, error) {
 	if depth > maxInterpreterDepth {
 		return nil, errors.New("too many interpreters behind one program")
 	}
@@ -67,7 +100,7 @@ func openProgram(ctx context.Context, path string, lookPath lookPathFunc, depth 
 	if err != nil {
 		return nil, err
 	}
-	opened, err := readOpenedProgram(ctx, file, resolved, lookPath, depth)
+	opened, err := readOpenedProgram(ctx, file, resolved, lookup, depth)
 	if err != nil {
 		_ = file.Close()
 		return nil, err
@@ -75,7 +108,7 @@ func openProgram(ctx context.Context, path string, lookPath lookPathFunc, depth 
 	return opened, nil
 }
 
-func readOpenedProgram(ctx context.Context, file *os.File, resolved string, lookPath lookPathFunc, depth int) (*openedProgram, error) {
+func readOpenedProgram(ctx context.Context, file *os.File, resolved string, lookup programLookup, depth int) (*openedProgram, error) {
 	info, err := file.Stat()
 	if err != nil {
 		return nil, err
@@ -92,7 +125,7 @@ func readOpenedProgram(ctx context.Context, file *os.File, resolved string, look
 		return nil, err
 	}
 	identity := platform.ProgramIdentity{Path: resolved, File: fileIdentity, SHA256: sum}
-	interpreters, err := interpretersOf(ctx, resolved, head, lookPath, depth)
+	interpreters, err := interpretersOf(ctx, resolved, head, lookup, depth)
 	if err != nil {
 		return nil, err
 	}
@@ -137,36 +170,35 @@ func (h *headBuffer) Write(p []byte) (int, error) {
 
 // interpretersOf names what runs a script: the command interpreter of a Windows shim, or the #! interpreter, and for
 // "#!/usr/bin/env X" also X as the program's own PATH resolves it.
-func interpretersOf(ctx context.Context, path string, head []byte, lookPath lookPathFunc, depth int) ([]platform.ProgramIdentity, error) {
+func interpretersOf(ctx context.Context, path string, head []byte, lookup programLookup, depth int) ([]platform.ProgramIdentity, error) {
 	if isWindowsShim(path) {
 		interpreter := windowsShimInterpreterPath(runtime.GOOS, os.Getenv)
 		if interpreter == "" {
 			return nil, nil
 		}
-		return identifyInterpreters(ctx, depth, lookPath, interpreter)
+		return identifyInterpreters(ctx, depth, lookup, interpreter)
 	}
-	interpreter, target, ok := parseShebang(head)
+	interpreter, target, ok, err := parseShebang(head)
+	if err != nil {
+		return nil, fmt.Errorf("%s: %w", filepath.Base(path), err)
+	}
 	if !ok {
 		return nil, nil
 	}
 	if target == "" {
-		return identifyInterpreters(ctx, depth, lookPath, interpreter)
+		return identifyInterpreters(ctx, depth, lookup, interpreter)
 	}
-	resolvedTarget := target
-	if !filepath.IsAbs(target) {
-		found, err := lookPath(target)
-		if err != nil {
-			return nil, fmt.Errorf("the interpreter %q of %s: %w", target, filepath.Base(path), err)
-		}
-		resolvedTarget = found
+	resolvedTarget, err := lookup.findForEnvShebang(target)
+	if err != nil {
+		return nil, fmt.Errorf("the interpreter %q of %s: %w", target, filepath.Base(path), err)
 	}
-	return identifyInterpreters(ctx, depth, lookPath, interpreter, resolvedTarget)
+	return identifyInterpreters(ctx, depth, lookup, interpreter, resolvedTarget)
 }
 
-func identifyInterpreters(ctx context.Context, depth int, lookPath lookPathFunc, paths ...string) ([]platform.ProgramIdentity, error) {
+func identifyInterpreters(ctx context.Context, depth int, lookup programLookup, paths ...string) ([]platform.ProgramIdentity, error) {
 	identities := make([]platform.ProgramIdentity, 0, len(paths))
 	for _, path := range paths {
-		opened, err := openProgram(ctx, path, lookPath, depth+1)
+		opened, err := openProgram(ctx, path, lookup, depth+1)
 		if err != nil {
 			return nil, fmt.Errorf("interpreter %s: %w", path, err)
 		}
@@ -176,26 +208,28 @@ func identifyInterpreters(ctx context.Context, depth int, lookPath lookPathFunc,
 	return identities, nil
 }
 
-// parseShebang reads a #! line. For "#!/usr/bin/env [-S] [NAME=value...] X args", target is X; otherwise it is empty.
-func parseShebang(head []byte) (interpreter, target string, ok bool) {
+// parseShebang reads a #! line. For "#!/usr/bin/env X args", target is X; otherwise it is empty. An env line with
+// flags (such as -S or -i) or variable assignments before X is refused: the check could not reproduce what env runs.
+func parseShebang(head []byte) (interpreter, target string, ok bool, err error) {
 	if !bytes.HasPrefix(head, []byte("#!")) {
-		return "", "", false
+		return "", "", false, nil
 	}
 	line, _, _ := bytes.Cut(head[2:], []byte("\n"))
 	fields := strings.Fields(strings.TrimSuffix(string(line), "\r"))
 	if len(fields) == 0 {
-		return "", "", false
+		return "", "", false, nil
 	}
 	interpreter = fields[0]
 	if filepath.Base(interpreter) != "env" {
-		return interpreter, "", true
+		return interpreter, "", true, nil
 	}
-	for _, field := range fields[1:] {
-		if !strings.HasPrefix(field, "-") && !strings.Contains(field, "=") {
-			return interpreter, field, true
-		}
+	if len(fields) < 2 {
+		return "", "", false, errors.New("#!/usr/bin/env names no interpreter")
 	}
-	return interpreter, "", true
+	if strings.HasPrefix(fields[1], "-") || strings.Contains(fields[1], "=") {
+		return "", "", false, fmt.Errorf("unsupported env form %q", fields[1])
+	}
+	return interpreter, fields[1], true, nil
 }
 
 func isWindowsShim(path string) bool {

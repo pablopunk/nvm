@@ -74,9 +74,9 @@ func planUsesReference(plan LaunchPlan, sink Sink, reference Reference) bool {
 
 // resolveCredentials returns the value of every credential sink of plan. Each reference needs a binding to this
 // server, this fingerprint and this sink, and the stored item must still carry the revision the binding was made for.
-func resolveCredentials(ledger Ledger, keychain platform.Keychain, plan LaunchPlan) (map[Sink]string, error) {
+// The bindings are one snapshot, the same one the generation's bindings fingerprint is computed from.
+func resolveCredentials(bindings []CredentialBinding, keychain platform.Keychain, plan LaunchPlan) (map[Sink]string, error) {
 	fingerprint := plan.Fingerprint()
-	bindings := ledger.CredentialBindings(plan.ServerID)
 	resolved := map[Sink]string{}
 	for _, slot := range plan.Credentials {
 		values := map[Reference]string{}

@@ -11,17 +11,29 @@ import (
 	"time"
 )
 
-// TestTheLaunchGateOrdersProcessCreationAgainstRetirement: a retired generation admits no launch, and a retirement
-// that arrives while a launch is admitted waits until the process exists.
+// TestTheLaunchGateOrdersProcessCreationAgainstRetirement: the host admits a launch only for its current, starting
+// generation; a retirement that arrives while a launch is admitted waits until the process exists; and after
+// RetireAll the shared gate refuses every launch and install.
 func TestTheLaunchGateOrdersProcessCreationAgainstRetirement(t *testing.T) {
-	gen := newGeneration("echo", "key", time.Minute)
+	h := newHostHarness(t, echoConfig)
+	h.readyEcho()
+	ctx := context.Background()
+	prepared, err := h.host.prepare(ctx, "echo")
+	if err != nil {
+		t.Fatal(err)
+	}
+	gen, created, teardown, err := h.host.installGeneration(ctx, prepared)
+	teardown()
+	if err != nil || !created {
+		t.Fatalf("install = %v, created %v", err, created)
+	}
 	release, err := gen.Enter()
 	if err != nil {
 		t.Fatal(err)
 	}
 	retired := make(chan struct{})
 	go func() {
-		gen.retire()
+		h.host.Retire("echo")
 		close(retired)
 	}()
 	select {
@@ -33,6 +45,16 @@ func TestTheLaunchGateOrdersProcessCreationAgainstRetirement(t *testing.T) {
 	<-retired
 	if _, err := gen.Enter(); !errors.Is(err, ErrRetired) {
 		t.Fatalf("Enter after retirement = %v, want ErrRetired", err)
+	}
+	h.host.recordStartup(gen, nil, nil, ErrRetired)
+	h.host.RetireAll()
+	again, err := h.host.prepare(ctx, "echo")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, _, teardown, err := h.host.installGeneration(ctx, again); !errors.Is(err, ErrRetired) {
+		teardown()
+		t.Fatalf("install after RetireAll = %v, want ErrRetired", err)
 	}
 }
 

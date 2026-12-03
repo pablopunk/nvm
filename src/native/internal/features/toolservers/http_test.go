@@ -26,11 +26,18 @@ func TestHTTPServerReceivesTheCredentialOnlyAtTheApprovedTarget(t *testing.T) {
 	handler := mcp.NewStreamableHTTPHandler(func(*http.Request) *mcp.Server { return echo.server("", func() {}) }, nil)
 	var mu sync.Mutex
 	var seen []seenRequest
+	issued := ""
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		mu.Lock()
 		seen = append(seen, seenRequest{r.Method, r.URL.Path, r.URL.RawQuery, r.Header.Get("Authorization"), r.Header.Get("Mcp-Session-Id")})
+		first := len(seen) == 1
 		mu.Unlock()
 		handler.ServeHTTP(w, r)
+		if first {
+			mu.Lock()
+			issued = w.Header().Get("Mcp-Session-Id")
+			mu.Unlock()
+		}
 	}))
 	t.Cleanup(server.Close)
 
@@ -64,7 +71,7 @@ func TestHTTPServerReceivesTheCredentialOnlyAtTheApprovedTarget(t *testing.T) {
 	if !methods[http.MethodPost] {
 		t.Errorf("methods = %v, want the POSTs", methods)
 	}
-	assertOneDeleteOfTheIssuedSession(t, seen)
+	assertOneDeleteOfTheIssuedSession(t, seen, issued)
 	if bindings := port.Bindings(); len(bindings) != 1 || bindings[0].Target.URL != server.URL+"/mcp?tenant=a" {
 		t.Errorf("bindings = %+v", bindings)
 	}
@@ -108,21 +115,17 @@ func TestTheSDKNeverReadsPastTheBodyCaps(t *testing.T) {
 	}
 }
 
-// assertOneDeleteOfTheIssuedSession: after the initialize POST every request carries the session the server issued,
-// and retiring the server sends exactly one DELETE, for that session.
-func assertOneDeleteOfTheIssuedSession(t *testing.T, seen []seenRequest) {
+// assertOneDeleteOfTheIssuedSession: the initialize response issued a session; every later request carries exactly that
+// session, and retiring the server sends exactly one DELETE, for that session.
+func assertOneDeleteOfTheIssuedSession(t *testing.T, seen []seenRequest, issued string) {
 	t.Helper()
-	issued := ""
+	if issued == "" {
+		t.Fatal("the initialize response issued no session")
+	}
 	deletes := 0
-	for i, request := range seen {
-		if i == 0 {
-			continue
-		}
-		if issued == "" {
-			issued = request.session
-		}
-		if request.session == "" || request.session != issued {
-			t.Errorf("request %d (%s) carried session %q, want the issued %q", i, request.method, request.session, issued)
+	for i, request := range seen[1:] {
+		if request.session != issued {
+			t.Errorf("request %d (%s) carried session %q, want the issued %q", i+1, request.method, request.session, issued)
 		}
 		if request.method == http.MethodDelete {
 			deletes++

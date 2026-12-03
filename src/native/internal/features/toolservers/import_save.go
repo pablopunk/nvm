@@ -6,51 +6,61 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-
-	"github.com/pablopunk/nvm/native/internal/platform"
 )
 
 // ErrImportStale means a server id of the preview was taken by something else while the user looked at it.
 var ErrImportStale = errors.New("the import preview is out of date")
 
-// ImportStores are the stores an import writes: mcp.json, the keychain and the ledger.
-type ImportStores struct {
-	File     *ConfigFile
-	Programs platform.LocalPrograms
-	Keychain platform.Keychain
-	Ledger   Ledger
-}
-
-// SaveImport saves a preview in steps that each can be repeated: the literal secrets go to keychain items staged
-// under the preview's own nonce; the servers go to mcp.json, where an entry this preview already wrote counts as
-// written; each staged item then moves to its server's item; and each launch plan that is still the one the preview
-// showed is approved, with every moved secret its plan uses bound to it. A failure at any step leaves a state that
-// saving the same preview again completes. A secret in a field the transport ignores is still moved, never bound.
-func SaveImport(ctx context.Context, stores ImportStores, preview ImportPreview) error {
-	if err := checkImportStillFits(stores.File, preview); err != nil {
-		return err
-	}
-	for _, server := range preview.Servers {
-		if err := stageMovedSecrets(stores.Keychain, preview.nonce, server); err != nil {
+// SaveImport saves a preview as one journaled transaction of the host. Before the first keychain write it validates
+// every sink name and that the merged mcp.json stays within MaxConfigBytes. Then, each step recorded in the preview's
+// journal: literal secrets go to keychain items staged under the preview's nonce; the servers go to mcp.json; each
+// staged item moves to its server's item, once, so a retry never overwrites a value that changed after the move; and
+// each launch plan that is still the one the preview showed is approved, with the moved secrets its plan uses bound.
+// A failure at any step leaves a state that saving the same preview again completes.
+func (h *Host) SaveImport(ctx context.Context, preview ImportPreview) error {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	journal := h.importJournal(preview.nonce)
+	if !journal.Committed {
+		if err := h.validateImport(preview); err != nil {
 			return err
 		}
-	}
-	if err := stores.File.Update(func(editor *ConfigEditor) error { return writeImportedServers(editor, preview) }); err != nil {
-		return err
-	}
-	for _, server := range preview.Servers {
-		if err := promoteStagedSecrets(stores.Keychain, preview.nonce, server); err != nil {
+		if err := h.stageImportSecrets(preview); err != nil {
 			return err
 		}
-		if err := activateImportedServer(ctx, stores, server); err != nil {
+		if err := h.deps.File.Update(func(editor *ConfigEditor) error { return writeImportedServers(editor, preview) }); err != nil {
+			return err
+		}
+		journal.Committed = true
+		h.deps.Ledger.SetImportJournal(journal)
+	}
+	for _, server := range preview.Servers {
+		if err := h.promoteImportSecrets(preview.nonce, server, journal); err != nil {
+			return err
+		}
+		if err := h.activateImportedServer(ctx, server, journal); err != nil {
 			return err
 		}
 	}
 	return nil
 }
 
-func checkImportStillFits(file *ConfigFile, preview ImportPreview) error {
-	entries, err := file.serverEntries()
+func (h *Host) importJournal(nonce string) ImportJournal {
+	stored, _ := h.deps.Ledger.ImportJournal(nonce)
+	journal := ImportJournal{Nonce: nonce, Committed: stored.Committed, Promoted: map[string]string{}, Activated: map[string]bool{}}
+	for key, revision := range stored.Promoted {
+		journal.Promoted[key] = revision
+	}
+	for id, done := range stored.Activated {
+		journal.Activated[id] = done
+	}
+	return journal
+}
+
+// validateImport refuses, before anything is written, a preview whose ids were taken, whose sinks are not valid
+// names, or whose servers would make mcp.json larger than Read accepts.
+func (h *Host) validateImport(preview ImportPreview) error {
+	entries, err := h.deps.File.serverEntries()
 	if err != nil {
 		return err
 	}
@@ -58,8 +68,13 @@ func checkImportStillFits(file *ConfigFile, preview ImportPreview) error {
 		if existing, taken := entries[server.ID]; taken && !sameEntry(existing, server.entry) {
 			return fmt.Errorf("%w: %q exists", ErrImportStale, server.ID)
 		}
+		for _, secret := range server.MovedSecrets {
+			if err := validSinkName(secret.Sink); err != nil {
+				return err
+			}
+		}
 	}
-	return nil
+	return h.deps.File.checkFits(func(editor *ConfigEditor) error { return writeImportedServers(editor, preview) })
 }
 
 func writeImportedServers(editor *ConfigEditor, preview ImportPreview) error {
@@ -87,59 +102,67 @@ func stagedAccount(nonce, serverID string, reference Reference) string {
 	return "import/" + nonce + "/" + keychainAccount(serverID, reference)
 }
 
-func stageMovedSecrets(keychain platform.Keychain, nonce string, server ImportedServer) error {
-	for _, secret := range server.MovedSecrets {
-		account := stagedAccount(nonce, server.ID, secret.reference())
-		if _, err := readCredentialItem(keychain, account); err == nil {
-			continue
-		}
-		if _, err := publishCredentialItem(keychain, account, []byte(secret.value)); err != nil {
-			return err
+func journalKey(serverID string, secret MovedSecret) string {
+	return serverID + "/" + secret.Slot
+}
+
+func (h *Host) stageImportSecrets(preview ImportPreview) error {
+	for _, server := range preview.Servers {
+		for _, secret := range server.MovedSecrets {
+			account := stagedAccount(preview.nonce, server.ID, secret.reference())
+			if _, err := readCredentialItem(h.deps.Keychain, account); err == nil {
+				continue
+			}
+			if _, err := publishCredentialItem(h.deps.Keychain, account, []byte(secret.value)); err != nil {
+				return err
+			}
 		}
 	}
 	return nil
 }
 
-// promoteStagedSecrets moves each staged item to the server's own item, keeping its revision. An item already moved
-// by an earlier attempt is left as it is.
-func promoteStagedSecrets(keychain platform.Keychain, nonce string, server ImportedServer) error {
+// promoteImportSecrets moves each staged item to the server's own item and records the revision it moved, then
+// drops the staged item. A secret the journal already shows as moved is never written again.
+func (h *Host) promoteImportSecrets(nonce string, server ImportedServer, journal ImportJournal) error {
 	for _, secret := range server.MovedSecrets {
-		staged := stagedAccount(nonce, server.ID, secret.reference())
-		item, err := readCredentialItem(keychain, staged)
-		if errors.Is(err, ErrNeedsCredential) {
-			if _, final := readCredentialItem(keychain, keychainAccount(server.ID, secret.reference())); final == nil {
-				continue
-			}
+		key := journalKey(server.ID, secret)
+		if journal.Promoted[key] != "" {
+			continue
 		}
+		staged := stagedAccount(nonce, server.ID, secret.reference())
+		item, err := readCredentialItem(h.deps.Keychain, staged)
 		if err != nil {
 			return err
 		}
-		if err := writeCredentialItem(keychain, keychainAccount(server.ID, secret.reference()), item); err != nil {
+		if err := writeCredentialItem(h.deps.Keychain, keychainAccount(server.ID, secret.reference()), item); err != nil {
 			return err
 		}
-		if err := keychain.Delete(KeychainService, staged); err != nil {
+		journal.Promoted[key] = item.Revision
+		h.deps.Ledger.SetImportJournal(journal)
+		if err := h.deps.Keychain.Delete(KeychainService, staged); err != nil {
 			return err
 		}
 	}
 	return nil
 }
 
-func activateImportedServer(ctx context.Context, stores ImportStores, server ImportedServer) error {
-	if server.Plan == nil {
+func (h *Host) activateImportedServer(ctx context.Context, server ImportedServer, journal ImportJournal) error {
+	if server.Plan == nil || journal.Activated[server.ID] {
 		return nil
 	}
-	current, err := BuildLaunchPlan(ctx, stores.Programs, server.Config)
-	if err != nil || current.Fingerprint() != server.Plan.Fingerprint() {
-		return nil
-	}
-	ApproveLaunch(stores.Ledger, current, ApprovedByImport)
-	for _, secret := range server.MovedSecrets {
-		if !planUsesReference(current, secret.Sink, secret.reference()) {
-			continue
+	current, err := BuildLaunchPlan(ctx, h.deps.Programs, server.Config)
+	if err == nil && current.Fingerprint() == server.Plan.Fingerprint() {
+		ApproveLaunch(h.deps.Ledger, current, ApprovedByImport)
+		for _, secret := range server.MovedSecrets {
+			if !planUsesReference(current, secret.Sink, secret.reference()) {
+				continue
+			}
+			if err := BindCredential(h.deps.Ledger, h.deps.Keychain, current, secret.Sink, secret.reference()); err != nil {
+				return err
+			}
 		}
-		if err := BindCredential(stores.Ledger, stores.Keychain, current, secret.Sink, secret.reference()); err != nil {
-			return err
-		}
 	}
+	journal.Activated[server.ID] = true
+	h.deps.Ledger.SetImportJournal(journal)
 	return nil
 }

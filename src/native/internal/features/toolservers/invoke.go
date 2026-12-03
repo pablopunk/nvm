@@ -88,15 +88,9 @@ func (h *Host) Invoke(ctx context.Context, caller Caller, ref ToolRef, arguments
 // checkLiveIdentity compares the ledger as it is now with the approval and bindings the call was admitted under, so a
 // call that waited for a slot never runs on a launch or a credential that changed meanwhile.
 func (h *Host) checkLiveIdentity(started Started) error {
-	approval, ok := h.deps.Ledger.LaunchApproval(started.ServerID)
-	if !ok || approval.Fingerprint != started.LaunchFingerprint {
-		return ErrChangedSinceApproval
-	}
-	live := bindingsFingerprint(h.deps.Ledger.CredentialBindings(started.ServerID), started.LaunchFingerprint)
-	if live != started.BindingsFingerprint {
-		return ErrCredentialChanged
-	}
-	return nil
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	return h.liveIdentityLocked(started.ServerID, started.LaunchFingerprint, started.BindingsFingerprint)
 }
 
 func availableTool(started Started, name string) (ToolDefinition, error) {

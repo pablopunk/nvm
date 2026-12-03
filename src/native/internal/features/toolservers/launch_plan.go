@@ -145,6 +145,9 @@ func splitCredentials(kind SinkKind, values map[string]string) (map[string]strin
 	literals := map[string]string{}
 	var credentials []CredentialSlot
 	for name, value := range values {
+		if err := validSinkName(Sink{Kind: kind, Name: name}); err != nil {
+			return nil, nil, err
+		}
 		references, err := parseReferences(value)
 		if err != nil {
 			return nil, nil, err

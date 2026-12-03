@@ -42,6 +42,17 @@ type Ledger interface {
 	SetCredentialBindings(serverID string, bindings []CredentialBinding)
 	Grants(serverID string) []Grant
 	SetGrants(serverID string, grants []Grant)
+	ImportJournal(nonce string) (ImportJournal, bool)
+	SetImportJournal(journal ImportJournal)
+}
+
+// ImportJournal is the progress of one import save, so a retry resumes where an attempt stopped: whether mcp.json was
+// written, which secret each sink's item was promoted to (by revision), and which servers were activated.
+type ImportJournal struct {
+	Nonce     string            `json:"nonce"`
+	Committed bool              `json:"committed"`
+	Promoted  map[string]string `json:"promoted"`
+	Activated map[string]bool   `json:"activated"`
 }
 
 // MemoryLedger is a Ledger in memory.
@@ -50,6 +61,7 @@ type MemoryLedger struct {
 	approvals map[string]LaunchApproval
 	bindings  map[string][]CredentialBinding
 	grants    map[string][]Grant
+	journals  map[string]ImportJournal
 }
 
 // NewMemoryLedger returns an empty ledger.
@@ -58,6 +70,7 @@ func NewMemoryLedger() *MemoryLedger {
 		approvals: map[string]LaunchApproval{},
 		bindings:  map[string][]CredentialBinding{},
 		grants:    map[string][]Grant{},
+		journals:  map[string]ImportJournal{},
 	}
 }
 
@@ -96,4 +109,17 @@ func (l *MemoryLedger) SetGrants(serverID string, grants []Grant) {
 	l.mu.Lock()
 	defer l.mu.Unlock()
 	l.grants[serverID] = append([]Grant(nil), grants...)
+}
+
+func (l *MemoryLedger) ImportJournal(nonce string) (ImportJournal, bool) {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	journal, ok := l.journals[nonce]
+	return journal, ok
+}
+
+func (l *MemoryLedger) SetImportJournal(journal ImportJournal) {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	l.journals[journal.Nonce] = journal
 }

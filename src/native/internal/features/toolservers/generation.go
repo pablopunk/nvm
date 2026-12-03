@@ -5,7 +5,6 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"sync"
 	"time"
 
 	"github.com/modelcontextprotocol/go-sdk/jsonrpc"
@@ -20,49 +19,47 @@ var (
 	ErrOutcomeUnknown = errors.New("outcome unknown: the connection broke after the call was sent")
 )
 
-// generation is one start of a server, tied to one launch fingerprint and one set of credential bindings. All first
-// calls share its single startup. Retiring it refuses new calls, cancels the calls in flight and drops their late
-// results. A call whose outcome is unknown is reported as such and never replayed.
+// generationState is where a generation is in its life. Only the host's state owner moves it.
+type generationState int
+
+const (
+	generationStarting generationState = iota
+	generationReady
+	generationFailed
+	generationEnded
+	generationRetired
+)
+
+// generation is one start of a server, tied to one launch fingerprint, one set of credential bindings and one call
+// timeout. All of its mutable fields are owned by the host: they are read and changed only under the host's lock,
+// so a launch, a request, a call, a rotation and a retirement see one order of events. ready closes once the startup
+// outcome is recorded.
 type generation struct {
+	host     *Host
 	serverID string
 	key      string
+	launch   string
+	bindings string
 	timeout  time.Duration
 	ready    chan struct{}
 	slots    chan struct{}
 
-	launchMu      sync.Mutex
-	mu            sync.Mutex
+	state         generationState
+	startCtx      context.Context
 	session       toolSession
 	tools         []ToolDefinition
 	startErr      error
-	retired       bool
 	cancelStartup context.CancelFunc
 	inflight      map[int]context.CancelFunc
 	nextCall      int
 }
 
-func newGeneration(serverID, key string, timeout time.Duration) *generation {
+func newGeneration(host *Host, prepared preparedStart) *generation {
 	return &generation{
-		serverID: serverID, key: key, timeout: timeout,
-		ready: make(chan struct{}), slots: make(chan struct{}, MaxCallsInFlight), inflight: map[int]context.CancelFunc{},
+		host: host, serverID: prepared.server.ID, key: prepared.key(), launch: prepared.launch, bindings: prepared.bindings,
+		timeout: prepared.server.Timeout, ready: make(chan struct{}), slots: make(chan struct{}, MaxCallsInFlight),
+		inflight: map[int]context.CancelFunc{},
 	}
-}
-
-// runStartup connects and lists the tools once. Retiring the generation cancels the startup, and a session that
-// connected anyway is closed.
-func (g *generation) runStartup(ctx context.Context, connect func(context.Context) (toolSession, error)) {
-	startCtx, cancel := context.WithCancel(ctx)
-	defer cancel()
-	g.mu.Lock()
-	if g.retired {
-		g.mu.Unlock()
-		g.finishStartup(nil, nil, ErrRetired)
-		return
-	}
-	g.cancelStartup = cancel
-	g.mu.Unlock()
-	session, tools, err := connectAndList(startCtx, connect)
-	g.finishStartup(session, tools, err)
 }
 
 func connectAndList(ctx context.Context, connect func(context.Context) (toolSession, error)) (toolSession, []ToolDefinition, error) {
@@ -78,71 +75,43 @@ func connectAndList(ctx context.Context, connect func(context.Context) (toolSess
 	return session, tools, nil
 }
 
-func (g *generation) finishStartup(session toolSession, tools []ToolDefinition, err error) {
-	g.mu.Lock()
-	g.cancelStartup = nil
-	if g.retired {
-		if session != nil {
-			session.close()
-		}
-		session, tools, err = nil, nil, ErrRetired
-	}
-	g.session, g.tools, g.startErr = session, tools, err
-	g.mu.Unlock()
-	close(g.ready)
+// startContext is the context of the startup, which retirement cancels. Only the creator of the generation reads it.
+func (g *generation) startContext() context.Context {
+	return g.startCtx
 }
 
-// await waits for the shared startup.
+// await waits for the recorded startup outcome.
 func (g *generation) await(ctx context.Context) error {
 	select {
 	case <-g.ready:
 	case <-ctx.Done():
 		return ctx.Err()
 	}
-	g.mu.Lock()
-	defer g.mu.Unlock()
+	g.host.mu.Lock()
+	defer g.host.mu.Unlock()
 	return g.startErr
 }
 
-// ended reports whether the server's connection is gone: it crashed or was closed.
-func (g *generation) ended() bool {
-	select {
-	case <-g.ready:
-	default:
-		return false
-	}
-	g.mu.Lock()
-	session := g.session
-	g.mu.Unlock()
-	if session == nil {
-		return true
-	}
-	select {
-	case <-session.ended():
-		return true
-	default:
-		return false
-	}
-}
-
-// admit refuses once the generation is retired. It runs before credentials are lent.
-func (g *generation) admit() error {
-	if g.isRetired() {
-		return ErrRetired
-	}
-	return nil
-}
-
-func (g *generation) isRetired() bool {
-	g.mu.Lock()
-	defer g.mu.Unlock()
-	return g.retired
-}
-
 func (g *generation) toolList() []ToolDefinition {
-	g.mu.Lock()
-	defer g.mu.Unlock()
+	g.host.mu.Lock()
+	defer g.host.mu.Unlock()
 	return append([]ToolDefinition(nil), g.tools...)
+}
+
+// Enter is the generation's launch gate; the host admits the process creation and holds every transition off until
+// the process exists.
+func (g *generation) Enter() (func(), error) {
+	return g.host.admitLaunch(g)
+}
+
+// admitRequest asks the host to admit one HTTP request of this generation.
+func (g *generation) admitRequest(method string) error {
+	return g.host.admitRequest(g, method)
+}
+
+// sessionEnded is called once the session's connection is gone, before anyone waiting on it learns so.
+func (g *generation) sessionEnded() {
+	g.host.recordSessionEnd(g)
 }
 
 // call runs one tool call on this generation. admitCall runs once the call has a slot, so a call that queued behind
@@ -164,12 +133,12 @@ func (g *generation) call(ctx context.Context, name string, arguments json.RawMe
 	}
 	callCtx, cancel := context.WithTimeout(ctx, g.timeout)
 	defer cancel()
-	id, session, ok := g.register(cancel)
-	if !ok {
-		return ToolResult{}, ErrRetired
+	id, session, err := g.host.registerCall(g, cancel)
+	if err != nil {
+		return ToolResult{}, err
 	}
 	result, err := session.callTool(callCtx, name, arguments)
-	if g.unregisterAndCheckRetired(id) {
+	if g.host.unregisterCall(g, id) {
 		return ToolResult{}, ErrRetired
 	}
 	if err != nil {
@@ -178,52 +147,13 @@ func (g *generation) call(ctx context.Context, name string, arguments json.RawMe
 	return result, nil
 }
 
-func (g *generation) register(cancel context.CancelFunc) (int, toolSession, bool) {
-	g.mu.Lock()
-	defer g.mu.Unlock()
-	if g.retired || g.session == nil {
-		return 0, nil, false
-	}
-	g.nextCall++
-	g.inflight[g.nextCall] = cancel
-	return g.nextCall, g.session, true
-}
-
-func (g *generation) unregisterAndCheckRetired(id int) bool {
-	g.mu.Lock()
-	defer g.mu.Unlock()
-	delete(g.inflight, id)
-	return g.retired
-}
-
-// Enter is the generation's launch gate: it refuses once the generation is retired, and otherwise holds retirement
-// off until the process it admits exists, so a retirement either prevents the process or stops it.
-func (g *generation) Enter() (func(), error) {
-	g.launchMu.Lock()
-	if g.isRetired() {
-		g.launchMu.Unlock()
-		return nil, ErrRetired
-	}
-	return g.launchMu.Unlock, nil
-}
-
-// retire stops the generation: new calls are refused, calls in flight are cancelled and their results dropped.
-func (g *generation) retire() {
-	g.markRetired()()
-}
-
-// markRetired refuses every new launch, call and credential-bearing request at once, and returns the teardown that
-// cancels the startup and the calls in flight and closes the session. RetireAll marks every generation before it
-// tears any of them down.
-func (g *generation) markRetired() (teardown func()) {
-	g.launchMu.Lock()
-	defer g.launchMu.Unlock()
-	g.mu.Lock()
-	defer g.mu.Unlock()
-	if g.retired {
+// retireLocked moves the generation to retired and returns the teardown that cancels its startup and calls and closes
+// its session. The caller holds the host's lock and runs the teardown after releasing it.
+func (g *generation) retireLocked() (teardown func()) {
+	if g.state == generationRetired {
 		return func() {}
 	}
-	g.retired = true
+	g.state = generationRetired
 	cancels := make([]context.CancelFunc, 0, len(g.inflight)+1)
 	if g.cancelStartup != nil {
 		cancels = append(cancels, g.cancelStartup)

@@ -39,6 +39,7 @@ type toolSession interface {
 type sdkToolSession struct {
 	session *mcp.ClientSession
 	program platform.LocalProgram
+	onEnd   func()
 	done    chan struct{}
 }
 
@@ -46,6 +47,9 @@ func (s *sdkToolSession) waitForEnd(context.Context) {
 	_ = s.session.Wait()
 	if s.program != nil {
 		_ = s.program.Stop()
+	}
+	if s.onEnd != nil {
+		s.onEnd()
 	}
 	close(s.done)
 }
