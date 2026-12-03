@@ -1,6 +1,10 @@
 package extview
 
-import "github.com/pablopunk/nvm/native/internal/ext/api"
+import (
+	"strings"
+
+	"github.com/pablopunk/nvm/native/internal/ext/api"
+)
 
 // Replace swaps the content of a list view for view, as a refresh of a preview does: its items, sections, empty state
 // and failure change, and the page the session draws stays the same. The next search reads the new items.
@@ -9,8 +13,15 @@ func (s *Session) Replace(view api.View) {
 	s.chatRevision++
 	s.view = view
 	s.items, s.sections = view.Items, view.Sections
+	if s.palettePage != nil {
+		s.palettePage.ContextLine = listContextLine(view)
+	}
 	s.hasMore = view.Pagination != nil && view.Pagination.HasMore && view.Pagination.Next != nil
 	s.failure, s.loading = nil, false
+}
+
+func listContextLine(view api.View) string {
+	return strings.Join(strings.Fields(view.ContextLine), " ")
 }
 
 // replaceInPlace takes a view a picker's handler answers with, as a replacement of the open one: the picker keeps its

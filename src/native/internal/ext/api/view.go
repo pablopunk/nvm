@@ -58,6 +58,9 @@ type View struct {
 	ContentSizing string `json:"contentSizing,omitempty"`
 	// Placeholder is the search input placeholder.
 	Placeholder string `json:"placeholder,omitempty"`
+	// ContextLine is optional, non-interactive text below a list's search field, such as a preview of the preceding prompt.
+	// It is displayed on one line and does not participate in search. Do not put secrets in it.
+	ContextLine string `json:"contextLine,omitempty"`
 	// Status replaces the footer's title, such as counts. Refresh it with ViewPatch.Status.
 	Status string `json:"status,omitempty"`
 	// WindowCompact renders the result as a compact overlay in independent windows.
@@ -144,6 +147,9 @@ func (v View) Validate() error {
 	}
 	if v.Search != nil && v.Kind != ViewList && v.Kind != ViewGrid {
 		return fmt.Errorf("view %q: search needs a list or grid view, not %q", v.Title, v.Kind)
+	}
+	if v.ContextLine != "" && v.Kind != ViewList {
+		return fmt.Errorf("view %q: contextLine needs a list, not %q", v.Title, v.Kind)
 	}
 	if v.OnSearchChange != nil && v.Kind != ViewList && v.Kind != ViewGrid {
 		return fmt.Errorf("view %q: onSearchChange needs a list or grid view, not %q", v.Title, v.Kind)

@@ -168,13 +168,14 @@ type Navigation interface {
 	Run(action Action) Result
 }
 
-// Input builds a palette prompt that collects short values one field at a time and then runs
-// Action with the answers in Invocation.Form.
+// Input collects answers in the palette and runs Action with the values in Invocation.Form.
 type Input interface {
 	Prompt(spec PromptSpec) Action
 }
 
-// PromptSpec describes a palette prompt.
+// PromptSpec opens a compact multiline composer for one enabled FieldTextarea and a Run action.
+// Set SubmitTitle to the next step, such as "Choose Project", and return a list from Action to offer the choices.
+// Enter submits, Shift+Enter inserts a newline, and going back from a pushed list restores the draft.
 type PromptSpec struct {
 	Title       string  `json:"title,omitempty"`
 	Message     string  `json:"message,omitempty"`

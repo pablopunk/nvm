@@ -12,6 +12,8 @@ type KeyHint struct {
 	Key string
 	// Emphasized makes the primary action stand out from secondary controls.
 	Emphasized bool
+	// Disabled keeps an unavailable action visible without accepting a click.
+	Disabled bool
 	// Identity, when set, keys the hint's button, so a press on the button of one identity never clicks the button of
 	// another, such as the Allow of a later question drawn in the same place.
 	Identity string
@@ -103,9 +105,15 @@ func footerButton(c *ui.Context, hint *KeyHint, action func()) {
 	if hint.Identity != "" {
 		button = button.Key(hint.Identity)
 	}
+	if hint.Disabled {
+		action = nil
+		button.Disabled(true)
+	}
 	hovered := action != nil && button.Hovered()
 	color := k.Strong
-	if hint.Emphasized {
+	if hint.Disabled {
+		color = k.Secondary
+	} else if hint.Emphasized {
 		GoldGlass(button, k)
 		color = k.GoldGlassText
 		if hovered {
