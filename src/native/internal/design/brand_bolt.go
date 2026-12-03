@@ -19,7 +19,7 @@ var (
 	smallDotBolt = sync.OnceValue(func() *ui.SVG { return ui.MustParseSVG(smallDotBoltSource) })
 )
 
-// smallestFullBolt is the size the 36-dot bolt stays clear at; below it the bolt with fewer, larger dots is drawn.
+// smallestFullBolt is the size the 38-dot bolt stays clear at; below it the bolt with fewer, larger dots is drawn.
 const smallestFullBolt = 16
 
 // BrandBolt is the Nevermind bolt for size, tinted by the caller's color.

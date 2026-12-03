@@ -1,3 +1,4 @@
+import { shapeDots } from '../dot-fill.mjs';
 import {
   blankIcon,
   bounds,
@@ -18,7 +19,6 @@ import {
   layDots,
   lineDots,
   rememberAngle,
-  shapeDots,
 } from './lines.mjs';
 import { presetIcons } from './presets.mjs';
 import { renderPreviews } from './previews.mjs';
