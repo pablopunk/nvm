@@ -1,5 +1,7 @@
 package jobs
 
+import "errors"
+
 // generation is one installed set of a job's triggers. Each install makes a new one and stopLocked ends it. Every
 // timer the set starts (startup, missed run, interval tick, debounced event, retry after a backoff) holds its
 // generation and acts, under the lock, only while that generation is still the job's current one, so a callback of
@@ -38,10 +40,13 @@ func (r *record) retiring() bool {
 	return r.running && r.runGen != r.gen
 }
 
-// retireLocked releases the job when a retiring run returns. Its outcome belongs to triggers that no longer exist, so
-// it touches no failure streak, halt, history or next run; the run the current generation queued meanwhile starts.
-// The caller holds s.mu.
-func (s *Scheduler) retireLocked(r *record) {
+// retireLocked releases the job when a retiring run returns. The run happened, so the history logs it with its real
+// result; but its outcome belongs to triggers that no longer exist, so it counts toward no run or failure total,
+// streak, halt or next run. The run the current generation queued meanwhile then starts. The caller holds s.mu.
+func (s *Scheduler) retireLocked(r *record, run Run, err error) {
+	now := s.clock.Now()
+	outcome, reason := outcomeOf(err)
+	s.recordLocked(r, HistoryEntry{StartedAt: run.StartedAt, FinishedAt: now, Duration: now.Sub(run.StartedAt), Reason: run.Reason, Outcome: outcome, Error: reason})
 	r.running = false
 	r.runGen = nil
 	endContinuousRunLocked(r)
@@ -58,4 +63,16 @@ func (s *Scheduler) startQueuedLocked(r *record, queued *queuedRun) {
 	if queued.gen != nil && queued.gen == r.gen {
 		_ = s.startLocked(r.def.ID, queued.reason, queued.payload, false)
 	}
+}
+
+// outcomeOf is how a run that returned err ended, and the text the history keeps for it.
+func outcomeOf(err error) (Outcome, string) {
+	var skipped Skipped
+	switch {
+	case errors.As(err, &skipped):
+		return OutcomeSkipped, skipped.Reason
+	case err != nil:
+		return OutcomeFailed, err.Error()
+	}
+	return OutcomeSucceeded, ""
 }

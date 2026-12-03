@@ -1,6 +1,7 @@
 package jobs
 
 import (
+	"context"
 	"errors"
 	"testing"
 	"time"
@@ -129,7 +130,7 @@ func TestARetiredRunThatFailsNeitherHaltsNorBlocksItsReplacement(t *testing.T) {
 			awaitSignal(t, run.cancelled, "cancel of the old run")
 			close(run.exitAfterCancel)
 			awaitSignal(t, run.started, "the replacement's run")
-			if snap := h.jobNamed("watch"); snap.Halted != "" || snap.Consecutive != 0 || len(snap.History) != 0 || !snap.Running {
+			if snap := h.jobNamed("watch"); snap.Halted != "" || snap.Consecutive != 0 || snap.Failures != 0 || !snap.Running {
 				t.Fatalf("replacement = %+v, want it running and untouched by the retired run", snap)
 			}
 		})
@@ -151,4 +152,28 @@ func TestAnIntervalTickDuringARetiringRunRunsWhenItExits(t *testing.T) {
 	h.awaitQueuedRun("watch")
 	close(run.exitAfterCancel)
 	awaitSignal(t, run.started, "the tick's run")
+}
+
+func TestARetiredRunIsLoggedWithItsRealResultButNotCounted(t *testing.T) {
+	h := newHarness(t)
+	run := newBlockingRun()
+	run.failOnCancel = true
+	run.exitAfterCancel = make(chan struct{})
+	def := continuousJob(run)
+	def.Halt = HaltPolicy{Failures: 1, Within: time.Hour}
+	mustRegister(t, h, def)
+	awaitSignal(t, run.started, "first run")
+
+	def.Triggers = append(def.Triggers, Trigger{Kind: TriggerEvent, Event: "restart"})
+	mustRegister(t, h, def)
+	awaitSignal(t, run.cancelled, "cancel of the old run")
+	close(run.exitAfterCancel)
+	snap := h.awaitJob("watch", func(s Snapshot) bool { return len(s.History) == 1 })
+	entry := snap.History[0]
+	if entry.Outcome != OutcomeFailed || entry.Error != context.Canceled.Error() || entry.Reason != ReasonStartup {
+		t.Fatalf("history entry = %+v, want the retired run's real result", entry)
+	}
+	if snap.Runs != 0 || snap.Failures != 0 || snap.Consecutive != 0 || snap.Halted != "" || snap.LastError != "" {
+		t.Fatalf("job = %+v, want the retired run counted nowhere", snap)
+	}
 }

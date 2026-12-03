@@ -168,7 +168,7 @@ func (s *Scheduler) finish(id string, gen *generation, run Run, err error) {
 		return
 	}
 	if r.retiring() {
-		s.retireLocked(r)
+		s.retireLocked(r, run, err)
 		return
 	}
 	r.runGen = nil
