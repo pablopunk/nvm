@@ -20,13 +20,37 @@ const ConfigFileName = "mcp.json"
 const (
 	configFileMode   fs.FileMode = 0o600
 	configFolderMode fs.FileMode = 0o755
+	// MaxConfigBytes bounds mcp.json and every imported source file.
+	MaxConfigBytes = 1 << 20
 )
 
 // Errors of the config file.
 var (
 	ErrConfigConflict     = errors.New("mcp.json changed while saving")
 	ErrConfigDanglingLink = errors.New("mcp.json is a symbolic link to a missing file")
+	ErrConfigNotRegular   = errors.New("not a regular file")
+	ErrConfigTooLarge     = errors.New("larger than 1 MiB")
 )
+
+// readBoundedRegularFile reads a regular file of at most MaxConfigBytes through the file port. A folder, device or
+// pipe is refused before any read, and a larger file is refused without being loaded.
+func readBoundedRegularFile(files platform.FS, name string) ([]byte, error) {
+	info, err := files.Stat(name)
+	if err != nil {
+		return nil, err
+	}
+	if !info.Mode().IsRegular() {
+		return nil, fmt.Errorf("%s: %w", name, ErrConfigNotRegular)
+	}
+	data, size, err := files.ReadFilePrefix(name, MaxConfigBytes+1)
+	if err != nil {
+		return nil, err
+	}
+	if size > MaxConfigBytes || len(data) > MaxConfigBytes {
+		return nil, fmt.Errorf("%s: %w", name, ErrConfigTooLarge)
+	}
+	return data, nil
+}
 
 // ConfigFile reads and writes mcp.json at one path. Every Update rereads the file, notes the identity of the file the
 // path resolves to and the hash of its content, applies the change to that copy, stages the result next to it, and,
@@ -117,8 +141,10 @@ func (f *ConfigFile) commit(before configSnapshot, encoded []byte) error {
 	return nil
 }
 
+// stage claims a fresh name next to the target and writes the new content there, never into a file someone placed
+// at that name first.
 func (f *ConfigFile) stage(name string, data []byte) error {
-	if err := f.files.WriteFile(name, data, configFileMode); err != nil {
+	if err := f.files.CreateExclusive(name, data, configFileMode); err != nil {
 		return fmt.Errorf("mcp.json could not be written: %w", err)
 	}
 	if err := f.files.Chmod(name, configFileMode); err != nil {
@@ -141,7 +167,7 @@ func (f *ConfigFile) snapshot() (configSnapshot, []byte, error) {
 	if err != nil {
 		return configSnapshot{}, nil, err
 	}
-	data, err := f.files.ReadFile(target)
+	data, err := readBoundedRegularFile(f.files, target)
 	if err != nil {
 		return configSnapshot{}, nil, fmt.Errorf("mcp.json could not be read: %w", err)
 	}

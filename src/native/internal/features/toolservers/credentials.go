@@ -47,12 +47,14 @@ func checkLaunchApproval(ledger Ledger, plan LaunchPlan) error {
 	return nil
 }
 
-// BindCredential lends reference to one sink of plan, for plan's fingerprint only.
+// BindCredential lends reference to one sink of plan, for plan's fingerprint only, under a new revision.
 func BindCredential(ledger Ledger, plan LaunchPlan, sink Sink, reference Reference) error {
 	if !planUsesReference(plan, sink, reference) {
 		return fmt.Errorf("%w: %s in %s %q", ErrNoSuchCredentialSlot, reference, sink.Kind, sink.Name)
 	}
-	binding := CredentialBinding{ServerID: plan.ServerID, Fingerprint: plan.Fingerprint(), Sink: sink, Reference: reference}
+	binding := CredentialBinding{
+		ServerID: plan.ServerID, Fingerprint: plan.Fingerprint(), Sink: sink, Reference: reference, Revision: randomSuffix(),
+	}
 	kept := []CredentialBinding{binding}
 	for _, existing := range ledger.CredentialBindings(plan.ServerID) {
 		if existing.Sink != sink || existing.Reference != reference {
@@ -147,5 +149,5 @@ func bindingsFingerprint(bindings []CredentialBinding, launchFingerprint string)
 }
 
 func bindingSortKey(binding CredentialBinding) string {
-	return string(binding.Sink.Kind) + "\x00" + binding.Sink.Name + "\x00" + binding.Reference.String()
+	return string(binding.Sink.Kind) + "\x00" + binding.Sink.Name + "\x00" + binding.Reference.String() + "\x00" + binding.Revision
 }

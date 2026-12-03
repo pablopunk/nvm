@@ -5,6 +5,8 @@ import (
 	"errors"
 	"strings"
 	"testing"
+
+	"github.com/pablopunk/nvm/native/internal/platform/fake"
 )
 
 const claudeDesktopSource = `{"mcpServers": {
@@ -140,5 +142,94 @@ func TestInputSchemaBounds(t *testing.T) {
 		if (reason == "") != ok {
 			t.Errorf("schema %.40s: reason %q", schema, reason)
 		}
+	}
+}
+
+// TestImportMovesLiteralsUnderEveryCaseVariantIntoDistinctSlots: the parser reads "Env" as env, so the import does
+// too, and two names that slug alike get two slots instead of one overwriting the other.
+func TestImportMovesLiteralsUnderEveryCaseVariantIntoDistinctSlots(t *testing.T) {
+	h := newHostHarness(t, `{}`)
+	source := `{"mcpServers": {"x": {"command": "echo-mcp",
+		"Env": {"A_B_TOKEN": "first", "A-B_TOKEN": "second", "C_TOKEN": "${secret:a-b-token-2}"}}}}`
+	preview, err := PreviewImport(context.Background(), h.programs, ImportClaudeDesktop, []byte(source), Config{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	server := preview.Servers[0]
+	if strings.Contains(string(server.entry), "first") || strings.Contains(string(server.entry), "second") {
+		t.Fatalf("a literal stayed under Env: %s", server.entry)
+	}
+	slots := map[string]string{}
+	for _, secret := range server.MovedSecrets {
+		if previous, taken := slots[secret.Slot]; taken {
+			t.Fatalf("slot %q holds both %q and %q", secret.Slot, previous, secret.value)
+		}
+		slots[secret.Slot] = secret.value
+	}
+	if len(slots) != 2 || slots["a-b-token-2"] != "" {
+		t.Fatalf("slots = %v, want two distinct slots that avoid the one already referenced", slots)
+	}
+	if server.Config.Env["A_B_TOKEN"] == server.Config.Env["A-B_TOKEN"] {
+		t.Fatalf("both variables point at one slot: %v", server.Config.Env)
+	}
+}
+
+// failingSetKeychain fails the nth Set and passes every other call through.
+type failingSetKeychain struct {
+	*fake.Keychain
+	sets   int
+	failAt int
+}
+
+func (k *failingSetKeychain) Set(service, account string, value []byte) error {
+	k.sets++
+	if k.sets == k.failAt {
+		return errors.New("keychain locked")
+	}
+	return k.Keychain.Set(service, account, value)
+}
+
+// TestSaveImportFailingOnTheSecondServerCanBeRetried: secrets go to the keychain before mcp.json is written, so a
+// keychain failure leaves nothing half saved and the same preview saves on retry.
+func TestSaveImportFailingOnTheSecondServerCanBeRetried(t *testing.T) {
+	h := newHostHarness(t, `{}`)
+	ctx := context.Background()
+	source := `{"mcpServers": {
+		"one": {"command": "echo-mcp", "env": {"ONE_TOKEN": "1"}},
+		"two": {"command": "echo-mcp", "env": {"TWO_TOKEN": "2"}}}}`
+	preview, err := PreviewImport(ctx, h.programs, ImportClaudeDesktop, []byte(source), Config{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	keychain := &failingSetKeychain{Keychain: h.keychain, failAt: 2}
+	stores := ImportStores{File: h.file, Programs: h.programs, Keychain: keychain, Ledger: h.ledger}
+	if err := SaveImport(ctx, stores, preview); err == nil {
+		t.Fatal("the save succeeded despite the keychain failure")
+	}
+	if config, _ := h.file.Read(); len(config.Servers) != 0 {
+		t.Fatalf("mcp.json was written before the secrets were stored: %+v", config.Servers)
+	}
+	if err := SaveImport(ctx, stores, preview); err != nil {
+		t.Fatalf("retry = %v", err)
+	}
+	if value, err := h.keychain.Get(KeychainService, "two/two-token"); err != nil || string(value) != "2" {
+		t.Fatalf("second secret = %q, %v", value, err)
+	}
+	if _, err := h.host.Start(ctx, "two"); err != nil {
+		t.Fatalf("retried import did not start: %v", err)
+	}
+}
+
+func TestConfigReadsAreBoundedAndRegularOnly(t *testing.T) {
+	files := fake.NewFS()
+	if err := files.MkdirAll("/home/acme/.cursor/mcp.json", 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if _, _, err := ReadImportSource(files, "/home/acme/.cursor/mcp.json"); !errors.Is(err, ErrConfigNotRegular) {
+		t.Fatalf("folder source = %v, want ErrConfigNotRegular", err)
+	}
+	files.Seed(testConfigPath, []byte(`{"x":"`+strings.Repeat("a", MaxConfigBytes)+`"}`))
+	if _, err := OpenConfigFile(files, testConfigPath).Read(); !errors.Is(err, ErrConfigTooLarge) {
+		t.Fatalf("large mcp.json = %v, want ErrConfigTooLarge", err)
 	}
 }

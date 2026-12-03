@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"io/fs"
 	"sort"
+	"strconv"
 	"strings"
 
 	"github.com/pablopunk/nvm/native/internal/platform"
@@ -59,9 +60,10 @@ type ImportPreview struct {
 	Servers []ImportedServer
 }
 
-// ReadImportSource reads an app's config file. A missing file reports present false, so its import row is hidden.
+// ReadImportSource reads an app's config file, a regular file of at most MaxConfigBytes. A missing file reports
+// present false, so its import row is hidden.
 func ReadImportSource(files platform.FS, path string) (data []byte, present bool, err error) {
-	data, err = files.ReadFile(path)
+	data, err = readBoundedRegularFile(files, path)
 	if errors.Is(err, fs.ErrNotExist) {
 		return nil, false, nil
 	}
@@ -121,44 +123,114 @@ func previewServer(ctx context.Context, programs platform.LocalPrograms, key str
 	return imported, nil
 }
 
-// moveLiteralSecrets replaces literal credentials in env and headers by ${secret:<slot>} and returns them.
+// secretFieldRules are the entry fields that may hold literal credentials, matched without regard to case as the
+// config parser matches them, so a literal under "Env" is moved as surely as one under "env".
+var secretFieldRules = []struct {
+	key      string
+	kind     SinkKind
+	isSecret func(string) bool
+}{{"env", SinkEnv, isSecretEnvName}, {"headers", SinkHeader, isSecretHeaderName}}
+
+// moveLiteralSecrets replaces literal credentials in every case variant of env and headers by ${secret:<slot>}, each
+// under a slot no other value of the server uses, and returns them.
 func moveLiteralSecrets(raw json.RawMessage) (json.RawMessage, []MovedSecret, error) {
 	var fields map[string]json.RawMessage
 	if err := json.Unmarshal(raw, &fields); err != nil {
 		return nil, nil, err
 	}
+	slots, err := slotsInUse(fields)
+	if err != nil {
+		return nil, nil, err
+	}
 	var moved []MovedSecret
-	for _, field := range []struct {
-		key      string
-		kind     SinkKind
-		isSecret func(string) bool
-	}{{"env", SinkEnv, isSecretEnvName}, {"headers", SinkHeader, isSecretHeaderName}} {
-		values := map[string]string{}
-		if rawValues, ok := fields[field.key]; ok {
-			if err := json.Unmarshal(rawValues, &values); err != nil {
-				return nil, nil, fmt.Errorf("%s must be an object of strings", field.key)
-			}
-		}
-		for _, name := range sortedKeys(values) {
-			value := values[name]
-			if !field.isSecret(name) || value == "" || referencePattern.MatchString(value) {
+	for _, key := range sortedKeys(fields) {
+		for _, rule := range secretFieldRules {
+			if !strings.EqualFold(key, rule.key) {
 				continue
 			}
-			slot := secretSlotName(name)
-			moved = append(moved, MovedSecret{Slot: slot, Sink: Sink{Kind: field.kind, Name: name}, value: value})
-			values[name] = Reference{Kind: ReferenceSecret, Name: slot}.String()
-		}
-		if len(values) > 0 {
-			encoded, _ := json.Marshal(values)
-			fields[field.key] = encoded
+			rewritten, found, err := moveFieldSecrets(fields[key], rule.kind, rule.isSecret, slots)
+			if err != nil {
+				return nil, nil, fmt.Errorf("%s: %w", key, err)
+			}
+			fields[key] = rewritten
+			moved = append(moved, found...)
 		}
 	}
 	entry, err := json.Marshal(fields)
 	return entry, moved, err
 }
 
+func moveFieldSecrets(raw json.RawMessage, kind SinkKind, isSecret func(string) bool, slots map[string]bool) (json.RawMessage, []MovedSecret, error) {
+	values := map[string]string{}
+	if err := json.Unmarshal(raw, &values); err != nil {
+		return nil, nil, errors.New("must be an object of strings")
+	}
+	var moved []MovedSecret
+	for _, name := range sortedKeys(values) {
+		value := values[name]
+		if !isSecret(name) || value == "" || referencePattern.MatchString(value) {
+			continue
+		}
+		slot := uniqueSlot(secretSlotName(name), slots)
+		moved = append(moved, MovedSecret{Slot: slot, Sink: Sink{Kind: kind, Name: name}, value: value})
+		values[name] = Reference{Kind: ReferenceSecret, Name: slot}.String()
+	}
+	encoded, err := json.Marshal(values)
+	return encoded, moved, err
+}
+
+// slotsInUse are the secret slots the entry's values already name.
+func slotsInUse(fields map[string]json.RawMessage) (map[string]bool, error) {
+	slots := map[string]bool{}
+	for key, raw := range fields {
+		for _, rule := range secretFieldRules {
+			if !strings.EqualFold(key, rule.key) {
+				continue
+			}
+			values := map[string]string{}
+			if err := json.Unmarshal(raw, &values); err != nil {
+				return nil, fmt.Errorf("%s must be an object of strings", key)
+			}
+			for _, value := range values {
+				for _, match := range referencePattern.FindAllStringSubmatch(value, -1) {
+					if kind, name, ok := strings.Cut(match[1], ":"); ok && kind == string(ReferenceSecret) {
+						slots[name] = true
+					}
+				}
+			}
+		}
+	}
+	return slots, nil
+}
+
+// uniqueSlot claims base, or base-2, base-3 and so on, whichever no value of the server uses yet.
+func uniqueSlot(base string, slots map[string]bool) string {
+	slot := base
+	for n := 2; slots[slot]; n++ {
+		slot = base + "-" + strconv.Itoa(n)
+	}
+	slots[slot] = true
+	return slot
+}
+
+// secretSlotName is a slot name for a sink: lower-case letters, digits, dots and dashes, at most 48 long.
 func secretSlotName(sinkName string) string {
-	return strings.ToLower(strings.ReplaceAll(sinkName, "_", "-"))
+	var b strings.Builder
+	for _, r := range strings.ToLower(sinkName) {
+		if (r >= 'a' && r <= 'z') || (r >= '0' && r <= '9') || r == '.' || r == '-' {
+			b.WriteRune(r)
+		} else {
+			b.WriteByte('-')
+		}
+	}
+	slot := b.String()
+	if len(slot) > 48 {
+		slot = slot[:48]
+	}
+	if slot == "" {
+		return "secret"
+	}
+	return slot
 }
 
 func referencesWithoutMovedValues(plan LaunchPlan, moved []MovedSecret) []Reference {

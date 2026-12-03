@@ -140,10 +140,14 @@ func missingField(missing bool, name string) string {
 	return ""
 }
 
+// callTimeout reads a timeout in seconds, clamping it to MaxCallTimeout before converting, so a huge value cannot
+// overflow into a negative or tiny duration.
 func callTimeout(seconds *float64) time.Duration {
-	if seconds == nil || *seconds <= 0 {
+	if seconds == nil || !(*seconds > 0) {
 		return DefaultCallTimeout
 	}
-	timeout := time.Duration(*seconds * float64(time.Second))
-	return min(timeout, MaxCallTimeout)
+	if *seconds >= MaxCallTimeout.Seconds() {
+		return MaxCallTimeout
+	}
+	return time.Duration(*seconds * float64(time.Second))
 }

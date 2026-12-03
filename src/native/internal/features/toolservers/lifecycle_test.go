@@ -180,3 +180,19 @@ func TestToolPagesStopAtTenPages(t *testing.T) {
 		t.Fatalf("pages = %d, tools = %d, err = %v; want %d pages", pages, len(tools), err, MaxToolPages)
 	}
 }
+
+func TestToolPagesStopAtExactly512ToolsWithoutAnotherRequest(t *testing.T) {
+	pages := 0
+	full := func(_ context.Context, _ string) (*mcp.ListToolsResult, error) {
+		pages++
+		tools := make([]*mcp.Tool, MaxToolsPerServer)
+		for i := range tools {
+			tools[i] = &mcp.Tool{Name: "t" + strconv.Itoa(i)}
+		}
+		return &mcp.ListToolsResult{Tools: tools, NextCursor: "more"}, nil
+	}
+	tools, err := listToolPages(context.Background(), full)
+	if err != nil || pages != 1 || len(tools) != MaxToolsPerServer {
+		t.Fatalf("pages = %d, tools = %d, err = %v; want one page of %d", pages, len(tools), err, MaxToolsPerServer)
+	}
+}

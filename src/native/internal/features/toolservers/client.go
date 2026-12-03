@@ -43,9 +43,9 @@ func newMCPClient() *mcp.Client {
 }
 
 // connectStdio starts the approved program with the plan's env plus its resolved env credentials, and talks to it
-// over its standard streams. The port's stdout is already line-framed; the SDK's own frame cap is set to the same
-// bound as a second guard.
-func connectStdio(ctx context.Context, programs platform.LocalPrograms, plan LaunchPlan, credentials map[Sink]string) (toolSession, error) {
+// over its standard streams. admit runs right before the program receives its credentials. The port's stdout is
+// already line-framed; the SDK's own frame cap is set to the same bound as a second guard.
+func connectStdio(ctx context.Context, programs platform.LocalPrograms, plan LaunchPlan, credentials map[Sink]string, admit func() error) (toolSession, error) {
 	env := map[string]string{}
 	for name, value := range plan.Env {
 		env[name] = value
@@ -55,6 +55,9 @@ func connectStdio(ctx context.Context, programs platform.LocalPrograms, plan Lau
 			env[sink.Name] = value
 		}
 	}
+	if err := admit(); err != nil {
+		return nil, err
+	}
 	program, err := programs.Start(ctx, platform.LocalProgramSpec{Identity: *plan.Program, Args: plan.Args, Dir: plan.Dir, Env: env})
 	if err != nil {
 		return nil, err
@@ -63,8 +66,9 @@ func connectStdio(ctx context.Context, programs platform.LocalPrograms, plan Lau
 	return connectSession(ctx, transport, program)
 }
 
-// connectHTTP talks Streamable HTTP to the plan's exact target through a client bound to it.
-func connectHTTP(ctx context.Context, port platform.ToolServerHTTP, plan LaunchPlan, credentials map[Sink]string) (toolSession, error) {
+// connectHTTP talks Streamable HTTP to the plan's exact target through a client bound to it. admit runs before every
+// request, so a retired generation sends no credential-bearing request.
+func connectHTTP(ctx context.Context, port platform.ToolServerHTTP, plan LaunchPlan, credentials map[Sink]string, admit func() error) (toolSession, error) {
 	headers := map[string]string{}
 	for name, value := range plan.Headers {
 		headers[name] = value
@@ -74,7 +78,7 @@ func connectHTTP(ctx context.Context, port platform.ToolServerHTTP, plan LaunchP
 			headers[sink.Name] = value
 		}
 	}
-	client := port.Client(platform.ToolServerBinding{Target: *plan.Target, Headers: headers})
+	client := port.Client(platform.ToolServerBinding{Target: *plan.Target, Headers: headers, Admit: admit})
 	transport := &mcp.StreamableClientTransport{
 		Endpoint:     plan.Target.URL,
 		HTTPClient:   client,
@@ -151,7 +155,8 @@ func (s *sdkToolSession) callTool(ctx context.Context, name string, arguments js
 }
 
 // listToolPages follows tools/list cursors and stops at MaxToolPages pages or MaxToolsPerServer tools, whichever
-// comes first, so a server cannot keep discovery going.
+// comes first, so a server cannot keep discovery going. At the tool cap it keeps the catalog it has and asks for no
+// further page.
 func listToolPages(ctx context.Context, page func(context.Context, string) (*mcp.ListToolsResult, error)) ([]ToolDefinition, error) {
 	var tools []ToolDefinition
 	cursor := ""
@@ -166,7 +171,7 @@ func listToolPages(ctx context.Context, page func(context.Context, string) (*mcp
 			}
 			tools = append(tools, toolDefinitionOf(tool))
 		}
-		if result.NextCursor == "" {
+		if result.NextCursor == "" || len(tools) == MaxToolsPerServer {
 			break
 		}
 		cursor = result.NextCursor

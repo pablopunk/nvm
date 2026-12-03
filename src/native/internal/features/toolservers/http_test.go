@@ -2,10 +2,12 @@ package toolservers
 
 import (
 	"context"
+	"io"
 	"net/http"
 	"net/http/httptest"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
@@ -64,5 +66,43 @@ func TestHTTPServerReceivesTheCredentialOnlyAtTheApprovedTarget(t *testing.T) {
 	}
 	if bindings := port.Bindings(); len(bindings) != 1 || bindings[0].Target.URL != server.URL+"/mcp?tenant=a" {
 		t.Errorf("bindings = %+v", bindings)
+	}
+}
+
+// TestTheSDKNeverReadsPastTheBodyCaps runs the pinned SDK against servers that answer initialize with an endless
+// error body labelled as an event stream, and with one event padded by carriage returns. Both fail the start, and
+// the client stops reading long before the server would have finished.
+func TestTheSDKNeverReadsPastTheBodyCaps(t *testing.T) {
+	const total = 256 << 20
+	for _, kind := range []string{"error-stream", "cr-padded-event"} {
+		var written atomic.Int64
+		server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+			w.Header().Set("Content-Type", "text/event-stream")
+			chunk := []byte(strings.Repeat("\r", 64<<10))
+			if kind == "error-stream" {
+				w.WriteHeader(http.StatusInternalServerError)
+				chunk = []byte(strings.Repeat("data: e\n\n", 7<<10))
+			} else {
+				_, _ = io.WriteString(w, "data: x")
+			}
+			for written.Load() < total {
+				n, err := w.Write(chunk)
+				written.Add(int64(n))
+				if err != nil {
+					return
+				}
+			}
+		}))
+		h := newHostHarness(t, `{"mcpServers": {"remote": {"type": "http", "url": "`+server.URL+`/mcp"}}}`)
+		h.host.deps.HTTP = &fake.ToolServerHTTP{Transport: server.Client().Transport}
+		h.approve("remote")
+		if _, err := h.host.Start(context.Background(), "remote"); err == nil {
+			t.Fatalf("%s: the start succeeded", kind)
+		}
+		server.CloseClientConnections()
+		server.Close()
+		if got := written.Load(); got >= total/2 {
+			t.Fatalf("%s: the server wrote %d bytes before the client stopped reading", kind, got)
+		}
 	}
 }

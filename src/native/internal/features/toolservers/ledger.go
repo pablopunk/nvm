@@ -22,12 +22,15 @@ type LaunchApproval struct {
 }
 
 // CredentialBinding lends one reference to one server, one launch fingerprint and one exact sink. A reference from
-// another server, sink or fingerprint does not resolve.
+// another server, sink or fingerprint does not resolve. Revision changes every time the binding or its value is
+// replaced; it is part of the generation and grant identity, so a rotated credential gets a fresh session and asks
+// again instead of reusing what the old one was granted.
 type CredentialBinding struct {
 	ServerID    string    `json:"serverId"`
 	Fingerprint string    `json:"fingerprint"`
 	Sink        Sink      `json:"sink"`
 	Reference   Reference `json:"reference"`
+	Revision    string    `json:"revision"`
 }
 
 // Ledger keeps the host records of tool servers: launch approvals, credential bindings and grants. They live in the

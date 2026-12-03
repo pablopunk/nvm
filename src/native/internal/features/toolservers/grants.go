@@ -107,9 +107,25 @@ func hasGrant(ledger Ledger, ctx grantContext, caller Caller) bool {
 	return false
 }
 
+// mayHaveGrant reports whether a grant for the tool name exists under the server's current fingerprints, before the
+// server has started and listed the tool's definition. Without one, a caller that never prompts is refused before
+// anything starts.
+func mayHaveGrant(ledger Ledger, ctx grantContext, caller Caller) bool {
+	for _, grant := range ledger.Grants(ctx.serverID) {
+		if grantCoversCaller(grant, ctx, caller) {
+			return true
+		}
+	}
+	return false
+}
+
 func grantApplies(grant Grant, ctx grantContext, caller Caller) bool {
+	return grantCoversCaller(grant, ctx, caller) && grant.ToolFingerprint == ctx.tool.Fingerprint()
+}
+
+func grantCoversCaller(grant Grant, ctx grantContext, caller Caller) bool {
 	if grant.Tool != ctx.tool.Name || grant.LaunchFingerprint != ctx.launchFingerprint ||
-		grant.BindingsFingerprint != ctx.bindingsFingerprint || grant.ToolFingerprint != ctx.tool.Fingerprint() {
+		grant.BindingsFingerprint != ctx.bindingsFingerprint {
 		return false
 	}
 	if caller.interactive() {

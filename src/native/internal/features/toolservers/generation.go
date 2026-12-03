@@ -30,13 +30,14 @@ type generation struct {
 	ready    chan struct{}
 	slots    chan struct{}
 
-	mu       sync.Mutex
-	session  toolSession
-	tools    []ToolDefinition
-	startErr error
-	retired  bool
-	inflight map[int]context.CancelFunc
-	nextCall int
+	mu            sync.Mutex
+	session       toolSession
+	tools         []ToolDefinition
+	startErr      error
+	retired       bool
+	cancelStartup context.CancelFunc
+	inflight      map[int]context.CancelFunc
+	nextCall      int
 }
 
 func newGeneration(serverID, key string, timeout time.Duration) *generation {
@@ -46,21 +47,44 @@ func newGeneration(serverID, key string, timeout time.Duration) *generation {
 	}
 }
 
-// runStartup connects and lists the tools once. A generation retired during startup closes what it connected.
+// runStartup connects and lists the tools once. Retiring the generation cancels the startup, and a session that
+// connected anyway is closed.
 func (g *generation) runStartup(ctx context.Context, connect func(context.Context) (toolSession, error)) {
-	session, err := connect(ctx)
-	var tools []ToolDefinition
-	if err == nil {
-		tools, err = session.listTools(ctx)
-		if err != nil {
-			session.close()
-			session = nil
-		}
-	}
+	startCtx, cancel := context.WithCancel(ctx)
+	defer cancel()
 	g.mu.Lock()
-	if g.retired && session != nil {
+	if g.retired {
+		g.mu.Unlock()
+		g.finishStartup(nil, nil, ErrRetired)
+		return
+	}
+	g.cancelStartup = cancel
+	g.mu.Unlock()
+	session, tools, err := connectAndList(startCtx, connect)
+	g.finishStartup(session, tools, err)
+}
+
+func connectAndList(ctx context.Context, connect func(context.Context) (toolSession, error)) (toolSession, []ToolDefinition, error) {
+	session, err := connect(ctx)
+	if err != nil {
+		return nil, nil, err
+	}
+	tools, err := session.listTools(ctx)
+	if err != nil {
 		session.close()
-		session, err = nil, ErrRetired
+		return nil, nil, err
+	}
+	return session, tools, nil
+}
+
+func (g *generation) finishStartup(session toolSession, tools []ToolDefinition, err error) {
+	g.mu.Lock()
+	g.cancelStartup = nil
+	if g.retired {
+		if session != nil {
+			session.close()
+		}
+		session, tools, err = nil, nil, ErrRetired
 	}
 	g.session, g.tools, g.startErr = session, tools, err
 	g.mu.Unlock()
@@ -100,14 +124,29 @@ func (g *generation) ended() bool {
 	}
 }
 
+// admit refuses once the generation is retired. It runs before credentials are lent.
+func (g *generation) admit() error {
+	if g.isRetired() {
+		return ErrRetired
+	}
+	return nil
+}
+
+func (g *generation) isRetired() bool {
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	return g.retired
+}
+
 func (g *generation) toolList() []ToolDefinition {
 	g.mu.Lock()
 	defer g.mu.Unlock()
 	return append([]ToolDefinition(nil), g.tools...)
 }
 
-// call runs one tool call on this generation.
-func (g *generation) call(ctx context.Context, name string, arguments json.RawMessage) (ToolResult, error) {
+// call runs one tool call on this generation. admitCall runs once the call has a slot, so a call that queued behind
+// others is checked against grants as they are when it runs.
+func (g *generation) call(ctx context.Context, name string, arguments json.RawMessage, admitCall func() error) (ToolResult, error) {
 	if err := g.await(ctx); err != nil {
 		return ToolResult{}, err
 	}
@@ -117,6 +156,11 @@ func (g *generation) call(ctx context.Context, name string, arguments json.RawMe
 		return ToolResult{}, ctx.Err()
 	}
 	defer func() { <-g.slots }()
+	if admitCall != nil {
+		if err := admitCall(); err != nil {
+			return ToolResult{}, err
+		}
+	}
 	callCtx, cancel := context.WithTimeout(ctx, g.timeout)
 	defer cancel()
 	id, session, ok := g.register(cancel)
@@ -159,7 +203,10 @@ func (g *generation) retire() {
 		return
 	}
 	g.retired = true
-	cancels := make([]context.CancelFunc, 0, len(g.inflight))
+	cancels := make([]context.CancelFunc, 0, len(g.inflight)+1)
+	if g.cancelStartup != nil {
+		cancels = append(cancels, g.cancelStartup)
+	}
 	for _, cancel := range g.inflight {
 		cancels = append(cancels, cancel)
 	}
