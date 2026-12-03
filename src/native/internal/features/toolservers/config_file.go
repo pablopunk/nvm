@@ -1,0 +1,169 @@
+package toolservers
+
+import (
+	"bytes"
+	"crypto/rand"
+	"crypto/sha256"
+	"encoding/hex"
+	"errors"
+	"fmt"
+	"io/fs"
+	"path/filepath"
+	"sync"
+
+	"github.com/pablopunk/nvm/native/internal/platform"
+)
+
+// ConfigFileName is the name of the server list in the shared folder, next to extensions/.
+const ConfigFileName = "mcp.json"
+
+const (
+	configFileMode   fs.FileMode = 0o600
+	configFolderMode fs.FileMode = 0o755
+)
+
+// Errors of the config file.
+var (
+	ErrConfigConflict     = errors.New("mcp.json changed while saving")
+	ErrConfigDanglingLink = errors.New("mcp.json is a symbolic link to a missing file")
+)
+
+// ConfigFile reads and writes mcp.json at one path. Every Update rereads the file, notes the identity of the file the
+// path resolves to and the hash of its content, applies the change to that copy, stages the result next to it, and,
+// right before the rename, checks that the path still resolves to the same file with the same identity and content.
+// Anything else is ErrConfigConflict and nothing is written. An editor that writes between that last check and the
+// rename is the one remaining race; the watcher then reloads what it wrote.
+type ConfigFile struct {
+	files platform.FS
+	path  string
+	mu    sync.Mutex
+	// beforeCommit runs after the new file is staged and before the final check. Tests use it to change the file.
+	beforeCommit func()
+}
+
+// OpenConfigFile returns the config file at path.
+func OpenConfigFile(files platform.FS, path string) *ConfigFile {
+	return &ConfigFile{files: files, path: path}
+}
+
+// configSnapshot is what a write checks did not change: the resolved file, its identity and its content hash.
+type configSnapshot struct {
+	target   string
+	exists   bool
+	identity platform.FileIdentity
+	hash     string
+}
+
+// Read returns the servers on disk. A missing file has none.
+func (f *ConfigFile) Read() (Config, error) {
+	_, data, err := f.snapshot()
+	if err != nil {
+		return Config{}, err
+	}
+	return ParseConfig(data)
+}
+
+// Update applies change to the servers on disk and writes the result with mode 0600. It never writes over an
+// invalid file, and it reports ErrConfigConflict when the file changed or the link was retargeted while saving.
+func (f *ConfigFile) Update(change func(*ConfigEditor) error) error {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	before, data, err := f.snapshot()
+	if err != nil {
+		return err
+	}
+	doc, err := decodeConfigDocument(data)
+	if err != nil {
+		return err
+	}
+	if err := change(&ConfigEditor{doc: doc}); err != nil {
+		return err
+	}
+	encoded, err := doc.encode()
+	if err != nil {
+		return err
+	}
+	if _, err := ParseConfig(encoded); err != nil {
+		return err
+	}
+	if before.exists && bytes.Equal(encoded, data) {
+		return nil
+	}
+	return f.commit(before, encoded)
+}
+
+func (f *ConfigFile) commit(before configSnapshot, encoded []byte) error {
+	dir := filepath.Dir(before.target)
+	if err := f.files.MkdirAll(dir, configFolderMode); err != nil {
+		return fmt.Errorf("mcp.json folder could not be created: %w", err)
+	}
+	staged := filepath.Join(dir, "."+filepath.Base(before.target)+"."+randomSuffix()+".tmp")
+	if err := f.stage(staged, encoded); err != nil {
+		_ = f.files.Remove(staged)
+		return err
+	}
+	if f.beforeCommit != nil {
+		f.beforeCommit()
+	}
+	if after, _, err := f.snapshot(); err != nil || !after.same(before) {
+		_ = f.files.Remove(staged)
+		return ErrConfigConflict
+	}
+	if err := f.files.Rename(staged, before.target); err != nil {
+		_ = f.files.Remove(staged)
+		return fmt.Errorf("mcp.json could not be replaced: %w", err)
+	}
+	_ = f.files.Sync(dir)
+	return nil
+}
+
+func (f *ConfigFile) stage(name string, data []byte) error {
+	if err := f.files.WriteFile(name, data, configFileMode); err != nil {
+		return fmt.Errorf("mcp.json could not be written: %w", err)
+	}
+	if err := f.files.Chmod(name, configFileMode); err != nil {
+		return fmt.Errorf("mcp.json mode could not be set: %w", err)
+	}
+	if err := f.files.Sync(name); err != nil {
+		return fmt.Errorf("mcp.json could not be synced: %w", err)
+	}
+	return nil
+}
+
+func (f *ConfigFile) snapshot() (configSnapshot, []byte, error) {
+	target, err := f.files.EvalSymlinks(f.path)
+	if errors.Is(err, fs.ErrNotExist) {
+		if f.isLink() {
+			return configSnapshot{}, nil, ErrConfigDanglingLink
+		}
+		return configSnapshot{target: f.path}, nil, nil
+	}
+	if err != nil {
+		return configSnapshot{}, nil, err
+	}
+	data, err := f.files.ReadFile(target)
+	if err != nil {
+		return configSnapshot{}, nil, fmt.Errorf("mcp.json could not be read: %w", err)
+	}
+	identity, err := platform.ReadFileIdentity(f.files, target)
+	if err != nil {
+		return configSnapshot{}, nil, fmt.Errorf("mcp.json identity could not be read: %w", err)
+	}
+	sum := sha256.Sum256(data)
+	return configSnapshot{target: target, exists: true, identity: identity, hash: hex.EncodeToString(sum[:])}, data, nil
+}
+
+func (f *ConfigFile) isLink() bool {
+	info, err := f.files.Lstat(f.path)
+	return err == nil && info.Mode()&fs.ModeSymlink != 0
+}
+
+func (s configSnapshot) same(other configSnapshot) bool {
+	return s.target == other.target && s.exists == other.exists && s.identity == other.identity && s.hash == other.hash
+}
+
+func randomSuffix() string {
+	var b [6]byte
+	_, _ = rand.Read(b[:])
+	return hex.EncodeToString(b[:])
+}

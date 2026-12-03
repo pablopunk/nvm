@@ -110,6 +110,7 @@ func runFakeProgram(ctx context.Context, main ProgramMain, env map[string]string
 	go func() {
 		defer close(program.done)
 		defer stdoutWrite.Close()
+		defer stdinRead.Close()
 		main(runCtx, stdinRead, stdoutWrite, program.stderr, env)
 	}()
 	return program
