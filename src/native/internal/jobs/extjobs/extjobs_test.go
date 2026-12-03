@@ -32,6 +32,7 @@ type fakeHost struct {
 	commands    []manager.CommandResult
 	failure     *api.Failure
 	invocations chan api.Invocation
+	admit       func(manager.CommandTarget) error
 }
 
 func (h *fakeHost) Commands(context.Context) []manager.CommandResult {
@@ -46,7 +47,16 @@ func (h *fakeHost) setCommands(results ...manager.CommandResult) {
 	h.commands = results
 }
 
-func (h *fakeHost) RunCommand(_ context.Context, _ string, invocation api.Invocation) (api.Result, *api.Failure, error) {
+// RunCommandFor refuses a target admit rejects, as the manager does for a replaced installation, and records the rest.
+func (h *fakeHost) RunCommandFor(_ context.Context, target manager.CommandTarget, invocation api.Invocation) (api.Result, *api.Failure, error) {
+	h.mu.Lock()
+	admit := h.admit
+	h.mu.Unlock()
+	if admit != nil {
+		if err := admit(target); err != nil {
+			return api.Result{}, nil, err
+		}
+	}
 	h.invocations <- invocation
 	h.mu.Lock()
 	defer h.mu.Unlock()

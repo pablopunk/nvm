@@ -210,10 +210,34 @@ func TestBackoffDefersAutomaticRunsButNotManualOnes(t *testing.T) {
 	noRunStarted(t, st)
 
 	h.clock.Advance(time.Second)
-	if run := h.nextRun(st); run.Reason != ReasonRetry {
-		t.Fatalf("retry reason = %q", run.Reason)
+	if run := h.nextRun(st); run.Reason != reasonEventPrefix+"poke" {
+		t.Fatalf("the run after the backoff has reason %q, want the deferred event's", run.Reason)
 	}
 	h.awaitJob("b", succeeded)
+}
+
+// TestAnEventDuringTheBackoffKeepsItsPayloadForTheRetry fails a run, sends two events during the backoff, and checks
+// that the run after the backoff carries both events' payload, merged, and the event's reason.
+func TestAnEventDuringTheBackoffKeepsItsPayloadForTheRetry(t *testing.T) {
+	h := newHarness(t)
+	st := newStepper()
+	mustRegister(t, h, Definition{ID: "k", Title: "K", Triggers: eventOn("poke", 0), Run: st.fn})
+	st.results <- errBoom
+	h.sched.Emit("poke", nil)
+	h.nextRun(st)
+	h.awaitJob("k", failed)
+
+	h.sched.Emit("poke", Payload{ChangedPaths: []string{"/a"}})
+	h.sched.Emit("poke", Payload{ChangedPaths: []string{"/b"}})
+	h.awaitDeferredPaths("k", 2)
+	h.clock.Advance(DefaultBackoffInitial)
+	run := h.nextRun(st)
+	paths, _ := run.Payload[ChangedPaths].([]string)
+	if run.Reason != reasonEventPrefix+"poke" || len(paths) != 2 || paths[0] != "/a" || paths[1] != "/b" {
+		t.Fatalf("retry = %q with %v, want the deferred events' reason and both paths", run.Reason, run.Payload)
+	}
+	h.awaitJob("k", succeeded)
+	noRunStarted(t, st)
 }
 
 func TestManualRunIgnoresBackoff(t *testing.T) {

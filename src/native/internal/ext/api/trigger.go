@@ -16,8 +16,7 @@ const (
 	TriggerFilesChanged       TriggerType = "files.changed"
 	TriggerClipboardChanged   TriggerType = "clipboard.changed"
 	TriggerAppFrontmostChange TriggerType = "app.frontmost.changed"
-	// TriggerAppLaunched and TriggerAppTerminated run a command when apps start or quit. Launch.Apps names them; see
-	// AppEvent for what one event means and how a burst is merged. They take DebounceMs only.
+	// TriggerAppLaunched and TriggerAppTerminated run when apps start or quit; see AppEvent. DebounceMs only.
 	TriggerAppLaunched   TriggerType = "app.launched"
 	TriggerAppTerminated TriggerType = "app.terminated"
 	TriggerWake          TriggerType = "wake"

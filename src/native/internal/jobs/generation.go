@@ -10,6 +10,9 @@ type generation struct {
 	done chan struct{}
 	// retryArmed is set while a retry timer of this generation waits for the backoff to end.
 	retryArmed bool
+	// deferred is the event run that arrived during the backoff, with its merged payload. The retry starts it, so the
+	// event is not lost; replacing the generation drops it with the triggers that asked for it.
+	deferred *queuedRun
 }
 
 func newGeneration() *generation {

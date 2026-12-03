@@ -279,7 +279,7 @@ func waitUntil(t *testing.T, what string, done func() bool) {
 
 func TestFrontmostTriggerMapsToTheChangeEvent(t *testing.T) {
 	command := viewCommand("switched", api.Trigger{Type: api.TriggerAppFrontmostChange})
-	p, ok := planFor(extensionID, command, "/home/acme", nil)
+	p, ok := planFor(manager.CommandResult{ExtensionID: extensionID}, command, "/home/acme", triggerGate{frontmost: true})
 	if !ok || len(p.def.Triggers) != 1 || p.def.Triggers[0].Event != FrontmostChangedEvent {
 		t.Fatalf("plan = %+v, ok %v", p.def.Triggers, ok)
 	}

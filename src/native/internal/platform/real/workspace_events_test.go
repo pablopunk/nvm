@@ -93,6 +93,18 @@ func subscribeInBackground(s *sharedHelperStream, ctx context.Context, c *lineCo
 	return done
 }
 
+// awaitSubscribers waits until the running helper serves count subscribers.
+func awaitSubscribers(t *testing.T, s *sharedHelperStream, count int) {
+	t.Helper()
+	deadline := time.Now().Add(sharedStreamWatchdog)
+	for s.subscriberCount() != count {
+		if time.Now().After(deadline) {
+			t.Fatalf("subscribers = %d, want %d", s.subscriberCount(), count)
+		}
+		time.Sleep(time.Millisecond)
+	}
+}
+
 func rememberFront(line []byte) bool { return string(line) == "front:a" || string(line) == "front:b" }
 
 func TestSharedHelperStreamRunsOneHelperForEverySubscriberAndReplaysTheFrontToLateOnes(t *testing.T) {
@@ -127,6 +139,7 @@ func TestSharedHelperStreamStopsTheHelperWhenTheLastSubscriberLeaves(t *testing.
 	first, second := &lineCollector{}, &lineCollector{}
 	firstDone := subscribeInBackground(shared, firstCtx, first)
 	secondDone := subscribeInBackground(shared, secondCtx, second)
+	awaitSubscribers(t, shared, 2)
 	helper.send(t, "launched:x")
 	first.awaitLines(t, "launched:x")
 	second.awaitLines(t, "launched:x")
@@ -154,6 +167,7 @@ func TestSharedHelperStreamReportsAStopToEverySubscriberAndStartsAgainOnTheNext(
 	first, second := &lineCollector{}, &lineCollector{}
 	firstDone := subscribeInBackground(shared, ctx, first)
 	secondDone := subscribeInBackground(shared, ctx, second)
+	awaitSubscribers(t, shared, 2)
 	helper.send(t, "front:a")
 	first.awaitLines(t, "front:a")
 	second.awaitLines(t, "front:a")
@@ -173,5 +187,62 @@ func TestSharedHelperStreamReportsAStopToEverySubscriberAndStartsAgainOnTheNext(
 	again.awaitLines(t, "launched:z")
 	if got := helper.starts.Load(); got != 2 {
 		t.Fatalf("helper started %d times, want a new run after the stop", got)
+	}
+}
+
+// TestTheFirstSubscriberGetsTheHelpersFirstLine starts a helper that prints at once, before any read the test could
+// race with: the subscriber that started it is installed before the helper runs.
+func TestTheFirstSubscriberGetsTheHelpersFirstLine(t *testing.T) {
+	printsAtOnce := func(ctx context.Context, _ string, _ []string, line func([]byte)) error {
+		line([]byte("launched:first"))
+		<-ctx.Done()
+		return nil
+	}
+	shared := newSharedHelperStream("/helper", workspaceWatchArgs, printsAtOnce, nil)
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	first := &lineCollector{}
+	subscribeInBackground(shared, ctx, first)
+	first.awaitLines(t, "launched:first")
+}
+
+// TestANewSubscriberWaitsForTheStoppingHelperToExit holds a cancelled helper in its exit, as a slow process would, and
+// checks that the next subscriber starts its helper only after that one exited.
+func TestANewSubscriberWaitsForTheStoppingHelperToExit(t *testing.T) {
+	var running, maxRunning, starts atomic.Int32
+	releaseExit := make(chan struct{})
+	slowExit := func(ctx context.Context, _ string, _ []string, _ func([]byte)) error {
+		starts.Add(1)
+		if now := running.Add(1); now > maxRunning.Load() {
+			maxRunning.Store(now)
+		}
+		defer running.Add(-1)
+		<-ctx.Done()
+		if starts.Load() == 1 {
+			<-releaseExit
+		}
+		return nil
+	}
+	shared := newSharedHelperStream("/helper", workspaceWatchArgs, slowExit, nil)
+	firstCtx, leaveFirst := context.WithCancel(context.Background())
+	firstDone := subscribeInBackground(shared, firstCtx, &lineCollector{})
+	awaitSubscribers(t, shared, 1)
+	leaveFirst()
+	<-firstDone
+
+	secondCtx, leaveSecond := context.WithCancel(context.Background())
+	defer leaveSecond()
+	subscribeInBackground(shared, secondCtx, &lineCollector{})
+	time.Sleep(20 * time.Millisecond)
+	if got := starts.Load(); got != 1 {
+		t.Fatalf("helper started %d times while the first was still exiting, want 1", got)
+	}
+	close(releaseExit)
+	deadline := time.Now().Add(sharedStreamWatchdog)
+	for starts.Load() != 2 && time.Now().Before(deadline) {
+		time.Sleep(time.Millisecond)
+	}
+	if got := starts.Load(); got != 2 || maxRunning.Load() != 1 {
+		t.Fatalf("starts = %d, most running at once = %d, want 2 and 1", got, maxRunning.Load())
 	}
 }

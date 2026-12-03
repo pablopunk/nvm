@@ -12,8 +12,8 @@ const (
 	helperEventTerminated = "terminated"
 )
 
-// macAppLifecycle reports apps that start and quit from the Swift helper's workspace launch and termination
-// notifications, on the same helper stream as the front app.
+// macAppLifecycle reports apps that start and quit from the Swift helper's view of the workspace's running apps, on
+// the same helper stream as the front app.
 type macAppLifecycle struct {
 	subscribe helperLineSubscription
 }
@@ -36,9 +36,9 @@ func parseAppLifecycleRecord(line []byte) (platform.AppLifecycleEvent, bool) {
 	}
 	switch record.Type {
 	case helperEventLaunched:
-		return platform.AppLifecycleEvent{Kind: platform.AppLaunched, App: record.app()}, true
+		return platform.AppLifecycleEvent{Kind: platform.AppLaunched, App: record.app(), LaunchedAtMs: record.LaunchedAtMs}, true
 	case helperEventTerminated:
-		return platform.AppLifecycleEvent{Kind: platform.AppTerminated, App: record.app()}, true
+		return platform.AppLifecycleEvent{Kind: platform.AppTerminated, App: record.app(), LaunchedAtMs: record.LaunchedAtMs}, true
 	}
 	return platform.AppLifecycleEvent{}, false
 }

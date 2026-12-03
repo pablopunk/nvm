@@ -12,6 +12,7 @@ import (
 
 	"github.com/pablopunk/nvm/native/internal/ext/api"
 	"github.com/pablopunk/nvm/native/internal/ext/manager"
+	"github.com/pablopunk/nvm/native/internal/jobs"
 	"github.com/pablopunk/nvm/native/internal/platform"
 )
 
@@ -161,6 +162,15 @@ func TestAProcessKeepsItsHandleFromLaunchToQuitAndHandlesStayOpaque(t *testing.T
 	if relaunched.Handle == launched.Handle {
 		t.Fatal("a new process of the app kept the old handle")
 	}
+	first := platform.AppLifecycleEvent{Kind: platform.AppLaunched, App: notes, LaunchedAtMs: 1000}
+	reused := platform.AppLifecycleEvent{Kind: platform.AppLaunched, App: notes, LaunchedAtMs: 2000}
+	firstQuit := platform.AppLifecycleEvent{Kind: platform.AppTerminated, App: notes, LaunchedAtMs: 1000}
+	a, _ := adapter.publicAppEvent(first)
+	b, _ := adapter.publicAppEvent(reused)
+	c, _ := adapter.publicAppEvent(firstQuit)
+	if a.Handle == b.Handle || a.Handle != c.Handle {
+		t.Fatalf("handles %q, %q, %q: two processes that reused pid and bundle must differ, and a quit must match its launch", a.Handle, b.Handle, c.Handle)
+	}
 	otherSession, _ := New(context.Background(), Config{}).publicAppEvent(platform.AppLifecycleEvent{Kind: platform.AppLaunched, App: notes})
 	if otherSession.Handle == launched.Handle {
 		t.Fatal("the handle means the same in another session")
@@ -173,21 +183,21 @@ func TestAProcessKeepsItsHandleFromLaunchToQuitAndHandlesStayOpaque(t *testing.T
 	}
 }
 
-func TestBurstsMergeEachEventOnceAndKeepTheNewest(t *testing.T) {
-	event := func(i int) api.AppEvent {
-		return api.AppEvent{Kind: api.AppEventLaunched, Handle: "app_" + strconv.Itoa(i)}
+func TestBurstsMergeEachEventOnceInSourceOrderAndKeepTheNewest(t *testing.T) {
+	event := func(seq int) appEvents {
+		return appEvents{{seq: uint64(seq), event: api.AppEvent{Kind: api.AppEventLaunched, Handle: "app_" + strconv.Itoa(seq)}}}
 	}
-	var merged any = appEvents{event(0)}
-	merged = merged.(appEvents).MergeNext(appEvents{event(0), event(1)})
-	if got := merged.(appEvents); len(got) != 2 {
-		t.Fatalf("merged = %+v, want the repeat dropped", got)
+	var merged any = event(2)
+	merged = merged.(appEvents).MergeNext(append(event(1), event(2)...))
+	if got := launchApps(jobs.Payload{appEventsPayloadKey: merged}); len(got) != 2 || got[0].Handle != "app_1" {
+		t.Fatalf("merged = %+v, want the repeat dropped and the earlier observation first", got)
 	}
-	for i := 2; i < api.MaxLaunchApps+10; i++ {
-		merged = merged.(appEvents).MergeNext(appEvents{event(i)})
+	for seq := api.MaxLaunchApps + 9; seq >= 3; seq-- {
+		merged = merged.(appEvents).MergeNext(event(seq))
 	}
-	got := merged.(appEvents)
-	if len(got) != api.MaxLaunchApps || got[len(got)-1].Handle != event(api.MaxLaunchApps+9).Handle {
-		t.Fatalf("bounded burst = %d events, last %q", len(got), got[len(got)-1].Handle)
+	got := launchApps(jobs.Payload{appEventsPayloadKey: merged})
+	if len(got) != api.MaxLaunchApps || got[0].Handle != "app_10" || got[len(got)-1].Handle != "app_"+strconv.Itoa(api.MaxLaunchApps+9) {
+		t.Fatalf("bounded burst = %d events from %q to %q, want the newest by source order", len(got), got[0].Handle, got[len(got)-1].Handle)
 	}
 }
 
@@ -219,5 +229,111 @@ func TestAppEventsCrossTheExtensionBoundaryWithoutAPath(t *testing.T) {
 	var back api.Invocation
 	if err := json.Unmarshal(data, &back); err != nil || back.Launch.Apps[0] != event {
 		t.Fatalf("round trip = %+v, %v", back.Launch.Apps, err)
+	}
+}
+
+func terminatedCommand() api.Command {
+	return backgroundCommand("closed", api.Trigger{Type: api.TriggerAppTerminated})
+}
+
+// TestLaunchesAndQuitsReachABusyCommandInTheOrderTheyHappened holds the command in a run while a quit and then a
+// launch arrive for its two triggers, and checks that the next run lists them in the order the source saw them.
+func TestLaunchesAndQuitsReachABusyCommandInTheOrderTheyHappened(t *testing.T) {
+	r, source := lifecycleRig(t)
+	both := backgroundCommand("apps", api.Trigger{Type: api.TriggerAppLaunched, DebounceMs: 3000}, api.Trigger{Type: api.TriggerAppTerminated, DebounceMs: 1000})
+	r.syncDeclaring(desktopApps, both)
+	waitUntil(t, "the watch", func() bool { return source.watches.Load() == 1 })
+	release := make(chan struct{})
+	r.host.mu.Lock()
+	r.host.admit = func(manager.CommandTarget) error { <-release; return nil }
+	r.host.mu.Unlock()
+
+	source.send(t, platform.AppLaunched, platform.WindowApp{PID: 1, BundleID: "first"})
+	r.clock.AwaitTimerDueIn(3 * time.Second)
+	r.clock.Advance(3 * time.Second)
+	waitUntil(t, "the blocked run", func() bool { snap, _ := r.job(JobPrefix + extensionID + ".apps"); return snap.Running })
+
+	source.send(t, platform.AppLaunched, platform.WindowApp{PID: 2, BundleID: "launched-second"})
+	source.send(t, platform.AppTerminated, platform.WindowApp{PID: 1, BundleID: "first"})
+	r.clock.AwaitTimerDueIn(time.Second)
+	r.clock.Advance(time.Second)
+	r.clock.AwaitTimerDueIn(2 * time.Second)
+	r.clock.Advance(2 * time.Second)
+	close(release)
+
+	r.nextInvocation()
+	var order []string
+	for _, app := range r.nextInvocation().Launch.Apps {
+		order = append(order, string(app.Kind)+":"+app.ID)
+	}
+	if !slices.Equal(order, []string{"launched:launched-second", "terminated:first"}) {
+		t.Fatalf("apps = %v, want the launch the source saw first before the quit", order)
+	}
+}
+
+// TestAReplacedExtensionDoesNotGetTheAppEventsOfTheOneItReplaced keeps the job of an extension whose replacement is
+// still starting, sends an app event, and checks that the run is refused for the replacement and skipped, and that
+// the replacement's answer without desktop.apps then drops the trigger and stops the watch.
+func TestAReplacedExtensionDoesNotGetTheAppEventsOfTheOneItReplaced(t *testing.T) {
+	r, source := lifecycleRig(t)
+	original := new(byte)
+	r.host.setCommands(manager.CommandResult{ExtensionID: extensionID, Origin: original, Capabilities: desktopApps, Commands: []api.Command{launchedCommand()}})
+	if err := r.adapter.reconcile(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	waitUntil(t, "the watch", func() bool { return source.watches.Load() == 1 })
+
+	replacement := new(byte)
+	r.host.mu.Lock()
+	r.host.admit = func(target manager.CommandTarget) error {
+		if target.Origin != replacement {
+			return manager.ErrStaleCommandTarget
+		}
+		return nil
+	}
+	r.host.mu.Unlock()
+	r.host.setCommands(manager.CommandResult{ExtensionID: extensionID, Origin: replacement, Pending: true})
+	if err := r.adapter.reconcile(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	source.send(t, platform.AppLaunched, platform.WindowApp{PID: 3, BundleID: "com.apple.Notes"})
+	r.clock.AwaitTimerDueIn(defaultAppEventDebounce)
+	r.clock.Advance(defaultAppEventDebounce)
+	job := JobPrefix + extensionID + ".opened"
+	waitUntil(t, "the refused run", func() bool {
+		snap, _ := r.job(job)
+		return len(snap.History) > 0 && snap.History[0].Outcome == jobs.OutcomeSkipped
+	})
+	r.noInvocation()
+
+	r.host.setCommands(manager.CommandResult{ExtensionID: extensionID, Origin: replacement, Commands: []api.Command{launchedCommand()}})
+	if err := r.adapter.reconcile(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	if snap, _ := r.job(job); len(snap.Triggers) != 0 {
+		t.Fatalf("the replacement without desktop.apps kept %+v", snap.Triggers)
+	}
+	select {
+	case <-source.cancelled:
+	case <-time.After(watchdog):
+		t.Fatal("the watch kept running for a replacement that cannot receive app events")
+	}
+}
+
+// TestAppTriggersAreLeftOutWhereTheSystemCannotReportApps runs on an adapter without a lifecycle source, as on Linux
+// and Windows: the app trigger is not mapped, while the command's other trigger still is.
+func TestAppTriggersAreLeftOutWhereTheSystemCannotReportApps(t *testing.T) {
+	r := newRig(t)
+	command := viewCommand("mixed", api.Trigger{Type: api.TriggerAppLaunched}, api.Trigger{Type: api.TriggerWake})
+	r.syncDeclaring(desktopApps, command)
+	snap, ok := r.job(JobPrefix + extensionID + ".mixed")
+	if !ok || len(snap.Triggers) != 1 || snap.Triggers[0].Event != jobs.EventWake {
+		t.Fatalf("job = %+v, %v, want only the wake trigger", snap.Triggers, ok)
+	}
+	if _, ok := r.job(AppLifecycleWatchJobID); ok {
+		t.Fatal("a watch was registered without a source")
+	}
+	if !slices.Equal(triggerGate{granted: map[api.Capability]bool{api.CapabilityDesktopApps: true}}.requiredBy(command.Triggers), nil) {
+		t.Fatal("a trigger left out still requires a capability")
 	}
 }

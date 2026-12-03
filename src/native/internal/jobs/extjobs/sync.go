@@ -4,10 +4,10 @@ import (
 	"context"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/pablopunk/nvm/native/internal/ext/api"
-	"github.com/pablopunk/nvm/native/internal/ext/grants"
 	"github.com/pablopunk/nvm/native/internal/jobs"
 	"github.com/pablopunk/nvm/native/internal/logx"
 	"github.com/pablopunk/nvm/native/internal/safego"
@@ -28,6 +28,7 @@ type Adapter struct {
 	frontmostLast     string
 	appsWatching      bool
 	appHandleKey      []byte
+	appEventSeq       atomic.Uint64
 	now               func() time.Time
 }
 
@@ -93,7 +94,7 @@ func (a *Adapter) reconcile(ctx context.Context) error {
 			continue
 		}
 		for _, command := range result.Commands {
-			p, ok := planFor(result.ExtensionID, command, a.cfg.Home, grants.Granted(result.Capabilities))
+			p, ok := planFor(result, command, a.cfg.Home, a.triggerGateFor(result.Capabilities))
 			if !ok {
 				continue
 			}

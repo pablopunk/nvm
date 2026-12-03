@@ -316,7 +316,7 @@ The palette-first rule stands: prefer `Input().Prompt` for two or three short va
 | `files.changed` | `Roots`, `DebounceMs`, `IncludeHidden`, `Extensions`, `FileKind` (file, image, video, media), `Ignore` | The host expands `~`, debounces, and bounds `Launch.Files` and `Launch.ChangedPaths`. |
 | `clipboard.changed` | `DebounceMs` | Fires after Nevermind records a change. Needs `clipboard.history`. |
 | `app.frontmost.changed` | `DebounceMs` | Fires when another app comes to the front: on macOS from system activation events, on X11 from a 5 s read; not available on Windows or Wayland. Needs `desktop.apps`. |
-| `app.launched`, `app.terminated` | `DebounceMs` (one second when unset) | Fires when apps start or quit, from system workspace events on macOS; not available on Linux or Windows. `Launch.Apps` lists them (`AppEvent`: kind, bundle id, name, pid, opaque per-session handle, time; never a path), one run per burst, newest 50 kept. Needs `desktop.apps`: without it the trigger is left out. |
+| `app.launched`, `app.terminated` | `DebounceMs` (one second when unset) | Fires when apps start or quit, background and menu-bar apps included, from the system's list of running apps on macOS; not available on Linux or Windows. `Launch.Apps` lists them (`AppEvent`: kind, bundle id, name, pid, opaque per-session handle, time; never a path), one run per burst, in the order they happened, newest 50 kept; an event during a backoff waits for the retry. Needs `desktop.apps`: without it the trigger is left out. |
 | `wake`, `login` | none | |
 
 Background mode per command: `view` (default), `noView`, `background`. The host owns scheduling, enablement, no-overlap, backoff and diagnostics. A background command never shows the palette.

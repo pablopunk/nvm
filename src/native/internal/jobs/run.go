@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"strings"
 	"time"
 
 	"github.com/pablopunk/nvm/native/internal/logx"
@@ -51,7 +52,7 @@ func (s *Scheduler) startLocked(id, reason string, payload Payload, manual bool)
 		s.queueLocked(r, reason, payload, manual)
 		return nil
 	case !manual && now.Before(r.backoffUntil):
-		s.armRetryLocked(r)
+		s.deferPastBackoffLocked(r, reason, payload)
 		return nil
 	case s.overBudgetLocked(r, now):
 		s.recordLocked(r, HistoryEntry{StartedAt: now, FinishedAt: now, Outcome: OutcomeSkipped, Reason: reason, Error: reasonOverBudget})
@@ -274,6 +275,19 @@ func (s *Scheduler) overBudgetLocked(r *record, now time.Time) bool {
 	return len(r.startTimes) >= budget.MaxRuns
 }
 
+// deferPastBackoffLocked keeps an event run that arrives during the backoff, merged with any kept before, for the
+// retry to start when the backoff ends. Other runs only arm the retry. The caller holds s.mu.
+func (s *Scheduler) deferPastBackoffLocked(r *record, reason string, payload Payload) {
+	if gen := r.gen; gen != nil && strings.HasPrefix(reason, reasonEventPrefix) {
+		var previous Payload
+		if gen.deferred != nil {
+			previous = gen.deferred.payload
+		}
+		gen.deferred = &queuedRun{reason: reason, payload: mergePayloads(previous, payload), gen: gen}
+	}
+	s.armRetryLocked(r)
+}
+
 // armRetryLocked starts one timer that runs the job when its backoff ends. Only one is armed per generation, and the
 // retry belongs to that generation: once the triggers are replaced, disabled or halted, it does nothing.
 func (s *Scheduler) armRetryLocked(r *record) {
@@ -294,7 +308,12 @@ func (s *Scheduler) armRetryLocked(r *record) {
 		}
 		gen.retryArmed = false
 		if fired {
-			_ = s.startLocked(id, ReasonRetry, nil, false)
+			reason, payload := ReasonRetry, Payload(nil)
+			if deferred := gen.deferred; deferred != nil {
+				gen.deferred = nil
+				reason, payload = deferred.reason, deferred.payload
+			}
+			_ = s.startLocked(id, reason, payload, false)
 		}
 		s.notifyLocked()
 	})
