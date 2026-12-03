@@ -24,6 +24,8 @@ type Ports struct {
 	Keychain     Keychain
 	DeepLinks    DeepLinks
 	Processes    Processes
+	// AppProcesses lists an app's processes and force quits one of them by its identity, not its number.
+	AppProcesses AppProcesses
 	Helper       Helper
 	// Commands runs the programs extensions ask the shell helpers to run.
 	Commands    Commands

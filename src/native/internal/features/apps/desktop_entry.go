@@ -56,6 +56,16 @@ func firstGroup(pattern *regexp.Regexp, text string) string {
 // ExecutableName returns the lowercased base name of the program a command runs, skipping leading "env" and
 // NAME=value words, as the 1.x executableNameForLinuxCommand does.
 func ExecutableName(command string) string {
+	program := LaunchedProgram(command)
+	if program == "" {
+		return ""
+	}
+	return strings.ToLower(path.Base(program))
+}
+
+// LaunchedProgram returns the program a command runs as written, a path or a name to look up in PATH, skipping leading
+// "env" and NAME=value words. It is "" when the command names none.
+func LaunchedProgram(command string) string {
 	words := shellWords(strings.TrimSpace(command))
 	for len(words) > 0 && (envAssignmentPattern.MatchString(words[0]) || path.Base(words[0]) == "env") {
 		words = words[1:]
@@ -63,7 +73,7 @@ func ExecutableName(command string) string {
 	if len(words) == 0 {
 		return ""
 	}
-	return strings.ToLower(path.Base(words[0]))
+	return words[0]
 }
 
 func shellWords(command string) []string {

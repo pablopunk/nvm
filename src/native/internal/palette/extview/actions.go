@@ -350,6 +350,7 @@ func (s *Session) submit(h search.Host, in api.Invocation, afterRun func(failed 
 		return
 	}
 	invoke(s.extID, in, func(result api.Result, failure *api.Failure) {
+		markComposerSend(s.extID, in, &result)
 		if result.DataChanged {
 			s.revalidateMutation()
 		}

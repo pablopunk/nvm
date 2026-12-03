@@ -18,6 +18,8 @@ type Question struct {
 	Extension string
 	Action    string
 	Detail    string
+	// Covers lists each thing the answer covers; the palette shows one row for each.
+	Covers []string
 }
 
 // ConfirmFunc shows a question in the palette and returns the user's answer. It blocks until the user answers or

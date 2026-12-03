@@ -236,8 +236,13 @@ func (s *Service) Send(id, text string) error {
 	return s.SendWithImages(id, text, nil)
 }
 
-// SendWithImages is Send with pictures the message carries. A message may be pictures alone.
+// SendWithImages is Send with pictures the message carries. A message may be pictures alone. The turn it starts is
+// background work: see SendTypedByUser.
 func (s *Service) SendWithImages(id, text string, images []Image) error {
+	return s.send(id, text, images, false)
+}
+
+func (s *Service) send(id, text string, images []Image, typedByUser bool) error {
 	text = strings.TrimSpace(text)
 	switch {
 	case text == "" && len(images) == 0:
@@ -256,7 +261,7 @@ func (s *Service) SendWithImages(id, text string, images []Image) error {
 	if err != nil {
 		return err
 	}
-	return s.startTurn(id)
+	return s.startTurn(id, typedByUser)
 }
 
 // Retitle names the chat id. A chat an extension action opens is named before its first message, so the list and the
@@ -285,7 +290,7 @@ func (s *Service) Regenerate(id string) error {
 	if !asked {
 		return ErrNothingToAsk
 	}
-	return s.startTurn(id)
+	return s.startTurn(id, false)
 }
 
 // Stop cancels the turn of the chat. The reply keeps the text it has; the turn settles on the UI thread.
@@ -317,7 +322,7 @@ func (s *Service) resolveTiers(client *backend.Client) {
 }
 
 // startTurn starts a reply to the chat's last message. Without a connected account it writes the sign-in notice.
-func (s *Service) startTurn(id string) error {
+func (s *Service) startTurn(id string, typedByUser bool) error {
 	if _, ok := s.Chat(id); !ok {
 		return ErrNotFound
 	}
@@ -337,7 +342,7 @@ func (s *Service) startTurn(id string) error {
 		return err
 	}
 	setup, builderTurn := s.setupFor(chat)
-	r := newRun(s.startAgent(engine, history, setup), chat.Kind, chat.Tier, s.opts.Clock.Now())
+	r := newRun(s.startAgent(turnContext(typedByUser), engine, history, setup), chat.Kind, chat.Tier, s.opts.Clock.Now())
 	r.engine = engine
 	r.builderTurn = builderTurn
 	s.turns++

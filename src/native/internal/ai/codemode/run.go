@@ -11,7 +11,6 @@ import (
 
 	"github.com/pablopunk/nvm/native/internal/ai/agent"
 	"github.com/pablopunk/nvm/native/internal/ext/api"
-	"github.com/pablopunk/nvm/native/internal/ext/effects"
 	"github.com/pablopunk/nvm/native/internal/ext/program"
 	"github.com/pablopunk/nvm/native/internal/ext/protocol"
 	"github.com/pablopunk/nvm/native/internal/ext/services"
@@ -125,7 +124,7 @@ func (r *Runner) Run(ctx context.Context, body string) (agent.Result, error) {
 	stopOnCancel := context.AfterFunc(ctx, runtime.Stop)
 	defer stopOnCancel()
 	runtime.Start()
-	response, err := runtime.Do(effects.WithUserPresence(protocol.WithCallerScope(ctx)), protocol.Request{Method: protocol.MethodProgram})
+	response, err := runtime.Do(protocol.WithCallerScope(ctx), protocol.Request{Method: protocol.MethodProgram})
 	if ctx.Err() != nil {
 		return agent.Result{}, ctx.Err()
 	}

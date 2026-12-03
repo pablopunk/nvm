@@ -154,8 +154,10 @@ type Deps struct {
 // waiting call callID. Only the host allows a call: PendingApproval and Approve serve the Allow of the built-in chat page,
 // bound to the question token its transcript row shows, and no extension action reaches them.
 type ChatPages interface {
-	Start(kind, prompt, extension string) (chatID string, err error)
-	Send(chatID, text string, images []chat.Image) error
+	// Start creates a chat; typedByUser is true only when prompt is the text the human typed into the composer.
+	Start(kind, prompt, extension string, typedByUser bool) (chatID string, err error)
+	// Send sends a message. typedByUser is true only for the text the human typed into the built-in chat composer.
+	Send(chatID, text string, images []chat.Image, typedByUser bool) error
 	Regenerate(chatID string) error
 	Refuse(chatID, callID string) error
 	PendingApproval(chatID string) (chat.Approval, bool)

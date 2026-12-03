@@ -75,12 +75,12 @@ type extensionChatPages struct {
 
 // Start creates a chat of kind, bound to extension when it is not empty, and sends prompt first when it is not empty. An
 // extension has one chat, so an extension that has one gets that chat back. It returns the chat's ID.
-func (c extensionChatPages) Start(kind, prompt, extension string) (string, error) {
+func (c extensionChatPages) Start(kind, prompt, extension string, typedByUser bool) (string, error) {
 	if c.p.chats == nil {
 		return "", errChatsUnavailable
 	}
 	if owners := c.p.chats.Owners(extension); extension != "" && len(owners) > 0 {
-		return c.openOwner(owners[0].ID, prompt), nil
+		return c.openOwner(owners[0].ID, prompt, typedByUser), nil
 	}
 	chatKind, tier := startedChatKind(kind)
 	record, err := c.p.chats.NewChat(chatKind, tier)
@@ -96,25 +96,26 @@ func (c extensionChatPages) Start(kind, prompt, extension string) (string, error
 		}
 	}
 	if prompt != "" {
-		c.p.onUI(func() {
-			if err := c.p.chats.Send(record.ID, prompt); err != nil {
-				log.Println("chat: could not send:", err)
-			}
-		})
+		c.sendPrompt(record.ID, prompt, typedByUser)
 	}
 	return record.ID, nil
 }
 
 // openOwner returns the chat that owns an extension, after sending prompt to it when there is one.
-func (c extensionChatPages) openOwner(chatID, prompt string) string {
+func (c extensionChatPages) openOwner(chatID, prompt string, typedByUser bool) string {
 	if prompt != "" {
-		c.p.onUI(func() {
-			if err := c.p.chats.Send(chatID, prompt); err != nil {
-				log.Println("chat: could not send:", err)
-			}
-		})
+		c.sendPrompt(chatID, prompt, typedByUser)
 	}
 	return chatID
+}
+
+// sendPrompt sends a chat's first prompt on the UI thread, as the human's own text only when they typed it.
+func (c extensionChatPages) sendPrompt(chatID, prompt string, typedByUser bool) {
+	c.p.onUI(func() {
+		if err := c.Send(chatID, prompt, nil, typedByUser); err != nil {
+			log.Println("chat: could not send:", err)
+		}
+	})
 }
 
 // tweakChatTitle names a builder chat that edits the extension titled title, as 1.x names its tweak chats.
@@ -133,12 +134,15 @@ func startedChatKind(kind string) (chat.Kind, chat.Tier) {
 
 // Send sends text and pictures to the chat with id, as its composer does. Empty text with no pictures sends nothing and
 // never answers a tool call that waits: only the host's own Allow does.
-func (c extensionChatPages) Send(chatID, text string, images []chat.Image) error {
+func (c extensionChatPages) Send(chatID, text string, images []chat.Image, typedByUser bool) error {
 	if c.p.chats == nil {
 		return errChatsUnavailable
 	}
 	if text == "" && len(images) == 0 {
 		return nil
+	}
+	if typedByUser {
+		return c.p.chats.SendTypedByUser(chatID, text, images)
 	}
 	return c.p.chats.SendWithImages(chatID, text, images)
 }

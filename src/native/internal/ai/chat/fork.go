@@ -62,7 +62,7 @@ func (s *Service) ForkReply(expected Chat, index int) (Chat, error) {
 		s.cache.dropDraft(fork.ID)
 		return Chat{}, err
 	}
-	if err = s.startTurn(fork.ID); err != nil {
+	if err = s.startTurn(fork.ID, false); err != nil {
 		return fork, err
 	}
 	fork, _ = s.Chat(fork.ID)

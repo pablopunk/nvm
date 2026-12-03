@@ -89,11 +89,7 @@ func readProcessEntry(dir string, pid, uid int, pageKB int64) (platform.Process,
 	if err != nil {
 		return platform.Process{}, false
 	}
-	executable, _ := os.Readlink(filepath.Join(dir, "exe"))
-	return platform.Process{
-		PID: pid, Name: strings.TrimSpace(string(comm)), ResidentKB: pages * pageKB,
-		Executable: executable, Started: processStartTicks(dir),
-	}, true
+	return platform.Process{PID: pid, Name: strings.TrimSpace(string(comm)), ResidentKB: pages * pageKB}, true
 }
 
 // processStartTicks reads the start time of a process, in clock ticks after boot: field 22 of its stat record. The

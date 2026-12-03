@@ -140,7 +140,7 @@ func (p *App) builderComposerView(draft string) *palette.View {
 // startedChatViewWithDraft is startedChatView with draft in the composer of the chat it opens.
 func (p *App) startedChatViewWithDraft(kind, prompt, extension, draft string) *palette.View {
 	deps := p.extensionViewDeps(p.extensionManager())
-	id, err := (extensionChatPages{p: p}).Start(kind, prompt, extension)
+	id, err := (extensionChatPages{p: p}).Start(kind, prompt, extension, false)
 	if err != nil {
 		log.Println("chat: could not start a chat:", err)
 		return extview.NewSession(deps, aichats.ID, api.ErrorView("AI Chat", "The chat store did not open. Restart Nevermind.")).Palette()

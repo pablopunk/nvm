@@ -3,6 +3,7 @@ package effects
 import (
 	"context"
 	"errors"
+	"reflect"
 	"strings"
 	"testing"
 
@@ -112,7 +113,7 @@ func TestTheQuestionNamesTheExactEffectAndTarget(t *testing.T) {
 		t.Fatalf("allowed force quit = %v", err)
 	}
 	want := Question{Action: "Force quit Notes (/Applications/Notes.app)", Detail: "Unsaved changes in it may be lost."}
-	if len(asked) != 1 || asked[0] != want {
+	if len(asked) != 1 || !reflect.DeepEqual(asked[0], want) {
 		t.Fatalf("asked %+v; want %+v", asked, want)
 	}
 }

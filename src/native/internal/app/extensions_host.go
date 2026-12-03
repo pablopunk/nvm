@@ -317,7 +317,7 @@ func awaitQuestion(ctx context.Context, onUI func(func()), pal questionPresenter
 		if !wasVisible {
 			pal.Show()
 		}
-		view = palette.Decide(question.Action, detail, func(confirmed bool) { answers <- confirmed })
+		view = palette.DecideCovering(question.Action, detail, question.Covers, func(confirmed bool) { answers <- confirmed })
 		pal.Push(view)
 	})
 	restore := func() {

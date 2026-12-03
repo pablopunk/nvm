@@ -18,11 +18,6 @@ type Process struct {
 	Name string
 	// ResidentKB is the memory the process holds in RAM, in kilobytes.
 	ResidentKB int64
-	// Executable is the path of the program the process runs, where the OS reports it.
-	Executable string
-	// Started says when the process started, in the OS's own units. With PID and Executable it tells one process
-	// from a later one that reuses its PID. Empty when the OS does not report it.
-	Started string
 }
 
 // Processes is the intent "see what is running and stop it", for the Quit Apps command. Listing and

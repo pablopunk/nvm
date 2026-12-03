@@ -12,6 +12,8 @@ import (
 type Target struct {
 	Key   string
 	Label string
+	// Covers lists each thing the answer covers, such as each process of a force quit. The question shows them all.
+	Covers []string
 }
 
 // EveryRunningApp is the target of quitting every running app.
@@ -21,6 +23,7 @@ var EveryRunningApp = Target{Key: "apps|every-running", Label: "every running ap
 type Question struct {
 	Action string
 	Detail string
+	Covers []string
 }
 
 // Ask shows a question in the palette and returns nil once the user allows it. Any other answer, or none in time, is
@@ -88,5 +91,5 @@ func dispatchCheck(answer consent, req Request) error {
 }
 
 func questionFor(rule Rule, target Target) Question {
-	return Question{Action: rule.Action + " " + target.Label, Detail: rule.Warning}
+	return Question{Action: rule.Action + " " + target.Label, Detail: rule.Warning, Covers: target.Covers}
 }

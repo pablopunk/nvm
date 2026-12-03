@@ -3,6 +3,8 @@ package services
 import (
 	"context"
 	"encoding/json"
+	"fmt"
+	"reflect"
 	"strings"
 	"testing"
 
@@ -59,9 +61,11 @@ func TestForceQuitAsksWithTheExactAppBeforeItRuns(t *testing.T) {
 	var asked []Question
 	h := effectHandler(t, port, answering(true, nil, &asked))
 	mustOK(t, serveAsUser(t, h, protocol.ServiceDesktopApps, protocol.OpForceQuit, protocol.PathArgs{Path: notesApp}))
-	process := notesApp + "/Contents/MacOS/Notes"
-	want := Question{Extension: h.manifest.Identity.Title, Action: "Force quit Notes (" + notesApp + "): process 42 (" + process + ")", Detail: "Unsaved changes in it may be lost."}
-	if len(asked) != 1 || asked[0] != want {
+	want := Question{
+		Extension: h.manifest.Identity.Title, Action: "Force quit Notes (" + notesApp + "), 1 process",
+		Detail: "Unsaved changes in it may be lost.", Covers: []string{"Process 42: " + notesApp + "/Contents/MacOS/Notes"},
+	}
+	if len(asked) != 1 || !reflect.DeepEqual(asked[0], want) {
 		t.Fatalf("asked %+v; want %+v", asked, want)
 	}
 	if len(port.forced) != 1 {
@@ -172,5 +176,20 @@ func TestQuitAllAsksForEveryRunningApp(t *testing.T) {
 	mustDecode(t, mustOK(t, serveAsUser(t, h, protocol.ServiceDesktopApps, protocol.OpQuitAll, nil)), &quit)
 	if len(asked) != 1 || !strings.HasPrefix(asked[0].Action, "Quit every running app") || len(quit) != 1 {
 		t.Fatalf("asked %+v, quit %+v; want one question, then Notes asked to quit", asked, quit)
+	}
+}
+
+// TestForceQuitListsEveryProcessItCovers: the question has one row for each process, however many there are.
+func TestForceQuitListsEveryProcessItCovers(t *testing.T) {
+	var instances []appfeature.Instance
+	for pid := 100; pid < 112; pid++ {
+		instances = append(instances, appfeature.Instance{PID: pid, Executable: notesApp + "/Contents/MacOS/Notes", Started: "t0"})
+	}
+	port := &lifecycleRecorder{instances: instances}
+	var asked []Question
+	h := effectHandler(t, port, answering(true, nil, &asked))
+	mustOK(t, serveAsUser(t, h, protocol.ServiceDesktopApps, protocol.OpForceQuit, protocol.PathArgs{Path: notesApp}))
+	if len(asked) != 1 || len(asked[0].Covers) != len(instances) || asked[0].Covers[11] != fmt.Sprintf("Process 111: %s/Contents/MacOS/Notes", notesApp) {
+		t.Fatalf("asked %+v; want a row for each of the %d processes", asked, len(instances))
 	}
 }
