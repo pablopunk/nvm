@@ -91,7 +91,10 @@ Capabilities (the TypeScript declares 14 values; the brief's count of 15 was one
 | `CapabilityAI` | `ai` | Model calls (quota-limited) |
 | `CapabilityExtensionsOwnership` | `extensions.ownership` | Builder-owned files (built-in only in practice) |
 | `CapabilityShortcuts` | `shortcuts` | Global shortcuts on commands |
-| `CapabilitySystem` | `system` | Shell, system actions, OS metadata |
+| `CapabilityShell` | `shell` | Running processes: exec, script, AppleScript, which, and the `shell-exec` action |
+| `CapabilityNotify` | `notify` | Showing notifications |
+| `CapabilityAppsControl` | `apps.control` | Acting on every running app at once (`QuitAll`, with `desktop.apps`) |
+| `CapabilitySystem` | `system` | Legacy broad name: grants `shell`, `notify` and `apps.control`, and the OS permission prompt and pane |
 | `CapabilityPlaces` | `places` | Opening well-known locations |
 | `CapabilityUpdates` | `updates` | Update checks and installs |
 | `CapabilitySettingsWrite` | `settings.write` | Changing host settings |
@@ -104,7 +107,8 @@ Capabilities (the TypeScript declares 14 values; the brief's count of 15 was one
 Review semantics:
 
 - Declared means "intends to use". Most capabilities stay review metadata: the host does not block a call that was not declared, and does not yet diagnose it (section 16, question 2).
-- Enforced capabilities: `network`, `secrets` and `settings.write` (from WP3.7, section 18), the desktop capabilities (section 21), `system` (process and AppleScript calls), `shortcuts`, `clipboard.history`, `ocr` and `ai` (section 25). A call without its declaration fails with a permission failure that names the capability, and the refusal is logged.
+- Enforced capabilities: `network`, `secrets` and `settings.write` (from WP3.7, section 18), the desktop capabilities (section 21), `shell` (process and AppleScript calls), `notify`, `apps.control`, `system` (permission prompt and pane), `shortcuts`, `clipboard.history`, `ocr` and `ai` (section 25). A call without its declaration fails with a permission failure that names the capability, and the refusal is logged.
+- `system` is an alias kept for manifests written before the split. It grants exactly what it granted before: everything `shell`, `notify` and `apps.control` grant, and the permission prompt and pane. The runtime gate, the source check and saved enablement reviews read it the same way, so a review pinned to `system` still covers a manifest that narrows it to those names. Choices are never moved or inherited for an invalid manifest. Capability names are lowercase letters, digits, dots and dashes. The source check asks for the same capabilities as the runtime gate, including both `desktop.apps` and `apps.control` for `QuitAll`, `system` for the permission prompt and pane, and `shell` for a declarative `shell-exec` action built with the typed names; a kind spelled as a string is refused by the runtime gate. New extensions declare the narrow names.
 - The AI builder reads the source before it installs anything: a reply whose source calls a service its manifest does not declare is sent back to the model with the capability it needs, and nothing is installed. The check is static, so a call hidden behind a variable is not seen; the run-time refusal still applies.
 - OS permissions (camera, microphone, screen recording, accessibility) remain real boundaries. The OS asks, and the answer is the enforcement.
 - An enabled extension has the full Context whether or not it declares anything. This matches the trust model.
@@ -180,7 +184,7 @@ Patches replace whole items by ID. Go zero values cannot distinguish "unset" fro
 | `trash` | `Paths` | Destructive; the host confirms. |
 | `push-view`, `replace-view`, `root-view` | `View` | Drill-down, swap, top-level destination. |
 | `pop` | none | |
-| `shell-exec` | `Shell` (exactly one of `Command` or `Script`) | Needs `system`. |
+| `shell-exec` | `Shell` (exactly one of `Command` or `Script`) | Needs `shell`. |
 | `toggle-setting` | `Setting` | Needs `settings.write`. |
 | `window` | `Op` (create, show, hide, toggle, close) and `Window` | |
 | `system` | `Op` (lock-screen, sleep, restart, quit, open-system-settings, open-keyboard-settings) | `open-system-settings` takes the pane id in `Setting` and the anchor in `Text`. |
@@ -353,7 +357,7 @@ Rules:
 | `Dictation` | `Status`, `APIAvailable`, `Devices`, `Start`, `Stop`, `Cancel`, `Recordings`, `Retry`, `DeleteRecording` | Audio never reaches extension code. Served, section 33. |
 | `Shortcuts` | `List`, `Palette` | Reads only; registration goes through `Command.GlobalShortcut`. |
 | `Indicators` | `Show`, `Update`, `Hide` | Passive, never takes focus. Added in this revision. |
-| `System` | `OS`, `HasCapability`, `Labels`, `SettingsPanes`, `Places`, `Notify` | Use `HasCapability` to omit rows, not to duplicate platform checks. `Notify` needs `system`. |
+| `System` | `OS`, `HasCapability`, `Labels`, `SettingsPanes`, `Places`, `Notify` | Use `HasCapability` to omit rows, not to duplicate platform checks. `Notify` needs `notify`; `RequestPermission` and `OpenPermissionPane` need `system`. |
 | `Updates` | `State` | Actions do the work. |
 | `AI` | `IsAvailable`, `Decide`, `Ask`, `Stream`, `Prepare`, `Attachments`, `Session` | Tiers `smart` and `fast`; no model ids. Stream delivers events on a channel. Served, section 25. |
 | `AIBuilder` | chat and tweak helpers | Host-only (built-in `nevermind.*`). |
@@ -1004,14 +1008,14 @@ Code: `internal/ext/services` (`desktop_*.go`, `clipboard_history.go`, `ocr.go`,
 | Service | Surface served | Declaration |
 | --- | --- | --- |
 | `desktop.clipboard` | `readText`, `writeText` (concealed on request) | `desktop.clipboard` (new) |
-| `desktop.apps` | `list`, `search`, `launch`, `icon`, `frontmost`, `running`, `quit`, `force quit`, `hide` (section 28.2), `quit all` (also needs `system`) | `desktop.apps` |
+| `desktop.apps` | `list`, `search`, `launch`, `icon`, `frontmost`, `running`, `quit`, `force quit`, `hide` (section 28.2), `quit all` (also needs `apps.control`) | `desktop.apps` |
 | `desktop.files` | `open`, `reveal`, `find` (existing folders; missing and relative ones are skipped), `metadata`, `thumbnail` (a PNG data URL for pictures), `fileUrl` (a `file:` URL), `openWithApps` (bundles ranked by their document types through `mdls` and `plutil`, else every bundle by name), `writeBytes` (512 KiB per call; refuses an existing file unless `overwrite`, never creates folders). Absolute paths only. | `desktop.files` |
 | `desktop.shell` | `openExternal` (http and https links only) | `desktop.files` |
 | `desktop.windows` | `displays`, `windows`, `focus`, `applyTo` and `apply` (every layout kind and option, as the 1.x API declares them; `apply` acts on the window the palette was summoned from, or the app in front for a shortcut), `focusNeighbor` (left, right, up, down; `wrap`), and `waitForWindow` (polls `windows` every 150 ms; default 5 s, at most 30 s). A layout the host cannot read is a result with `invalid-spec`; a malformed kind is an invalid-input error. A partial placement is `ok: true` with outcome `partial` and a reason. `switchDesktop` moves to the next or previous desktop (macOS; it sends the Mission Control arrow keys and needs Automation access to System Events; elsewhere it is `unavailable`). | `desktop.window-management` |
 | `clipboard.history` | `list`, `get`, `remove`, `clear` | `clipboard.history` |
 | `ocr` | `image`, `screen`, `region` | `ocr` |
 | `shortcuts` | `list`, `palette` (read only) | `shortcuts` |
-| `system` | `os`, `hasCapability`, `labels`, `settingsPanes`, `places` (read only), `notify` | none for the read calls; `notify` needs `system` |
+| `system` | `os`, `hasCapability`, `labels`, `settingsPanes`, `places` (read only), `notify` | none for the read calls; `notify` needs `notify` |
 
 Decisions behind the table:
 
@@ -1023,7 +1027,7 @@ Decisions behind the table:
 - **History images stay on the host.** An image entry carries its stored file path, valid while the entry stays in history, and a thumbnail URL that the palette decodes in the background. No image bytes travel in a listing; a Get carries a preview-size PNG data URL.
 - **Rates.** Opens, launches, frontmost reads, window moves and clipboard writes share 120 a minute per extension. OCR reads share 20 a minute; screen reads have 6 a minute as well. Clipboard text is capped at 1 MiB, history listings at 500 entries and removals at 200 ids.
 - **Window placement reuses the engine.** `windowmgmt.Extension` (the built-in's layouts reach it through `desktop.windows`) converts the api types and reports runtime failures as results with `OK false`. Denied access lists no windows, as the API documents. `waitForWindow` runs in the child over the listing, so it needs no host call of its own.
-- **Notifications have a title and a body, and no click action.** The Electron extension API had none, so there is nothing to match. `notify` needs the `system` declaration, the host's `notifications.show` capability and a rate limit of 10 a minute. A title of 1 to 120 characters and a body of up to 500 are accepted. A refusal by the user or the OS is `permission`; a system without notifications answers unavailable.
+- **Notifications have a title and a body, and no click action.** The Electron extension API had none, so there is nothing to match. `notify` needs the `notify` declaration, the host's `notifications.show` capability and a rate limit of 10 a minute. A title of 1 to 120 characters and a body of up to 500 are accepted. A refusal by the user or the OS is `permission`; a system without notifications answers unavailable.
 - **Shortcut reads never touch UI state.** `shortcuts.ExtensionTable` reads the stored document and the command list only.
 - **Global shortcuts on commands (`Command.GlobalShortcut`).** Declared shortcuts bind with the ones the user sets in the Keyboard Shortcuts list. A command in mode `noView` or `background` runs without opening the palette and never takes focus; its failure or toast is a notification. A `view` command opens the palette. `Command.ActionID` names the key a shortcut binds to, so a built-in keeps the 1.x key. The commands are listed again whenever the extensions change.
 
@@ -1125,7 +1129,7 @@ A list does not show `View.Subtitle`. The Electron host shows it on grid views a
 
 ### Context services as built (WP3.x extension API gaps)
 
-- **Shell.** `ctx.desktop.shell.exec`, `script`, `appleScript` and `which` run under the `system` capability, which is refused when undeclared. A login PATH precedes the host PATH (as in the Electron app), `~` expands in command, arguments, working folder and script, the default timeout is 30 s clamped to 1 to 120 s, and a killed process reports exit -1. Output is capped at 200000 characters per stream and marked when cut. AppleScript runs only on macOS. Calls share a limit of 60 runs a minute. Code: `services/desktop_process.go`, `platform.Commands`.
+- **Shell.** `ctx.desktop.shell.exec`, `script`, `appleScript` and `which` run under the `shell` capability, which is refused when undeclared. A login PATH precedes the host PATH (as in the Electron app), `~` expands in command, arguments, working folder and script, the default timeout is 30 s clamped to 1 to 120 s, and a killed process reports exit -1. Output is capped at 200000 characters per stream and marked when cut. AppleScript runs only on macOS. Calls share a limit of 60 runs a minute. Code: `services/desktop_process.go`, `platform.Commands`.
 - **Indicators.** `ctx.indicators` show, update and hide draw one passive panel for every extension. The host keys each indicator by extension id. Updates are limited to 120 a minute. A later show replaces the shown indicator. A timed indicator clears only while it is still the one shown. Code: `services/indicators.go`, `internal/app/extension_indicators.go`. The panel is shared with the AI commands, so the latest writer wins.
 - **Navigation and windows.** `ctx.navigation` and `ctx.windows` build results and actions in the child. The host applies them; window actions are served as section 21.2 describes.
 - **Not served.** `ctx.dictation`, `ctx.aiBuilder` and `ctx.updates` answer with an error that wraps `api.ErrNotAvailable`, or with the empty answer their signature allows. `ctx.extensions.ownership` says no file is owned. Unserved desktop calls (selected files, extra file, clipboard and window-management operations) answer the same way. `ctx.updates.state` reports `supported: false`. No accessor panics; the reflection test in `child/unsupported_test.go` checks it.
@@ -1181,7 +1185,7 @@ Code: `internal/ext/builtins/calculator` (the built-in), `internal/features/calc
 ### 28.2 App lifecycle
 
 - **Calls.** `Apps()` gains `Running(paths)` (the paths whose app has a live process, in request order, at most 30 at a time), `Quit(path)`, `ForceQuit(path)`, `QuitAll()` and `Hide(path)`. `Launch` has been served since batch 1. Every path must be an app the index lists. A quit or hide answers `QuitResult`: `wasRunning`, `quit` (no live process remains after the request) and `killed`.
-- **Capabilities.** `Running` needs `apps.running`. `Quit` and `ForceQuit` need `apps.quit`. `Hide` needs `apps.hide`, which only macOS offers. `QuitAll` needs `apps.quit` and the `system` declaration, as the 1.x Quit All command did. The same names answer `ctx.system.capabilities.has` (`HasCapability`).
+- **Capabilities.** `Running` needs `apps.running`. `Quit` and `ForceQuit` need `apps.quit`. `Hide` needs `apps.hide`, which only macOS offers. `QuitAll` needs `apps.quit` and the `apps.control` declaration (or the legacy `system`), as the 1.x Quit All command needed `system`. The same names answer `ctx.system.capabilities.has` (`HasCapability`).
 - **macOS.** Quit asks the app itself through AppleScript, as 1.x did, and waits the grace period (5 s). The app may decline, for example to show a save sheet; then `quit` is false and nothing is forced. Force quit runs `killall -KILL` on the app's process name. Quit All asks every visible app but Nevermind and Finder, and returns the names it asked. Hide runs System Events and needs the Automation permission. Running status reads one `ps` listing for all candidates, because the process port does not list processes on macOS.
 - **Linux.** Running status and quit use the process listing and signals, as the Quit Apps command did before this batch. Quit All skips the desktop shell and the file manager's desktop, and Hide is unsupported.
 - **Failures.** A refused AppleScript shows its reason in the HUD under the extension's title and writes a warning to the log. The Automation hint is shown when macOS refused the grant. Any other failure is logged and shown with its message.

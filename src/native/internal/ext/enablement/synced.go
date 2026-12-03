@@ -4,6 +4,8 @@ import (
 	"sort"
 	"strings"
 
+	"github.com/pablopunk/nvm/native/internal/ext/api"
+	"github.com/pablopunk/nvm/native/internal/ext/grants"
 	"github.com/pablopunk/nvm/native/internal/portable"
 )
 
@@ -24,14 +26,16 @@ func Pin(capabilities []string) string {
 	return strings.Join(sorted, ",")
 }
 
-// covers reports whether every capability in current was in the reviewed pin.
+// covers reports whether the reviewed pin grants every capability in current. A pin that reviewed system grants the
+// intents system stands for, so a manifest that narrows system to them keeps its review.
 func covers(reviewed string, current []string) bool {
-	known := map[string]bool{}
-	for _, c := range strings.Split(reviewed, ",") {
-		known[c] = true
+	var capabilities []api.Capability
+	for _, name := range strings.Split(reviewed, ",") {
+		capabilities = append(capabilities, api.Capability(name))
 	}
+	granted := grants.Granted(capabilities)
 	for _, c := range current {
-		if !known[c] {
+		if !granted[api.Capability(c)] {
 			return false
 		}
 	}

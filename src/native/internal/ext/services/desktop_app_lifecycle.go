@@ -82,9 +82,9 @@ func (h *Handler) quitApp(ctx context.Context, raw json.RawMessage, force bool) 
 	return quitResultOf(outcome), nil
 }
 
-// quitAllApps asks every running app to quit. It needs the system declaration, as the 1.x Quit All command did.
+// quitAllApps asks every running app to quit. It needs apps.control on top of desktop.apps; system grants it too.
 func (h *Handler) quitAllApps(ctx context.Context) ([]api.App, error) {
-	if err := h.require(api.CapabilitySystem); err != nil {
+	if err := h.require(api.CapabilityAppsControl); err != nil {
 		return nil, err
 	}
 	lifecycle, err := h.lifecycle(platform.CapabilityAppQuit, "quit all")

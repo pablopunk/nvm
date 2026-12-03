@@ -5,6 +5,7 @@ import (
 	"path/filepath"
 	"testing"
 
+	"github.com/pablopunk/nvm/native/internal/ext/api"
 	"github.com/pablopunk/nvm/native/internal/ext/enablement"
 	"github.com/pablopunk/nvm/native/internal/platform/real"
 	"github.com/pablopunk/nvm/native/internal/portable"
@@ -61,4 +62,62 @@ func TestSyncedConfigChangeStartsAndStopsExtensionsWithoutRestart(t *testing.T) 
 	if !m.ReconcileEnablement() || m.List()[0].Enabled {
 		t.Fatal("the synced disable was not applied")
 	}
+}
+
+// TestAnInvalidManifestIsNotMigratedIntoTheSyncedConfig: reading the enabled state of an invalid manifest does not move
+// its local choice into config.json pinned to the names it declares.
+func TestAnInvalidManifestIsNotMigratedIntoTheSyncedConfig(t *testing.T) {
+	dir := t.TempDir()
+	ports := real.NewPorts()
+	local, err := store.Open(ports.FS, ports.Clock, filepath.Join(dir, "data"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	localSet := enablement.Open(local)
+	for _, id := range []string{"acme.theme", "nevermind.theme"} {
+		if err := localSet.SetEnabled(id, true, nil); err != nil {
+			t.Fatal(err)
+		}
+	}
+	_ = local.Close()
+	upgraded, err := store.Open(ports.FS, ports.Clock, filepath.Join(dir, "data"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = upgraded.Close() })
+	config := portable.Open(ports.FS, filepath.Join(dir, "config", "config.json"))
+	m := &Manager{enabled: enablement.OpenSynced(upgraded, config)}
+	invalid := api.Manifest{APIVersion: "1.0", Identity: api.Identity{ID: "acme.theme", Title: "Acme Theme"}, Capabilities: []api.Capability{"foo,system"}}
+	if m.isEnabled(invalid) {
+		t.Fatal("an invalid manifest reads as enabled")
+	}
+	doc, err := config.Load()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, pinned := doc.Value("extensions", "enabled", "acme.theme"); pinned {
+		t.Fatal("the invalid manifest's names were pinned into config.json")
+	}
+	valid := invalid
+	valid.Capabilities = []api.Capability{"system"}
+	if !m.isEnabled(valid) {
+		t.Fatal("the fixed manifest lost its local choice")
+	}
+	reserved := valid
+	reserved.ID = "nevermind.theme"
+	if m.isEnabled(reserved) {
+		t.Fatal("a folder manifest that claims a reserved id reads as enabled")
+	}
+	if _, pinned := mustLoad(t, config).Value("extensions", "enabled", "nevermind.theme"); pinned {
+		t.Fatal("a folder manifest that claims a reserved id was pinned")
+	}
+}
+
+func mustLoad(t *testing.T, config *portable.Store) portable.Document {
+	t.Helper()
+	doc, err := config.Load()
+	if err != nil {
+		t.Fatal(err)
+	}
+	return doc
 }

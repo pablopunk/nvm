@@ -18,6 +18,7 @@ import (
 	"github.com/pablopunk/nvm/native/internal/ai/extai"
 	aiquota "github.com/pablopunk/nvm/native/internal/ai/quota"
 	"github.com/pablopunk/nvm/native/internal/ext/api"
+	"github.com/pablopunk/nvm/native/internal/ext/grants"
 	"github.com/pablopunk/nvm/native/internal/ext/protocol"
 	"github.com/pablopunk/nvm/native/internal/features/clipboard"
 	"github.com/pablopunk/nvm/native/internal/features/notes"
@@ -201,14 +202,10 @@ func New(deps Deps, manifest api.Manifest) *Handler {
 	if logs == nil {
 		logs = logx.Default()
 	}
-	capabilities := map[api.Capability]bool{}
-	for _, capability := range manifest.Capabilities {
-		capabilities[capability] = true
-	}
 	return &Handler{
 		deps:             deps,
 		manifest:         manifest,
-		capabilities:     capabilities,
+		capabilities:     grants.Granted(manifest.Capabilities),
 		logger:           logs.With(logx.F{"source": "extension", "extension": manifest.ID}),
 		fetches:          newRateLimiter(deps.Clock, fetchesPerMinute),
 		logWrites:        newRateLimiter(deps.Clock, logWritesPerMinute),

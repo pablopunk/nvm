@@ -123,15 +123,15 @@ func TestDisabledInstallContributesNoCommandsOrSearchRows(t *testing.T) {
 }
 
 // TestCheckRefusesAScriptWhoseCapabilityIsUndeclared is the owner's refusal before it reaches a child: a theme toggle
-// that runs AppleScript without declaring system is refused with the capability it needs, and the same source loads
-// once system is declared.
+// that runs AppleScript without declaring shell is refused with the capability it needs, and the same source loads
+// once the legacy system, which grants shell, is declared.
 func TestCheckRefusesAScriptWhoseCapabilityIsUndeclared(t *testing.T) {
 	h := newHarness(t)
 	undeclared := fixtureContents(t, "acme.theme")
 	undeclared[bundle.ManifestFile] = []byte(`{"apiVersion":"1.0","id":"user.system-theme","title":"System Theme"}`)
 	_, err := h.m.Check("user.system-theme", undeclared)
-	if err == nil || !strings.Contains(err.Error(), `"system" capability`) {
-		t.Fatalf("Check error = %v; want the system capability named", err)
+	if err == nil || !strings.Contains(err.Error(), `"shell" capability`) {
+		t.Fatalf("Check error = %v; want the shell capability named", err)
 	}
 	methods, err := h.m.Check("acme.theme", fixtureContents(t, "acme.theme"))
 	if err != nil {

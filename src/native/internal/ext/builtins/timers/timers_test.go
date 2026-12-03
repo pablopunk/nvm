@@ -197,7 +197,7 @@ func TestMenuBarTicksEverySecondAndTheBuiltInNeedsTheSystemDeclaration(t *testin
 	if len(triggers) != 1 || triggers[0].Type != api.TriggerInterval || triggers[0].Every != "1s" {
 		t.Fatalf("triggers = %+v", triggers)
 	}
-	if caps := New().Manifest().Capabilities; len(caps) != 1 || caps[0] != api.CapabilitySystem {
+	if caps := New().Manifest().Capabilities; len(caps) != 1 || caps[0] != api.CapabilityNotify {
 		t.Fatalf("capabilities = %v", caps)
 	}
 }

@@ -48,12 +48,12 @@ func New() Extension {
 	return Extension{}
 }
 
-// Manifest identifies the built-in. It notifies when a timer is up, which the system declaration covers.
+// Manifest identifies the built-in. It notifies when a timer is up, which the notify declaration covers.
 func (Extension) Manifest() api.Manifest {
 	return api.Manifest{
 		APIVersion:   "1.0",
 		Identity:     api.Identity{ID: ID, Title: "Timers"},
-		Capabilities: []api.Capability{api.CapabilitySystem},
+		Capabilities: []api.Capability{api.CapabilityNotify},
 	}
 }
 

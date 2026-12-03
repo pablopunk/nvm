@@ -33,10 +33,10 @@ func TestNotifyShowsTheTitleAndBodyWhenDeclared(t *testing.T) {
 	}
 }
 
-func TestNotifyNeedsTheSystemDeclaration(t *testing.T) {
+func TestNotifyNeedsTheNotifyDeclaration(t *testing.T) {
 	notifier, _, deps := notifyHost(t)
 	undeclared := desktopHandler(t, deps)
-	requireCode(t, notifyCall(t, undeclared, "Timer", "Done"), api.CodePermission, "system")
+	requireCode(t, notifyCall(t, undeclared, "Timer", "Done"), api.CodePermission, "notify")
 	if len(notifier.Shown()) != 0 {
 		t.Fatal("an undeclared notification reached the notifier")
 	}

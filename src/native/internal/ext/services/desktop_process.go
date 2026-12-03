@@ -30,10 +30,10 @@ const (
 // homeTilde matches a "~" that stands for the home folder: at the start of a path or before a slash, as the shell does.
 var homeTilde = regexp.MustCompile(`~(/|$)`)
 
-// runProcess runs one of the process operations. It needs the system capability, and it never runs a process
+// runProcess runs one of the process operations. It needs the shell capability, and it never runs a process
 // when the host has no command runner.
 func (h *Handler) runProcess(ctx context.Context, call protocol.ServiceCall) (any, error) {
-	if err := h.require(api.CapabilitySystem); err != nil {
+	if err := h.require(api.CapabilityShell); err != nil {
 		return nil, err
 	}
 	if !platform.ProcessAvailability(h.deps.Commands, h.deps.OS).Exec {

@@ -41,7 +41,7 @@ func (s remoteSystem) Places() []api.Place {
 	return places
 }
 
-// Notify asks the host to show a notification. The host refuses it when the extension did not declare system.
+// Notify asks the host to show a notification. The host refuses it when the extension did not declare notify.
 func (s remoteSystem) Notify(title, body string) error {
 	return s.link.Call(protocol.ServiceSystem, protocol.OpNotify, protocol.NotifyArgs{Title: title, Body: body}, nil)
 }

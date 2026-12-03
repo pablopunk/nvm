@@ -39,7 +39,7 @@ type Apps interface {
 	Quit(path string) (QuitResult, error)
 	// ForceQuit ends the app at once, without asking it.
 	ForceQuit(path string) (QuitResult, error)
-	// QuitAll asks every running app to quit except Nevermind and the desktop's own apps. It needs the system
+	// QuitAll asks every running app to quit except Nevermind and the desktop's own apps. It needs the apps.control
 	// declaration as well as desktop.apps. It returns the apps it asked.
 	QuitAll() ([]App, error)
 	// Hide hides the app's windows. Platform: macOS only (see PlatformOperations). An extension whose source calls it

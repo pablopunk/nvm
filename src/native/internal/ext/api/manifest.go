@@ -70,21 +70,25 @@ const (
 	CapabilityExtensionsOwnership Capability = "extensions.ownership"
 	CapabilityShortcuts           Capability = "shortcuts"
 	CapabilityShortcutsWrite      Capability = "shortcuts.write"
-	CapabilitySystem              Capability = "system"
-	CapabilityPlaces              Capability = "places"
-	CapabilityUpdates             Capability = "updates"
-	CapabilitySettingsWrite       Capability = "settings.write"
-	CapabilityDictation           Capability = "dictation"
-	CapabilityCamera              Capability = "camera"
-	CapabilityOCR                 Capability = "ocr"
-	CapabilityNetwork             Capability = "network"
-	CapabilitySecrets             Capability = "secrets"
-	CapabilityJobs                Capability = "jobs"
-	CapabilityNotes               Capability = "notes"
-	CapabilityExtensions          Capability = "extensions"
-	CapabilityExtensionsWrite     Capability = "extensions.write"
-	CapabilityPreferences         Capability = "preferences"
-	CapabilityPreferencesWrite    Capability = "preferences.write"
+	// CapabilitySystem is the legacy broad name: it grants shell, notify, apps.control and the permission prompt and pane.
+	CapabilitySystem           Capability = "system"
+	CapabilityShell            Capability = "shell"
+	CapabilityNotify           Capability = "notify"
+	CapabilityAppsControl      Capability = "apps.control"
+	CapabilityPlaces           Capability = "places"
+	CapabilityUpdates          Capability = "updates"
+	CapabilitySettingsWrite    Capability = "settings.write"
+	CapabilityDictation        Capability = "dictation"
+	CapabilityCamera           Capability = "camera"
+	CapabilityOCR              Capability = "ocr"
+	CapabilityNetwork          Capability = "network"
+	CapabilitySecrets          Capability = "secrets"
+	CapabilityJobs             Capability = "jobs"
+	CapabilityNotes            Capability = "notes"
+	CapabilityExtensions       Capability = "extensions"
+	CapabilityExtensionsWrite  Capability = "extensions.write"
+	CapabilityPreferences      Capability = "preferences"
+	CapabilityPreferencesWrite Capability = "preferences.write"
 	// CapabilityTools lets an extension list and call other extensions' AI tools. Declaring tools needs none.
 	CapabilityTools Capability = "tools"
 )
@@ -95,7 +99,8 @@ func KnownCapabilities() []Capability {
 		CapabilityDesktopApps, CapabilityDesktopMenus, CapabilityDesktopFiles, CapabilityDesktopClipboard, CapabilityWindowManagement,
 		CapabilityDesktopSelection, CapabilityDesktopKeyboard,
 		CapabilityClipboardHistory, CapabilityAI, CapabilityExtensionsOwnership,
-		CapabilityShortcuts, CapabilityShortcutsWrite, CapabilitySystem, CapabilityPlaces, CapabilityUpdates,
+		CapabilityShortcuts, CapabilityShortcutsWrite, CapabilitySystem, CapabilityShell, CapabilityNotify,
+		CapabilityAppsControl, CapabilityPlaces, CapabilityUpdates,
 		CapabilitySettingsWrite, CapabilityDictation, CapabilityCamera, CapabilityOCR,
 		CapabilityNetwork, CapabilitySecrets, CapabilityJobs, CapabilityNotes, CapabilityExtensions, CapabilityExtensionsWrite,
 		CapabilityPreferences, CapabilityPreferencesWrite, CapabilityTools,
@@ -154,6 +159,9 @@ func (m Manifest) validateShape() error {
 	if strings.TrimSpace(m.Title) == "" {
 		return errors.New("extension title is required")
 	}
+	if err := validateCapabilityNames(m.Capabilities); err != nil {
+		return err
+	}
 	if err := validateSettingDefinitions(m.Settings); err != nil {
 		return err
 	}
@@ -175,6 +183,19 @@ func (m Manifest) validateShape() error {
 		return err
 	}
 	return CheckCompatibility(m.APIVersion, Current)
+}
+
+// capabilityNamePattern keeps a declared name to lowercase dotted words, so a name can never hold the comma that
+// joins a saved review or pass for another name inside it.
+var capabilityNamePattern = regexp.MustCompile(`^[a-z][a-z0-9.\-]*$`)
+
+func validateCapabilityNames(capabilities []Capability) error {
+	for _, capability := range capabilities {
+		if !capabilityNamePattern.MatchString(string(capability)) {
+			return fmt.Errorf("capability %q must be lowercase letters, digits, dots and dashes, such as desktop.apps", capability)
+		}
+	}
+	return nil
 }
 
 // validateConvertedFrom accepts "" or the plain name of a 1.x extension source file: it ends in .ts and names no folder.

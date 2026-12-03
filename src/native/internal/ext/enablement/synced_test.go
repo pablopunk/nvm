@@ -147,3 +147,51 @@ func TestConfigChangedOnDiskIsSeenWithoutReopening(t *testing.T) {
 		t.Fatal("a config change on disk was not picked up")
 	}
 }
+
+// TestReviewPinnedToSystemCoversTheIntentsItStandsFor: a choice reviewed with the broad system name stays enabled when
+// the manifest narrows it to shell, notify or apps.control, and a pin of one narrow name does not cover system.
+func TestReviewPinnedToSystemCoversTheIntentsItStandsFor(t *testing.T) {
+	files := fake.NewFS()
+	set, s := machine(t, files, "/mac/data")
+	defer s.Close()
+	if err := set.SetEnabled("acme.timer", true, []string{"system", "network"}); err != nil {
+		t.Fatal(err)
+	}
+	for _, narrowed := range [][]string{{"system", "network"}, {"shell", "network"}, {"notify"}, {"apps.control", "shell", "notify"}} {
+		if on, err := set.Enabled("acme.timer", narrowed); err != nil || !on {
+			t.Errorf("Enabled(%v) = %v, %v; want the system review to cover it", narrowed, on, err)
+		}
+	}
+	if on, _ := set.Enabled("acme.timer", []string{"system", "secrets"}); on {
+		t.Fatal("a new capability passed the system review")
+	}
+	if err := set.SetEnabled("acme.shell", true, []string{"shell"}); err != nil {
+		t.Fatal(err)
+	}
+	if on, _ := set.Enabled("acme.shell", []string{"system"}); on {
+		t.Fatal("a shell review covered the broader system")
+	}
+}
+
+func writeLegacyPin(t *testing.T, files *fake.FS, id, pin string) {
+	t.Helper()
+	err := portable.Open(files, sharedConfig).Update(func(doc portable.Document) {
+		doc.SetValue(pin, configKey, "enabled", id, "capabilities")
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+}
+
+// TestLegacySystemPinStaysValid: a pin written before the split with system covers the intents system stands for.
+func TestLegacySystemPinStaysValid(t *testing.T) {
+	files := fake.NewFS()
+	set, s := machine(t, files, "/mac/data")
+	defer s.Close()
+	writeLegacyPin(t, files, "acme.timer", "network,system")
+	for _, current := range [][]string{{"system", "network"}, {"notify"}, {"shell", "apps.control", "network"}} {
+		if on, err := set.Enabled("acme.timer", current); err != nil || !on {
+			t.Errorf("Enabled(%v) = %v, %v; want the legacy system pin to cover it", current, on, err)
+		}
+	}
+}

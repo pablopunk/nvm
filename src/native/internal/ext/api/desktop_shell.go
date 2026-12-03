@@ -19,7 +19,7 @@ type ShellResult struct {
 	ExitCode int    `json:"exitCode"`
 }
 
-// Shell runs processes. Declare system; the host enforces that declaration.
+// Shell runs processes. Declare shell; the host enforces that declaration. OpenExternal needs desktop.files instead.
 // Probe shell.exec or shell.script for structural support, independently of permission or tool readiness.
 type Shell interface {
 	OpenExternal(url string) error
