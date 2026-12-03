@@ -76,10 +76,10 @@ func (p *App) serveActionCommands() {
 }
 
 // dispatchActionCommand runs one requested action under a panic guard.
-func (p *App) dispatchActionCommand(ctx context.Context, actionID string) actioncli.Response {
+func (p *App) dispatchActionCommand(ctx context.Context, actionID string, args actioncli.Arguments) actioncli.Response {
 	var response actioncli.Response
 	err := safego.Run("actioncli.dispatch", func(ctx context.Context) error {
-		response = p.runActionCommand(ctx, actionID)
+		response = p.runActionCommand(ctx, actionID, args)
 		return nil
 	}, safego.WithContext(ctx))
 	if err != nil {
@@ -93,18 +93,18 @@ func (p *App) dispatchActionCommand(ctx context.Context, actionID string) action
 // in the commands of every enabled extension, starting the ones that have not listed any. The listing does not depend
 // on the palette having asked first, and it is used as listed: the manager's cache refuses it while its own background
 // discovery of the same extension is still running, so reading the cache again would miss it.
-func (p *App) runActionCommand(ctx context.Context, actionID string) actioncli.Response {
+func (p *App) runActionCommand(ctx context.Context, actionID string, args actioncli.Arguments) actioncli.Response {
 	select {
 	case <-p.exts.settled.wait():
 	case <-ctx.Done():
 		return actioncli.Response{Outcome: actioncli.Failed, Message: "Nevermind is still starting; nothing ran"}
 	}
-	response := p.onUIAnswer(ctx, func() actioncli.Response { return p.runActionCommandOnUI(actionID) })
+	response := p.onUIAnswer(ctx, func() actioncli.Response { return p.runActionCommandOnUI(actionID, args) })
 	if m := p.extensionManager(); response.Outcome == actioncli.Rejected && m != nil {
 		table := globalShortcutTableOf(m.CommandsStarted(ctx))
 		response = p.onUIAnswer(ctx, func() actioncli.Response {
 			p.globalShortcuts = table
-			return p.runActionCommandOnUI(actionID)
+			return p.runActionCommandOnUI(actionID, args)
 		})
 	}
 	return response
@@ -126,8 +126,14 @@ func (p *App) onUIAnswer(ctx context.Context, fn func() actioncli.Response) acti
 }
 
 // runActionCommandOnUI runs the action as its shortcut does and says what happened. Unknown, removed and disabled
-// actions are rejected without running anything in their place.
-func (p *App) runActionCommandOnUI(actionID string) actioncli.Response {
+// actions are rejected without running anything in their place, and so are arguments the action does not declare.
+func (p *App) runActionCommandOnUI(actionID string, args actioncli.Arguments) actioncli.Response {
+	if entry, ok := p.extensionShortcutCommand(actionID); ok && len(args) != 0 {
+		return p.runExtensionCommandWithArguments(actionID, entry, args)
+	}
+	if len(args) != 0 && p.refusesArgumentsOf(actionID) {
+		return actioncli.Response{Outcome: actioncli.Rejected, Message: "this action takes no arguments; nothing ran"}
+	}
 	switch actionID {
 	case shortcuts.PaletteID:
 		p.Show()

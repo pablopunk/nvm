@@ -108,12 +108,18 @@ func (p *App) refreshGlobalShortcuts() {
 // runExtensionCommandInPlace runs a command that never opens the palette. It starts off the UI thread, and the run's
 // outcome is reported as a notification.
 func (p *App) runExtensionCommandInPlace(entry extensionCommandEntry) {
+	p.runExtensionCommandInPlaceWith(entry, manualLaunch())
+}
+
+// runExtensionCommandInPlaceWith is runExtensionCommandInPlace for a run that says why it started, such as a command
+// line that passed arguments.
+func (p *App) runExtensionCommandInPlaceWith(entry extensionCommandEntry, launch api.LaunchContext) {
 	m := p.extensionManager()
 	if m == nil {
 		return
 	}
 	safego.Go("shortcuts.command", func(ctx context.Context) {
-		result, failure, err := runShortcutCommand(manager.WithCommandRunOrigin(ctx, m.ResolveCommandOrigin(entry.extID, entry.command.ID)), m, entry, func() error {
+		result, failure, err := runShortcutCommandWith(manager.WithCommandRunOrigin(ctx, m.ResolveCommandOrigin(entry.extID, entry.command.ID)), m, entry, launch, func() error {
 			hidden := make(chan struct{})
 			p.onUI(func() {
 				if p.Palette != nil && p.Palette.Visible() {
@@ -138,9 +144,17 @@ type shortcutCommandRunner interface {
 	PerformPaste(string, api.Action) error
 }
 
+func manualLaunch() api.LaunchContext {
+	return api.LaunchContext{Reason: "manual"}
+}
+
 func runShortcutCommand(ctx context.Context, runner shortcutCommandRunner, entry extensionCommandEntry, beforePaste func() error) (api.Result, *api.Failure, error) {
+	return runShortcutCommandWith(ctx, runner, entry, manualLaunch(), beforePaste)
+}
+
+func runShortcutCommandWith(ctx context.Context, runner shortcutCommandRunner, entry extensionCommandEntry, launch api.LaunchContext, beforePaste func() error) (api.Result, *api.Failure, error) {
 	invocation := api.Invocation{
-		Ref: api.ActionRef{ID: entry.command.ID}, Launch: api.LaunchContext{Reason: "manual"},
+		Ref: api.ActionRef{ID: entry.command.ID}, Launch: launch,
 		Background: entry.command.Mode == api.ModeBackground,
 	}
 	result, failure, err := runner.RunCommand(ctx, entry.extID, invocation)

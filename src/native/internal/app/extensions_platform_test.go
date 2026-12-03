@@ -89,7 +89,7 @@ func TestAMacOnlyExtensionIsListedPlainlyAndBindsNothingOnLinux(t *testing.T) {
 		t.Fatalf("the key %q of a macOS-only command is bound on Linux; the Hyprland module would get it", key)
 	}
 	ctx := context.Background()
-	response := app.runActionCommand(ctx, "extension:mac.calendar:today")
+	response := app.runActionCommand(ctx, "extension:mac.calendar:today", nil)
 	if response.Outcome != actioncli.Rejected || !strings.Contains(response.Message, "macOS only") || !strings.Contains(response.Message, "nothing ran") {
 		t.Fatalf("response %+v; want a quiet refusal that says macOS only", response)
 	}

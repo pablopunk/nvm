@@ -3,22 +3,46 @@ package actioncli
 import (
 	"errors"
 	"fmt"
+	"strings"
 	"unicode"
+	"unicode/utf8"
 )
 
-// protocolVersion is the request version a running instance accepts.
-const protocolVersion = 1
+// plainVersion is the version of a request without arguments. A request with arguments says argumentsVersion, so an
+// instance from before arguments existed refuses it instead of running the action without them.
+const (
+	plainVersion     = 1
+	argumentsVersion = 2
+)
 
 // maxMessageBytes caps a request or a response read from the socket.
-const maxMessageBytes = 16 << 10
+const maxMessageBytes = 96 << 10
 
 // maxActionIDBytes caps an action ID; registered IDs are far shorter.
 const maxActionIDBytes = 1024
 
-// Request asks the running instance to run one registered action.
+// Request asks the running instance to run one registered action, with the named arguments the command line passed.
 type Request struct {
-	Version int    `json:"v"`
-	Action  string `json:"action"`
+	Version   int       `json:"v"`
+	Action    string    `json:"action"`
+	Arguments Arguments `json:"args,omitempty"`
+}
+
+// Arguments are the "--arg name=value" pairs of one run, by name. The running instance checks them against what the
+// action declares; this package only bounds their shape.
+type Arguments map[string]string
+
+// newRequest is the request for actionID with args, at the oldest version that can carry them.
+func newRequest(actionID string, args Arguments) Request {
+	if len(args) == 0 {
+		return Request{Version: plainVersion, Action: actionID}
+	}
+	return Request{Version: argumentsVersion, Action: actionID, Arguments: args}
+}
+
+// understood reports whether this version can read r: a plain request must not carry arguments.
+func (r Request) understood() bool {
+	return r.Version == argumentsVersion || r.Version == plainVersion && len(r.Arguments) == 0
 }
 
 // Outcome is what the running instance did with a request.
@@ -58,4 +82,35 @@ func ValidateActionID(id string) error {
 		}
 	}
 	return nil
+}
+
+// The bounds of the arguments one request carries. The receiving host applies each action's own, stricter rules.
+const (
+	maxArguments          = 16
+	maxArgumentNameBytes  = 64
+	maxArgumentValueBytes = 4096
+)
+
+// ErrInvalidArguments reports arguments no action could accept.
+var ErrInvalidArguments = errors.New("invalid arguments")
+
+// ValidateArguments refuses more than maxArguments arguments, an empty, oversized or non-printable name, and an
+// oversized or non-UTF-8 value.
+func ValidateArguments(args Arguments) error {
+	if len(args) > maxArguments {
+		return fmt.Errorf("%w: at most %d arguments", ErrInvalidArguments, maxArguments)
+	}
+	for name, value := range args {
+		if name == "" || len(name) > maxArgumentNameBytes || strings.ContainsFunc(name, notPrintableNameRune) {
+			return fmt.Errorf("%w: the name %q must be 1 to %d printable bytes without = or spaces", ErrInvalidArguments, name, maxArgumentNameBytes)
+		}
+		if len(value) > maxArgumentValueBytes || !utf8.ValidString(value) {
+			return fmt.Errorf("%w: the value of %q must be text of at most %d bytes", ErrInvalidArguments, name, maxArgumentValueBytes)
+		}
+	}
+	return nil
+}
+
+func notPrintableNameRune(r rune) bool {
+	return r == '=' || unicode.IsSpace(r) || !unicode.IsPrint(r)
 }

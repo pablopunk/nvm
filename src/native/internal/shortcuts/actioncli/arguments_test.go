@@ -1,0 +1,112 @@
+package actioncli
+
+import (
+	"context"
+	"encoding/json"
+	"maps"
+	"strings"
+	"testing"
+)
+
+func TestParseRunArgumentsAcceptsBothFlagForms(t *testing.T) {
+	got, err := parseRunArguments([]string{"--arg", "text=a=b c", "--arg=count=3", "--arg", "empty="})
+	want := Arguments{"text": "a=b c", "count": "3", "empty": ""}
+	if err != nil || !maps.Equal(got, want) {
+		t.Fatalf("got %v %v, want %v", got, err, want)
+	}
+	if got, err := parseRunArguments(nil); err != nil || got != nil {
+		t.Fatalf("no words: %v %v", got, err)
+	}
+}
+
+func TestParseRunArgumentsRefusesMalformedWords(t *testing.T) {
+	for _, words := range [][]string{{"extra"}, {"--arg"}, {"--arg", "novalue"}, {"--arg", "=x"}, {"--arg=a=1", "--arg", "a=2"}, {"-a", "x=1"}} {
+		if _, err := parseRunArguments(words); err == nil {
+			t.Errorf("%q was accepted", words)
+		}
+	}
+}
+
+func TestRequestWireShapeAndVersion(t *testing.T) {
+	plain, _ := json.Marshal(newRequest("extension:x:y", nil))
+	if string(plain) != `{"v":1,"action":"extension:x:y"}` {
+		t.Fatalf("plain request changed shape: %s", plain)
+	}
+	withArgs, _ := json.Marshal(newRequest("extension:x:y", Arguments{"name": "Ada"}))
+	if string(withArgs) != `{"v":2,"action":"extension:x:y","args":{"name":"Ada"}}` {
+		t.Fatalf("request with arguments: %s", withArgs)
+	}
+	var back Request
+	if json.Unmarshal(withArgs, &back) != nil || !back.understood() || back.Arguments["name"] != "Ada" {
+		t.Fatalf("round trip: %+v", back)
+	}
+}
+
+func TestServerRefusesArgumentsItCannotTrust(t *testing.T) {
+	called := false
+	dispatch := func(context.Context, string, Arguments) Response { called = true; return Response{Outcome: Completed} }
+	long := strings.Repeat("x", maxArgumentValueBytes+1)
+	for _, raw := range []string{
+		`{"v":1,"action":"x","args":{"a":"1"}}`,
+		`{"v":2,"action":"x","args":{"":"1"}}`,
+		`{"v":2,"action":"x","args":{"a b":"1"}}`,
+		`{"v":2,"action":"x","args":{"a=b":"1"}}`,
+		`{"v":2,"action":"x","args":{"a":"` + long + `"}}`,
+		`{"v":2,"action":"x","args":{"a":1}}`,
+	} {
+		if r := answer(context.Background(), strings.NewReader(raw+"\n"), dispatch); r.Outcome != Rejected {
+			t.Errorf("%.60s: %v", raw, r)
+		}
+	}
+	if called {
+		t.Fatal("a refused request reached the dispatcher")
+	}
+}
+
+func TestServerRefusesTooManyArguments(t *testing.T) {
+	args := Arguments{}
+	for i := range maxArguments + 1 {
+		args[string(rune('a'+i))] = "1"
+	}
+	encoded, _ := json.Marshal(newRequest("x", args))
+	r := answer(context.Background(), strings.NewReader(string(encoded)+"\n"), func(context.Context, string, Arguments) Response {
+		return Response{Outcome: Completed}
+	})
+	if r.Outcome != Rejected {
+		t.Fatalf("%d arguments were accepted", len(args))
+	}
+}
+
+func TestArgumentsReachTheDispatcherUnchanged(t *testing.T) {
+	var got Arguments
+	deps, _, _, _ := newDeps(pipeServer(func(_ context.Context, _ string, args Arguments) Response {
+		got = args
+		return Response{Outcome: Started}
+	}))
+	if code := Main([]string{"run", "extension:x:y", "--arg", "name=Ada Lovelace", "--arg=n=2"}, deps); code != ExitOK {
+		t.Fatalf("exit %d", code)
+	}
+	if !maps.Equal(got, Arguments{"name": "Ada Lovelace", "n": "2"}) {
+		t.Fatalf("dispatcher got %v", got)
+	}
+}
+
+func TestMalformedArgumentsAreAUsageErrorAndNeverDial(t *testing.T) {
+	dialed := false
+	deps, _, errOut, starts := newDeps(pipeServer(func(context.Context, string, Arguments) Response {
+		dialed = true
+		return Response{Outcome: Completed}
+	}))
+	for _, args := range [][]string{
+		{"run", "x", "--arg", "bad"},
+		{"run", "x", "--arg", "a=" + strings.Repeat("x", maxArgumentValueBytes+1)},
+		{"run", "x", "--arg", "a=1", "--arg", "a=2"},
+	} {
+		if code := Main(args, deps); code != ExitUsage {
+			t.Errorf("%.40q: exit %d", args, code)
+		}
+	}
+	if dialed || *starts != 0 || errOut.Len() == 0 {
+		t.Fatalf("dialed=%v starts=%d stderr=%q", dialed, *starts, errOut)
+	}
+}

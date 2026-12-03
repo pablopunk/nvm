@@ -62,7 +62,7 @@ func (c cliInstance) runCLICommand(t *testing.T, actionID string) actioncli.Resp
 	t.Helper()
 	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
 	defer cancel()
-	return c.app.runActionCommand(ctx, actionID)
+	return c.app.runActionCommand(ctx, actionID, nil)
 }
 
 func (c cliInstance) awaitPing(t *testing.T) {

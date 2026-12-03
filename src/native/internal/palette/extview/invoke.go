@@ -44,14 +44,14 @@ func (s *Session) invoke(h search.Host, r route) {
 		h.Toast(unavailableMessage)
 		return
 	}
-	in := api.Invocation{Ref: *r.action.Ref, Background: r.action.Background}
+	in := api.Invocation{Ref: *r.action.Ref, Background: r.action.Background, Launch: r.launch}
 	var identity any
 	var pending *Session
 	var initialPending bool
 	var snapshotVersion uint64
 	var staleHashes map[[32]byte]bool
 	var snapshotPaths map[[32]byte]bool
-	if r.command && !in.Background && s.deps.CommandSnapshots != nil && s.deps.CommandSnapshotIdentity != nil {
+	if r.command && !in.Background && !r.carriesArguments() && s.deps.CommandSnapshots != nil && s.deps.CommandSnapshotIdentity != nil {
 		identity = s.deps.CommandSnapshotIdentity(r.extID)
 		staleHashes = s.deps.CommandSnapshots.StaleHashes(identity, in.Ref)
 		snapshotPaths = s.deps.CommandSnapshots.SnapshotPaths(identity, in.Ref)

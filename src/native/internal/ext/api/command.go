@@ -31,12 +31,15 @@ type Command struct {
 	Score    float64  `json:"score,omitempty"`
 	// GlobalShortcut runs this command from anywhere, e.g. "CommandOrControl+Alt+K". A command in mode noView or
 	// background runs without opening the palette and never takes focus; a view command opens the palette.
-	GlobalShortcut  string         `json:"globalShortcut,omitempty"`
-	Appearance      *Appearance    `json:"appearance,omitempty"`
-	Mode            BackgroundMode `json:"mode,omitempty"`
-	Placement       []Placement    `json:"placement,omitempty"`
-	Triggers        []Trigger      `json:"triggers,omitempty"`
-	DismissAfterRun bool           `json:"dismissAfterRun,omitempty"`
+	GlobalShortcut string         `json:"globalShortcut,omitempty"`
+	Appearance     *Appearance    `json:"appearance,omitempty"`
+	Mode           BackgroundMode `json:"mode,omitempty"`
+	Placement      []Placement    `json:"placement,omitempty"`
+	Triggers       []Trigger      `json:"triggers,omitempty"`
+	// Arguments opts the command in to named, typed input from outside the palette, such as
+	// `nvm run <action-id> --arg name=value`. See CommandArgument; a command without them refuses every argument.
+	Arguments       []CommandArgument `json:"arguments,omitempty"`
+	DismissAfterRun bool              `json:"dismissAfterRun,omitempty"`
 	// Customizable is on unless false: the row offers shortcut and alias actions. Set it to a pointer to false to opt out.
 	Customizable *bool `json:"customizable,omitempty"`
 	// Section and LearnKey are built-in presentation metadata.
@@ -85,6 +88,9 @@ func (c Command) Validate() error {
 		if !oneOf(placement, PlacementSearch, PlacementRoot, PlacementHidden) {
 			return fmt.Errorf("command %q has unknown placement %q", c.ID, placement)
 		}
+	}
+	if err := validateArgumentDeclarations(c.Arguments); err != nil {
+		return fmt.Errorf("command %q: %w", c.ID, err)
 	}
 	for _, trigger := range c.Triggers {
 		if err := trigger.Validate(); err != nil {
@@ -144,7 +150,10 @@ type LaunchContext struct {
 	ChangedPaths []string  `json:"changedPaths,omitempty"`
 	// Refresh is true when a host-owned view refresh re-runs the handler.
 	Refresh bool `json:"refresh,omitempty"`
-	// Reason is "manual", "startup", "interval", "event:<name>" or "refresh".
+	// Arguments are the values a command line run passed to a command that declares Command.Arguments, already checked
+	// and canonical. Read them with Argument, NumberArgument or BoolArgument; other runs leave it empty.
+	Arguments map[string]string `json:"arguments,omitempty"`
+	// Reason is "manual", "command-line", "startup", "interval", "event:<name>" or "refresh".
 	Reason      string `json:"reason,omitempty"`
 	StartedAtMs int64  `json:"startedAtMs"`
 }

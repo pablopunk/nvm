@@ -57,11 +57,15 @@ func IsCommand(args []string) bool {
 
 // Usage is the help text.
 func Usage(program string) string {
-	return fmt.Sprintf(`Usage: %[1]s run <action-id>
+	return fmt.Sprintf(`Usage: %[1]s run <action-id> [--arg <name>=<value>]...
 
 Runs one Nevermind action, as its shortcut would. If Nevermind is running, the
 request goes to it; otherwise Nevermind starts in the background first. The
 palette opens only for actions that need it.
+
+--arg passes a named value to an extension command that declares that
+argument. Repeat it for more values. Nevermind refuses arguments an action
+does not declare, and values of the wrong type.
 
 Copy an action's exact command from Command-K: open Keyboard Shortcuts, select
 the action and choose "Copy Command Line".
@@ -81,16 +85,20 @@ func Main(args []string, deps Deps) int {
 		fmt.Fprint(deps.Stdout, Usage(deps.Program))
 		return ExitOK
 	}
-	if len(args) != 2 {
+	if len(args) < 2 {
 		fmt.Fprint(deps.Stderr, Usage(deps.Program))
 		return ExitUsage
 	}
 	actionID := args[1]
-	if err := ValidateActionID(actionID); err != nil {
+	runArgs, err := parseRunArguments(args[2:])
+	if err == nil {
+		err = errors.Join(ValidateActionID(actionID), ValidateArguments(runArgs), fitsOneMessage(newRequest(actionID, runArgs)))
+	}
+	if err != nil {
 		fmt.Fprintf(deps.Stderr, "%s: %v\n", deps.Program, err)
 		return ExitUsage
 	}
-	response, err := forwardOrStart(actionID, deps)
+	response, err := forwardOrStart(actionID, runArgs, deps)
 	if err != nil {
 		fmt.Fprintf(deps.Stderr, "%s: %v\n", deps.Program, err)
 		return ExitUnavailable
@@ -100,8 +108,8 @@ func Main(args []string, deps Deps) int {
 
 // forwardOrStart forwards to a running instance, or starts one and forwards once it answers. The request is written at
 // most once, so a slow or lost answer never runs the action twice.
-func forwardOrStart(actionID string, deps Deps) (Response, error) {
-	response, err := Forward(deps.Dial, deps.Now, actionID)
+func forwardOrStart(actionID string, args Arguments, deps Deps) (Response, error) {
+	response, err := Forward(deps.Dial, deps.Now, actionID, args)
 	if !errors.Is(err, ErrNoInstance) {
 		return response, err
 	}
@@ -110,7 +118,7 @@ func forwardOrStart(actionID string, deps Deps) (Response, error) {
 	}
 	deadline := deps.Now().Add(ReadinessTimeout)
 	for {
-		response, err = Forward(deps.Dial, deps.Now, actionID)
+		response, err = Forward(deps.Dial, deps.Now, actionID, args)
 		if !errors.Is(err, ErrNoInstance) {
 			return response, err
 		}

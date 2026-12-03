@@ -10,9 +10,10 @@ import (
 	"time"
 )
 
-// Dispatcher runs one action by ID and reports what happened. It is called once per request, on a goroutine of the
+// Dispatcher runs one action by ID, with the arguments the command line passed, and reports what happened. The
+// arguments are bounded in shape only; the dispatcher checks them against what the action declares. It is called once per request, on a goroutine of the
 // server; it must honor ctx, whose deadline is the server's DispatchTimeout.
-type Dispatcher func(ctx context.Context, actionID string) Response
+type Dispatcher func(ctx context.Context, actionID string, args Arguments) Response
 
 const (
 	// readTimeout bounds how long a client may take to send its request.
@@ -55,15 +56,15 @@ func answer(ctx context.Context, conn io.Reader, dispatch Dispatcher) Response {
 		return Response{Outcome: Rejected, Message: "the request was not received"}
 	}
 	var request Request
-	if json.Unmarshal(line, &request) != nil || request.Version != protocolVersion {
+	if json.Unmarshal(line, &request) != nil || !request.understood() {
 		return Response{Outcome: Rejected, Message: "the request is not one this version understands"}
 	}
-	if err := ValidateActionID(request.Action); err != nil {
+	if err := errors.Join(ValidateActionID(request.Action), ValidateArguments(request.Arguments)); err != nil {
 		return Response{Outcome: Rejected, Message: err.Error()}
 	}
 	dispatchCtx, cancel := context.WithTimeout(ctx, DispatchTimeout)
 	defer cancel()
-	return normalize(dispatch(dispatchCtx, request.Action))
+	return normalize(dispatch(dispatchCtx, request.Action, request.Arguments))
 }
 
 // normalize turns an answer with an unknown outcome into a failure, so a client never reads success from it.

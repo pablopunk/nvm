@@ -1,0 +1,177 @@
+package api
+
+import (
+	"errors"
+	"fmt"
+	"math"
+	"strconv"
+	"strings"
+	"unicode/utf8"
+)
+
+// CommandArgument declares one named input a command accepts when something outside the palette starts it, such as a
+// script or Shortcuts.app running `nvm run <action-id> --arg name=value`. Declaring arguments is the opt-in: a command
+// without declarations refuses every argument, and the palette, shortcuts and triggers never pass any.
+//
+// The receiving host checks each request against the declarations before the command runs: undeclared names, missing
+// required arguments, values of the wrong type and oversized or too many arguments are refused and nothing runs. The
+// handler reads the accepted values from LaunchContext.Arguments, in canonical form (see CommandArgumentType).
+type CommandArgument struct {
+	// Name is how the caller names the argument: a letter, then letters, digits, "-" or "_", at most
+	// MaxCommandArgumentNameBytes bytes. Names are case-sensitive and unique within a command.
+	Name string `json:"name"`
+	// Type is the value's type; empty means ArgumentString.
+	Type CommandArgumentType `json:"type,omitempty"`
+	// Required refuses a run that passes arguments but leaves this one out. A run with no arguments at all is the
+	// command's plain run, as from the palette, a shortcut or a trigger, so a handler must still cope with an empty
+	// LaunchContext.Arguments. An optional argument that is left out is absent from it.
+	Required bool `json:"required,omitempty"`
+}
+
+// CommandArgumentType is the type of a declared command argument. Every accepted value reaches the handler as a string.
+type CommandArgumentType string
+
+const (
+	// ArgumentString accepts any UTF-8 text without NUL characters, as it was given.
+	ArgumentString CommandArgumentType = "string"
+	// ArgumentNumber accepts a finite decimal number and passes it in Go's shortest form ("2.50" becomes "2.5").
+	ArgumentNumber CommandArgumentType = "number"
+	// ArgumentBoolean accepts true/false, yes/no, on/off or 1/0 in any case and passes "true" or "false".
+	ArgumentBoolean CommandArgumentType = "boolean"
+)
+
+// The bounds of command arguments, for declarations and for each run.
+const (
+	MaxCommandArguments          = 16
+	MaxCommandArgumentNameBytes  = 64
+	MaxCommandArgumentValueBytes = 4096
+)
+
+// ErrArgumentsRefused reports arguments a command does not accept; nothing ran.
+var ErrArgumentsRefused = errors.New("arguments refused")
+
+// validateArgumentDeclarations checks the names, types and count a command declares.
+func validateArgumentDeclarations(declared []CommandArgument) error {
+	if len(declared) > MaxCommandArguments {
+		return fmt.Errorf("a command declares at most %d arguments", MaxCommandArguments)
+	}
+	seen := map[string]bool{}
+	for _, argument := range declared {
+		if !validArgumentName(argument.Name) {
+			return fmt.Errorf("argument name %q must be a letter followed by letters, digits, - or _, at most %d bytes", argument.Name, MaxCommandArgumentNameBytes)
+		}
+		if seen[argument.Name] {
+			return fmt.Errorf("argument %q is declared twice", argument.Name)
+		}
+		seen[argument.Name] = true
+		if argument.Type != "" && !oneOf(argument.Type, ArgumentString, ArgumentNumber, ArgumentBoolean) {
+			return fmt.Errorf("argument %q has unknown type %q", argument.Name, argument.Type)
+		}
+	}
+	return nil
+}
+
+func validArgumentName(name string) bool {
+	if name == "" || len(name) > MaxCommandArgumentNameBytes {
+		return false
+	}
+	for i, r := range name {
+		letter := r >= 'a' && r <= 'z' || r >= 'A' && r <= 'Z'
+		if !letter && (i == 0 || !(r >= '0' && r <= '9' || r == '-' || r == '_')) {
+			return false
+		}
+	}
+	return true
+}
+
+// AcceptArguments checks given against the command's declared arguments and returns the values the handler receives in
+// canonical form. It refuses, wrapping ErrArgumentsRefused, any argument of a command that declares none, an undeclared
+// name, a missing required argument, a value of the wrong type and more or larger arguments than the bounds allow. No
+// arguments at all is the command's plain run and is accepted as nil, whatever it declares.
+func (c Command) AcceptArguments(given map[string]string) (map[string]string, error) {
+	if len(given) == 0 {
+		return nil, nil
+	}
+	if len(c.Arguments) == 0 {
+		return nil, fmt.Errorf("%w: %s takes no arguments", ErrArgumentsRefused, c.Title)
+	}
+	if len(given) > MaxCommandArguments {
+		return nil, fmt.Errorf("%w: at most %d arguments", ErrArgumentsRefused, MaxCommandArguments)
+	}
+	declared := map[string]CommandArgument{}
+	for _, argument := range c.Arguments {
+		declared[argument.Name] = argument
+	}
+	accepted := make(map[string]string, len(given))
+	for name, value := range given {
+		argument, ok := declared[name]
+		if !ok {
+			return nil, fmt.Errorf("%w: %s has no argument %q", ErrArgumentsRefused, c.Title, name)
+		}
+		canonical, err := canonicalArgumentValue(argument, value)
+		if err != nil {
+			return nil, fmt.Errorf("%w: %w", ErrArgumentsRefused, err)
+		}
+		accepted[name] = canonical
+	}
+	if err := missingRequiredArgument(c.Arguments, given); err != nil {
+		return nil, err
+	}
+	return accepted, nil
+}
+
+func missingRequiredArgument(declared []CommandArgument, given map[string]string) error {
+	for _, argument := range declared {
+		if _, ok := given[argument.Name]; argument.Required && !ok {
+			return fmt.Errorf("%w: the argument %q is required", ErrArgumentsRefused, argument.Name)
+		}
+	}
+	return nil
+}
+
+func canonicalArgumentValue(argument CommandArgument, value string) (string, error) {
+	if len(value) > MaxCommandArgumentValueBytes {
+		return "", fmt.Errorf("the argument %q is longer than %d bytes", argument.Name, MaxCommandArgumentValueBytes)
+	}
+	if !utf8.ValidString(value) || strings.ContainsRune(value, 0) {
+		return "", fmt.Errorf("the argument %q is not valid text", argument.Name)
+	}
+	switch argument.Type {
+	case ArgumentNumber:
+		number, err := strconv.ParseFloat(strings.TrimSpace(value), 64)
+		if err != nil || math.IsInf(number, 0) || math.IsNaN(number) {
+			return "", fmt.Errorf("the argument %q must be a number", argument.Name)
+		}
+		return strconv.FormatFloat(number, 'g', -1, 64), nil
+	case ArgumentBoolean:
+		switch strings.ToLower(strings.TrimSpace(value)) {
+		case "true", "yes", "on", "1":
+			return "true", nil
+		case "false", "no", "off", "0":
+			return "false", nil
+		}
+		return "", fmt.Errorf("the argument %q must be true or false", argument.Name)
+	}
+	return value, nil
+}
+
+// Argument is the value of a command argument this run received, and whether it was given.
+func (l LaunchContext) Argument(name string) (string, bool) {
+	value, ok := l.Arguments[name]
+	return value, ok
+}
+
+// NumberArgument is the value of a declared number argument, and whether it was given.
+func (l LaunchContext) NumberArgument(name string) (float64, bool) {
+	value, ok := l.Arguments[name]
+	if !ok {
+		return 0, false
+	}
+	number, err := strconv.ParseFloat(value, 64)
+	return number, err == nil
+}
+
+// BoolArgument is the value of a declared boolean argument; a missing argument is false.
+func (l LaunchContext) BoolArgument(name string) bool {
+	return l.Arguments[name] == "true"
+}
