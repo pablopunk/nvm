@@ -9,8 +9,6 @@ import (
 	"strings"
 	"testing"
 	"time"
-
-	"github.com/pablopunk/nvm/native/internal/platform"
 )
 
 // TestTheLaunchGateOrdersProcessCreationAgainstRetirement: a retired generation admits no launch, and a retirement
@@ -35,25 +33,6 @@ func TestTheLaunchGateOrdersProcessCreationAgainstRetirement(t *testing.T) {
 	<-retired
 	if _, err := gen.Enter(); !errors.Is(err, ErrRetired) {
 		t.Fatalf("Enter after retirement = %v, want ErrRetired", err)
-	}
-}
-
-// TestCredentialBearingLaunchesNeedAnEnforcedIdentity: where the OS cannot run the checked handle, a program that
-// would receive credentials is refused, and one without credentials still starts.
-func TestCredentialBearingLaunchesNeedAnEnforcedIdentity(t *testing.T) {
-	h := newHostHarness(t, echoConfig)
-	h.programs.Unenforced = true
-	h.readyEcho()
-	if _, err := h.host.Start(context.Background(), "echo"); !errors.Is(err, platform.ErrIdentityNotEnforceable) {
-		t.Fatalf("credential-bearing start = %v, want ErrIdentityNotEnforceable", err)
-	}
-	if len(h.programs.Starts()) != 0 {
-		t.Fatal("the unenforceable program started with its credential")
-	}
-	h.files.Seed(testConfigPath, []byte(`{"mcpServers": {"plain": {"command": "echo-mcp"}}}`))
-	h.approve("plain")
-	if _, err := h.host.Start(context.Background(), "plain"); err != nil {
-		t.Fatalf("start without credentials = %v", err)
 	}
 }
 

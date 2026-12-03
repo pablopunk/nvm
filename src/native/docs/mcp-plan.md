@@ -343,6 +343,15 @@ sampling, and Nevermind as an MCP server are later plans.
 - Payloads that cross process boundaries are plain JSON: ids, names, statuses, redacted fields; no handles, no secret
   values. New shapes get round-trip tests.
 
+### Accepted risks
+
+- **Launch by path where the OS cannot run a checked handle.** Only native executables on Linux run from the handle
+  that was fingerprinted. Elsewhere (macOS, Windows, and scripts such as `npx` and `uvx` everywhere) a server,
+  credentials included, starts by path after the full fingerprint check, interpreters resolved with the launch
+  environment included, and is checked again with its running executable right after the start. A file swapped in
+  and back between those two checks is accepted: whoever can rewrite the user's own executables already controls the
+  account. The owner decided that credential-bearing stdio servers must work on every platform.
+
 ## 11. Pull requests, in order
 
 CI runs for each: `go vet ./...`, `go test ./...` (layers test, size ratchet), `go generate ./...` with no diff,

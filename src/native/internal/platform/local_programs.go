@@ -17,9 +17,6 @@ const LocalProgramStderrBytes = 64 << 10
 var (
 	// ErrProgramChanged means the file at an approved program's path is no longer the program that was approved.
 	ErrProgramChanged = errors.New("the program changed since it was approved")
-	// ErrIdentityNotEnforceable means this OS cannot hold the program to its approved identity until it runs, so it
-	// may not start with credentials.
-	ErrIdentityNotEnforceable = errors.New("this program cannot be held to its approved identity while it starts, so it cannot receive credentials")
 )
 
 // ProgramIdentity names one exact program file: its absolute path after symbolic links, its file identity and a
@@ -56,15 +53,13 @@ type LaunchGate interface {
 
 // LocalProgramSpec is one approved program start. Env holds the plan's own variables; the port adds only the user's
 // login PATH, HOME and locale variables, and nothing else from the app's environment. The same environment resolves
-// the interpreter of a "#!/usr/bin/env X" script. Gate, when set, admits the process creation. RequireEnforcedIdentity
-// refuses with ErrIdentityNotEnforceable a program the OS cannot run from its checked handle.
+// the interpreter of a "#!/usr/bin/env X" script. Gate, when set, admits the process creation.
 type LocalProgramSpec struct {
-	Identity                ProgramIdentity
-	Args                    []string
-	Dir                     string
-	Env                     map[string]string
-	Gate                    LaunchGate
-	RequireEnforcedIdentity bool
+	Identity ProgramIdentity
+	Args     []string
+	Dir      string
+	Env      map[string]string
+	Gate     LaunchGate
 }
 
 // LocalProgram is one running program. Stdout is line-framed with MaxLocalProgramFrameBytes. Stop ends the whole
@@ -80,15 +75,14 @@ type LocalProgram interface {
 // LocalPrograms is the intent "start a configured local program with an explicit environment and talk over its
 // standard streams". Identify resolves a bare command on the PATH the program would get with env, or an absolute
 // path, and names the program's identity. Start opens the program, refuses with ErrProgramChanged when what it opened
-// is not the approved identity, and runs what it checked. EnforcesIdentity reports whether the OS runs the program
-// from the checked handle itself (a native executable on Linux). Otherwise the files are checked right before the
-// start and again, with the started process's executable, right after it, a mismatch kills the process tree, and
-// the remaining window is a swap and swap-back between those checks; such a program may not receive credentials.
-// The plan's environment is passed only to a program that passed the check.
+// is not the approved identity, and runs what it checked: a native executable on Linux runs from the checked handle
+// itself. Elsewhere, and for scripts, the program runs by path: its files and interpreters are checked right before
+// the start and again, with the started process's executable, right after it, and a mismatch kills the process tree.
+// The swap-and-swap-back window between those checks is an accepted risk (docs/mcp-plan.md, "Accepted risks"). The
+// plan's environment is passed only to a program that passed the check.
 type LocalPrograms interface {
 	Identify(ctx context.Context, command string, env map[string]string) (ProgramIdentity, error)
 	Start(ctx context.Context, spec LocalProgramSpec) (LocalProgram, error)
-	EnforcesIdentity(identity ProgramIdentity) bool
 }
 
 // StderrRing keeps the most recent bytes written to it, up to its size.

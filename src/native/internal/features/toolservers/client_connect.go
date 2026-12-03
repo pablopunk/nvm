@@ -27,24 +27,19 @@ func newMCPClient() *mcp.Client {
 }
 
 // connectStdio starts the approved program with the plan's env plus its resolved env credentials, and talks to it
-// over its standard streams. The generation's gate admits the process creation. A program that receives credentials
-// must run from its checked handle. The port's stdout is already line-framed; the SDK's own frame cap is set to the
+// over its standard streams. The generation's gate admits the process creation. The port's stdout is already line-framed; the SDK's own frame cap is set to the
 // same bound as a second guard.
 func connectStdio(ctx context.Context, programs platform.LocalPrograms, plan LaunchPlan, credentials map[Sink]string, gate platform.LaunchGate) (toolSession, error) {
 	env := map[string]string{}
 	for name, value := range plan.Env {
 		env[name] = value
 	}
-	lendsCredentials := false
 	for sink, value := range credentials {
 		if sink.Kind == SinkEnv {
 			env[sink.Name] = value
-			lendsCredentials = true
 		}
 	}
-	program, err := programs.Start(ctx, platform.LocalProgramSpec{
-		Identity: *plan.Program, Args: plan.Args, Dir: plan.Dir, Env: env, Gate: gate, RequireEnforcedIdentity: lendsCredentials,
-	})
+	program, err := programs.Start(ctx, platform.LocalProgramSpec{Identity: *plan.Program, Args: plan.Args, Dir: plan.Dir, Env: env, Gate: gate})
 	if err != nil {
 		return nil, err
 	}

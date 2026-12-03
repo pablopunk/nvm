@@ -52,11 +52,6 @@ func (p localPrograms) Identify(ctx context.Context, command string, env map[str
 	return identifyProgram(ctx, path, lookPath)
 }
 
-// EnforcesIdentity reports whether this OS runs the program from the handle that was checked.
-func (localPrograms) EnforcesIdentity(identity platform.ProgramIdentity) bool {
-	return runsFromHandle(identity)
-}
-
 // lookPath resolves names on the PATH of the environment the program itself gets.
 func (p localPrograms) lookPath(ctx context.Context, plan map[string]string) lookPathFunc {
 	env := p.environment(ctx, plan)
@@ -67,9 +62,6 @@ func (p localPrograms) lookPath(ctx context.Context, plan map[string]string) loo
 // process creation admitted by the spec's gate. After the start it checks the running executable and, unless the
 // program ran from the checked handle, the files again.
 func (p localPrograms) Start(ctx context.Context, spec platform.LocalProgramSpec) (platform.LocalProgram, error) {
-	if spec.RequireEnforcedIdentity && !runsFromHandle(spec.Identity) {
-		return nil, platform.ErrIdentityNotEnforceable
-	}
 	lookPath := p.lookPath(ctx, spec.Env)
 	opened, err := openProgram(ctx, spec.Identity.Path, lookPath, 0)
 	if err != nil {

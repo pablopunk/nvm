@@ -128,7 +128,7 @@ func TestWindowsShimsRunThroughTheCheckedInterpreter(t *testing.T) {
 		t.Skip("shims run on Windows")
 	}
 	shim := filepath.Join(t.TempDir(), "server.cmd")
-	writeProgramFile(t, shim, "@echo off\r\necho shim-%~1\r\n")
+	writeProgramFile(t, shim, "@echo off\r\necho shim-%~1-%SERVER_TOKEN%\r\n")
 	programs := localPrograms{userPath: fixedUserPath("")}
 	identity, err := programs.Identify(context.Background(), shim, nil)
 	if err != nil {
@@ -137,13 +137,13 @@ func TestWindowsShimsRunThroughTheCheckedInterpreter(t *testing.T) {
 	if len(identity.Interpreters) != 1 || !strings.EqualFold(filepath.Base(identity.Interpreters[0].Path), "cmd.exe") {
 		t.Fatalf("interpreters = %+v, want cmd.exe", identity.Interpreters)
 	}
-	program, err := programs.Start(context.Background(), platform.LocalProgramSpec{Identity: identity, Args: []string{"hello world"}})
+	program, err := programs.Start(context.Background(), platform.LocalProgramSpec{Identity: identity, Args: []string{"hello world"}, Env: map[string]string{"SERVER_TOKEN": "secret-1"}})
 	if err != nil {
 		t.Fatal(err)
 	}
 	defer program.Stop()
 	output, err := io.ReadAll(program.Stdout())
-	if err != nil || strings.TrimSpace(string(output)) != "shim-hello world" {
+	if err != nil || strings.TrimSpace(string(output)) != "shim-hello world-secret-1" {
 		t.Fatalf("shim output = %q, %v", output, err)
 	}
 }
@@ -229,31 +229,29 @@ func containsEntry(env []string, entry string) bool {
 	return false
 }
 
-// TestCredentialBearingStartsNeedAnEnforcedIdentity: only a program the OS runs from its checked handle may start
-// when the caller requires it; a script never does, and on macOS and Windows nothing does.
-func TestCredentialBearingStartsNeedAnEnforcedIdentity(t *testing.T) {
+// TestACredentialBearingScriptServerStartsByPath: a #! script runs by path, not from a handle, on every Unix; with
+// the fingerprint checked before exec and again after the start, it starts and receives its credential.
+func TestACredentialBearingScriptServerStartsByPath(t *testing.T) {
 	if runtime.GOOS == "windows" {
-		t.Skip("Windows runs nothing from a handle; covered by runsFromHandle")
+		t.Skip("#! scripts are a Unix feature; TestWindowsShimsRunThroughTheCheckedInterpreter covers shims")
 	}
 	script := filepath.Join(t.TempDir(), "server")
-	writeProgramFile(t, script, "#!/bin/sh\ncat\n")
+	writeProgramFile(t, script, "#!/usr/bin/env sh\nprintf 'token=%s\\n' \"$SERVER_TOKEN\"\ncat >/dev/null\n")
 	programs := testPrograms()
-	scriptIdentity, err := programs.Identify(context.Background(), script, nil)
+	identity, err := programs.Identify(context.Background(), script, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if programs.EnforcesIdentity(scriptIdentity) {
+	if runsFromHandle(identity) {
 		t.Fatal("a script was reported as run from its handle")
 	}
-	if _, err := programs.Start(context.Background(), platform.LocalProgramSpec{Identity: scriptIdentity, RequireEnforcedIdentity: true}); !errors.Is(err, platform.ErrIdentityNotEnforceable) {
-		t.Fatalf("credential-bearing script start = %v, want ErrIdentityNotEnforceable", err)
-	}
-	native, err := programs.Identify(context.Background(), "cat", nil)
+	program, err := programs.Start(context.Background(), platform.LocalProgramSpec{Identity: identity, Env: map[string]string{"SERVER_TOKEN": "secret-1"}})
 	if err != nil {
-		t.Fatal(err)
+		t.Fatalf("credential-bearing script start = %v", err)
 	}
-	if got, want := programs.EnforcesIdentity(native), runtime.GOOS == "linux"; got != want {
-		t.Fatalf("EnforcesIdentity(cat) = %v on %s, want %v", got, runtime.GOOS, want)
+	defer program.Stop()
+	if line := readLine(t, bufio.NewReader(program.Stdout())); line != "token=secret-1" {
+		t.Fatalf("script said %q", line)
 	}
 }
 

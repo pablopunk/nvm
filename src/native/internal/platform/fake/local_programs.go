@@ -17,15 +17,11 @@ type ProgramMain func(ctx context.Context, stdin io.Reader, stdout io.Writer, st
 // LocalPrograms is an in-memory platform.LocalPrograms. Install puts a program at a path; Replace puts another
 // file at the same path, which changes its identity the way a reinstall does; Start runs the program's main in a
 // goroutine connected through pipes, with the same line-frame limit as the real port.
-//
-// Unenforced makes EnforcesIdentity report false, as macOS, Windows and Linux scripts do, so credential-bearing
-// starts are refused.
 type LocalPrograms struct {
-	Unenforced bool
-	mu         sync.Mutex
-	programs   map[string]*fakeProgramFile
-	starts     []platform.LocalProgramSpec
-	nextID     int
+	mu       sync.Mutex
+	programs map[string]*fakeProgramFile
+	starts   []platform.LocalProgramSpec
+	nextID   int
 }
 
 type fakeProgramFile struct {
@@ -71,13 +67,6 @@ func (p *LocalPrograms) Starts() []platform.LocalProgramSpec {
 	return append([]platform.LocalProgramSpec(nil), p.starts...)
 }
 
-// EnforcesIdentity reports whether starts may carry credentials.
-func (p *LocalPrograms) EnforcesIdentity(platform.ProgramIdentity) bool {
-	p.mu.Lock()
-	defer p.mu.Unlock()
-	return !p.Unenforced
-}
-
 // Identify finds a program by absolute path, or by its base name as a PATH lookup would.
 func (p *LocalPrograms) Identify(_ context.Context, command string, _ map[string]string) (platform.ProgramIdentity, error) {
 	p.mu.Lock()
@@ -96,9 +85,6 @@ func (p *LocalPrograms) Identify(_ context.Context, command string, _ map[string
 // Start runs the program when the file at its path still has the identity in spec, with the process creation
 // admitted by the spec's gate.
 func (p *LocalPrograms) Start(ctx context.Context, spec platform.LocalProgramSpec) (platform.LocalProgram, error) {
-	if spec.RequireEnforcedIdentity && !p.EnforcesIdentity(spec.Identity) {
-		return nil, platform.ErrIdentityNotEnforceable
-	}
 	p.mu.Lock()
 	program, ok := p.programs[spec.Identity.Path]
 	if !ok || !program.identity.Same(spec.Identity) {
