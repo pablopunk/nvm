@@ -392,6 +392,7 @@ function addCorner(point, event) {
   const last = outline.corners.at(-1);
   if (Math.hypot(next.x - last.x, next.y - last.y) < 0.5) return;
   outline.corners.push(next);
+  rememberAngle(icon(), last, next);
   outline.next = null;
 }
 
