@@ -64,8 +64,9 @@ func (s *Scheduler) startLocked(id, reason string, payload Payload, manual bool)
 
 // queueLocked keeps the latest reason of a run that waits for the running one and merges the payloads of the events
 // that arrive meanwhile. An interval tick is dropped while a run of the current generation is active, since that run
-// does the period's work; behind a retiring run it is queued like any other trigger. A queued Run Now stays manual
-// whatever is merged into it later.
+// does the period's work; behind a retiring run it is queued like any other trigger. A queued Run Now stays manual,
+// so it skips the backoff, but an event merged with it gives the run its reason, so the run says which event it
+// carries; the reason is manual only when no event was merged.
 func (s *Scheduler) queueLocked(r *record, reason string, payload Payload, manual bool) {
 	if reason == ReasonInterval && !r.retiring() {
 		return
@@ -73,8 +74,9 @@ func (s *Scheduler) queueLocked(r *record, reason string, payload Payload, manua
 	var previous Payload
 	if r.pending != nil && r.pending.gen == r.gen {
 		previous = r.pending.payload
-		if r.pending.manual {
-			reason, manual = r.pending.reason, true
+		manual = manual || r.pending.manual
+		if reason == ReasonManual {
+			reason = r.pending.reason
 		}
 	}
 	r.pending = &queuedRun{reason: reason, payload: mergePayloads(previous, payload), gen: r.gen, manual: manual}
@@ -168,7 +170,7 @@ func (s *Scheduler) finish(id string, gen *generation, run Run, err error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	r, ok := s.jobs[id]
-	if !ok || !r.running || r.runGen != gen {
+	if !ok || !r.running || r.runGen != gen || s.savesCut {
 		return
 	}
 	if r.retiring() {

@@ -59,6 +59,7 @@ func (s *Scheduler) retireLocked(r *record, run Run, err error) {
 	s.recordLocked(r, HistoryEntry{StartedAt: run.StartedAt, FinishedAt: now, Duration: now.Sub(run.StartedAt), Reason: run.Reason, Outcome: outcome, Error: reason, Retired: true})
 	r.running = false
 	r.runGen = nil
+	r.restoreLastRun()
 	endContinuousRunLocked(r)
 	if r.removed {
 		delete(s.jobs, r.def.ID)

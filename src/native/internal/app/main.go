@@ -101,7 +101,10 @@ type App struct {
 	// quotas are the model-call counts by owner, shared by the extensions and the picker's decisions.
 	quotas *quota.Registry
 	// background runs the host jobs and the extension triggers; nil until ready has started it.
-	background     *jobs.Scheduler
+	background *jobs.Scheduler
+	// stopJobs stops the triggers and the scheduler once; the user store's quit runs it first, so the scheduler's
+	// last saves land before the store closes.
+	stopJobs       func()
 	shortcutMgr    *shortcuts.Manager
 	aliasList      *shortcuts.Aliases
 	github         *githubProbe

@@ -4,6 +4,7 @@ import (
 	"context"
 	"log"
 	"os"
+	"sync"
 
 	"github.com/egoist/mygo"
 
@@ -45,11 +46,12 @@ func (p *App) startJobs() {
 	triggers := extjobs.New(context.Background(), triggerCfg)
 	p.registerHostJob(triggers.SyncJob())
 	stopForwarding := p.forwardClipboardChanges()
-	mygo.App.OnQuit(func() {
+	p.stopJobs = sync.OnceFunc(func() {
 		stopForwarding()
 		triggers.Close()
 		_ = sched.Close()
 	})
+	mygo.App.OnQuit(p.stopJobs)
 }
 
 func (p *App) jobConfig() jobs.Config {

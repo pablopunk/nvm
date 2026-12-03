@@ -41,25 +41,109 @@ func TestTheRetiredMarkSurvivesARestart(t *testing.T) {
 	}
 }
 
-func TestAQueuedRunNowStaysManualAndSkipsTheBackoff(t *testing.T) {
+// gatedRun reports each run and returns what the test sends it.
+type gatedRun struct {
+	runs    chan Run
+	results chan error
+}
+
+// newGatedRun makes a gated run that the test's cleanup releases before the harness closes the scheduler, so a failed
+// test never leaves Close waiting on a run.
+func newGatedRun(t *testing.T) gatedRun {
+	g := gatedRun{runs: make(chan Run, 4), results: make(chan error, 8)}
+	t.Cleanup(func() {
+		for range 4 {
+			g.results <- nil
+		}
+	})
+	return g
+}
+
+// awaitQueuedReason waits until the run queued behind the running one has reason.
+func (h *harness) awaitQueuedReason(id, reason string) {
+	h.t.Helper()
+	deadline := time.Now().Add(watchdog)
+	for {
+		h.sched.mu.Lock()
+		pending := h.sched.jobs[id].pending
+		h.sched.mu.Unlock()
+		if pending != nil && pending.reason == reason {
+			return
+		}
+		if time.Now().After(deadline) {
+			h.t.Fatalf("no run queued with reason %q", reason)
+		}
+		time.Sleep(time.Millisecond)
+	}
+}
+
+func (g gatedRun) fn(_ context.Context, run Run) error {
+	g.runs <- run
+	return <-g.results
+}
+
+func TestAQueuedRunNowCarriesAMergedEventAndSkipsTheBackoff(t *testing.T) {
 	h := newHarness(t)
-	run := newBlockingRun()
+	run := newGatedRun(t)
 	mustRegister(t, h, Definition{
-		ID: "front", Title: "Front", Triggers: []Trigger{{Kind: TriggerEvent, Event: "a"}},
+		ID: "files", Title: "Files", Triggers: []Trigger{{Kind: TriggerEvent, Event: "files.changed"}},
 		Backoff: Backoff{Initial: time.Hour, Max: time.Hour}, Run: run.fn,
 	})
-	h.sched.Emit("a", nil)
-	awaitSignal(t, run.started, "first run")
-	if err := h.sched.RunNow("front"); err != nil {
+	if err := h.sched.RunNow("files"); err != nil {
 		t.Fatal(err)
 	}
-	h.sched.Emit("a", nil)
-	h.awaitQueuedRun("front")
-	run.failures <- errors.New("boom")
-	awaitSignal(t, run.started, "the queued Run Now, despite the backoff")
-	if snap := h.jobNamed("front"); snap.LastReason != ReasonManual {
-		t.Fatalf("reason = %q, want the manual run", snap.LastReason)
+	<-run.runs
+	if err := h.sched.RunNow("files"); err != nil {
+		t.Fatal(err)
 	}
+	h.sched.Emit("files.changed", Payload{ChangedPaths: []string{"/notes/a.md"}})
+	h.awaitQueuedReason("files", "event:files.changed")
+	run.results <- errors.New("boom")
+
+	select {
+	case queued := <-run.runs:
+		paths, _ := queued.Payload[ChangedPaths].([]string)
+		if queued.Reason != "event:files.changed" || len(paths) != 1 || paths[0] != "/notes/a.md" {
+			t.Fatalf("queued run = %+v, want the file event with its path", queued)
+		}
+	case <-time.After(watchdog):
+		t.Fatal("the queued Run Now waited out the backoff")
+	}
+	run.results <- nil
+}
+
+func TestAQueuedRunNowAloneRunsAsManual(t *testing.T) {
+	h := newHarness(t)
+	run := newGatedRun(t)
+	mustRegister(t, h, Definition{ID: "files", Title: "Files", Backoff: Backoff{Initial: time.Hour, Max: time.Hour}, Run: run.fn})
+	if err := h.sched.RunNow("files"); err != nil {
+		t.Fatal(err)
+	}
+	<-run.runs
+	if err := h.sched.RunNow("files"); err != nil {
+		t.Fatal(err)
+	}
+	run.results <- errors.New("boom")
+	if queued := <-run.runs; queued.Reason != ReasonManual {
+		t.Fatalf("reason = %q, want manual", queued.Reason)
+	}
+	run.results <- nil
+}
+
+func TestAReclaimedIDShowsItsOwnLastRunNotTheRetiredOne(t *testing.T) {
+	h := newHarness(t)
+	run := newBlockingRun()
+	run.exitAfterCancel = make(chan struct{})
+	mustRegister(t, h, continuousJob(run))
+	awaitSignal(t, run.started, "first run")
+	h.sched.Unregister("watch")
+	awaitSignal(t, run.cancelled, "cancel")
+	mustRegister(t, h, continuousJob(run))
+	if snap := h.jobNamed("watch"); !snap.LastStarted.IsZero() || snap.LastReason != "" {
+		t.Fatalf("reclaimed job shows the retired run: started %v, reason %q", snap.LastStarted, snap.LastReason)
+	}
+	close(run.exitAfterCancel)
+	awaitSignal(t, run.started, "the reclaimed job's run")
 }
 
 // slowExit is a run that returns only when the test releases it, whatever its context says.

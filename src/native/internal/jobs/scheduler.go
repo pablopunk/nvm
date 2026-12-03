@@ -121,7 +121,11 @@ func (s *Scheduler) Register(def Definition) error {
 		return nil
 	}
 	if ok {
-		r.def, r.removed = def, false
+		if r.removed {
+			r.removed = false
+			r.restoreLastRun()
+		}
+		r.def = def
 	} else {
 		r = newRecord(def, s.state.Jobs[def.ID])
 		s.jobs[def.ID] = r

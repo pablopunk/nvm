@@ -1,6 +1,8 @@
 package app
 
 import (
+	"io"
+
 	"github.com/egoist/mygo"
 
 	"github.com/pablopunk/nvm/native/internal/features/notes"
@@ -26,8 +28,18 @@ func (p *App) openUserData() {
 	p.legacySnips = loadLegacySnippets(st)
 	p.legacyDictation = loadLegacyDictation(st)
 	p.userNotices = st.Notices()
-	mygo.App.OnQuit(func() { _ = st.Close() })
+	mygo.App.OnQuit(func() { p.closeUserStoreAfterJobs(st) })
 	p.installFailureReporting(st.InstallCrashFlush())
+}
+
+// closeUserStoreAfterJobs stops the background jobs before it closes the user store. Quit listeners run in the order
+// they were added and the store is opened before the jobs start, so without this the jobs' final saves would reach a
+// closed store.
+func (p *App) closeUserStoreAfterJobs(st io.Closer) {
+	if p.stopJobs != nil {
+		p.stopJobs()
+	}
+	_ = st.Close()
 }
 
 // showUserDataNotices tells the user, without blocking, about notes or snippets that were set aside, and that
