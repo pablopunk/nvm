@@ -2,6 +2,7 @@ package protocol
 
 import (
 	"context"
+	"sync"
 
 	"github.com/pablopunk/nvm/native/internal/ext/api"
 )
@@ -24,19 +25,49 @@ func (e RefusedArguments) Failure() api.Failure {
 	return api.Failure{Code: api.CodeArgumentsRefused, Message: e.Error()}
 }
 
-type argumentsAcceptedKey struct{}
-
-// WithArgumentsAccepted returns ctx carrying accepted, which the run of ctx calls once its arguments passed the check.
-func WithArgumentsAccepted(ctx context.Context, accepted func()) context.Context {
-	return context.WithValue(ctx, argumentsAcceptedKey{}, accepted)
+// ArgumentsOutcome is how one run with command line arguments went, as its request lifecycle decided it, once:
+// Accepted when the extension said it accepted them and its handler starts; otherwise the run ended before that, and
+// its handler never ran, with Failure saying why (CodeArgumentsRefused for a refusal). Neither means the run ended
+// without the extension ever confirming.
+type ArgumentsOutcome struct {
+	Accepted bool
+	Failure  *api.Failure
 }
 
-// NoteArgumentsAccepted tells whoever started the run of ctx that its arguments were accepted. It returns whether
-// anyone was listening.
-func NoteArgumentsAccepted(ctx context.Context) bool {
-	accepted, ok := ctx.Value(argumentsAcceptedKey{}).(func())
-	if ok {
-		accepted()
+type argumentsOutcomeKey struct{}
+
+// argumentsReport delivers the first outcome of a run and drops the rest.
+type argumentsReport struct {
+	once   sync.Once
+	report func(ArgumentsOutcome)
+}
+
+// WithArgumentsOutcome returns ctx carrying report, which hears the first outcome of the run started with ctx.
+func WithArgumentsOutcome(ctx context.Context, report func(ArgumentsOutcome)) context.Context {
+	return context.WithValue(ctx, argumentsOutcomeKey{}, &argumentsReport{report: report})
+}
+
+// ReportArgumentsAccepted reports that the extension accepted the arguments and its handler is starting.
+func ReportArgumentsAccepted(ctx context.Context) {
+	reportArgumentsOutcome(ctx, ArgumentsOutcome{Accepted: true})
+}
+
+// ReportArgumentsEnded reports that the run ended before the extension accepted its arguments, with why. It is
+// ignored once the run was accepted.
+func ReportArgumentsEnded(ctx context.Context, failure *api.Failure) {
+	reportArgumentsOutcome(ctx, ArgumentsOutcome{Failure: failure})
+}
+
+func reportArgumentsOutcome(ctx context.Context, outcome ArgumentsOutcome) {
+	if r, ok := ctx.Value(argumentsOutcomeKey{}).(*argumentsReport); ok {
+		r.once.Do(func() { r.report(outcome) })
 	}
-	return ok
+}
+
+// FailureOfCall is the failure of a call that returned err or answered with failure, or nil when it did neither.
+func FailureOfCall(failure *api.Failure, err error) *api.Failure {
+	if err == nil {
+		return failure
+	}
+	return &api.Failure{Code: api.CodeUnavailable, Message: err.Error()}
 }

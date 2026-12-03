@@ -2,7 +2,6 @@ package app
 
 import (
 	"context"
-	"errors"
 	"log"
 	"os"
 	"os/exec"
@@ -109,9 +108,6 @@ func (p *App) runActionCommand(ctx context.Context, actionID string, args action
 	}
 	return awaitArgumentRun(ctx, routed, p.argumentRunAckWait())
 }
-
-// errNoAnswer is the failure of a dispatch the UI thread did not take in time; the action may still run.
-var errNoAnswer = errors.New("the running instance did not take the request in time; it may still run")
 
 // runActionCommandOnUI runs the action as its shortcut does and says what happened. Unknown, removed and disabled
 // actions are rejected without running anything in their place, and so are arguments any other target than an

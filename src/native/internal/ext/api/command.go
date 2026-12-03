@@ -111,10 +111,11 @@ type Invocation struct {
 	AwaitInitialView bool                  `json:"-"`
 	ProtectSnapshot  bool                  `json:"-"`
 	OnSnapshotDenied func(*SnapshotDenial) `json:"-"`
-	// OnArgumentsAccepted is host-only: the extension says it accepted the run's command line arguments and its
-	// handler is starting. It is the extension's word, not a check the host made.
-	OnArgumentsAccepted func()    `json:"-"`
-	Ref                 ActionRef `json:"ref"`
+	// OnArgumentsOutcome is host-only: it hears, once, how a run with command line arguments went. accepted is the
+	// extension's word that it accepted them and its handler starts, not a check the host made; otherwise the run
+	// ended before its handler ran, failure saying why, or without the extension ever confirming when failure is nil.
+	OnArgumentsOutcome func(accepted bool, failure *Failure) `json:"-"`
+	Ref                ActionRef                             `json:"ref"`
 	// SelectedItemID is the focused item for item actions and onSelectionChange.
 	SelectedItemID string `json:"selectedItemId,omitempty"`
 	// Form holds submitted field values for a form's submit action.

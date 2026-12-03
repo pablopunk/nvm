@@ -108,19 +108,19 @@ func (p *App) refreshGlobalShortcuts() {
 // runExtensionCommandInPlace runs a command that never opens the palette. It starts off the UI thread, and the run's
 // outcome is reported as a notification.
 func (p *App) runExtensionCommandInPlace(entry extensionCommandEntry) {
-	p.runExtensionCommandInPlaceWith(entry, manualLaunch(), argumentRunListener{})
+	p.runExtensionCommandInPlaceWith(entry, api.Invocation{Launch: manualLaunch()})
 }
 
 // runExtensionCommandInPlaceWith is runExtensionCommandInPlace for a run that says why it started, such as a command
-// line that passed arguments. listener hears the acceptance of the arguments and how the run ended; a refusal of the
-// arguments is the listener's alone to report, so it is not notified.
-func (p *App) runExtensionCommandInPlaceWith(entry extensionCommandEntry, launch api.LaunchContext, listener argumentRunListener) {
+// line that passed arguments, with base's launch and host hooks. A refusal of command line arguments is the command
+// line's to report, so it is not notified.
+func (p *App) runExtensionCommandInPlaceWith(entry extensionCommandEntry, base api.Invocation) {
 	m := p.extensionManager()
 	if m == nil {
 		return
 	}
 	safego.Go("shortcuts.command", func(ctx context.Context) {
-		result, failure, err := runShortcutCommandWith(manager.WithCommandRunOrigin(ctx, m.ResolveCommandOrigin(entry.extID, entry.command.ID)), m, entry, api.Invocation{Launch: launch, OnArgumentsAccepted: listener.accepted}, func() error {
+		result, failure, err := runShortcutCommandWith(manager.WithCommandRunOrigin(ctx, m.ResolveCommandOrigin(entry.extID, entry.command.ID)), m, entry, base, func() error {
 			hidden := make(chan struct{})
 			p.onUI(func() {
 				if p.Palette != nil && p.Palette.Visible() {
@@ -135,9 +135,6 @@ func (p *App) runExtensionCommandInPlaceWith(entry extensionCommandEntry, launch
 				return ctx.Err()
 			}
 		})
-		if listener.settled != nil {
-			listener.settled(failure, err)
-		}
 		if !argumentsRefused(failure) {
 			p.reportShortcutOutcome(entry.command.Title, result, failure, err)
 		}

@@ -195,6 +195,6 @@ func (r *Runner) acceptLaunchArguments(ctx context.Context, in api.Invocation) (
 	if err != nil {
 		return in, protocol.RefusedArguments{Reason: err}
 	}
-	protocol.NoteArgumentsAccepted(ctx)
+	protocol.ReportArgumentsAccepted(ctx)
 	return accepted, nil
 }

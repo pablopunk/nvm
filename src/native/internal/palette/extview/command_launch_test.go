@@ -25,17 +25,17 @@ type launchRun struct {
 	done func(api.Result, *api.Failure)
 }
 
-func runWithLaunch(t *testing.T, host *outcomeHost, heard *[]bool, accepted *int) launchRun {
+func runWithLaunch(t *testing.T, host *outcomeHost, heard *[]bool, outcomes *int) launchRun {
 	t.Helper()
 	var run launchRun
 	deps := Deps{InvokeCommand: func(_ string, in api.Invocation, done func(api.Result, *api.Failure)) { run = launchRun{in, done} }}
 	listener := RunListener{
-		Accepted: func() { *accepted++ },
-		Settled:  func(_ *api.Failure, owns bool) { *heard = append(*heard, owns) },
+		Outcome: func(bool, *api.Failure) { *outcomes++ },
+		Settled: func(_ *api.Failure, owns bool) { *heard = append(*heard, owns) },
 	}
 	launch := api.LaunchContext{Reason: "command-line", Arguments: map[string]string{"n": "2"}}
 	CommandActionWithLaunch(deps, "acme", api.Action{Kind: api.ActionRun, Ref: &api.ActionRef{ID: "greet"}}, launch, nil, listener).Run(host)
-	if run.done == nil || run.in.Launch.Arguments["n"] != "2" || run.in.OnArgumentsAccepted == nil {
+	if run.done == nil || run.in.Launch.Arguments["n"] != "2" || run.in.OnArgumentsOutcome == nil {
 		t.Fatalf("invocation %+v", run.in)
 	}
 	return run
@@ -55,7 +55,7 @@ func TestArgumentRunSettlesWithOwnershipOfItsPage(t *testing.T) {
 
 	kept := &outcomeHost{current: true}
 	run = runWithLaunch(t, kept, &heard, &accepted)
-	run.in.OnArgumentsAccepted()
+	run.in.OnArgumentsOutcome(true, nil)
 	run.done(api.Result{}, refused)
 
 	if len(heard) != 2 || heard[0] || !heard[1] || accepted != 1 {
@@ -66,26 +66,22 @@ func TestArgumentRunSettlesWithOwnershipOfItsPage(t *testing.T) {
 	}
 }
 
-// A command the palette cannot start settles its listener at once instead of leaving the caller waiting.
-func TestUnsupportedCommandSettlesItsListener(t *testing.T) {
-	var settled []*api.Failure
+// A run with arguments leaves operation requirements to the manager, which reads the command's current declaration:
+// the palette's possibly stale copy neither refuses it nor leaves its caller unanswered.
+func TestArgumentRunLeavesRequirementsToTheManager(t *testing.T) {
 	invoked := false
 	deps := Deps{
 		OperationsSupported: func([]api.Operation) bool { return false },
 		InvokeCommand:       func(string, api.Invocation, func(api.Result, *api.Failure)) { invoked = true },
 	}
-	listener := RunListener{Settled: func(failure *api.Failure, owns bool) {
-		if owns {
-			t.Error("an unrun command claimed the palette page")
-		}
-		settled = append(settled, failure)
-	}}
-	action := api.Action{Kind: api.ActionRun, Ref: &api.ActionRef{ID: "greet"}, Requires: []api.Operation{"desktop.apps"}}
-	if CommandRunnable(deps, action) {
-		t.Fatal("an unsupported command reads as runnable")
+	action := api.Action{Kind: api.ActionRun, Ref: &api.ActionRef{ID: "greet"}, Requires: []api.Operation{api.OperationNetworkFetch}}
+	CommandActionWithLaunch(deps, "acme", action, api.LaunchContext{Arguments: map[string]string{"n": "1"}}, nil, RunListener{}).Run(&fakeHost{})
+	if !invoked {
+		t.Fatal("a stale palette requirement kept a run with arguments from its admission point")
 	}
-	CommandActionWithLaunch(deps, "acme", action, api.LaunchContext{Arguments: map[string]string{"n": "1"}}, nil, listener).Run(&fakeHost{})
-	if invoked || len(settled) == 0 || settled[0] == nil {
-		t.Fatalf("invoked=%v settled=%v", invoked, settled)
+	invoked = false
+	CommandActionFor(deps, "acme", action).Run(&fakeHost{})
+	if invoked {
+		t.Fatal("a plain run lost the palette's own requirement guard")
 	}
 }

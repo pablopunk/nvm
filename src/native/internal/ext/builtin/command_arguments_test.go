@@ -60,16 +60,18 @@ func TestBuiltInHandlerCannotClaimThatNothingRan(t *testing.T) {
 	}
 }
 
-func TestBuiltInAcknowledgesAcceptedArgumentsBeforeItsHandler(t *testing.T) {
-	acknowledged := 0
-	ctx := protocol.WithArgumentsAccepted(context.Background(), func() { acknowledged++ })
+func TestBuiltInReportsOneOutcomePerRun(t *testing.T) {
 	runner := New(greetingBuiltIn{}, fake.NewClock(), nil)
-	call := func(args map[string]string) {
+	outcomeOf := func(args map[string]string) []protocol.ArgumentsOutcome {
+		var heard []protocol.ArgumentsOutcome
+		ctx := protocol.WithArgumentsOutcome(context.Background(), func(o protocol.ArgumentsOutcome) { heard = append(heard, o) })
 		_, _ = runner.Call(ctx, protocol.MethodRun, "", &api.Invocation{Ref: api.ActionRef{ID: "greet"}, Launch: api.LaunchContext{Arguments: args}})
+		return heard
 	}
-	call(map[string]string{"times": "two"})
-	call(map[string]string{"times": "2"})
-	if acknowledged != 1 {
-		t.Fatalf("acknowledged %d runs, want only the accepted one", acknowledged)
+	if heard := outcomeOf(map[string]string{"times": "2"}); len(heard) != 1 || !heard[0].Accepted {
+		t.Fatalf("accepted run heard %+v", heard)
+	}
+	if heard := outcomeOf(map[string]string{"times": "two"}); len(heard) != 1 || heard[0].Accepted || heard[0].Failure.Code != api.CodeArgumentsRefused {
+		t.Fatalf("refused run heard %+v", heard)
 	}
 }

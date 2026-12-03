@@ -225,8 +225,13 @@ func (m *Manager) RunCommand(ctx context.Context, id string, invocation api.Invo
 }
 
 func (m *Manager) run(ctx context.Context, id string, invocation api.Invocation, command bool) (api.Result, *api.Failure, error) {
-	if command && !m.commandSupported(id, invocation.Ref.ID) {
-		return api.Result{}, &api.Failure{Code: api.CodeUnavailable, Message: "This command requires an operation unavailable on this system."}, nil
+	ctx = withArgumentsOutcomeOf(ctx, invocation)
+	if refused := m.refuseBeforeAdmission(ctx, id, invocation, command); refused != nil {
+		protocol.ReportArgumentsEnded(ctx, refused)
+		if refused.Code == api.CodeArgumentsRefused {
+			m.observeRefusal(ctx)
+		}
+		return api.Result{}, refused, nil
 	}
 	var finish func(RunOutcome)
 	observedCtx := ctx
@@ -239,17 +244,13 @@ func (m *Manager) run(ctx context.Context, id string, invocation api.Invocation,
 	}
 	runtime, err := m.runtimeFor(id)
 	if unsupported := (*UnsupportedPlatformError)(nil); errors.As(err, &unsupported) {
-		return api.Result{}, &api.Failure{Code: api.CodeUnsupported, Message: unsupported.Error()}, nil
+		failure := &api.Failure{Code: api.CodeUnsupported, Message: unsupported.Error()}
+		protocol.ReportArgumentsEnded(ctx, failure)
+		return api.Result{}, failure, nil
 	}
 	if err != nil {
+		protocol.ReportArgumentsEnded(ctx, protocol.FailureOfCall(nil, err))
 		return api.Result{}, nil, err
-	}
-	if refused := refuseUncheckableArguments(invocation, command); refused != nil {
-		outcome = RunOutcomeRefused
-		return api.Result{}, refused, nil
-	}
-	if invocation.OnArgumentsAccepted != nil {
-		observedCtx = protocol.WithArgumentsAccepted(observedCtx, invocation.OnArgumentsAccepted)
 	}
 	budget := m.config.BudgetFor(protocol.MethodRun)
 	if invocation.Background {

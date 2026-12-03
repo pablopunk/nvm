@@ -14,7 +14,7 @@ import (
 func (r *Runtime) answerRunSignal(ctx context.Context, child *childProcess, req protocol.Request, call protocol.ServiceCall, acknowledged *bool) error {
 	reply := protocol.ServiceReply{ReplyTo: call.CallID}
 	if forwardsArgumentsAcceptance(req, call, acknowledged) {
-		protocol.NoteArgumentsAccepted(ctx)
+		protocol.ReportArgumentsAccepted(ctx)
 	} else {
 		reply.Failure = &api.Failure{Code: api.CodeInvalid, Message: "this request does not take that signal"}
 	}
@@ -40,4 +40,13 @@ func forwardsArgumentsAcceptance(req protocol.Request, call protocol.ServiceCall
 
 func carriesArguments(req protocol.Request) bool {
 	return req.Method == protocol.MethodRun && req.Invocation != nil && len(req.Invocation.Launch.Arguments) != 0
+}
+
+// reportArgumentsEnd reports, for a run with arguments, that its request ended with failure or err. The request
+// lifecycle is the only place that knows whether the extension accepted the arguments first, which makes a later
+// report a no-op; any other end means the handler never ran.
+func reportArgumentsEnd(ctx context.Context, req protocol.Request, failure *api.Failure, err error) {
+	if carriesArguments(req) {
+		protocol.ReportArgumentsEnded(ctx, protocol.FailureOfCall(failure, err))
+	}
 }

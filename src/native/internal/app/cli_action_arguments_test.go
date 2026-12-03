@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/pablopunk/nvm/native/internal/ext/api"
+	"github.com/pablopunk/nvm/native/internal/ext/protocol"
 	"github.com/pablopunk/nvm/native/internal/ext/supervisor"
 	"github.com/pablopunk/nvm/native/internal/platform/fake"
 	"github.com/pablopunk/nvm/native/internal/shortcuts"
@@ -232,9 +233,14 @@ func TestBusyExtensionLeavesAnArgumentRunUnconfirmed(t *testing.T) {
 	dir := t.TempDir()
 	installCLIFixture(t, dir)
 	second := startCLIInstance(t, dir)
+	if r := second.runCLICommand(t, "extension:"+cliFixture+":ping"); r.Outcome != actioncli.Started {
+		t.Fatalf("ping: %+v", r)
+	}
+	second.awaitPing(t)
 	if r := second.runCLICommand(t, "extension:"+cliFixture+":hold"); r.Outcome != actioncli.Started {
 		t.Fatalf("hold: %+v", r)
 	}
+	time.Sleep(500 * time.Millisecond) // the warm child takes hold into its only slot well within this
 	second.app.argumentAckWait = 500 * time.Millisecond
 	r := second.runCLICommandWith(t, "extension:"+cliFixture+":greet", actioncli.Arguments{"name": "Ada"})
 	if r.Outcome != actioncli.Unconfirmed || !strings.Contains(r.Message, "may or may not run") {
@@ -244,18 +250,26 @@ func TestBusyExtensionLeavesAnArgumentRunUnconfirmed(t *testing.T) {
 	second.awaitNotification(t, "greeted Ada x0 loud=false via command-line")
 }
 
-// A confirmed run answers started as soon as the extension accepted its arguments, not when its handler ends.
-func TestArgumentRunAnswersOnTheExtensionsAcceptance(t *testing.T) {
-	ends := make(chan argumentRunEnd, 1)
-	routed := routedActionCommand{response: actioncli.Response{Outcome: actioncli.Opened}, ends: ends}
-	hear(ends, argumentRunEnd{accepted: true})
-	hear(ends, argumentRunEnd{failure: &api.Failure{Code: api.CodeArgumentsRefused, Message: "late"}})
+// The answer comes from the reported outcome alone: started on acceptance even when a refusal-coded failure follows,
+// and unconfirmed when nothing is reported in time.
+func TestArgumentRunAnswersOnTheReportedOutcome(t *testing.T) {
+	outcomes := make(chan protocol.ArgumentsOutcome, 1)
+	outcomes <- protocol.ArgumentsOutcome{Accepted: true}
+	routed := routedActionCommand{response: actioncli.Response{Outcome: actioncli.Opened}, outcomes: outcomes}
 	if r := awaitArgumentRun(context.Background(), routed, time.Second); r.Outcome != actioncli.Opened {
 		t.Fatalf("accepted run: %+v", r)
 	}
-	silent := routedActionCommand{response: actioncli.Response{Outcome: actioncli.Started}, ends: make(chan argumentRunEnd)}
+	silent := routedActionCommand{response: actioncli.Response{Outcome: actioncli.Started}, outcomes: make(chan protocol.ArgumentsOutcome)}
 	if r := awaitArgumentRun(context.Background(), silent, 10*time.Millisecond); r.Outcome != actioncli.Unconfirmed {
 		t.Fatalf("silent run: %+v", r)
+	}
+	for failure, want := range map[*api.Failure]actioncli.Outcome{
+		{Code: api.CodeArgumentsRefused, Message: "arguments refused: x"}: actioncli.Rejected,
+		{Code: api.CodeUnavailable, Message: "stopped"}:                   actioncli.Failed,
+	} {
+		if r := answerOfArgumentRun(actioncli.Response{Outcome: actioncli.Started}, protocol.ArgumentsOutcome{Failure: failure}); r.Outcome != want {
+			t.Errorf("%s: %+v", failure.Code, r)
+		}
 	}
 }
 

@@ -11,8 +11,7 @@ import (
 // A declarative action is performed by the host instead, with no extension call.
 func (s *Session) invoke(h search.Host, r route) {
 	diag.ActionTrace("extension-enter", logx.F{"extension_run": r.action.Kind == api.ActionRun, "dismissed": s.dismissed})
-	if !actionSupported(s.deps, r.action) {
-		r.listener.settleUnrun(unrunMessage)
+	if r.guardsOperations() && !actionSupported(s.deps, r.action) {
 		h.Toast("This action requires an operation unavailable on this system.")
 		return
 	}
@@ -42,11 +41,10 @@ func (s *Session) invoke(h search.Host, r route) {
 		return
 	}
 	if r.action.Ref == nil {
-		r.listener.settleUnrun(unavailableMessage)
 		h.Toast(unavailableMessage)
 		return
 	}
-	in := api.Invocation{Ref: *r.action.Ref, Background: r.action.Background, Launch: r.launch, OnArgumentsAccepted: r.listener.Accepted}
+	in := api.Invocation{Ref: *r.action.Ref, Background: r.action.Background, Launch: r.launch, OnArgumentsOutcome: r.listener.Outcome}
 	var identity any
 	var pending *Session
 	var initialPending bool
@@ -86,7 +84,6 @@ func (s *Session) invoke(h search.Host, r route) {
 		invoke = s.deps.InvokeViewAction
 	}
 	if invoke == nil {
-		r.listener.settleUnrun(unavailableMessage)
 		if pending != nil {
 			h.Pop()
 		}

@@ -6,6 +6,7 @@ import (
 	"time"
 
 	"github.com/pablopunk/nvm/native/internal/ext/api"
+	"github.com/pablopunk/nvm/native/internal/ext/protocol"
 	"github.com/pablopunk/nvm/native/internal/palette/extview"
 	"github.com/pablopunk/nvm/native/internal/shortcuts/actioncli"
 )
@@ -18,24 +19,10 @@ const commandLineReason = "command-line"
 // with. With no confirmation in time the command line says the action may or may not run; it never reports success.
 const defaultArgumentRunAckWait = 30 * time.Second
 
-// routedActionCommand is the first answer to a request and, for a run with arguments, where its confirmation is heard.
+// routedActionCommand is the first answer to a request and, for a run with arguments, where its outcome is heard.
 type routedActionCommand struct {
 	response actioncli.Response
-	ends     <-chan argumentRunEnd
-}
-
-// argumentRunEnd is what was first heard of an extension command run with arguments: the extension accepted the
-// arguments, or the run ended before it did.
-type argumentRunEnd struct {
-	accepted bool
-	failure  *api.Failure
-	err      error
-}
-
-// argumentRunListener hears an in-place command run with arguments.
-type argumentRunListener struct {
-	accepted func()
-	settled  func(*api.Failure, error)
+	outcomes <-chan protocol.ArgumentsOutcome
 }
 
 // runActionCommandWithArguments routes a request that carries arguments. Only an extension command can take them, so
@@ -60,27 +47,22 @@ func (p *App) runExtensionCommandWithArguments(actionID string, entry extensionC
 		return refusedArguments("the extension of " + entry.command.Title + " is turned off")
 	}
 	launch := commandLineLaunch(args)
-	ends := make(chan argumentRunEnd, 1)
-	accepted := func() { hear(ends, argumentRunEnd{accepted: true}) }
+	outcomes := make(chan protocol.ArgumentsOutcome, 1)
+	hearOutcome := func(accepted bool, failure *api.Failure) {
+		select {
+		case outcomes <- protocol.ArgumentsOutcome{Accepted: accepted, Failure: failure}:
+		default: // a rerun from the palette page is not this request's to answer
+		}
+	}
 	if runsWithoutPalette(entry.command) {
-		p.runExtensionCommandInPlaceWith(entry, launch, argumentRunListener{
-			accepted: accepted,
-			settled:  func(failure *api.Failure, err error) { hear(ends, argumentRunEnd{failure: failure, err: err}) },
-		})
-		return routedActionCommand{response: actioncli.Response{Outcome: actioncli.Started}, ends: ends}
+		p.runExtensionCommandInPlaceWith(entry, api.Invocation{Launch: launch, OnArgumentsOutcome: hearOutcome})
+		return routedActionCommand{response: actioncli.Response{Outcome: actioncli.Started}, outcomes: outcomes}
 	}
 	title, _ := p.resolveShortcutTitle(actionID)
 	deps := p.extensionViewDeps(p.extensionManager())
-	action := commandAction(entry.command)
-	if !extview.CommandRunnable(deps, action) {
-		return routedActionCommand{response: actioncli.Response{Outcome: actioncli.Failed, Message: entry.command.Title + " needs an operation unavailable on this system; nothing ran"}}
-	}
-	listener := extview.RunListener{Accepted: accepted, Settled: func(failure *api.Failure, owns bool) {
-		p.closeRefusedArgumentRun(failure, owns)
-		hear(ends, argumentRunEnd{failure: failure})
-	}}
-	p.Palette.OpenAction(title, extview.CommandActionWithLaunch(deps, entry.extID, action, launch, commandInitialView(entry.command), listener))
-	return routedActionCommand{response: actioncli.Response{Outcome: actioncli.Opened}, ends: ends}
+	listener := extview.RunListener{Outcome: hearOutcome, Settled: p.closeRefusedArgumentRun}
+	p.Palette.OpenAction(title, extview.CommandActionWithLaunch(deps, entry.extID, commandAction(entry.command), launch, commandInitialView(entry.command), listener))
+	return routedActionCommand{response: actioncli.Response{Outcome: actioncli.Opened}, outcomes: outcomes}
 }
 
 // closeRefusedArgumentRun hides the palette page a refused run opened, and only while that page is still the run's:
@@ -88,14 +70,6 @@ func (p *App) runExtensionCommandWithArguments(actionID string, entry extensionC
 func (p *App) closeRefusedArgumentRun(failure *api.Failure, owns bool) {
 	if argumentsRefused(failure) && owns && p.Palette != nil && p.Palette.Visible() {
 		p.Hide()
-	}
-}
-
-// hear records the first end of a run; a rerun of the same palette action is not the request's to answer.
-func hear(settled chan argumentRunEnd, end argumentRunEnd) {
-	select {
-	case settled <- end:
-	default:
 	}
 }
 
@@ -107,36 +81,35 @@ func argumentsRefused(failure *api.Failure) bool {
 	return failure != nil && failure.Code == api.CodeArgumentsRefused
 }
 
-// awaitArgumentRun answers a run with arguments once its extension confirmed it: started or opened when it accepted
-// the arguments, rejected when it refused them, failed when the run ended first. With no confirmation within wait it
-// is unconfirmed: the action may or may not run.
+// awaitArgumentRun answers a run with arguments with the outcome its request lifecycle reported: started or opened
+// when the extension said it accepted the arguments, rejected when it refused them, failed when the run ended before
+// its handler. With no outcome within wait it is unconfirmed: the action may or may not run. Nothing else, such as a
+// palette deadline, decides the answer.
 func awaitArgumentRun(ctx context.Context, routed routedActionCommand, wait time.Duration) actioncli.Response {
-	if routed.ends == nil {
+	if routed.outcomes == nil {
 		return routed.response
 	}
 	timer := time.NewTimer(wait)
 	defer timer.Stop()
 	select {
-	case end := <-routed.ends:
-		return answerOfArgumentRun(routed.response, end)
+	case outcome := <-routed.outcomes:
+		return answerOfArgumentRun(routed.response, outcome)
 	case <-timer.C:
 	case <-ctx.Done():
 	}
 	return actioncli.Response{Outcome: actioncli.Unconfirmed, Message: "the extension did not confirm in time that it accepted the arguments; the action may or may not run"}
 }
 
-func answerOfArgumentRun(first actioncli.Response, end argumentRunEnd) actioncli.Response {
+func answerOfArgumentRun(first actioncli.Response, outcome protocol.ArgumentsOutcome) actioncli.Response {
 	switch {
-	case end.accepted:
+	case outcome.Accepted:
 		return first
-	case argumentsRefused(end.failure):
-		return actioncli.Response{Outcome: actioncli.Rejected, Message: end.failure.Message + "; nothing ran"}
-	case end.failure != nil:
-		return actioncli.Response{Outcome: actioncli.Failed, Message: end.failure.Message}
-	case end.err != nil:
-		return actioncli.Response{Outcome: actioncli.Failed, Message: end.err.Error()}
+	case argumentsRefused(outcome.Failure):
+		return actioncli.Response{Outcome: actioncli.Rejected, Message: outcome.Failure.Message + "; nothing ran"}
+	case outcome.Failure != nil:
+		return actioncli.Response{Outcome: actioncli.Failed, Message: outcome.Failure.Message + "; nothing ran"}
 	}
-	return actioncli.Response{Outcome: actioncli.Unconfirmed, Message: "the run ended without confirming that it accepted the arguments"}
+	return actioncli.Response{Outcome: actioncli.Unconfirmed, Message: "the run ended without the extension confirming its arguments"}
 }
 
 // argumentRunAckWait is how long this instance waits for an extension to confirm a run with arguments.
@@ -145,16 +118,4 @@ func (p *App) argumentRunAckWait() time.Duration {
 		return p.argumentAckWait
 	}
 	return defaultArgumentRunAckWait
-}
-
-// routeActionCommand routes a request on the UI thread and returns its routing, or a failure when ctx ends first.
-func (p *App) routeActionCommand(ctx context.Context, route func() routedActionCommand) routedActionCommand {
-	answer := make(chan routedActionCommand, 1)
-	p.onUI(func() { answer <- route() })
-	select {
-	case routed := <-answer:
-		return routed
-	case <-ctx.Done():
-		return routedActionCommand{response: actioncli.Response{Outcome: actioncli.Failed, Message: errNoAnswer.Error()}}
-	}
 }
