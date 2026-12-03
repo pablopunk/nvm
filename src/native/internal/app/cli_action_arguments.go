@@ -97,6 +97,9 @@ func awaitArgumentRun(ctx context.Context, routed routedActionCommand, wait time
 	case <-timer.C:
 	case <-ctx.Done():
 	}
+	if outcome, reported := reportedOutcome(routed.outcomes); reported {
+		return answerOfArgumentRun(routed.response, outcome)
+	}
 	return actioncli.Response{Outcome: actioncli.Unconfirmed, Message: "the extension did not confirm in time that it accepted the arguments; the action may or may not run"}
 }
 
@@ -118,4 +121,15 @@ func (p *App) argumentRunAckWait() time.Duration {
 		return p.argumentAckWait
 	}
 	return defaultArgumentRunAckWait
+}
+
+// reportedOutcome is an outcome that was reported when the wait ended, which a select that also saw the wait end may
+// not have picked: an outcome that arrived in time always decides the answer.
+func reportedOutcome(outcomes <-chan protocol.ArgumentsOutcome) (protocol.ArgumentsOutcome, bool) {
+	select {
+	case outcome := <-outcomes:
+		return outcome, true
+	default:
+		return protocol.ArgumentsOutcome{}, false
+	}
 }

@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/pablopunk/nvm/native/internal/ext/api"
+	"github.com/pablopunk/nvm/native/internal/ext/protocol"
 	"github.com/pablopunk/nvm/native/internal/shortcuts/actioncli"
 )
 
@@ -94,5 +95,55 @@ func TestRequirementsAreReadFromTheManagersCurrentDeclaration(t *testing.T) {
 	r = awaitArgumentRun(ctx, p.runExtensionCommandWithArguments(actionID, stale, actioncli.Arguments{"name": "Ada"}), 5*time.Second)
 	if r.Outcome != actioncli.Opened {
 		t.Fatalf("a stale table requirement refused the run: %+v", r)
+	}
+}
+
+// A cold lookup still reads the declaration of the runtime the run dispatches to: a command that requires an operation
+// this system lacks is refused before admission, so nothing runs and the command line exits 4.
+func TestAColdLookupRefusesACommandThatNeedsAnUnavailableOperation(t *testing.T) {
+	probe := requiringProbe{requires: new(atomic.Bool), ran: new(atomic.Int32)}
+	probe.requires.Store(true)
+	m := newManagerWithApps(t, []api.Extension{probe}, nil, nil, nil, extensionPorts{})
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancel()
+	outcomes := make(chan protocol.ArgumentsOutcome, 1)
+	invocation := api.Invocation{Ref: api.ActionRef{ID: "greet"}, Launch: api.LaunchContext{Arguments: map[string]string{"name": "Ada"}},
+		OnArgumentsOutcome: func(accepted bool, failure *api.Failure) {
+			outcomes <- protocol.ArgumentsOutcome{Accepted: accepted, Failure: failure}
+		}}
+	_, failure, err := m.RunCommand(ctx, "nevermind.requiring-probe", invocation)
+	if err != nil || failure == nil || probe.ran.Load() != 0 {
+		t.Fatalf("cold run: %+v %v, ran %d", failure, err, probe.ran.Load())
+	}
+	routed := routedActionCommand{response: actioncli.Response{Outcome: actioncli.Opened}, outcomes: outcomes}
+	if r := awaitArgumentRun(ctx, routed, time.Second); r.Outcome != actioncli.Failed {
+		t.Fatalf("answer %+v, want a definite failure", r)
+	}
+}
+
+// A UI callback that runs once its caller's context ended cannot claim the request, even before the caller drops it.
+func TestAClaimNeverWinsAfterExpiry(t *testing.T) {
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+	handoff := &uiHandoff{}
+	if handoff.take(ctx) {
+		t.Fatal("an expired request was claimed")
+	}
+	if !handoff.drop() {
+		t.Fatal("the caller could not report that nothing ran")
+	}
+}
+
+// An outcome reported by the time the wait ends decides the answer, whichever the select picked.
+func TestAnOutcomeThatArrivedInTimeIsNeverUnconfirmed(t *testing.T) {
+	ended, cancel := context.WithCancel(context.Background())
+	cancel()
+	for range 200 {
+		outcomes := make(chan protocol.ArgumentsOutcome, 1)
+		outcomes <- protocol.ArgumentsOutcome{Accepted: true}
+		routed := routedActionCommand{response: actioncli.Response{Outcome: actioncli.Opened}, outcomes: outcomes}
+		if r := awaitArgumentRun(ended, routed, 0); r.Outcome != actioncli.Opened {
+			t.Fatalf("answer %+v", r)
+		}
 	}
 }

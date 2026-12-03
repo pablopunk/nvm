@@ -252,6 +252,13 @@ func (m *Manager) run(ctx context.Context, id string, invocation api.Invocation,
 		protocol.ReportArgumentsEnded(ctx, protocol.FailureOfCall(nil, err))
 		return api.Result{}, nil, err
 	}
+	if command && len(invocation.Launch.Arguments) != 0 {
+		if refused := m.refuseUndeclaredRun(ctx, id, runtime, invocation.Ref.ID); refused != nil {
+			outcome = RunOutcomeRefused
+			protocol.ReportArgumentsEnded(ctx, refused)
+			return api.Result{}, refused, nil
+		}
+	}
 	budget := m.config.BudgetFor(protocol.MethodRun)
 	if invocation.Background {
 		budget = backgroundRunBudget

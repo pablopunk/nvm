@@ -19,10 +19,13 @@ type uiHandoff struct {
 	dropped bool
 }
 
-func (h *uiHandoff) take() bool {
+// take claims the request for the UI thread unless its caller gave up or its context already ended, decided under the
+// same lock as drop, so a claim never wins after expiry.
+func (h *uiHandoff) take(ctx context.Context) bool {
 	h.mu.Lock()
 	defer h.mu.Unlock()
-	h.taken = !h.dropped
+	h.taken = !h.dropped && ctx.Err() == nil
+	h.dropped = !h.taken
 	return h.taken
 }
 
@@ -40,7 +43,7 @@ func (p *App) routeActionCommand(ctx context.Context, route func() routedActionC
 	answer := make(chan routedActionCommand, 1)
 	handoff := &uiHandoff{}
 	p.onUI(func() {
-		if handoff.take() {
+		if handoff.take(ctx) {
 			answer <- route()
 		}
 	})

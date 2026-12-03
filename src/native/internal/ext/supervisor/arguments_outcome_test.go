@@ -54,3 +54,32 @@ func TestARunGivenUpBeforeAdmissionReportsThatItEnded(t *testing.T) {
 		t.Fatalf("outcome %+v", outcome)
 	}
 }
+
+// A command with an initial view runs on the palette page's context, which dismissing the palette cancels. Once its
+// run with arguments was admitted, the dismissal ends only the palette's wait: the run goes on and reports its
+// acceptance.
+func TestDismissingThePaletteAfterDispatchDoesNotEndAnAdmittedArgumentRun(t *testing.T) {
+	r := newRuntime(t, "acme.slowlist", nil)
+	defer r.Stop()
+	startAndWait(t, r)
+	heard := make(chan protocol.ArgumentsOutcome, 2)
+	ctx, dismiss := context.WithCancel(context.Background())
+	ctx = protocol.WithArgumentsOutcome(ctx, func(outcome protocol.ArgumentsOutcome) { heard <- outcome })
+	invocation := &api.Invocation{Ref: api.ActionRef{ID: "greet"}, AwaitInitialView: true,
+		Launch: api.LaunchContext{Arguments: map[string]string{"name": "Ada"}}}
+	go func() {
+		time.Sleep(300 * time.Millisecond)
+		dismiss()
+	}()
+	if _, err := r.Call(ctx, protocol.MethodRun, "", invocation); err == nil {
+		t.Fatal("the dismissed palette should have stopped waiting before the extension answered")
+	}
+	select {
+	case outcome := <-heard:
+		if !outcome.Accepted {
+			t.Fatalf("dismissal after dispatch ended the run: %+v", outcome)
+		}
+	case <-time.After(waitTimeout):
+		t.Fatal("the admitted run never reported its outcome")
+	}
+}
