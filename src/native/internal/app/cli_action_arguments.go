@@ -35,9 +35,14 @@ func commandLineLaunch(accepted map[string]string) api.LaunchContext {
 	return api.LaunchContext{Reason: commandLineReason, Arguments: accepted, StartedAtMs: searchClock.Now().UnixMilli()}
 }
 
-// refusesArgumentsOf reports whether actionID names a runnable action that is not an extension command, which never
-// takes arguments.
-func (p *App) refusesArgumentsOf(actionID string) bool {
-	_, _, extensionCommand := splitExtensionCommandShortcutID(actionID)
-	return !extensionCommand && p.actionRunnable(actionID)
+// runActionCommandWithArguments runs a request that carries arguments. Only an extension command can take them, so
+// every other target is refused here, before any branch that would run it without them.
+func (p *App) runActionCommandWithArguments(actionID string, args actioncli.Arguments) actioncli.Response {
+	if entry, ok := p.extensionShortcutCommand(actionID); ok {
+		return p.runExtensionCommandWithArguments(actionID, entry, args)
+	}
+	if title, off := p.installedButOff(actionID); off {
+		return actioncli.Response{Outcome: actioncli.Rejected, Message: "the extension " + title + " is installed but turned off on this machine; turn it on in Extensions"}
+	}
+	return actioncli.Response{Outcome: actioncli.Rejected, Message: "only an extension command that declares arguments takes them; nothing ran"}
 }

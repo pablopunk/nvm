@@ -33,7 +33,7 @@ func TestRequestWireShapeAndVersion(t *testing.T) {
 		t.Fatalf("plain request changed shape: %s", plain)
 	}
 	withArgs, _ := json.Marshal(newRequest("extension:x:y", Arguments{"name": "Ada"}))
-	if string(withArgs) != `{"v":2,"action":"extension:x:y","args":{"name":"Ada"}}` {
+	if string(withArgs) != `{"v":2,"action":"extension:x:y","args":[{"name":"name","value":"Ada"}]}` {
 		t.Fatalf("request with arguments: %s", withArgs)
 	}
 	var back Request
@@ -47,12 +47,18 @@ func TestServerRefusesArgumentsItCannotTrust(t *testing.T) {
 	dispatch := func(context.Context, string, Arguments) Response { called = true; return Response{Outcome: Completed} }
 	long := strings.Repeat("x", maxArgumentValueBytes+1)
 	for _, raw := range []string{
-		`{"v":1,"action":"x","args":{"a":"1"}}`,
-		`{"v":2,"action":"x","args":{"":"1"}}`,
-		`{"v":2,"action":"x","args":{"a b":"1"}}`,
-		`{"v":2,"action":"x","args":{"a=b":"1"}}`,
-		`{"v":2,"action":"x","args":{"a":"` + long + `"}}`,
-		`{"v":2,"action":"x","args":{"a":1}}`,
+		`{"v":1,"action":"x","args":[{"name":"a","value":"1"}]}`,
+		`{"v":2,"action":"x","args":[{"name":"","value":"1"}]}`,
+		`{"v":2,"action":"x","args":[{"name":"a b","value":"1"}]}`,
+		`{"v":2,"action":"x","args":[{"name":"a=b","value":"1"}]}`,
+		`{"v":2,"action":"x","args":[{"name":"a","value":"` + long + `"}]}`,
+		`{"v":2,"action":"x","args":[{"name":"a","value":1}]}`,
+		`{"v":2,"action":"x","args":[{"name":"a","value":"1"},{"name":"a","value":"2"}]}`,
+		`{"v":2,"action":"x","args":[{"name":"a","value":null}]}`,
+		`{"v":2,"action":"x","args":[{"name":null,"value":"1"}]}`,
+		`{"v":2,"action":"x","args":[{"name":"a"}]}`,
+		`{"v":2,"action":"x","args":{"a":"1"}}`,
+		`{"v":2,"action":"x","args":[null]}`,
 	} {
 		if r := answer(context.Background(), strings.NewReader(raw+"\n"), dispatch); r.Outcome != Rejected {
 			t.Errorf("%.60s: %v", raw, r)
@@ -60,6 +66,17 @@ func TestServerRefusesArgumentsItCannotTrust(t *testing.T) {
 	}
 	if called {
 		t.Fatal("a refused request reached the dispatcher")
+	}
+}
+
+func TestArgumentPairsRoundTripInNameOrder(t *testing.T) {
+	encoded, _ := json.Marshal(Arguments{"b": "2", "a": "1", "empty": ""})
+	if string(encoded) != `[{"name":"a","value":"1"},{"name":"b","value":"2"},{"name":"empty","value":""}]` {
+		t.Fatalf("pairs %s", encoded)
+	}
+	var back Arguments
+	if err := json.Unmarshal(encoded, &back); err != nil || !maps.Equal(back, Arguments{"b": "2", "a": "1", "empty": ""}) {
+		t.Fatalf("round trip %v %v", back, err)
 	}
 }
 

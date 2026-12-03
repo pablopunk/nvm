@@ -128,11 +128,8 @@ func (p *App) onUIAnswer(ctx context.Context, fn func() actioncli.Response) acti
 // runActionCommandOnUI runs the action as its shortcut does and says what happened. Unknown, removed and disabled
 // actions are rejected without running anything in their place, and so are arguments the action does not declare.
 func (p *App) runActionCommandOnUI(actionID string, args actioncli.Arguments) actioncli.Response {
-	if entry, ok := p.extensionShortcutCommand(actionID); ok && len(args) != 0 {
-		return p.runExtensionCommandWithArguments(actionID, entry, args)
-	}
-	if len(args) != 0 && p.refusesArgumentsOf(actionID) {
-		return actioncli.Response{Outcome: actioncli.Rejected, Message: "this action takes no arguments; nothing ran"}
+	if len(args) != 0 {
+		return p.runActionCommandWithArguments(actionID, args)
 	}
 	switch actionID {
 	case shortcuts.PaletteID:

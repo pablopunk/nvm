@@ -6,6 +6,9 @@ import (
 	"testing"
 	"time"
 
+	"github.com/pablopunk/nvm/native/internal/ext/api"
+	"github.com/pablopunk/nvm/native/internal/ext/supervisor"
+	"github.com/pablopunk/nvm/native/internal/platform/fake"
 	"github.com/pablopunk/nvm/native/internal/shortcuts"
 	"github.com/pablopunk/nvm/native/internal/shortcuts/actioncli"
 )
@@ -104,5 +107,84 @@ func TestBuiltInActionsRefuseArguments(t *testing.T) {
 	r := p.runActionCommandOnUI(shortcuts.PaletteID, actioncli.Arguments{"x": "1"})
 	if r.Outcome != actioncli.Rejected || p.Visible() {
 		t.Fatalf("palette with arguments: %+v visible=%v", r, p.Visible())
+	}
+}
+
+// An app is launched from the cached app index, which the shortcut guard does not read. A request with arguments must
+// still never reach it: arguments decide the route before any other target is tried.
+func TestAppActionsRefuseArgumentsBeforeLaunching(t *testing.T) {
+	p := goldenPalette(t)
+	p.Attach(&testWindow{})
+	shell, ok := p.ports.Shell.(*fake.Shell)
+	if !ok {
+		t.Fatalf("shell port %T is not the fake", p.ports.Shell)
+	}
+	appID := shortcuts.AppActionID(goldenApps()[0].Path)
+	if r := p.runActionCommandOnUI(appID, actioncli.Arguments{"x": "1"}); r.Outcome != actioncli.Rejected {
+		t.Fatalf("app with arguments: %+v", r)
+	}
+	if calls := shell.Calls(); len(calls) != 0 {
+		t.Fatalf("an app launched for a request with arguments: %v", calls)
+	}
+	if r := p.runActionCommandOnUI(appID, nil); r.Outcome != actioncli.Completed || len(shell.Calls()) != 1 {
+		t.Fatalf("the same app without arguments: %+v, calls %v", r, shell.Calls())
+	}
+}
+
+// greetWithoutTimes is the fixture's source after an edit that drops the "times" argument from greet.
+func greetWithoutTimes(t *testing.T) map[string][]byte {
+	t.Helper()
+	files := fixtureFiles(t, cliFixture)
+	const declared = `{Name: "times", Type: api.ArgumentNumber},`
+	if !strings.Contains(string(files["main.go"]), declared) {
+		t.Fatal("the fixture no longer declares times")
+	}
+	files["main.go"] = []byte(strings.Replace(string(files["main.go"]), declared, "", 1))
+	return files
+}
+
+// The extension is reinstalled under the same ID between the lookup and the run. The run is checked against the
+// declarations of the load that runs it, so the stale lookup cannot hand "times" to a handler that dropped it.
+func TestReloadBetweenLookupAndRunRefusesArgumentsTheNewLoadDoesNotDeclare(t *testing.T) {
+	dir := t.TempDir()
+	installCLIFixture(t, dir)
+	second := startCLIInstance(t, dir)
+	actionID := "extension:" + cliFixture + ":greet"
+	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
+	defer cancel()
+	second.manager.CommandsStarted(ctx)
+	stale, ok := second.app.extensionShortcutCommand(actionID)
+	if !ok {
+		t.Fatal("greet is not listed")
+	}
+	if err := second.manager.Install(cliFixture, greetWithoutTimes(t), true); err != nil {
+		t.Fatalf("reinstall: %v", err)
+	}
+	if err := second.manager.WaitFor(ctx, cliFixture, func(status supervisor.Status) bool { return status.State == supervisor.StateRunning }); err != nil {
+		t.Fatalf("the new load never ran: %v", err)
+	}
+	if r := second.app.runExtensionCommandWithArguments(actionID, stale, actioncli.Arguments{"name": "x", "times": "2"}); r.Outcome != actioncli.Started {
+		t.Fatalf("the stale lookup still accepts times: %+v", r)
+	}
+	second.awaitNotification(t, `arguments refused: Command line greet has no argument "times"; nothing ran`)
+
+	_, failure, err := second.manager.RunCommand(ctx, cliFixture, api.Invocation{Ref: api.ActionRef{ID: "greet"},
+		Launch: api.LaunchContext{Arguments: map[string]string{"name": "x", "times": "2"}}})
+	if err != nil || failure == nil || failure.Code != api.CodeInvalid {
+		t.Fatalf("direct run after the reload: %+v %v", failure, err)
+	}
+}
+
+// Only a command run checks arguments; a plain action run refuses them outright.
+func TestPlainActionRunRefusesArguments(t *testing.T) {
+	dir := t.TempDir()
+	installCLIFixture(t, dir)
+	second := startCLIInstance(t, dir)
+	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
+	defer cancel()
+	_, failure, err := second.manager.Run(ctx, cliFixture, api.Invocation{Ref: api.ActionRef{ID: "greet"},
+		Launch: api.LaunchContext{Arguments: map[string]string{"name": "x"}}})
+	if err != nil || failure == nil || !strings.Contains(failure.Message, "only a command takes arguments") {
+		t.Fatalf("plain run with arguments: %+v %v", failure, err)
 	}
 }
