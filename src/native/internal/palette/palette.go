@@ -1,6 +1,7 @@
 package palette
 
 import (
+	"strings"
 	"sync/atomic"
 
 	"github.com/egoist/mygo/ui"
@@ -244,7 +245,7 @@ func (p *Palette) clearQuery() {
 
 // queryTypedByHuman reports whether the search field holds text the human typed or edited since the host last set it.
 func (p *Palette) queryTypedByHuman() bool {
-	return p.query.typed()
+	return strings.TrimSpace(p.queryText()) != "" && p.query.typed()
 }
 
 // Choose moves the cursor to row i, clamped to the rows that exist.

@@ -31,8 +31,7 @@ func (p *Palette) onSearchKey(k ui.TextKey) bool {
 		return true
 	}
 	if k.Key == ui.KeyDown || k.Key == ui.KeyUp {
-		handled, _ := p.arrowOnArrival(k.Key, k.Text())
-		return handled
+		return p.arrowOnArrival(k.Key, k.Text())
 	}
 	if !p.searchSpanIsCurrent() {
 		return false
@@ -54,16 +53,12 @@ func (p *Palette) onSearchKey(k ui.TextKey) bool {
 // arrowOnArrival moves the choice for ArrowUp or ArrowDown as the key arrives, whatever the field holds. Enter acts on
 // arrival too, so an arrow left for the next frame would run after an Enter pressed behind it: when a host replaced the
 // query (a form leaving a field edit), the field keeps its old text until a frame, and Down, Down, Down, Enter would
-// open the row after the second Down. The field is synced only when its text is the palette's query, so text typed
-// ahead of the frame is not overwritten.
-func (p *Palette) arrowOnArrival(key ui.Key, fieldText string) (handled, syncField bool) {
+// open the row after the second Down.
+func (p *Palette) arrowOnArrival(key ui.Key, fieldText string) bool {
 	if fieldText == p.queryText() && !p.actionsOpen && !p.admitPresentedChoice() {
-		return true, true
+		return true
 	}
-	if !p.stepWithArrow(key) {
-		return false, false
-	}
-	return true, fieldText == p.queryText()
+	return p.stepWithArrow(key)
 }
 
 // stepWithArrow moves the choice for ArrowUp or ArrowDown as the key arrives. Enter acts as it arrives too, so keys

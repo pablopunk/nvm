@@ -25,6 +25,7 @@ type macAppProcessRecord struct {
 	Started    string `json:"started"`
 	App        string `json:"app"`
 	BundleID   string `json:"bundleId"`
+	BundleFile string `json:"bundleFile"`
 }
 
 // Running lists every running app instance the helper can attribute to a bundle, Nevermind's own left out.
@@ -92,8 +93,8 @@ func (s selfIdentity) owns(process platform.AppProcess) bool {
 	return process.PID == s.pid || (s.bundle != "" && strings.EqualFold(process.AppPath, s.bundle))
 }
 
-// parseMacAppProcesses reads the helper's list. It leaves out an instance missing an identity field and every
-// instance of Nevermind.
+// parseMacAppProcesses reads the helper's list, with each bundle's identity on disk as the helper captured it with the
+// instance. It leaves out an instance missing any identity field and every instance of Nevermind.
 func parseMacAppProcesses(stdout []byte, self selfIdentity) ([]platform.AppProcess, error) {
 	var records []macAppProcessRecord
 	if err := json.Unmarshal(stdout, &records); err != nil {
@@ -103,7 +104,7 @@ func parseMacAppProcesses(stdout []byte, self selfIdentity) ([]platform.AppProce
 	for _, record := range records {
 		process := platform.AppProcess{
 			PID: record.PID, Executable: record.Executable, Started: record.Started,
-			AppPath: record.App, BundleID: record.BundleID, BundleFile: bundleFileIdentity(record.App),
+			AppPath: record.App, BundleID: record.BundleID, BundleFile: record.BundleFile,
 		}
 		if process.Complete() && !self.owns(process) {
 			out = append(out, process)

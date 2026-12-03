@@ -1,7 +1,6 @@
 package palette
 
 import (
-	"strings"
 	"unicode/utf8"
 
 	"github.com/egoist/mygo/ui"
@@ -33,9 +32,12 @@ func (q *queryState) write(text string, tainted bool) {
 	q.hostTainted = tainted
 }
 
-// noteFieldState clears the taint once the field is empty, whoever emptied it.
+// noteFieldState clears the taint once the field is seen empty, whoever emptied it, and discards the field's undo
+// history with it: an undo must not bring host text back as the human's. MyGo reports no buffer commit to hook, so the
+// palette samples the field each frame; a clear and a retype between two frames stay tainted, which fails closed.
 func (q *queryState) noteFieldState() {
-	if q.buffer.Len() == 0 {
+	if q.hostTainted && q.buffer.Len() == 0 {
+		q.buffer.SetSelecting("", 0, 0)
 		q.hostTainted = false
 	}
 }
@@ -43,5 +45,5 @@ func (q *queryState) noteFieldState() {
 // typed reports whether the field holds text only the human put there: it has text, and no host text since it was
 // last empty.
 func (q *queryState) typed() bool {
-	return !q.hostTainted && strings.TrimSpace(q.text()) != ""
+	return !q.hostTainted && q.text() != ""
 }
