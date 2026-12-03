@@ -182,3 +182,67 @@ func TestStderrRingKeepsTheTail(t *testing.T) {
 		t.Fatalf("Tail = %q, want defg", got)
 	}
 }
+
+// TestBoundClientCountsCarriageReturnsAndCapsErrorStreams: carriage returns count toward an event, and an error
+// response labelled as an event stream is capped as a whole body, since a client reads it to its end.
+func TestBoundClientCountsCarriageReturnsAndCapsErrorStreams(t *testing.T) {
+	crPadded := "data: x" + strings.Repeat("\r", MaxToolServerEventBytes) + "\n\n"
+	crlfEvents := strings.Repeat("data: "+strings.Repeat("c", 1024)+"\r\n\r\n", 5000)
+	errorStream := strings.Repeat("data: e\n\n", (MaxToolServerBodyBytes/9)+10)
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "text/event-stream")
+		switch r.URL.Query().Get("kind") {
+		case "cr":
+			_, _ = io.WriteString(w, crPadded)
+		case "crlf":
+			_, _ = io.WriteString(w, crlfEvents)
+		default:
+			w.WriteHeader(http.StatusInternalServerError)
+			_, _ = io.WriteString(w, errorStream)
+		}
+	}))
+	t.Cleanup(server.Close)
+	for kind, want := range map[string]error{"cr": ErrToolServerBodyTooLarge, "crlf": nil, "error": ErrToolServerBodyTooLarge} {
+		target := server.URL + "/mcp?kind=" + kind
+		err := sendToolServerRequest(boundTestClient(t, server, target), http.MethodGet, target, nil)
+		if !errors.Is(err, want) && !(want == nil && err == nil) {
+			t.Errorf("%s: %v, want %v", kind, err, want)
+		}
+	}
+}
+
+// TestBoundClientSendsTheCanonicalRequestAndAsksAdmission: a Host override is dropped, the query is sent in its
+// canonical order, and a refused admission stops the request before it leaves.
+func TestBoundClientSendsTheCanonicalRequestAndAsksAdmission(t *testing.T) {
+	seen := make(chan [2]string, 4)
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		seen <- [2]string{r.Host, r.URL.RawQuery}
+		w.WriteHeader(http.StatusNoContent)
+	}))
+	t.Cleanup(server.Close)
+	target, err := CanonicalToolServerTarget(server.URL + "/mcp?b=2&a=1")
+	if err != nil {
+		t.Fatal(err)
+	}
+	admitted := true
+	client := BindToolServerClient(server.Client().Transport, ToolServerBinding{Target: target, Admit: func() error {
+		if !admitted {
+			return ErrToolServerTargetMismatch
+		}
+		return nil
+	}})
+	req, _ := http.NewRequestWithContext(context.Background(), http.MethodGet, server.URL+"/mcp?b=2&a=1", nil)
+	req.Host = "evil.example"
+	resp, err := client.Do(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	_ = resp.Body.Close()
+	if got := <-seen; got[0] != strings.TrimPrefix(server.URL, "http://") || got[1] != "a=1&b=2" {
+		t.Fatalf("server saw host %q and query %q", got[0], got[1])
+	}
+	admitted = false
+	if err := sendToolServerRequest(client, http.MethodPost, server.URL+"/mcp?a=1&b=2", nil); !errors.Is(err, ErrToolServerTargetMismatch) {
+		t.Fatalf("refused admission = %v", err)
+	}
+}

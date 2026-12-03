@@ -17,24 +17,28 @@ const LocalProgramStderrBytes = 64 << 10
 var ErrProgramChanged = errors.New("the program changed since it was approved")
 
 // ProgramIdentity names one exact program file: its absolute path after symbolic links, its file identity and a
-// SHA-256 of its content. For a Windows .cmd or .bat shim, Interpreter names the command interpreter that runs it.
-// Replacing the file at the same path, even with one of the same size, changes the identity.
+// SHA-256 of its content, all read from one open handle. Interpreters is what runs the file when it is not a native
+// executable, in order: the interpreter of a #! script (for "#!/usr/bin/env X", env and then the resolved X), or the
+// command interpreter of a Windows .cmd or .bat shim. Replacing any of these files, even with one of the same size,
+// changes the identity.
 type ProgramIdentity struct {
-	Path        string           `json:"path"`
-	File        FileIdentity     `json:"file"`
-	SHA256      string           `json:"sha256"`
-	Interpreter *ProgramIdentity `json:"interpreter,omitempty"`
+	Path         string            `json:"path"`
+	File         FileIdentity      `json:"file"`
+	SHA256       string            `json:"sha256"`
+	Interpreters []ProgramIdentity `json:"interpreters,omitempty"`
 }
 
-// Same reports whether two identities name the same program file, and the same interpreter for a shim.
+// Same reports whether two identities name the same program file and the same interpreters.
 func (p ProgramIdentity) Same(other ProgramIdentity) bool {
-	if p.Path != other.Path || p.File != other.File || p.SHA256 != other.SHA256 {
+	if p.Path != other.Path || p.File != other.File || p.SHA256 != other.SHA256 || len(p.Interpreters) != len(other.Interpreters) {
 		return false
 	}
-	if p.Interpreter == nil || other.Interpreter == nil {
-		return p.Interpreter == nil && other.Interpreter == nil
+	for i := range p.Interpreters {
+		if !p.Interpreters[i].Same(other.Interpreters[i]) {
+			return false
+		}
 	}
-	return p.Interpreter.Same(*other.Interpreter)
+	return true
 }
 
 // LocalProgramSpec is one approved program start. Env holds the plan's own variables; the port adds only the user's
@@ -58,8 +62,11 @@ type LocalProgram interface {
 
 // LocalPrograms is the intent "start a configured local program with an explicit environment and talk over its
 // standard streams". Identify resolves a bare command on the user's login PATH, or an absolute path, and names the
-// program's identity. Start refuses with ErrProgramChanged when the file at the path no longer has the identity in
-// the spec, checked right before the program starts.
+// program's identity. Start opens the program, refuses with ErrProgramChanged when what it opened is not the approved
+// identity, and runs what it checked: on Linux a native executable runs from the checked handle itself; elsewhere,
+// and for scripts, the files are checked right before the start and again, with the started process's executable,
+// right after it, and a mismatch kills the process group. The remaining window is a swap and swap-back of a file
+// between those two checks. The plan's environment is passed only to a program that passed the check.
 type LocalPrograms interface {
 	Identify(ctx context.Context, command string) (ProgramIdentity, error)
 	Start(ctx context.Context, spec LocalProgramSpec) (LocalProgram, error)

@@ -4,6 +4,7 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+	"net/url"
 	"strings"
 )
 
@@ -23,10 +24,12 @@ var (
 )
 
 // ToolServerBinding is what one approved HTTP tool server may receive: its exact target and the headers lent to it,
-// such as a resolved credential.
+// such as a resolved credential. Admit, when set, runs before every request; an error stops the request before any
+// header is lent, which is how a retired server stops sending its credential.
 type ToolServerBinding struct {
 	Target  ToolServerTarget
 	Headers map[string]string
+	Admit   func() error
 }
 
 // ToolServerHTTP is the intent "talk to one approved tool server over HTTP". It is separate from HTTP (the backend)
@@ -62,7 +65,17 @@ func (t boundToolServerTransport) RoundTrip(req *http.Request) (*http.Response, 
 		closeRequestBody(req)
 		return nil, fmt.Errorf("%w: %s", ErrToolServerTargetMismatch, req.Method)
 	}
-	lent := req.Clone(req.Context())
+	if t.binding.Admit != nil {
+		if err := t.binding.Admit(); err != nil {
+			closeRequestBody(req)
+			return nil, err
+		}
+	}
+	lent, err := canonicalToolServerRequest(req, t.binding.Target)
+	if err != nil {
+		closeRequestBody(req)
+		return nil, err
+	}
 	for name, value := range t.binding.Headers {
 		lent.Header.Set(name, value)
 	}
@@ -80,8 +93,24 @@ func closeRequestBody(req *http.Request) {
 	}
 }
 
+// canonicalToolServerRequest is req sent to exactly the validated target: its canonical URL, and the Host header that
+// URL implies rather than any override.
+func canonicalToolServerRequest(req *http.Request, target ToolServerTarget) (*http.Request, error) {
+	canonical, err := url.Parse(target.URL)
+	if err != nil {
+		return nil, err
+	}
+	lent := req.Clone(req.Context())
+	lent.URL = canonical
+	lent.Host = ""
+	return lent, nil
+}
+
+// capToolServerBody caps each event of a successful event stream, and the whole body of anything else, including an
+// error response labelled as a stream, which a client reads to its end.
 func capToolServerBody(resp *http.Response) *cappedBody {
-	if strings.HasPrefix(strings.ToLower(resp.Header.Get("Content-Type")), "text/event-stream") {
+	successful := resp.StatusCode >= 200 && resp.StatusCode < 300
+	if successful && strings.HasPrefix(strings.ToLower(resp.Header.Get("Content-Type")), "text/event-stream") {
 		return &cappedBody{body: resp.Body, limit: MaxToolServerEventBytes, perEvent: true}
 	}
 	return &cappedBody{body: resp.Body, limit: MaxToolServerBodyBytes}

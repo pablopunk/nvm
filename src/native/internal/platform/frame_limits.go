@@ -8,42 +8,40 @@ import (
 // ErrFrameTooLarge is returned by a line-framed reader when one line outgrows its limit.
 var ErrFrameTooLarge = errors.New("message frame is too large")
 
-// frameCounter counts the bytes of the current frame and fails as soon as it outgrows limit, so a decoder never
-// receives more than limit bytes of one frame. A frame ends at a newline (lines), at a blank line (server-sent
-// events), or never (a whole body).
+// frameCounter counts every byte of the current frame, carriage returns included, and fails as soon as it outgrows
+// limit, so a decoder never receives more than limit bytes of one frame. A frame ends at a newline (lines), at a blank
+// line (server-sent events, where a line of only a carriage return is blank too), or never (a whole body).
 type frameCounter struct {
-	limit       int
-	count       int
-	perLine     bool
-	perEvent    bool
-	lastNewline bool
+	limit      int
+	count      int
+	perLine    bool
+	perEvent   bool
+	lineLength int
 }
 
 // admit returns how many leading bytes of chunk fit, and whether the frame overflowed inside chunk.
 func (c *frameCounter) admit(chunk []byte) (int, bool) {
 	for i, b := range chunk {
-		if b == '\r' {
+		if b == '\n' && (c.perLine || (c.perEvent && c.lineLength == 0)) {
+			c.count, c.lineLength = 0, 0
 			continue
-		}
-		if b == '\n' {
-			if c.perLine || (c.perEvent && c.lastNewline) {
-				c.count = 0
-				c.lastNewline = false
-				continue
-			}
-			c.lastNewline = true
-		} else {
-			c.lastNewline = false
 		}
 		c.count++
 		if c.count > c.limit {
 			return i, true
 		}
+		switch b {
+		case '\n':
+			c.lineLength = 0
+		case '\r':
+		default:
+			c.lineLength++
+		}
 	}
 	return len(chunk), false
 }
 
-// cappedBody is an HTTP response body whose whole content, or each event when perEvent is set, is capped.
+// cappedBody is an HTTP response body whose whole content, or each event of a successful stream, is capped.
 type cappedBody struct {
 	body     io.ReadCloser
 	limit    int

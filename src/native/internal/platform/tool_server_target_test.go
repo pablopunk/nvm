@@ -90,7 +90,7 @@ func TestToolServerTargetMatchesOnlyTheExactTarget(t *testing.T) {
 func TestAddressClassOfSortsLoopbackPrivateAndPublic(t *testing.T) {
 	cases := map[string]AddressClass{
 		"127.0.0.1": AddressLoopback, "::1": AddressLoopback, "::ffff:127.0.0.1": AddressLoopback,
-		"10.1.2.3": AddressPrivate, "169.254.169.254": AddressPrivate, "fd00::1": AddressPrivate,
+		"10.1.2.3": AddressPrivate, "169.254.169.254": AddressPrivate, "fd00::1": AddressPrivate, "64:ff9b:1::a00:1": AddressPrivate,
 		"93.184.216.34": AddressPublic, "2606:4700::1111": AddressPublic,
 	}
 	for text, want := range cases {
