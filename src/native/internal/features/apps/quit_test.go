@@ -144,16 +144,16 @@ func TestQuitNeverKillsAProcessThatStays(t *testing.T) {
 	}
 }
 
-// On Linux an app's Quit, which nobody confirms, sends SIGTERM to the processes running its desktop entry's program and
-// never SIGKILL, even to those that ignore SIGTERM.
+// On Linux an app's Quit, which nobody confirms, sends SIGTERM to the processes in the app's launch unit and never
+// SIGKILL, even to those that ignore SIGTERM.
 func TestLinuxQuitAppSendsNoKill(t *testing.T) {
-	procs := newStubbornProcesses(platform.Process{PID: 10, Name: "editor", Executable: editorProgram})
+	procs := newStubbornProcesses(platform.Process{PID: 10, Name: "editor", Unit: editorUnit})
 	procs.ignore[10] = true
 	quitter := &Quitter{Processes: procs, Self: 999, Grace: time.Second, Poll: 250 * time.Millisecond}
-	services := linuxEntryServices(t, quitter, "Exec="+editorProgram+" %F")
+	services := linuxEntryServices(t, quitter, "Exec=editor %F")
 	out := quitOnTheFakeClock(t, quitter, func(*Quitter) (QuitOutcome, error) {
-		procs.add(platform.Process{PID: 11, Name: "editor", Executable: editorProgram})
-		return services.QuitApp(App{Name: "Editor", Path: "/usr/share/applications/editor.desktop"})
+		procs.add(platform.Process{PID: 11, Name: "editor", Unit: editorUnit})
+		return services.QuitApp(App{Name: "Editor", Path: editorEntry})
 	})
 	if out.Killed != 0 {
 		t.Fatalf("outcome = %+v, want no kill", out)

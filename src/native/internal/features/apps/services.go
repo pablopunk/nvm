@@ -171,7 +171,7 @@ func (s *Services) isRunningApp(appPath string) (bool, error) {
 // requestQuit sends SIGTERM to the app's attributed processes, without waiting, which is what an uninstall asks of a
 // running app.
 func (s *Services) requestQuit(appPath string) error {
-	match, err := s.appProcesses(App{Path: appPath})
+	match, err := s.attributedQuitProcesses(App{Path: appPath})
 	if err != nil {
 		return err
 	}

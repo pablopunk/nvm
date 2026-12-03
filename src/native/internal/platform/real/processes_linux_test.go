@@ -55,3 +55,17 @@ func writeProcEntry(t *testing.T, root, name, comm, statm string) {
 		t.Fatal(err)
 	}
 }
+
+// A process's unit is the last scope or service of its control group, from the unified or the systemd hierarchy.
+func TestTheUnitOfAProcessComesFromItsControlGroup(t *testing.T) {
+	for groups, want := range map[string]string{
+		"0::/user.slice/user-1000.slice/user@1000.service/app.slice/app-gnome-org.gnome.TextEditor-4242.scope\n":             "app-gnome-org.gnome.TextEditor-4242.scope",
+		"12:cpu:/user.slice\n1:name=systemd:/user.slice/user@1000.service/app.slice/app-flatpak-org.example.App@7.service\n": "app-flatpak-org.example.App@7.service",
+		"0::/user.slice/user-1000.slice/session-2.scope/extra\n":                                                             "",
+		"0::/\n": "",
+	} {
+		if got := unitOfControlGroups(groups); got != want {
+			t.Errorf("unit of %q = %q, want %q", groups, got, want)
+		}
+	}
+}

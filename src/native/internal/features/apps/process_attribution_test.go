@@ -10,20 +10,31 @@ import (
 	"github.com/pablopunk/nvm/native/internal/platform/fake"
 )
 
-// editorProgram is the program file of the editor app the Linux quit tests install.
-const editorProgram = "/opt/editor/bin/editor"
+// The editor app the Linux quit tests install: its desktop entry, and the unit a GNOME launch puts it in.
+const (
+	editorEntry = "/usr/share/applications/org.example.editor-app.desktop"
+	editorUnit  = `app-gnome-org.example.editor\x2dapp-4242.scope`
+	// otherUnit is the launch unit of another app, and sessionUnit the login session a terminal's processes run in.
+	otherUnit   = "app-gnome-org.example.Builder-77.scope"
+	sessionUnit = "session-2.scope"
+)
 
-// linuxEntryServices are Linux app services over an installed editor: its program file and a desktop entry whose Exec
-// line is exec.
+// linuxEntryServices are Linux app services over an installed editor: a desktop entry whose Exec line is exec, and the
+// shared Java runtime with a symlink to it, which Exec lines may name.
 func linuxEntryServices(t *testing.T, quitter *Quitter, exec string) *Services {
 	t.Helper()
 	files := fake.NewFS()
-	for _, dir := range []string{"/usr/share/applications", "/opt/editor/bin"} {
+	for _, dir := range []string{"/usr/share/applications", "/usr/lib/jvm/bin", "/opt/editor/bin", "/usr/bin"} {
 		if err := files.MkdirAll(dir, 0o755); err != nil {
 			t.Fatal(err)
 		}
 	}
-	if err := files.WriteFile(editorProgram, []byte("program"), 0o755); err != nil {
+	for _, program := range []string{"/usr/lib/jvm/bin/java", "/usr/bin/editor"} {
+		if err := files.WriteFile(program, []byte("program"), 0o755); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := files.Symlink("/usr/lib/jvm/bin/java", "/opt/editor/bin/editor-runtime"); err != nil {
 		t.Fatal(err)
 	}
 	entry := "[Desktop Entry]\nType=Application\nName=Editor\n" + exec + "\n"
@@ -33,18 +44,24 @@ func linuxEntryServices(t *testing.T, quitter *Quitter, exec string) *Services {
 	return &Services{ports: platform.Ports{FS: files}, platform: "linux", Quitter: quitter}
 }
 
-const editorEntry = "/usr/share/applications/editor.desktop"
-
-// Two processes are named java; only one runs the editor's own program. Quit signals that one and leaves the other,
-// such as a build or a server of the same user, alone.
-func TestLinuxQuitSignalsOnlyTheJavaProcessThatRunsTheAppsProgram(t *testing.T) {
-	procs := fake.NewProcesses(
-		platform.Process{PID: 20, Name: "java", Executable: editorProgram},
-		platform.Process{PID: 21, Name: "java", Executable: "/usr/lib/jvm/java-21/bin/java"},
-	)
+// quitEditor quits the editor over a process table of processes, on a quitter whose processes exit at SIGTERM.
+func quitEditor(t *testing.T, exec string, processes ...platform.Process) (*fake.Processes, QuitOutcome, error) {
+	t.Helper()
+	procs := fake.NewProcesses(processes...)
 	quitter := &Quitter{Processes: procs, Clock: fake.NewClock(), Self: 999, Grace: time.Second, Poll: 250 * time.Millisecond}
-	services := linuxEntryServices(t, quitter, "Exec="+editorProgram+" %F")
-	out, err := services.QuitApp(App{Name: "Editor", Path: editorEntry})
+	out, err := linuxEntryServices(t, quitter, exec).QuitApp(App{Name: "Editor", Path: editorEntry})
+	return procs, out, err
+}
+
+// Three JVMs of the user: the editor's, in its launch unit; a build, in another app's unit; and a server started from a
+// terminal. Quit signals only the editor's, though all three run the same java, and the entry starts it through a
+// symlink to that java.
+func TestLinuxQuitSignalsOnlyTheJavaProcessInTheAppsLaunchUnit(t *testing.T) {
+	procs, out, err := quitEditor(t, "Exec=/opt/editor/bin/editor-runtime -jar /opt/editor/editor.jar",
+		platform.Process{PID: 20, Name: "java", Unit: editorUnit},
+		platform.Process{PID: 21, Name: "java", Unit: otherUnit},
+		platform.Process{PID: 22, Name: "java", Unit: sessionUnit},
+	)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -56,36 +73,69 @@ func TestLinuxQuitSignalsOnlyTheJavaProcessThatRunsTheAppsProgram(t *testing.T) 
 	}
 }
 
-// An entry that starts a shared program, such as java -jar, names no process of its own: Quit refuses and signals
-// nothing, rather than every java process of the user.
-func TestLinuxQuitRefusesAnAppThatRunsUnderASharedProgram(t *testing.T) {
-	for _, exec := range []string{"Exec=java -jar /opt/editor/editor.jar", "Exec=env EDITOR_HOME=/opt/editor python3 -m editor", "Exec=sh -c editor"} {
-		procs := fake.NewProcesses(
-			platform.Process{PID: 20, Name: "java", Executable: "/usr/lib/jvm/java-21/bin/java"},
-			platform.Process{PID: 21, Name: "python3", Executable: "/usr/bin/python3.12"},
-			platform.Process{PID: 22, Name: "sh", Executable: "/usr/bin/dash"},
-		)
-		quitter := &Quitter{Processes: procs, Clock: fake.NewClock(), Self: 999}
-		services := linuxEntryServices(t, quitter, exec)
-		if _, err := services.QuitApp(App{Name: "Editor", Path: editorEntry}); !errors.Is(err, ErrUnattributableApp) {
-			t.Fatalf("%s: err = %v, want ErrUnattributableApp", exec, err)
-		}
-		if len(procs.Signals()) != 0 {
-			t.Fatalf("%s: signals = %+v, want none", exec, procs.Signals())
+// An entry's Exec line is never evidence. A process outside the launch unit that the line seems to name, java through a
+// symlink, a program found through an env PATH, or java itself, is left alone, and the quit is refused, not guessed.
+func TestLinuxQuitRefusesAProcessTheExecLineSeemsToName(t *testing.T) {
+	for _, c := range []struct {
+		exec    string
+		process platform.Process
+	}{
+		{"Exec=/opt/editor/bin/editor-runtime -jar /opt/editor/editor.jar", platform.Process{PID: 30, Name: "editor-runtime", Unit: sessionUnit}},
+		{"Exec=env PATH=/opt/editor/bin editor", platform.Process{PID: 31, Name: "editor", Unit: sessionUnit}},
+		{"Exec=java -jar /opt/editor/editor.jar", platform.Process{PID: 32, Name: "java", Unit: otherUnit}},
+		{"Exec=editor", platform.Process{PID: 33, Name: "editor"}},
+	} {
+		procs, _, err := quitEditor(t, c.exec, c.process)
+		if !errors.Is(err, ErrUnattributableApp) || len(procs.Signals()) != 0 {
+			t.Fatalf("%s: err = %v, signals = %+v; want a refusal and no signal", c.exec, err, procs.Signals())
 		}
 	}
 }
 
-// A process that only took the app's name, or whose program cannot be read, is not the app's.
-func TestLinuxQuitDoesNotTrustAProcessName(t *testing.T) {
-	procs := fake.NewProcesses(
-		platform.Process{PID: 30, Name: "editor", Executable: "/home/user/bin/fake-editor"},
-		platform.Process{PID: 31, Name: "editor"},
-	)
-	quitter := &Quitter{Processes: procs, Clock: fake.NewClock(), Self: 999}
-	services := linuxEntryServices(t, quitter, "Exec="+editorProgram)
-	out, err := services.QuitApp(App{Name: "Editor", Path: editorEntry})
+// An app with no process anywhere is not running: nothing is refused or signalled.
+func TestLinuxQuitOfAnAppThatIsNotRunningSignalsNothing(t *testing.T) {
+	procs, out, err := quitEditor(t, "Exec=editor", platform.Process{PID: 40, Name: "builder", Unit: otherUnit})
 	if err != nil || out.Found != 0 || len(procs.Signals()) != 0 {
 		t.Fatalf("outcome = %+v, err = %v, signals = %+v", out, err, procs.Signals())
+	}
+}
+
+// The unit must be the one a launch makes for exactly this desktop ID: the ID as a launcher, another ID that starts
+// the same, an unescaped dash, or a unit of another shape attributes nothing.
+func TestALaunchUnitNamesExactlyOneDesktopID(t *testing.T) {
+	id := escapeUnitName("org.example.editor-app")
+	for unit, want := range map[string]bool{
+		`app-gnome-org.example.editor\x2dapp-4242.scope`:   true,
+		`app-org.example.editor\x2dapp-4242.scope`:         true,
+		`app-flatpak-org.example.editor\x2dapp@3.service`:  true,
+		`app-org.example.editor\x2dapp.service`:            true,
+		`app-org.example.editor\x2dapp-other-4242.scope`:   false,
+		`app-org.example.editor\x2dapp\x2dbeta-4242.scope`: false,
+		"app-gnome-org.example.editor-app-4242.scope":      false,
+		`app-gnome-org.example.editor\x2dapp.scope`:        false,
+		`session-org.example.editor\x2dapp-4242.scope`:     false,
+		`app-gnome-org.example.editor\x2dapp-4242.slice`:   false,
+		"": false,
+	} {
+		if got := unitLaunchedDesktopID(unit, id); got != want {
+			t.Errorf("unit %q for %q = %v, want %v", unit, id, got, want)
+		}
+	}
+}
+
+// A desktop file ID is the entry's path below its applications folder, with slashes as dashes.
+func TestTheDesktopFileIDOfAnEntry(t *testing.T) {
+	for entry, want := range map[string]string{
+		"/usr/share/applications/org.gnome.TextEditor.desktop":       "org.gnome.TextEditor",
+		"/home/u/.local/share/applications/kde/org.kde.kate.desktop": "kde-org.kde.kate",
+		"/opt/editor/editor.desktop":                                 "",
+		"/usr/share/applications/editor":                             "",
+	} {
+		if got := desktopFileID(entry); got != want {
+			t.Errorf("ID of %s = %q, want %q", entry, got, want)
+		}
+	}
+	if got, want := escapeUnitName(".hidden-app"), `\x2ehidden\x2dapp`; got != want {
+		t.Errorf("escaped = %q, want %q", got, want)
 	}
 }

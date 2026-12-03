@@ -78,12 +78,12 @@ func (s *Services) RunningApps(list []App) ([]App, error) {
 
 // QuitApp asks app to quit and waits the grace period for it to go. On macOS the app itself is asked, as 1.x did; a
 // save prompt stays with the app. Elsewhere only the processes attributed to the app are signalled (see appProcesses),
-// and an app whose processes cannot be told apart is refused with ErrUnattributableApp.
+// and an app that runs without that attribution is refused with ErrUnattributableApp.
 func (s *Services) QuitApp(app App) (QuitOutcome, error) {
 	if s.platform == "darwin" {
 		return s.quitMacApp(app)
 	}
-	match, err := s.appProcesses(app)
+	match, err := s.attributedQuitProcesses(app)
 	if err != nil {
 		return QuitOutcome{}, err
 	}

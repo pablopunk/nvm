@@ -89,15 +89,32 @@ func readProcessEntry(dir string, pid, uid int, pageKB int64) (platform.Process,
 	if err != nil {
 		return platform.Process{}, false
 	}
-	return platform.Process{PID: pid, Name: strings.TrimSpace(string(comm)), Executable: processExecutable(dir), ResidentKB: pages * pageKB}, true
+	return platform.Process{PID: pid, Name: strings.TrimSpace(string(comm)), Unit: processUnit(dir), ResidentKB: pages * pageKB}, true
 }
 
-// processExecutable is the program file the process runs, as the kernel resolved it, or "" when it cannot be read. A
-// file replaced or removed since the process started is not the program it runs, so it reads as "".
-func processExecutable(dir string) string {
-	target, err := os.Readlink(filepath.Join(dir, "exe"))
-	if err != nil || strings.HasSuffix(target, " (deleted)") {
+// processUnit is the systemd unit of the process: the last component of its control group path, from the unified
+// hierarchy or the systemd one, when it is a scope or a service. It is "" when the file cannot be read or the process
+// runs in no such unit.
+func processUnit(dir string) string {
+	data, err := os.ReadFile(filepath.Join(dir, "cgroup"))
+	if err != nil {
 		return ""
 	}
-	return target
+	return unitOfControlGroups(string(data))
+}
+
+// unitOfControlGroups reads the unit from /proc/<pid>/cgroup lines such as "0::/user.slice/.../app-x-1.scope" or
+// "1:name=systemd:/user.slice/.../app-x-1.scope".
+func unitOfControlGroups(groups string) string {
+	for _, line := range strings.Split(groups, "\n") {
+		parts := strings.SplitN(line, ":", 3)
+		if len(parts) != 3 || (parts[1] != "" && parts[1] != "name=systemd") {
+			continue
+		}
+		unit := parts[2][strings.LastIndex(parts[2], "/")+1:]
+		if strings.HasSuffix(unit, ".scope") || strings.HasSuffix(unit, ".service") {
+			return unit
+		}
+	}
+	return ""
 }

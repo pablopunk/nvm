@@ -17,9 +17,10 @@ type Process struct {
 	// Name is the executable's short name, as the OS reports it. The process can change it, so it never proves which
 	// app a process belongs to.
 	Name string
-	// Executable is the absolute path of the program file the process runs, with every link resolved, or "" where the
-	// OS does not say.
-	Executable string
+	// Unit is the systemd unit the process runs in, such as app-gnome-org.gnome.TextEditor-4242.scope, read from its
+	// control group, or "" where the OS does not say. A desktop that launches an app puts the app's whole process tree
+	// in a unit named for its desktop entry, so the unit, unlike the name, says which app a process belongs to.
+	Unit string
 	// ResidentKB is the memory the process holds in RAM, in kilobytes.
 	ResidentKB int64
 }
