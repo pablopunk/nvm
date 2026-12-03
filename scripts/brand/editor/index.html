@@ -1,0 +1,79 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Dotted icon editor</title>
+    <link rel="icon" href="data:," />
+    <link rel="stylesheet" href="/editor/editor.css" />
+    <script type="module" src="/editor/editor.mjs"></script>
+  </head>
+  <body>
+    <header>
+      <select id="icons" aria-label="Icon"></select>
+      <input id="name" aria-label="Icon name" />
+      <button type="button" id="new">New</button>
+      <button type="button" id="duplicate">Duplicate</button>
+      <button type="button" id="delete">Delete</button>
+      <span class="spacer"></span>
+      <button type="button" id="import">Import…</button>
+      <button type="button" id="copy-svg">Copy SVG</button>
+      <button type="button" id="save-svg">SVG</button>
+      <button type="button" id="save-png">PNG 1024</button>
+      <button type="button" id="save-json">JSON</button>
+      <input id="file" type="file" accept=".svg,.png,.webp,.json" hidden />
+    </header>
+    <main>
+      <section id="editor" aria-label="Editor">
+        <div class="bar">
+          <button type="button" data-tool="draw" title="Draw (B)">Draw</button>
+          <button type="button" data-tool="erase" title="Erase (E)">Erase</button>
+          <button type="button" data-tool="select" title="Select (V)">Select</button>
+          <button type="button" id="undo" title="Undo (Ctrl/⌘ Z)">Undo</button>
+          <button type="button" id="redo" title="Redo (Shift Ctrl/⌘ Z)">Redo</button>
+          <button type="button" id="center">Center</button>
+          <button type="button" id="fit">Fit</button>
+          <button type="button" id="clear">Clear</button>
+        </div>
+        <svg id="canvas" aria-label="Dot canvas"></svg>
+        <p id="stats" role="status"></p>
+        <div class="controls">
+          <label>Dot size <output></output><input id="dot" type="range" min="0.4" max="8" step="0.1" /></label>
+          <label>Pitch <output></output><input id="pitch" type="range" min="1" max="8" step="0.1" /></label>
+          <label>Slant <output></output><input id="slant" type="range" min="-4" max="4" step="0.1" /></label>
+          <label>Grid x <output></output><input id="gridx" type="range" min="0" max="32" step="0.05" /></label>
+          <label>Grid y <output></output><input id="gridy" type="range" min="0" max="32" step="0.05" /></label>
+          <label>Box <output></output><input id="box" type="range" min="8" max="64" step="1" /></label>
+          <label class="check"><input id="snap" type="checkbox" /> Snap to grid</label>
+          <label class="check"><input id="mirror" type="checkbox" /> Mirror left and right</label>
+          <label class="check"><input id="reflow" type="checkbox" /> Move dots with the grid</label>
+        </div>
+        <p class="hint">
+          Drag to draw, right-drag to erase. Select: drag to move, drag empty space to pick several, arrows nudge,
+          [ and ] resize, Delete removes. Importing an SVG or image turns its shape into dots on this grid.
+        </p>
+      </section>
+      <section id="previews" aria-label="Previews">
+        <div class="bar">
+          <label>Color <input id="color" type="color" /></label>
+          <label>Background
+            <select id="background">
+              <option value="espresso">Espresso</option>
+              <option value="amber">Warm glow</option>
+              <option value="black">Black</option>
+              <option value="white">White</option>
+            </select>
+          </label>
+        </div>
+        <h2>Styles</h2>
+        <div id="styles" class="stage"></div>
+        <h2>Sizes</h2>
+        <div id="sizes" class="stage"></div>
+        <h2>In place</h2>
+        <div id="scenes"></div>
+        <h2>Pixels</h2>
+        <div id="pixels" class="stage"></div>
+      </section>
+    </main>
+  </body>
+</html>
