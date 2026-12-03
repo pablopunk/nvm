@@ -58,7 +58,7 @@ func serverRows() []api.Item {
 		serverRow("fixture", "nvm-mcp-fixture", "Ready", api.ToneSuccess, "3 tools", api.Run("tools", "Show Tools", nil)),
 		serverRow("memory", "npx", "Idle", api.ToneMuted, "", api.Run("tools", "Show Tools", nil)),
 		serverRow("broken", "broken-server", "Failed", api.ToneDanger, "", api.Run("test", "Test", nil)),
-		serverRow("github", "npx", "Needs credential", api.ToneWarning, "", api.SetToolServerCredential("Set Credential token", "github", "secret", "token")),
+		serverRow("github", "npx", "Needs credential", api.ToneWarning, "", api.SetToolServerCredential("Set Credential token", "github", "fixture-plan", "secret", "token")),
 		serverRow("linear", "mcp.linear.app", "Needs approval", api.ToneWarning, "", api.WithConfirmation(api.Run("approve", "Approve Endpoint", nil), api.Confirmation{
 			Title: "Approve linear?", Message: "Connects to https://mcp.linear.app/mcp.", ConfirmLabel: "Approve",
 		})),
@@ -75,7 +75,7 @@ func serverRow(id, summary, status string, tone api.Tone, tools string, primary 
 		ID: id, Title: id, Subtitle: summary, Icon: "terminal", Accessories: accessories, Primary: &primary,
 		Actions: []api.Action{
 			api.Run("tools", "Show Tools", nil), api.Run("test", "Test", nil),
-			api.SetToolServerCredential("Set Credential token", id, "secret", "token"),
+			api.SetToolServerCredential("Set Credential token", id, "fixture-plan", "secret", "token"),
 			api.Run("grants", "Grants", nil),
 			api.Destructive(api.WithConfirmation(api.Run("revoke", "Remove", nil), api.Confirmation{
 				Title: "Remove " + id + "?", Message: "Its entry, stored credentials and grants are deleted.", ConfirmLabel: "Remove", Destructive: true,

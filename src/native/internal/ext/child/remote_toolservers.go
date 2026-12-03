@@ -21,36 +21,39 @@ func (t remoteToolServers) List() ([]api.ToolServer, error) {
 	return servers, err
 }
 
+func (t remoteToolServers) Refresh() ([]api.ToolServer, error) {
+	var servers []api.ToolServer
+	err := t.call(protocol.OpToolServersRefresh, nil, &servers)
+	return servers, err
+}
+
 func (t remoteToolServers) Tools(serverID string) ([]api.ToolServerTool, error) {
 	var tools []api.ToolServerTool
 	err := t.call(protocol.OpToolServersTools, protocol.ToolServerArgs{Server: serverID}, &tools)
 	return tools, err
 }
 
+func (t remoteToolServers) Test(serverID string) (int, error) {
+	var answer protocol.ToolServerTestAnswer
+	err := t.call(protocol.OpToolServersTest, protocol.ToolServerArgs{Server: serverID}, &answer)
+	return answer.Tools, err
+}
+
 func (t remoteToolServers) SetEnabled(serverID string, enabled bool) error {
 	return t.call(protocol.OpToolServersSetEnabled, protocol.ToolServerArgs{Server: serverID, Enabled: enabled}, nil)
 }
 
-func (t remoteToolServers) Approve(serverID string) error {
-	return t.call(protocol.OpToolServersApprove, protocol.ToolServerArgs{Server: serverID}, nil)
-}
-
-func (t remoteToolServers) Entry(serverID string) (string, error) {
-	var answer protocol.ToolServerEntryAnswer
-	err := t.call(protocol.OpToolServersEntry, protocol.ToolServerArgs{Server: serverID}, &answer)
-	return answer.Entry, err
-}
-
-func (t remoteToolServers) ReplaceEntry(serverID, entry string) error {
-	return t.call(protocol.OpToolServersReplaceEntry, protocol.ToolServerArgs{Server: serverID, Entry: entry}, nil)
+func (t remoteToolServers) Approve(serverID, plan string) error {
+	return t.call(protocol.OpToolServersApprove, protocol.ToolServerArgs{Server: serverID, Plan: plan}, nil)
 }
 
 func (t remoteToolServers) Remove(serverID string) error {
 	return t.call(protocol.OpToolServersRemove, protocol.ToolServerArgs{Server: serverID}, nil)
 }
 
-func (t remoteToolServers) UseExistingCredential(serverID, kind, name string) error {
-	return t.call(protocol.OpToolServersUseExisting, protocol.ToolServerArgs{Server: serverID, Kind: kind, Name: name}, nil)
+func (t remoteToolServers) UseExistingCredential(serverID, plan, kind, name string) error {
+	args := protocol.ToolServerArgs{Server: serverID, Plan: plan, Kind: kind, Name: name}
+	return t.call(protocol.OpToolServersUseExisting, args, nil)
 }
 
 func (t remoteToolServers) Grants(serverID string) ([]api.ToolServerGrant, error) {
@@ -69,9 +72,17 @@ func (t remoteToolServers) ImportSources() ([]api.ToolServerImportSource, error)
 	return sources, err
 }
 
-func (t remoteToolServers) PreviewImport(source, text string) (api.ToolServerImportPreview, error) {
+func (t remoteToolServers) PreviewImport(source string) (api.ToolServerImportPreview, error) {
+	return t.preview(protocol.OpToolServersPreviewImport, protocol.ToolServerImportArgs{Source: source})
+}
+
+func (t remoteToolServers) HeldImport(token string) (api.ToolServerImportPreview, error) {
+	return t.preview(protocol.OpToolServersHeldImport, protocol.ToolServerImportArgs{Token: token})
+}
+
+func (t remoteToolServers) preview(op string, args protocol.ToolServerImportArgs) (api.ToolServerImportPreview, error) {
 	var preview api.ToolServerImportPreview
-	err := t.call(protocol.OpToolServersPreviewImport, protocol.ToolServerImportArgs{Source: source, Text: text}, &preview)
+	err := t.call(op, args, &preview)
 	return preview, err
 }
 

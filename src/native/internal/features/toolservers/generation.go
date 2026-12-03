@@ -56,6 +56,10 @@ type generation struct {
 	nextCall      int
 	users         int
 	lastActive    time.Time
+	// secrets are the credential values this generation lends; server output is scrubbed of them before it leaves.
+	secrets []string
+	// startupTracked marks a generation retired while starting: quit waits until its startup has cleaned up.
+	startupTracked bool
 }
 
 func newGeneration(host *Host, prepared preparedStart) *generation {
@@ -64,6 +68,7 @@ func newGeneration(host *Host, prepared preparedStart) *generation {
 		timeout: prepared.server.Timeout, ready: make(chan struct{}), slots: make(chan struct{}, MaxCallsInFlight),
 		aborted:  make(chan struct{}),
 		inflight: map[int]context.CancelFunc{},
+		secrets:  prepared.secrets,
 	}
 }
 
@@ -175,6 +180,7 @@ func (g *generation) retireLocked() (teardown func()) {
 		}
 		if session != nil {
 			session.close()
+			waitForSessionEnd(session)
 		}
 	}
 }

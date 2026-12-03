@@ -31,6 +31,22 @@ func appWithToolServers(t *testing.T) (*App, *toolservers.Host) {
 	return p, host
 }
 
+// planOf is the plan fingerprint the list shows for a server, which the credential action carries.
+func planOf(t *testing.T, host *toolservers.Host, serverID string) string {
+	t.Helper()
+	overviews, err := host.Overview(context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, overview := range overviews {
+		if overview.ID == serverID && overview.Plan != nil {
+			return overview.Plan.Fingerprint()
+		}
+	}
+	t.Fatalf("no planned server %q", serverID)
+	return ""
+}
+
 func slotState(t *testing.T, host *toolservers.Host, serverID string) string {
 	t.Helper()
 	overviews, err := host.Overview(context.Background())
@@ -52,7 +68,8 @@ func slotState(t *testing.T, host *toolservers.Host, serverID string) string {
 func TestCredentialEntryIsMaskedAndStoresOnlyInTheKeychain(t *testing.T) {
 	p, host := appWithToolServers(t)
 	h := &credentialHost{popped: make(chan struct{})}
-	p.askToolServerCredential(h, "acme.toolservers", api.ToolServerCredential{Server: "github", Kind: api.ToolServerCredentialSecret, Name: "token"})
+	credential := api.ToolServerCredential{Server: "github", Kind: api.ToolServerCredentialSecret, Name: "token", Plan: planOf(t, host, "github")}
+	p.askToolServerCredential(h, "nevermind.mcp-servers", credential)
 	if len(h.pushed) != 1 {
 		t.Fatalf("pushed %d pages, toasts %v; want the credential page", len(h.pushed), h.toasts)
 	}
@@ -86,10 +103,22 @@ func TestCredentialEntryIsMaskedAndStoresOnlyInTheKeychain(t *testing.T) {
 }
 
 func TestCredentialEntryRefusesAReferenceTheServerDoesNotUse(t *testing.T) {
-	p, _ := appWithToolServers(t)
+	p, host := appWithToolServers(t)
 	h := &credentialHost{popped: make(chan struct{})}
-	p.askToolServerCredential(h, "acme.toolservers", api.ToolServerCredential{Server: "memory", Kind: api.ToolServerCredentialSecret, Name: "token"})
+	credential := api.ToolServerCredential{Server: "memory", Kind: api.ToolServerCredentialSecret, Name: "token", Plan: planOf(t, host, "memory")}
+	p.askToolServerCredential(h, "nevermind.mcp-servers", credential)
 	if len(h.pushed) != 0 || len(h.toasts) != 1 {
 		t.Fatalf("pushed %v, toasts %v; want a refusal and no prompt", h.pushed, h.toasts)
+	}
+}
+
+// TestCredentialEntryRefusesAPlanChangedSinceTheRowShowedIt: the prompt does not open for a program swapped in after
+// the list was painted.
+func TestCredentialEntryRefusesAPlanChangedSinceTheRowShowedIt(t *testing.T) {
+	p, _ := appWithToolServers(t)
+	h := &credentialHost{popped: make(chan struct{})}
+	p.askToolServerCredential(h, "nevermind.mcp-servers", api.ToolServerCredential{Server: "github", Kind: api.ToolServerCredentialSecret, Name: "token", Plan: "stale"})
+	if len(h.pushed) != 0 || len(h.toasts) != 1 || !strings.Contains(h.toasts[0], "changed") {
+		t.Fatalf("pushed %v, toasts %v; want the stale plan refused", h.pushed, h.toasts)
 	}
 }

@@ -18,11 +18,14 @@ var statusLabels = map[api.ToolServerStatus]api.Accessory{
 	api.ToolServerChanged:         {Text: "Changed since approval", Tone: api.ToneWarning},
 	api.ToolServerDisabled:        {Text: "Disabled", Tone: api.ToneMuted},
 	api.ToolServerUnavailable:     {Text: "Unavailable", Tone: api.ToneDanger},
+	api.ToolServerChecking:        {Text: "Checking", Tone: api.ToneMuted},
 }
 
-// serverListView is the list of servers, with add, paste and import in the action menu.
+// serverListView is the list of servers, with add, paste and import in the action menu. It paints the host's cached
+// rows at once and refreshes them in place after paint, so opening it never waits for programs to be resolved and
+// hashed.
 func serverListView(ctx api.Context) (api.View, error) {
-	items, err := listItems(ctx)
+	items, err := itemsOf(ctx, ctx.ToolServers().List)
 	if err != nil {
 		return api.View{}, err
 	}
@@ -32,14 +35,19 @@ func serverListView(ctx api.Context) (api.View, error) {
 	}
 	view := api.ListView(listTitle, items...)
 	view.Placeholder = "Search MCP Servers"
-	view.Refresh = &api.Refresh{Ref: &api.ActionRef{ID: refRefresh}}
+	view.Refresh = &api.Refresh{Ref: &api.ActionRef{ID: refRefresh}, Immediate: true}
 	view.Actions = setupActions(sources)
 	return view, nil
 }
 
-// listItems are one row per server, or the setup rows when there is none.
-func listItems(ctx api.Context) ([]api.Item, error) {
-	servers, err := ctx.ToolServers().List()
+// freshItems are the rows of a fresh overview.
+func freshItems(ctx api.Context) ([]api.Item, error) {
+	return itemsOf(ctx, ctx.ToolServers().Refresh)
+}
+
+// itemsOf are one row per server list lists, or the setup rows when there is none.
+func itemsOf(ctx api.Context, list func() ([]api.ToolServer, error)) ([]api.Item, error) {
+	servers, err := list()
 	if err != nil {
 		return nil, err
 	}

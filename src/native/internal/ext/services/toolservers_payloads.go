@@ -16,11 +16,23 @@ func listToolServers(ctx context.Context, host *toolservers.Host) ([]api.ToolSer
 	if err != nil {
 		return nil, err
 	}
+	return toolServersOf(overviews), nil
+}
+
+func cachedToolServers(host *toolservers.Host) ([]api.ToolServer, error) {
+	overviews, err := host.CachedOverview()
+	if err != nil {
+		return nil, err
+	}
+	return toolServersOf(overviews), nil
+}
+
+func toolServersOf(overviews []toolservers.ServerOverview) []api.ToolServer {
 	servers := make([]api.ToolServer, 0, len(overviews))
 	for _, overview := range overviews {
 		servers = append(servers, toolServerOf(overview))
 	}
-	return servers, nil
+	return servers
 }
 
 func toolServerOf(overview toolservers.ServerOverview) api.ToolServer {
@@ -31,6 +43,7 @@ func toolServerOf(overview toolservers.ServerOverview) api.ToolServer {
 	}
 	if overview.Plan != nil {
 		server.Program, server.Args = planProgram(*overview.Plan)
+		server.Plan = overview.Plan.Fingerprint()
 	}
 	for _, slot := range overview.Slots {
 		server.Credentials = append(server.Credentials, api.ToolServerSlot{
@@ -59,7 +72,7 @@ func sinkLabel(sink toolservers.Sink) string {
 }
 
 func serverTools(ctx context.Context, host *toolservers.Host, serverID string) ([]api.ToolServerTool, error) {
-	started, err := host.Start(ctx, serverID)
+	listed, err := host.ListTools(ctx, serverID)
 	if err != nil {
 		return nil, err
 	}
@@ -67,8 +80,8 @@ func serverTools(ctx context.Context, host *toolservers.Host, serverID string) (
 	for _, grant := range host.Grants(serverID) {
 		granted[grant.Tool]++
 	}
-	tools := make([]api.ToolServerTool, 0, len(started.Tools))
-	for _, tool := range started.Tools {
+	tools := make([]api.ToolServerTool, 0, len(listed))
+	for _, tool := range listed {
 		tools = append(tools, api.ToolServerTool{
 			Name: tool.Name, Title: tool.Title, Description: tool.Description, Annotations: annotationWords(tool.Annotations),
 			Unavailable: tool.Unavailable, Grants: granted[tool.Name],

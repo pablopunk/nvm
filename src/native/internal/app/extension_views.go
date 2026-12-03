@@ -139,6 +139,7 @@ func (p *App) extensionViewDeps(m *manager.Manager) extview.Deps {
 		RunUpdate:            p.runUpdateOp,
 		ShortcutAction:       p.runExtensionShortcutAction,
 		ToolServerCredential: p.askToolServerCredential,
+		ToolServerConfig:     p.openToolServerConfig,
 		SignIn:               p.signInFromRoot,
 		OpenPath:             func(path string) { _ = ports.Shell.OpenPath(path) },
 		RevealPath:           func(path string) { _ = ports.Shell.Reveal(path) },

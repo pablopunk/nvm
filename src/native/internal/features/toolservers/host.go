@@ -35,6 +35,8 @@ type Host struct {
 	known        map[string]knownTools
 	failures     map[string]string
 	previews     map[string]ImportPreview
+	teardowns    teardownTracker
+	overviews    map[string]cachedOverview
 }
 
 // NewHost returns a host with no running servers.
@@ -134,7 +136,8 @@ func (h *Host) Retire(serverID string) {
 }
 
 // RetireAll is shutdown: it first closes the shared admission gate, so no generation launches or sends another
-// request, then retires every generation, and refuses every later start.
+// request, then retires every generation, refuses every later start, and returns once every teardown still running
+// (its own, an idle sweep's, a retired startup's) has stopped its process.
 func (h *Host) RetireAll() {
 	h.mu.Lock()
 	h.shuttingDown = true
@@ -146,6 +149,7 @@ func (h *Host) RetireAll() {
 	for _, teardown := range teardowns {
 		teardown()
 	}
+	h.teardowns.wait(quitWait)
 }
 
 // RotateCredential publishes a new value for a credential and retires the running generation in one transition, so
@@ -169,5 +173,15 @@ func (h *Host) retireServerLocked(serverID string) func() {
 	if gen == nil {
 		return func() {}
 	}
-	return gen.retireLocked()
+	return h.retireGenerationLocked(gen)
+}
+
+// retireGenerationLocked retires gen and returns its teardown, counted as running until its process has stopped. A
+// generation still starting is also counted until its startup has cleaned up what it started.
+func (h *Host) retireGenerationLocked(gen *generation) func() {
+	if gen.state == generationStarting && !gen.startupTracked {
+		gen.startupTracked = true
+		h.teardowns.begin()
+	}
+	return h.teardowns.tracked(gen.retireLocked())
 }

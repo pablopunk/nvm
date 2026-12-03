@@ -118,20 +118,33 @@ func (f *ConfigFile) serverEntries() (map[string]json.RawMessage, error) {
 // Update applies change to the servers on disk and writes the result with mode 0600. It never writes over an
 // invalid file, and it reports ErrConfigConflict when the file changed or the link was retargeted while saving.
 func (f *ConfigFile) Update(change func(*ConfigEditor) error) error {
+	_, err := f.UpdateCommitted(change)
+	return err
+}
+
+// UpdateCommitted is Update that also returns the server entries exactly as committed, so the host records its own
+// write from what it wrote rather than from a later read that may already hold someone else's edit.
+func (f *ConfigFile) UpdateCommitted(change func(*ConfigEditor) error) (map[string]json.RawMessage, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	before, data, err := f.snapshot()
 	if err != nil {
-		return err
+		return nil, err
 	}
 	encoded, err := applyConfigChange(data, change)
 	if err != nil {
-		return err
+		return nil, err
 	}
-	if before.exists && bytes.Equal(encoded, data) {
-		return nil
+	if !before.exists || !bytes.Equal(encoded, data) {
+		if err := f.commit(before, encoded); err != nil {
+			return nil, err
+		}
 	}
-	return f.commit(before, encoded)
+	doc, err := decodeConfigDocument(encoded)
+	if err != nil {
+		return nil, err
+	}
+	return doc.servers(), nil
 }
 
 // checkFits reports, without writing, whether change applied to the file on disk gives a document Read accepts.

@@ -45,6 +45,9 @@ func goldenToolServers(t *testing.T, config string) *services.ToolServersPort {
 		t.Fatal(err)
 	}
 	programs.Replace("/usr/local/bin/nvm-mcp-fixture")
+	if _, err := host.Overview(context.Background()); err != nil {
+		t.Fatal(err)
+	}
 	return &services.ToolServersPort{Host: host}
 }
 

@@ -57,6 +57,9 @@ const (
 	// ActionToolServerCredential asks the user for one credential of an MCP server in a host-owned, masked prompt.
 	// Credential names it. The value goes to the keychain; the extension never sees it, only the refreshed view.
 	ActionToolServerCredential ActionKind = "tool-server-credential"
+	// ActionToolServerConfig takes MCP server config in a host-owned editor (Op add, paste or edit). Only built-ins may
+	// return it.
+	ActionToolServerConfig ActionKind = "tool-server-config"
 	// ActionUnavailable is a placeholder for an operation this host does not offer. It validates, and the palette
 	// shows "This action is not available yet" when it runs.
 	ActionUnavailable ActionKind = "unavailable"
@@ -300,6 +303,8 @@ func (a Action) validateDeclarative() error {
 		return validateOp(a.Op, accountOps)
 	case ActionToolServerCredential:
 		return validateToolServerCredential(a.Credential)
+	case ActionToolServerConfig:
+		return validateToolServerConfig(a)
 	case ActionHost:
 		return validateOp(a.Op, hostOps)
 	case ActionChat:
@@ -375,17 +380,6 @@ func validatePasteContent(content *ClipboardContent) error {
 		if len(content.Paths) == 0 {
 			return errors.New("files content needs paths")
 		}
-	}
-	return nil
-}
-
-// validateToolServerCredential checks that a credential action names a server and a secret or env reference.
-func validateToolServerCredential(credential *ToolServerCredential) error {
-	if credential == nil || credential.Server == "" || credential.Name == "" {
-		return errors.New("a tool server credential action needs a server and a reference name")
-	}
-	if credential.Kind != ToolServerCredentialSecret && credential.Kind != ToolServerCredentialEnv {
-		return fmt.Errorf("tool server credential kind %q must be secret or env", credential.Kind)
 	}
 	return nil
 }

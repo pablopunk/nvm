@@ -11,19 +11,31 @@ type SecretTarget struct {
 	ServerID    string
 	Reference   Reference
 	Fingerprint string
+	Destination string
 }
 
-// OpenSecretEntry checks that the server's current plan uses reference in a credential sink and returns the target the
-// prompt submits to.
-func (h *Host) OpenSecretEntry(ctx context.Context, serverID string, reference Reference) (SecretTarget, error) {
-	_, plan, err := h.serverAndPlan(ctx, serverID)
+// OpenSecretEntry checks that the server's current plan is the one the user was shown and uses reference in a
+// credential sink, and returns the target the prompt submits to.
+func (h *Host) OpenSecretEntry(ctx context.Context, serverID, shownPlan string, reference Reference) (SecretTarget, error) {
+	plan, err := h.planMatching(ctx, serverID, shownPlan)
 	if err != nil {
 		return SecretTarget{}, err
 	}
 	if len(sinksUsing(plan, reference)) == 0 {
 		return SecretTarget{}, fmt.Errorf("%w: %s", ErrNoSuchCredentialSlot, reference)
 	}
-	return SecretTarget{ServerID: serverID, Reference: reference, Fingerprint: plan.Fingerprint()}, nil
+	return SecretTarget{ServerID: serverID, Reference: reference, Fingerprint: plan.Fingerprint(), Destination: PlanDestination(plan)}, nil
+}
+
+// PlanDestination is where a plan sends its credentials: the resolved program or the exact endpoint.
+func PlanDestination(plan LaunchPlan) string {
+	if plan.Target != nil {
+		return plan.Target.URL
+	}
+	if plan.Program != nil {
+		return plan.Program.Path
+	}
+	return plan.ServerID
 }
 
 // StoreSecret stores the value the user typed for target and binds it to every sink of the plan that uses it. When the
@@ -50,10 +62,10 @@ func (h *Host) StoreSecret(ctx context.Context, target SecretTarget, value []byt
 	return nil
 }
 
-// UseExistingCredential lends the value already stored for reference to the server's current plan, as the user's
-// "Use existing credential" does after an edit.
-func (h *Host) UseExistingCredential(ctx context.Context, serverID string, reference Reference) error {
-	_, plan, err := h.serverAndPlan(ctx, serverID)
+// UseExistingCredential lends the value already stored for reference to the plan the user was shown, as the user's
+// "Use existing credential" does after an edit. When the program or endpoint changed since, it lends nothing.
+func (h *Host) UseExistingCredential(ctx context.Context, serverID, shownPlan string, reference Reference) error {
+	plan, err := h.planMatching(ctx, serverID, shownPlan)
 	if err != nil {
 		return err
 	}

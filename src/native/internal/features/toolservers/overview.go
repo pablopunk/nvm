@@ -22,6 +22,9 @@ const (
 	StatusChanged         Status = "changed-since-approval"
 	StatusDisabled        Status = "disabled"
 	StatusUnavailable     Status = "unavailable"
+	// StatusChecking is a server the host has not looked at since it changed: the cached list shows it while the
+	// fresh overview computes its plan.
+	StatusChecking Status = "checking"
 )
 
 // Credential slot states: a value is stored and bound to the current plan, a value is stored but bound to another plan
@@ -79,10 +82,17 @@ func (h *Host) Overview(ctx context.Context) ([]ServerOverview, error) {
 	if err != nil {
 		return nil, err
 	}
+	entries, _ := h.deps.File.serverEntries()
 	overviews := make([]ServerOverview, 0, len(config.Servers))
+	cache := map[string]cachedOverview{}
 	for _, server := range config.Servers {
-		overviews = append(overviews, h.overviewOf(ctx, server))
+		overview := h.overviewOf(ctx, server)
+		overviews = append(overviews, overview)
+		cache[server.ID] = cachedOverview{key: overviewKey(server.ID, entries[server.ID]), overview: overview}
 	}
+	h.mu.Lock()
+	h.overviews = cache
+	h.mu.Unlock()
 	return overviews, nil
 }
 

@@ -13,8 +13,9 @@ import (
 const mcpStartWait = 20 * time.Second
 
 // TestJourneyJ33AddApproveAndInspectAnMCPServer is J33: from an empty MCP Servers list, "Add MCP Server" takes the
-// fixture server's path in the palette composer, the preview shows exactly what will run, Save writes mcp.json and
-// approves that plan, the list shows the server Idle, and Enter starts it and lists its three tools with their hints.
+// fixture server's path in the host-owned editor (Ctrl+Enter submits), the preview shows exactly what will run, Save
+// writes mcp.json and approves that plan, the list shows the server Idle, and Enter starts it and lists its three tools
+// with their hints.
 // The fixture server is built by scripts/rig/run-journeys.sh from features/toolservers/testdata.
 func TestJourneyJ33AddApproveAndInspectAnMCPServer(t *testing.T) {
 	server := os.Getenv("NVM_RIG_MCP_SERVER")
@@ -33,7 +34,7 @@ func TestJourneyJ33AddApproveAndInspectAnMCPServer(t *testing.T) {
 	must(t, app.Key("Return"))
 	waitForText(t, app, "npx -y @modelcontextprotocol/server-memory", elementWait)
 	must(t, app.Type(server))
-	must(t, app.Key("Return"))
+	must(t, app.Key("ctrl+Return"))
 	waitForText(t, app, "Save 1 server", streamWait)
 	waitForText(t, app, "Runs "+server, elementWait)
 	shoot(t, app, "j33-2-preview-before-approval")

@@ -18,6 +18,7 @@ type preparedStart struct {
 	server      ServerConfig
 	plan        LaunchPlan
 	credentials map[Sink]string
+	secrets     []string
 	launch      string
 	bindings    string
 	epoch       uint64
@@ -50,12 +51,12 @@ func (h *Host) prepare(ctx context.Context, serverID string) (preparedStart, err
 	}
 	launch := plan.Fingerprint()
 	bindings := h.deps.Ledger.CredentialBindings(serverID)
-	credentials, err := resolveCredentials(bindings, h.deps.Keychain, plan)
+	credentials, secrets, err := resolveCredentials(bindings, h.deps.Keychain, plan)
 	if err != nil {
 		return preparedStart{}, err
 	}
 	return preparedStart{
-		server: server, plan: plan, credentials: credentials, launch: launch, epoch: epoch,
+		server: server, plan: plan, credentials: credentials, secrets: secrets, launch: launch, epoch: epoch,
 		bindings: bindingsFingerprint(bindings, launch),
 	}, nil
 }

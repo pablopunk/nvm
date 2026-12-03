@@ -75,28 +75,32 @@ func planUsesReference(plan LaunchPlan, sink Sink, reference Reference) bool {
 // resolveCredentials returns the value of every credential sink of plan. Each reference needs a binding to this
 // server, this fingerprint and this sink, and the stored item must still carry the revision the binding was made for.
 // The bindings are one snapshot, the same one the generation's bindings fingerprint is computed from.
-func resolveCredentials(bindings []CredentialBinding, keychain platform.Keychain, plan LaunchPlan) (map[Sink]string, error) {
+// It also returns every value it read and every sink value it built, so server output can be scrubbed of them.
+func resolveCredentials(bindings []CredentialBinding, keychain platform.Keychain, plan LaunchPlan) (map[Sink]string, []string, error) {
 	fingerprint := plan.Fingerprint()
 	resolved := map[Sink]string{}
+	var secrets []string
 	for _, slot := range plan.Credentials {
 		values := map[Reference]string{}
 		for _, reference := range slot.References {
 			binding, ok := findBinding(bindings, plan.ServerID, fingerprint, slot.Sink, reference)
 			if !ok {
-				return nil, fmt.Errorf("%w: %s for %s %q", ErrNeedsBinding, reference, slot.Sink.Kind, slot.Sink.Name)
+				return nil, nil, fmt.Errorf("%w: %s for %s %q", ErrNeedsBinding, reference, slot.Sink.Kind, slot.Sink.Name)
 			}
 			item, err := readCredentialItem(keychain, keychainAccount(plan.ServerID, reference))
 			if err != nil {
-				return nil, err
+				return nil, nil, err
 			}
 			if item.Revision != binding.Revision {
-				return nil, fmt.Errorf("%w: %s", ErrCredentialChanged, reference)
+				return nil, nil, fmt.Errorf("%w: %s", ErrCredentialChanged, reference)
 			}
 			values[reference] = item.Value
+			secrets = append(secrets, item.Value)
 		}
 		resolved[slot.Sink] = substituteReferences(slot.Template, values)
+		secrets = append(secrets, resolved[slot.Sink])
 	}
-	return resolved, nil
+	return resolved, secrets, nil
 }
 
 func findBinding(bindings []CredentialBinding, serverID, fingerprint string, sink Sink, reference Reference) (CredentialBinding, bool) {

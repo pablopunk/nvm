@@ -15,6 +15,9 @@ type ToolServer struct {
 	Program       string           `json:"program,omitempty"`
 	Args          []string         `json:"args,omitempty"`
 	Credentials   []ToolServerSlot `json:"credentials,omitempty"`
+	// Plan names the program or endpoint this row shows. Approve, UseExistingCredential and the credential prompt
+	// take it back and refuse when the server changed since, so a choice never applies to what the user did not see.
+	Plan string `json:"plan,omitempty"`
 }
 
 // ToolServerStatus is what a server row says about it.
@@ -32,6 +35,7 @@ const (
 	ToolServerChanged         ToolServerStatus = "changed-since-approval"
 	ToolServerDisabled        ToolServerStatus = "disabled"
 	ToolServerUnavailable     ToolServerStatus = "unavailable"
+	ToolServerChecking        ToolServerStatus = "checking"
 )
 
 // ToolServerSlot is one credential reference of a server: a ${secret:<name>} or ${env:<NAME>}, the env variable or
@@ -70,13 +74,6 @@ type ToolServerImportSource struct {
 	Title  string `json:"title"`
 }
 
-// Sources PreviewImport takes besides the ones ImportSources lists: JSON the user pasted, and the command line or URL
-// the user typed in "Add MCP server".
-const (
-	ToolServerSourcePasted = "pasted"
-	ToolServerSourceTyped  = "typed"
-)
-
 // ToolServerImportPreview is what saving an import would do. Token names it for SaveImport.
 type ToolServerImportPreview struct {
 	Token   string                  `json:"token"`
@@ -98,26 +95,29 @@ type ToolServerImportEntry struct {
 }
 
 // ToolServers manages the user's MCP servers. It is host-only: the built-in "MCP Servers" extension is its sole
-// caller. Credentials are never read or written here; ActionToolServerCredential asks the user for them.
+// caller. It never carries a credential or raw config text: ActionToolServerCredential asks for credentials and
+// ActionToolServerConfig takes typed, pasted or edited config, both in host-owned pages.
 type ToolServers interface {
+	// List paints at once from the last fresh overview; Refresh computes a fresh one.
 	List() ([]ToolServer, error)
+	Refresh() ([]ToolServer, error)
 	// Tools starts the server when it is not running and lists its tools.
 	Tools(serverID string) ([]ToolServerTool, error)
+	// Test clears the server's failure record, starts it and returns how many tools it lists.
+	Test(serverID string) (int, error)
 	SetEnabled(serverID string, enabled bool) error
-	// Approve approves the server's current program or endpoint.
-	Approve(serverID string) error
-	// Entry is the server's mcp.json entry; ReplaceEntry saves the user's edit of it and approves it.
-	Entry(serverID string) (string, error)
-	ReplaceEntry(serverID, entry string) error
+	// Approve approves the program or endpoint ToolServer.Plan named.
+	Approve(serverID, plan string) error
 	Remove(serverID string) error
-	// UseExistingCredential lends a stored value to the server's current plan.
-	UseExistingCredential(serverID, kind, name string) error
+	// UseExistingCredential lends a stored value to the plan ToolServer.Plan named.
+	UseExistingCredential(serverID, plan, kind, name string) error
 	Grants(serverID string) ([]ToolServerGrant, error)
 	RevokeGrant(serverID string, grant ToolServerGrant) error
 	ImportSources() ([]ToolServerImportSource, error)
-	// PreviewImport previews an app's list, pasted JSON (ToolServerSourcePasted) or a typed command line or URL
-	// (ToolServerSourceTyped). Nothing is written until SaveImport.
-	PreviewImport(source, text string) (ToolServerImportPreview, error)
+	// PreviewImport previews another app's list, read by the host. Nothing is written until SaveImport.
+	PreviewImport(source string) (ToolServerImportPreview, error)
+	// HeldImport is the preview the host holds under token, such as the one ActionToolServerConfig made.
+	HeldImport(token string) (ToolServerImportPreview, error)
 	// SaveImport saves the preview and approves what it showed. It returns the saved server ids.
 	SaveImport(token string) ([]string, error)
 }
@@ -128,6 +128,8 @@ type ToolServerCredential struct {
 	Server string `json:"server"`
 	Kind   string `json:"kind"`
 	Name   string `json:"name"`
+	// Plan is ToolServer.Plan of the row; the host refuses the prompt when the server changed since.
+	Plan string `json:"plan,omitempty"`
 }
 
 // Kinds of a tool server credential reference.
@@ -138,6 +140,21 @@ const (
 
 // SetToolServerCredential returns the action that asks the user for a credential of an MCP server in a host-owned,
 // masked prompt. The value goes to the keychain, bound to the server's current plan; the extension never sees it.
-func SetToolServerCredential(title, server, kind, name string) Action {
-	return Action{Kind: ActionToolServerCredential, Title: title, Icon: "key-round", Credential: &ToolServerCredential{Server: server, Kind: kind, Name: name}}
+func SetToolServerCredential(title, server, plan, kind, name string) Action {
+	return Action{Kind: ActionToolServerCredential, Title: title, Icon: "key-round", Credential: &ToolServerCredential{Server: server, Kind: kind, Name: name, Plan: plan}}
+}
+
+// Ops of ActionToolServerConfig: add takes a command line or URL, paste takes mcpServers JSON, and edit changes the
+// mcp.json entry of the server Target names.
+const (
+	ToolServerConfigAdd   = "add"
+	ToolServerConfigPaste = "paste"
+	ToolServerConfigEdit  = "edit"
+)
+
+// ToolServerConfig returns the action that takes MCP server config in a host-owned editor, so the text, which may hold
+// credentials, never reaches the extension. Add and paste preview it and then run preview with the arg "token" naming
+// the held preview (see ToolServers.HeldImport); edit saves the entry of server and needs no preview.
+func ToolServerConfig(title, op, server string, preview *ActionRef) Action {
+	return Action{Kind: ActionToolServerConfig, Op: op, Title: title, Target: server, Ref: preview}
 }

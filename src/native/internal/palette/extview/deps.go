@@ -103,9 +103,12 @@ type Deps struct {
 	// ShortcutAction performs a shortcut operation of extension extID on the action target names: record pushes the
 	// recorder onto h, and remove drops the user's shortcut. Nil makes the action report unavailable.
 	ShortcutAction func(h search.Host, extID, op, target string)
-	// ToolServerCredential asks the user for a credential of an MCP server in a host-owned, masked prompt. The value
-	// goes to the keychain; extension extID never sees it. Nil leaves the action unavailable.
+	// ToolServerCredential asks the user for a credential of an MCP server in a host-owned, masked prompt, and
+	// ToolServerConfig takes typed, pasted or edited server config in a host-owned editor. Neither value reaches
+	// extension extID, which is always a built-in: the session refuses both actions from any other extension. Nil
+	// leaves the action unavailable.
 	ToolServerCredential func(h search.Host, extID string, credential api.ToolServerCredential)
+	ToolServerConfig     func(h search.Host, extID string, action api.Action)
 	// RunUpdate performs an update operation of the app's updater (check, download, install or channel) and returns the
 	// reason it refused, if it did. Target is the channel a channel operation chooses, or empty for the next channel.
 	// Nil makes update actions report unavailable.

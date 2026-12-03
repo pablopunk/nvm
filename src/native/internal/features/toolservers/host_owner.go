@@ -26,7 +26,7 @@ func (h *Host) installGeneration(ctx context.Context, prepared preparedStart) (g
 		return nil, false, teardown, err
 	}
 	if existing != nil {
-		teardown = existing.retireLocked()
+		teardown = h.retireGenerationLocked(existing)
 	}
 	gen = newGeneration(h, prepared)
 	startCtx, cancel := context.WithCancel(ctx)
@@ -46,21 +46,27 @@ func (h *Host) recordStartup(gen *generation, session toolSession, tools []ToolD
 	case !current:
 		gen.state, gen.startErr = generationRetired, ErrRetired
 	case err != nil:
-		gen.state, gen.startErr = generationFailed, err
+		scrubbed := scrubError(err, gen.secrets)
+		gen.state, gen.startErr = generationFailed, scrubbed
 		delete(h.generations, gen.serverID)
 		h.restartRecordLocked(gen.serverID, gen.key).recordFailure(h.deps.Clock.Now())
-		h.failures[gen.serverID] = startupFailureText(err)
+		h.failures[gen.serverID] = startupFailureText(scrubbed)
 	default:
 		gen.state, gen.session, gen.tools = generationReady, session, tools
 		gen.lastActive = h.deps.Clock.Now()
 		h.known[gen.serverID] = knownTools{launch: gen.launch, tools: append([]ToolDefinition(nil), tools...)}
 		delete(h.failures, gen.serverID)
 	}
+	tracked := gen.startupTracked
 	close(gen.ready)
 	h.mu.Unlock()
 	cancel()
 	if !current && session != nil {
 		session.close()
+		waitForSessionEnd(session)
+	}
+	if tracked {
+		h.teardowns.end()
 	}
 }
 

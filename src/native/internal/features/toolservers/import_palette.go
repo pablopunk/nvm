@@ -90,6 +90,17 @@ func (h *Host) forgetOldPreviewsLocked(keep string) {
 	}
 }
 
+// HeldImport returns the preview held under token.
+func (h *Host) HeldImport(token string) (ImportPreview, error) {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	preview, ok := h.previews[token]
+	if !ok {
+		return ImportPreview{}, ErrPreviewExpired
+	}
+	return preview, nil
+}
+
 // SaveHeldImport saves the preview held under token, then records the saved entries as seen, so an entry whose plan
 // changed since the preview stays unapproved instead of passing as a hand edit.
 func (h *Host) SaveHeldImport(ctx context.Context, token string) (ImportPreview, error) {

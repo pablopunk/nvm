@@ -20,7 +20,7 @@ func serverActions(server api.ToolServer) []api.Action {
 	}
 	actions = append(actions, credentialActions(server)...)
 	actions = append(actions,
-		withIcon(api.Run(refEdit, "Edit JSON", args), "file-json"),
+		withIcon(api.ToolServerConfig("Edit JSON", api.ToolServerConfigEdit, server.ID, nil), "file-json"),
 		withIcon(api.Run(refGrants, "Grants", args), "shield-check"),
 		removeAction(server),
 	)
@@ -37,7 +37,7 @@ func nextStep(server api.ToolServer) (api.Action, bool) {
 	case api.ToolServerNeedsCredential, api.ToolServerNeedsBinding:
 		for _, slot := range server.Credentials {
 			if slot.State != "set" {
-				return credentialAction(server.ID, slot), true
+				return credentialAction(server, slot), true
 			}
 		}
 	}
@@ -50,7 +50,7 @@ func needsApproval(server api.ToolServer) bool {
 
 // approveAction asks with the exact program or endpoint the host computed, then approves it.
 func approveAction(server api.ToolServer) api.Action {
-	message := "Runs " + strings.TrimSpace(server.Program+" "+strings.Join(server.Args, " ")) + "."
+	message := "Runs " + destination(server) + "."
 	if server.StandingGrant {
 		message += " " + standingGrantWarning
 	}
@@ -58,7 +58,7 @@ func approveAction(server api.ToolServer) api.Action {
 	if server.Transport == "http" {
 		title, message = "Approve Endpoint", "Connects to "+server.Program+"."
 	}
-	action := api.Run(refApprove, title, map[string]string{argServer: server.ID})
+	action := api.Run(refApprove, title, map[string]string{argServer: server.ID, argPlan: server.Plan})
 	return withIcon(api.WithConfirmation(action, api.Confirmation{
 		Title: "Approve " + server.ID + "?", Message: message, ConfirmLabel: "Approve",
 	}), "badge-check")
@@ -77,19 +77,19 @@ func enableToggle(server api.ToolServer) api.Action {
 func credentialActions(server api.ToolServer) []api.Action {
 	var actions []api.Action
 	for _, slot := range server.Credentials {
-		actions = append(actions, api.SetToolServerCredential(setTitle(slot), server.ID, slot.Kind, slot.Name))
+		actions = append(actions, api.SetToolServerCredential(setTitle(slot), server.ID, server.Plan, slot.Kind, slot.Name))
 		if slot.State == "needs-binding" {
-			actions = append(actions, useExistingAction(server.ID, slot))
+			actions = append(actions, useExistingAction(server, slot))
 		}
 	}
 	return actions
 }
 
-func credentialAction(serverID string, slot api.ToolServerSlot) api.Action {
+func credentialAction(server api.ToolServer, slot api.ToolServerSlot) api.Action {
 	if slot.State == "needs-binding" {
-		return useExistingAction(serverID, slot)
+		return useExistingAction(server, slot)
 	}
-	return api.SetToolServerCredential(setTitle(slot), serverID, slot.Kind, slot.Name)
+	return api.SetToolServerCredential(setTitle(slot), server.ID, server.Plan, slot.Kind, slot.Name)
 }
 
 func setTitle(slot api.ToolServerSlot) string {
@@ -99,9 +99,20 @@ func setTitle(slot api.ToolServerSlot) string {
 	return "Set Credential " + slot.Name
 }
 
-func useExistingAction(serverID string, slot api.ToolServerSlot) api.Action {
-	args := map[string]string{argServer: serverID, argKind: slot.Kind, argName: slot.Name}
-	return withIcon(api.Run(refUseExisting, "Use Existing "+referenceText(slot.Kind, slot.Name), args), "link")
+// useExistingAction asks first, naming exactly where the stored value will go.
+func useExistingAction(server api.ToolServer, slot api.ToolServerSlot) api.Action {
+	args := map[string]string{argServer: server.ID, argPlan: server.Plan, argKind: slot.Kind, argName: slot.Name}
+	reference := referenceText(slot.Kind, slot.Name)
+	action := api.WithConfirmation(api.Run(refUseExisting, "Use Existing "+reference, args), api.Confirmation{
+		Title: "Use the stored " + reference + "?", ConfirmLabel: "Use It",
+		Message: "Sends it to " + destination(server) + " as " + slot.Sink + ".",
+	})
+	return withIcon(action, "link")
+}
+
+// destination is where a server's credentials go: the resolved program and its arguments, or the exact endpoint.
+func destination(server api.ToolServer) string {
+	return strings.TrimSpace(server.Program + " " + strings.Join(server.Args, " "))
 }
 
 func removeAction(server api.ToolServer) api.Action {
@@ -112,12 +123,15 @@ func removeAction(server api.ToolServer) api.Action {
 	}))
 }
 
-// setupActions add a server: from a typed command line or URL, from pasted JSON, or from another app's list.
+// setupActions add a server: from a typed command line or URL, from pasted JSON, or from another app's list. Typed
+// and pasted config goes to a host-owned editor; the host previews it and shows the preview here by its token.
 func setupActions(sources []api.ToolServerImportSource) []api.Action {
-	actions := []api.Action{
-		previewPrompt("Add MCP Server", "Command or URL", "npx -y @modelcontextprotocol/server-memory@2025.1.1", api.ToolServerSourceTyped, "plus"),
-		previewPrompt("Paste Config", "mcpServers JSON", `{"mcpServers": {}}`, api.ToolServerSourcePasted, "clipboard-paste"),
-	}
+	held := &api.ActionRef{ID: refPreviewHeld}
+	add := api.ToolServerConfig("Add MCP Server", api.ToolServerConfigAdd, "", held)
+	add.Subtitle = "Shows what will run before saving"
+	paste := api.ToolServerConfig("Paste Config", api.ToolServerConfigPaste, "", held)
+	paste.Subtitle = "Shows what will run before saving"
+	actions := []api.Action{withIcon(add, "plus"), withIcon(paste, "clipboard-paste")}
 	for _, source := range sources {
 		action := api.Run(refPreview, "Import from "+source.Title, map[string]string{argSource: source.Source})
 		action.Subtitle = "Shows what will run before saving"
@@ -125,19 +139,6 @@ func setupActions(sources []api.ToolServerImportSource) []api.Action {
 	}
 	return actions
 }
-
-// previewPrompt asks for a command line or JSON in the palette composer, then shows the import preview.
-func previewPrompt(title, label, placeholder, source, icon string) api.Action {
-	action := api.NewInput().Prompt(api.PromptSpec{
-		Title: title, SubmitTitle: "Preview",
-		Fields: []api.Field{{ID: promptField, Label: label, Type: api.FieldTextarea, Placeholder: placeholder, Required: true}},
-		Action: api.Run(refPreview, "Preview", map[string]string{argSource: source}),
-	})
-	action.Subtitle = "Shows what will run before saving"
-	return withIcon(action, icon)
-}
-
-const promptField = "text"
 
 func withIcon(action api.Action, icon string) api.Action {
 	action.Icon = icon

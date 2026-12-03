@@ -14,8 +14,8 @@ type ToolServersPort struct {
 	Locations []toolservers.ImportLocation
 }
 
-// serveToolServers answers the toolServers calls. Only built-in extensions may make them; every answer is host data,
-// never a credential value.
+// serveToolServers answers the toolServers calls. Only built-in extensions may make them. No call takes a credential
+// or raw config text, and every answer is host data scrubbed of credential values.
 func (h *Handler) serveToolServers(ctx context.Context, call protocol.ServiceCall) (any, error) {
 	if !h.manifest.IsBuiltIn() {
 		return nil, unavailable("MCP server management is for built-in extensions only")
@@ -26,10 +26,12 @@ func (h *Handler) serveToolServers(ctx context.Context, call protocol.ServiceCal
 	}
 	switch call.Op {
 	case protocol.OpToolServersList:
+		return cachedToolServers(port.Host)
+	case protocol.OpToolServersRefresh:
 		return listToolServers(ctx, port.Host)
 	case protocol.OpToolServersImportSources:
 		return importSources(port), nil
-	case protocol.OpToolServersPreviewImport, protocol.OpToolServersSaveImport:
+	case protocol.OpToolServersPreviewImport, protocol.OpToolServersHeldImport, protocol.OpToolServersSaveImport:
 		var args protocol.ToolServerImportArgs
 		if err := decodeArgs(call.Args, &args); err != nil {
 			return nil, err
@@ -50,19 +52,18 @@ func serveToolServer(ctx context.Context, host *toolservers.Host, op string, arg
 	switch op {
 	case protocol.OpToolServersTools:
 		return serverTools(ctx, host, args.Server)
+	case protocol.OpToolServersTest:
+		tools, err := host.Test(ctx, args.Server)
+		return protocol.ToolServerTestAnswer{Tools: len(tools)}, err
 	case protocol.OpToolServersSetEnabled:
 		return nil, host.SetEnabled(ctx, args.Server, args.Enabled)
 	case protocol.OpToolServersApprove:
-		return nil, host.Approve(ctx, args.Server)
-	case protocol.OpToolServersEntry:
-		entry, err := host.Entry(args.Server)
-		return protocol.ToolServerEntryAnswer{Entry: entry}, err
-	case protocol.OpToolServersReplaceEntry:
-		return nil, host.ReplaceEntry(ctx, args.Server, args.Entry)
+		return nil, host.Approve(ctx, args.Server, args.Plan)
 	case protocol.OpToolServersRemove:
 		return nil, host.Remove(ctx, args.Server)
 	case protocol.OpToolServersUseExisting:
-		return nil, host.UseExistingCredential(ctx, args.Server, toolservers.Reference{Kind: toolservers.ReferenceKind(args.Kind), Name: args.Name})
+		reference := toolservers.Reference{Kind: toolservers.ReferenceKind(args.Kind), Name: args.Name}
+		return nil, host.UseExistingCredential(ctx, args.Server, args.Plan, reference)
 	case protocol.OpToolServersGrants:
 		return grantsOf(host.Grants(args.Server)), nil
 	case protocol.OpToolServersRevokeGrant:
@@ -76,7 +77,8 @@ func serveToolServer(ctx context.Context, host *toolservers.Host, op string, arg
 }
 
 func serveToolServerImport(ctx context.Context, port *ToolServersPort, op string, args protocol.ToolServerImportArgs) (any, error) {
-	if op == protocol.OpToolServersSaveImport {
+	switch op {
+	case protocol.OpToolServersSaveImport:
 		preview, err := port.Host.SaveHeldImport(ctx, args.Token)
 		if err != nil {
 			return nil, err
@@ -86,32 +88,23 @@ func serveToolServerImport(ctx context.Context, port *ToolServersPort, op string
 			ids = append(ids, server.ID)
 		}
 		return protocol.ToolServerSavedAnswer{Servers: ids}, nil
-	}
-	token, preview, err := previewImport(ctx, port, args.Source, args.Text)
-	if err != nil {
-		return nil, err
-	}
-	return importPreviewOf(token, preview), nil
-}
-
-// previewImport previews an app's list, pasted JSON or a typed command line or URL.
-func previewImport(ctx context.Context, port *ToolServersPort, source, text string) (string, toolservers.ImportPreview, error) {
-	switch source {
-	case api.ToolServerSourcePasted:
-		return port.Host.PreviewImportData(ctx, toolservers.ImportPasted, []byte(text))
-	case api.ToolServerSourceTyped:
-		data, err := toolservers.AddedServerJSON(text)
+	case protocol.OpToolServersHeldImport:
+		preview, err := port.Host.HeldImport(args.Token)
 		if err != nil {
-			return "", toolservers.ImportPreview{}, err
+			return nil, err
 		}
-		return port.Host.PreviewImportData(ctx, toolservers.ImportPasted, data)
+		return importPreviewOf(args.Token, preview), nil
 	}
 	for _, location := range port.Locations {
-		if string(location.Source) == source {
-			return port.Host.PreviewImportFile(ctx, location)
+		if string(location.Source) == args.Source {
+			token, preview, err := port.Host.PreviewImportFile(ctx, location)
+			if err != nil {
+				return nil, err
+			}
+			return importPreviewOf(token, preview), nil
 		}
 	}
-	return "", toolservers.ImportPreview{}, invalid("no import source %q", source)
+	return nil, invalid("no import source %q", args.Source)
 }
 
 func importSources(port *ToolServersPort) []api.ToolServerImportSource {

@@ -7,24 +7,30 @@ import (
 	"github.com/pablopunk/nvm/native/internal/ext/api"
 )
 
-// runImport previews a source (a typed command line, pasted JSON or another app's list) or saves a preview.
+// runImport previews another app's list or shows a preview the host holds (one the host-owned add or paste editor
+// made), or saves a preview. The extension never sees the typed or pasted text.
 func runImport(ctx api.Context, in api.Invocation) (api.Result, error) {
-	if in.Ref.ID == refSaveImport {
-		saved, err := ctx.ToolServers().SaveImport(in.Ref.Args[argToken])
+	servers := ctx.ToolServers()
+	switch in.Ref.ID {
+	case refSaveImport:
+		saved, err := servers.SaveImport(in.Ref.Args[argToken])
 		if err != nil {
 			return api.Result{Toast: &api.Toast{Message: err.Error(), Tone: "error"}}, nil
 		}
 		return api.Result{Navigation: api.NavPop, Toast: &api.Toast{Message: "Saved " + strings.Join(saved, ", "), Tone: "success"}}, nil
+	case refPreviewHeld:
+		preview, err := servers.HeldImport(in.Ref.Args[argToken])
+		if err != nil {
+			return api.Result{Toast: &api.Toast{Message: err.Error(), Tone: "error"}}, nil
+		}
+		view := previewView(preview)
+		return api.Result{View: &view}, nil
 	}
-	text := in.Form[promptField].Text
-	preview, err := ctx.ToolServers().PreviewImport(in.Ref.Args[argSource], text)
+	preview, err := servers.PreviewImport(in.Ref.Args[argSource])
 	if err != nil {
 		return api.Result{Toast: &api.Toast{Message: err.Error(), Tone: "error"}}, nil
 	}
 	view := previewView(preview)
-	if in.Form != nil {
-		return ctx.Navigation().Replace(&view), nil
-	}
 	return ctx.Navigation().Push(&view), nil
 }
 
@@ -89,21 +95,4 @@ func previewDetail(entry api.ToolServerImportEntry) string {
 		lines = append(lines, "Proposed grant (not applied): "+tool)
 	}
 	return strings.Join(lines, "\n")
-}
-
-// runEdit opens a server's entry in the editor, or saves the edit. An invalid edit keeps the editor open with the text.
-func runEdit(ctx api.Context, in api.Invocation) (api.Result, error) {
-	serverID := in.Ref.Args[argServer]
-	if in.Ref.ID == refEdit {
-		entry, err := ctx.ToolServers().Entry(serverID)
-		if err != nil {
-			return api.Result{}, err
-		}
-		view := api.EditorView("Edit "+serverID, entry, api.Run(refSaveEntry, "Save", map[string]string{argServer: serverID}))
-		return ctx.Navigation().Push(&view), nil
-	}
-	if err := ctx.ToolServers().ReplaceEntry(serverID, in.EditorContent); err != nil {
-		return api.Result{Toast: &api.Toast{Message: "Not saved: " + err.Error(), Tone: "error"}}, nil
-	}
-	return api.Result{Navigation: api.NavPop, Toast: &api.Toast{Message: "Saved " + serverID, Tone: "success"}}, nil
 }

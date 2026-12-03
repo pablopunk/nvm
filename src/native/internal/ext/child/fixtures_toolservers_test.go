@@ -63,7 +63,7 @@ func TestToolServersFixtureGrantsOfferAConfirmedRevoke(t *testing.T) {
 }
 
 func TestToolServerCredentialActionRoundTripsWithoutAValue(t *testing.T) {
-	action := api.SetToolServerCredential("Set Credential token", "github", api.ToolServerCredentialSecret, "token")
+	action := api.SetToolServerCredential("Set Credential token", "github", "plan-1", api.ToolServerCredentialSecret, "token")
 	encoded, err := json.Marshal(action)
 	if err != nil {
 		t.Fatal(err)
@@ -75,7 +75,7 @@ func TestToolServerCredentialActionRoundTripsWithoutAValue(t *testing.T) {
 	if decoded.Credential == nil || *decoded.Credential != *action.Credential || decoded.Validate() != nil {
 		t.Fatalf("decoded = %+v from %s", decoded, encoded)
 	}
-	bad := api.SetToolServerCredential("Set", "github", "literal", "token")
+	bad := api.SetToolServerCredential("Set", "github", "plan-1", "literal", "token")
 	if bad.Validate() == nil {
 		t.Fatal("a credential action of an unknown kind validated")
 	}

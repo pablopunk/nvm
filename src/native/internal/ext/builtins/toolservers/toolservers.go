@@ -30,15 +30,15 @@ const (
 	refDisable     = "disable"
 	refApprove     = "approve"
 	refTest        = "test"
-	refEdit        = "edit"
-	refSaveEntry   = "save-entry"
 	refRemove      = "remove"
 	refUseExisting = "use-existing"
 	refGrants      = "grants"
 	refRevoke      = "revoke"
 	refPreview     = "preview"
+	refPreviewHeld = "preview-held"
 	refSaveImport  = "save-import"
 	argServer      = "server"
+	argPlan        = "plan"
 	argKind        = "kind"
 	argName        = "name"
 	argSource      = "source"
@@ -87,7 +87,7 @@ func (Extension) RunAction(ctx api.Context, in api.Invocation) (api.Result, erro
 		}
 		return ctx.Navigation().Push(&view), nil
 	case refRefresh:
-		items, err := listItems(ctx)
+		items, err := freshItems(ctx)
 		if err != nil {
 			return api.Result{}, err
 		}
@@ -99,10 +99,8 @@ func (Extension) RunAction(ctx api.Context, in api.Invocation) (api.Result, erro
 		return openGrants(ctx, args[argServer])
 	case refRevoke:
 		return revoke(ctx, args)
-	case refPreview, refSaveImport:
+	case refPreview, refPreviewHeld, refSaveImport:
 		return runImport(ctx, in)
-	case refEdit, refSaveEntry:
-		return runEdit(ctx, in)
 	}
 	if args[argServer] == "" {
 		return api.Result{}, fmt.Errorf("the MCP Servers built-in has no action %q: %w", in.Ref.ID, api.ErrInvalidInput)
@@ -135,9 +133,10 @@ func runServerChange(ctx api.Context, ref string, args map[string]string) (api.R
 	case refDisable:
 		err, message = servers.SetEnabled(serverID, false), "Disabled "+serverID
 	case refApprove:
-		err, message = servers.Approve(serverID), "Approved "+serverID
+		err, message = servers.Approve(serverID, args[argPlan]), "Approved "+serverID
 	case refUseExisting:
-		err, message = servers.UseExistingCredential(serverID, args[argKind], args[argName]), "Credential bound to "+serverID
+		err = servers.UseExistingCredential(serverID, args[argPlan], args[argKind], args[argName])
+		message = "Credential bound to " + serverID
 	case refRemove:
 		err, message = servers.Remove(serverID), "Removed "+serverID
 	case refTest:
@@ -148,17 +147,18 @@ func runServerChange(ctx api.Context, ref string, args map[string]string) (api.R
 	return refreshedList(ctx, message, err)
 }
 
+// testServer runs the host's Test, which clears the failure record of a server stopped after repeated failures.
 func testServer(servers api.ToolServers, serverID string) (string, error) {
-	tools, err := servers.Tools(serverID)
+	tools, err := servers.Test(serverID)
 	if err != nil {
 		return "", err
 	}
-	return fmt.Sprintf("%s is ready with %s", serverID, countLabel(len(tools), "tool")), nil
+	return fmt.Sprintf("%s is ready with %s", serverID, countLabel(tools, "tool")), nil
 }
 
-// refreshedList answers a change with the current rows and a toast: the outcome, or the refusal.
+// refreshedList answers a change with the fresh rows and a toast: the outcome, or the refusal.
 func refreshedList(ctx api.Context, message string, changeErr error) (api.Result, error) {
-	items, err := listItems(ctx)
+	items, err := freshItems(ctx)
 	if err != nil {
 		return api.Result{}, err
 	}

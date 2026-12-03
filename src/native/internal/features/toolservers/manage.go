@@ -12,7 +12,21 @@ import (
 var (
 	ErrLiteralSecret      = errors.New("the entry holds a literal secret; use ${secret:<name>} and set it with Set credential")
 	ErrChangedDuringEntry = errors.New("the server changed while the credential was typed; nothing was stored")
+	ErrPlanChanged        = errors.New("the server changed since it was shown; review it and choose again")
 )
+
+// planMatching computes the server's current plan and refuses when it is not the plan the user was shown, named by its
+// fingerprint, so a confirmation never applies to a program or endpoint the user did not see.
+func (h *Host) planMatching(ctx context.Context, serverID, shown string) (LaunchPlan, error) {
+	_, plan, err := h.serverAndPlan(ctx, serverID)
+	if err != nil {
+		return LaunchPlan{}, err
+	}
+	if shown == "" || plan.Fingerprint() != shown {
+		return LaunchPlan{}, ErrPlanChanged
+	}
+	return plan, nil
+}
 
 // serverAndPlan reads the server as configured now and computes its plan.
 func (h *Host) serverAndPlan(ctx context.Context, serverID string) (ServerConfig, LaunchPlan, error) {
@@ -32,7 +46,7 @@ func (h *Host) serverAndPlan(ctx context.Context, serverID string) (ServerConfig
 // server that changed since approval stays so.
 func (h *Host) SetEnabled(ctx context.Context, serverID string, enabled bool) error {
 	h.RecordHandEdits(ctx)
-	err := h.deps.File.Update(func(editor *ConfigEditor) error {
+	committed, err := h.deps.File.UpdateCommitted(func(editor *ConfigEditor) error {
 		if !editor.HasServer(serverID) {
 			return fmt.Errorf("%w: %q", ErrUnknownServer, serverID)
 		}
@@ -44,7 +58,7 @@ func (h *Host) SetEnabled(ctx context.Context, serverID string, enabled bool) er
 	if err != nil {
 		return err
 	}
-	h.markSeen(serverID)
+	h.markCommitted(committed, serverID)
 	if !enabled {
 		h.Retire(serverID)
 	}
@@ -52,11 +66,11 @@ func (h *Host) SetEnabled(ctx context.Context, serverID string, enabled bool) er
 	return nil
 }
 
-// Approve records the server's current plan as approved in the palette: the user saw the program or endpoint the
-// row offers to approve.
-func (h *Host) Approve(ctx context.Context, serverID string) error {
+// Approve records the plan the user was shown, named by its fingerprint, as approved in the palette. When the
+// program or endpoint changed since, it approves nothing.
+func (h *Host) Approve(ctx context.Context, serverID, shownPlan string) error {
 	h.RecordHandEdits(ctx)
-	_, plan, err := h.serverAndPlan(ctx, serverID)
+	plan, err := h.planMatching(ctx, serverID, shownPlan)
 	if err != nil {
 		return err
 	}
@@ -91,7 +105,7 @@ func (h *Host) ReplaceEntry(ctx context.Context, serverID, text string) error {
 		return err
 	}
 	h.RecordHandEdits(ctx)
-	err = h.deps.File.Update(func(editor *ConfigEditor) error {
+	committed, err := h.deps.File.UpdateCommitted(func(editor *ConfigEditor) error {
 		if !editor.HasServer(serverID) {
 			return fmt.Errorf("%w: %q", ErrUnknownServer, serverID)
 		}
@@ -102,7 +116,7 @@ func (h *Host) ReplaceEntry(ctx context.Context, serverID, text string) error {
 		return err
 	}
 	h.Retire(serverID)
-	h.markSeen(serverID)
+	h.markCommitted(committed, serverID)
 	h.ResetFailures(serverID)
 	if _, plan, err := h.serverAndPlan(ctx, serverID); err == nil {
 		ApproveLaunch(h.deps.Ledger, plan, ApprovedInPalette)
@@ -175,9 +189,10 @@ func (h *Host) referencesOf(ctx context.Context, serverID string) []Reference {
 	return references
 }
 
-// Test clears the server's failure record and starts it, as the user's Test does.
-func (h *Host) Test(ctx context.Context, serverID string) (Started, error) {
+// Test clears the server's failure record and starts it, as the user's Test does, so a server stopped after repeated
+// failures can run again. It returns the tools scrubbed for showing.
+func (h *Host) Test(ctx context.Context, serverID string) ([]ToolDefinition, error) {
 	h.RecordHandEdits(ctx)
 	h.ResetFailures(serverID)
-	return h.Start(ctx, serverID)
+	return h.ListTools(ctx, serverID)
 }
