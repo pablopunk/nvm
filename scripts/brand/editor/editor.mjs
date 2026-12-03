@@ -6,7 +6,6 @@ import {
   iconSvg,
   isIcon,
   newId,
-  presetIcons,
   rasterize,
   round,
   smallestGap,
@@ -21,6 +20,7 @@ import {
   rememberAngle,
   shapeDots,
 } from './lines.mjs';
+import { presetIcons } from './presets.mjs';
 import { renderPreviews } from './previews.mjs';
 
 const STORE = 'nevermind-dotted-icons';

@@ -1,4 +1,4 @@
-import { boltPath, dotBolt, smallDotBolt } from '../dot-bolt.mjs';
+import { boltPath } from '../dot-bolt.mjs';
 
 export const STYLES = ['flat', 'gradient', 'glow', 'glass', 'fade', 'halftone'];
 
@@ -18,26 +18,6 @@ export function blankIcon() {
     grid: { pitch: 3, slant: 0, x: 2.5, y: 2.5 },
     dots: [],
   };
-}
-
-function presetBolt(name, bolt) {
-  const [first] = bolt.dots;
-  return {
-    id: newId(),
-    name,
-    box: bolt.box,
-    grid: { pitch: 3, slant: -2, x: first.x, y: first.y },
-    dots: bolt.dots.map(function copyDot(dot) {
-      return { ...dot };
-    }),
-  };
-}
-
-export function presetIcons() {
-  return [
-    presetBolt('Dot bolt', dotBolt),
-    presetBolt('Dot bolt (small)', smallDotBolt),
-  ];
 }
 
 /** Whether a saved value has the shape the editor needs, so a bad import is refused whole. */

@@ -10,6 +10,8 @@ const pages = {
   '/editor/editor.css': ['editor/editor.css', 'text/css'],
   '/editor/editor.mjs': ['editor/editor.mjs', 'text/javascript'],
   '/editor/icon.mjs': ['editor/icon.mjs', 'text/javascript'],
+  '/editor/line-bolt.mjs': ['editor/line-bolt.mjs', 'text/javascript'],
+  '/editor/presets.mjs': ['editor/presets.mjs', 'text/javascript'],
   '/editor/lines.mjs': ['editor/lines.mjs', 'text/javascript'],
   '/editor/previews.mjs': ['editor/previews.mjs', 'text/javascript'],
   '/dot-bolt.mjs': ['dot-bolt.mjs', 'text/javascript'],

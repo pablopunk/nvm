@@ -106,24 +106,21 @@ function crossings(corners, y) {
     .toSorted((a, b) => a - b);
 }
 
+/** Runs dots from edge to edge, so both stay straight, shrinking them a little when the row is tight. */
 function fillSpan(left, right, y, pitch, dot) {
   const width = right - left;
-  const whole = Math.max(0, Math.floor((width + pitch - dot + 0.01) / pitch));
-  const rest = width - whole * pitch;
-  const partial = rest >= dot * 0.36;
-  const shift =
-    partial || !whole ? 0 : Math.max(0, width - (whole * pitch - pitch + dot));
-  const dots = Array.from({ length: whole }, function wholeDot(_, index) {
-    return { x: left + shift + dot / 2 + index * pitch, y, r: dot / 2 };
+  const gap = pitch - dot;
+  const count = Math.max(1, Math.round((width + gap) / pitch));
+  const size = Math.min(dot, (width + gap) / count - gap);
+  if (size < dot * 0.36) return [];
+  const step = count > 1 ? (width - size) / (count - 1) : 0;
+  const first = left + (count > 1 ? size : width) / 2;
+  return Array.from({ length: count }, function spanDot(_, index) {
+    return { x: first + index * step, y, r: size / 2 };
   });
-  if (partial) {
-    const r = Math.min(rest, dot) / 2;
-    dots.push({ x: right - r, y, r });
-  }
-  return dots;
 }
 
-/** Fills an outline row by row, with a smaller dot where a whole one does not fit. */
+/** Fills an outline row by row, from its left edge to its right one. */
 export function shapeDots({ grid }, corners, radius) {
   const ys = corners.map(({ y }) => y);
   const top = Math.min(...ys);
