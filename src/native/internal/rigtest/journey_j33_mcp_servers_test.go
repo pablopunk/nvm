@@ -52,8 +52,8 @@ func TestJourneyJ33AddApproveAndInspectAnMCPServer(t *testing.T) {
 	shoot(t, app, "j33-4-tools")
 
 	must(t, app.Key("Escape"))
-	waitForText(t, app, "Ready", streamWait)
-	waitForText(t, app, "3 tools", elementWait)
+	// The row folds its second accessory, the tool count, into "Ready +1".
+	waitForText(t, app, "Ready +1", streamWait)
 	shoot(t, app, "j33-5-ready-with-tools")
 }
 
