@@ -123,17 +123,9 @@ func (p *Palette) showRows(v *View, q string, rows []search.Item, settled, pendi
 	}
 	newQuery := p.shownView != v || p.shownQuery != q
 	if !newQuery && p.presented.view == v && p.presented.query == q {
-		present := false
-		if p.presented.publication != 0 {
-			count := 0
-			for _, row := range rows {
-				if row.Provider == p.presented.provider && row.Source == p.presented.source && row.Publication == p.presented.publication {
-					count++
-				}
-			}
-			present = count == 1
-		}
-		if !present {
+		if republishesRows(p.results, rows) {
+			p.adoptRepublishedChoice(rows)
+		} else if !p.presentedPublicationSurvives(rows) {
 			p.presented.invalid = true
 		}
 	}
@@ -151,7 +143,7 @@ func (p *Palette) showRows(v *View, q string, rows []search.Item, settled, pendi
 		p.chosen = 0
 	}
 	p.shownView, p.shownQuery = v, q
-	if newQuery || !sameRowsAndActions(p.results, rows) {
+	if newQuery || !republishesRows(p.results, rows) {
 		p.rowsVersion++
 	}
 	p.results, p.settled, p.pending = rows, settled, pending
@@ -163,6 +155,34 @@ func (p *Palette) showRows(v *View, q string, rows []search.Item, settled, pendi
 	if p.actionsOpen && p.menuOwner != p.menuOwnerKey() {
 		p.closeActionMenu()
 	}
+}
+
+// presentedPublicationSurvives reports whether the row last drawn chosen is still unambiguously in rows, found by the
+// publication its provider stamped. An unstamped row cannot be told from a replacement.
+func (p *Palette) presentedPublicationSurvives(rows []search.Item) bool {
+	if p.presented.publication == 0 {
+		return false
+	}
+	count := 0
+	for _, row := range rows {
+		if row.Provider == p.presented.provider && row.Source == p.presented.source && row.Publication == p.presented.publication {
+			count++
+		}
+	}
+	return count == 1
+}
+
+// adoptRepublishedChoice points the drawn choice at its row in a republish of the same rows, so Enter runs the
+// provider's current handler for the row the user saw. An invalidated choice stays invalid until it is drawn again.
+func (p *Palette) adoptRepublishedChoice(rows []search.Item) {
+	shown := &p.presented
+	if !shown.row || shown.invalid || shown.chosen < 0 || shown.chosen >= len(rows) {
+		return
+	}
+	row := rows[shown.chosen]
+	shown.publication = row.Publication
+	shown.action, shown.hasAction = row.DefaultAction()
+	shown.actions = append([]search.Action(nil), row.Actions...)
 }
 
 // loadingMore reports whether the rows on screen are missing a second batch that is still arriving: the providers of

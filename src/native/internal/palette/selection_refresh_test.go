@@ -136,6 +136,31 @@ func TestEnterUsesPresentedActionWhenRowMutatesInPlace(t *testing.T) {
 	}
 }
 
+func TestEnterRunsTheDrawnRowAcrossARepublishBeforeTheFrame(t *testing.T) {
+	for _, tc := range []struct {
+		name               string
+		drawn, republished uint64
+	}{{"stamped", 426, 501}, {"unstamped", 0, 0}} {
+		t.Run(tc.name, func(t *testing.T) {
+			var ran string
+			fire := func(publication uint64, handler string) search.Item {
+				return search.Item{ID: "fire", Provider: "extensions", Source: "emoji", Publication: publication, Title: "Fire",
+					Actions: []search.Action{{Title: "Paste Fire", Dismiss: search.DismissNever, Run: func(search.Host) { ran = handler }}}}
+			}
+			view := &View{Title: "Emoji"}
+			p := New(Options{Root: view})
+			p.query.setByHost("fire")
+			p.showRows(view, "fire", []search.Item{fire(tc.drawn, "drawn")}, true, false)
+			p.recordPresentedChoice()
+			p.showRows(view, "fire", []search.Item{fire(tc.republished, "republished")}, true, false)
+			p.onEnter()
+			if ran != "republished" {
+				t.Fatalf("Enter after a republish of the drawn rows ran %q, want the republished handler", ran)
+			}
+		})
+	}
+}
+
 func TestActionMenuOwnerIncludesKind(t *testing.T) {
 	view := &View{Title: "Root"}
 	p := New(Options{Root: view})

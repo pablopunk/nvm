@@ -21,6 +21,22 @@ func sameRowsAndActions(shown, rows []search.Item) bool {
 	return true
 }
 
+// republishesRows reports whether rows repeat the shown rows and their actions in the same order, under any publication
+// stamps: a provider that answered again with the same rows. Enter keeps the row the user saw across it.
+func republishesRows(shown, rows []search.Item) bool {
+	if len(shown) != len(rows) {
+		return false
+	}
+	for i, row := range rows {
+		again := shown[i]
+		again.Publication = row.Publication
+		if !sameRowIdentity(again, row) || !sameActions(shown[i].Actions, row.Actions) {
+			return false
+		}
+	}
+	return true
+}
+
 func sameRowIdentity(a, b search.Item) bool {
 	return a.ID != "" && a.ID == b.ID && a.Kind == b.Kind && a.Provider == b.Provider && a.Source == b.Source &&
 		a.Publication == b.Publication && a.Disabled == b.Disabled
