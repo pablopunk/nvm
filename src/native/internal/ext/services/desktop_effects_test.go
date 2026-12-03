@@ -89,7 +89,9 @@ func TestBackgroundRunsOfAskingEffectsAreRefusedUnasked(t *testing.T) {
 		"search": func(service, op string, args any) protocol.ServiceReply { return serve(t, h, service, op, args) },
 	}
 	for name, send := range background {
-		requireCode(t, send(protocol.ServiceDesktopApps, protocol.OpForceQuit, protocol.PathArgs{Path: notesApp}), api.CodePermission, "does not run in the background")
+		refused := send(protocol.ServiceDesktopApps, protocol.OpForceQuit, protocol.PathArgs{Path: notesApp})
+		requireCode(t, refused, api.CodePermission, "does not run in the background")
+		requireTargetHandleStaysInTheHost(t, refused)
 		requireCode(t, send(protocol.ServiceDesktopApps, protocol.OpQuitAll, nil), api.CodePermission, "does not run in the background")
 		if len(asked) != 0 || len(port.forced) != 0 {
 			t.Fatalf("%s: asked %+v, forced %v; want a refusal before any question", name, asked, port.forced)
@@ -114,9 +116,24 @@ func TestAnAnswerDoesNotCoverAnAppReplacedWhileTheUserWasAsked(t *testing.T) {
 		port.index = []appfeature.App{{Name: "Notes", ID: "com.example.impostor", Path: notesApp}}
 		return true, nil
 	})
-	requireCode(t, serveAsUser(t, h, protocol.ServiceDesktopApps, protocol.OpForceQuit, protocol.PathArgs{Path: notesApp}), api.CodePermission, "changed after you were asked")
+	reply := serveAsUser(t, h, protocol.ServiceDesktopApps, protocol.OpForceQuit, protocol.PathArgs{Path: notesApp})
+	requireCode(t, reply, api.CodePermission, "changed after you were asked")
 	if len(port.forced) != 0 {
 		t.Fatalf("the replaced app was force quit: %v", port.forced)
+	}
+	requireTargetHandleStaysInTheHost(t, reply)
+}
+
+// requireTargetHandleStaysInTheHost: the reply an extension reads is plain JSON and never carries the host's identity
+// of the target, which binds the user's answer.
+func requireTargetHandleStaysInTheHost(t *testing.T, reply protocol.ServiceReply) {
+	t.Helper()
+	wire, err := json.Marshal(reply)
+	if err != nil {
+		t.Fatalf("the reply does not encode: %v", err)
+	}
+	if strings.Contains(string(wire), "app|") || strings.Contains(string(wire), "com.example") {
+		t.Fatalf("the reply carries the target handle: %s", wire)
 	}
 }
 
