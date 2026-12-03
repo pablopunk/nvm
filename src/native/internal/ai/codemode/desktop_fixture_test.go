@@ -8,6 +8,7 @@ import (
 	"github.com/pablopunk/nvm/native/internal/ai/agent"
 	"github.com/pablopunk/nvm/native/internal/ext/api"
 	"github.com/pablopunk/nvm/native/internal/ext/effects"
+	"github.com/pablopunk/nvm/native/internal/ext/services"
 	appfeature "github.com/pablopunk/nvm/native/internal/features/apps"
 	"github.com/pablopunk/nvm/native/internal/platform"
 )
@@ -28,6 +29,8 @@ type fakeApps struct {
 	forced      [][]appfeature.Instance
 	reads       int
 	onInstances func(reads int)
+	// forceOutcome, when set, is what the helper reports for a force quit, such as processes that ended on their own.
+	forceOutcome *appfeature.QuitOutcome
 }
 
 func newFakeApps() *fakeApps {
@@ -94,6 +97,9 @@ func (a *fakeApps) ForceQuitInstances(instances []appfeature.Instance) (appfeatu
 	a.mu.Lock()
 	defer a.mu.Unlock()
 	a.forced = append(a.forced, instances)
+	if a.forceOutcome != nil {
+		return *a.forceOutcome, nil
+	}
 	return appfeature.QuitOutcome{Found: len(instances), Killed: len(instances)}, nil
 }
 
@@ -104,6 +110,17 @@ func (a *fakeApps) HideApp(app appfeature.App) error {
 	defer a.mu.Unlock()
 	a.hidden = append(a.hidden, app.Path)
 	return nil
+}
+
+// restartProcess gives a process a new start time under the same ID and program, as a process that took a freed ID.
+func (a *fakeApps) restartProcess(path string, pid int, started string) {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	for i, instance := range a.processes[path] {
+		if instance.PID == pid {
+			a.processes[path][i].Started = started
+		}
+	}
 }
 
 // startProcess adds a process to an app, as an app that opens another window process would.
@@ -121,10 +138,11 @@ func (a *fakeApps) effects() (quit, hidden []string, forced int) {
 
 // fakeWindows is a window engine with one Safari window. It records every effect.
 type fakeWindows struct {
-	mu      sync.Mutex
-	placed  []api.WindowHandle
-	applied []api.LayoutKind
-	focused []api.WindowHandle
+	mu        sync.Mutex
+	placed    []api.WindowHandle
+	applied   []api.LayoutKind
+	focused   []api.WindowHandle
+	neighbors []string
 }
 
 func (w *fakeWindows) Displays(context.Context) ([]api.DisplayInfo, error) {
@@ -160,8 +178,45 @@ func (w *fakeWindows) Apply(_ context.Context, layout api.WindowLayout, _ api.Wi
 	return api.ApplyResult{OK: true, Outcome: "exact", Changed: true}, nil
 }
 
-func (w *fakeWindows) FocusNeighbor(context.Context, string, bool) (api.FocusResult, error) {
+func (w *fakeWindows) FocusNeighbor(_ context.Context, direction string, _ bool) (api.FocusResult, error) {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	w.neighbors = append(w.neighbors, direction)
 	return api.FocusResult{OK: true}, nil
+}
+
+func (w *fakeWindows) focusedNeighbors() []string {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	return append([]string(nil), w.neighbors...)
+}
+
+// fakeFrontmost puts Safari in front.
+type fakeFrontmost struct{}
+
+func (fakeFrontmost) Frontmost(context.Context) (platform.WindowApp, bool, error) {
+	return platform.WindowApp{PID: 77, BundleID: "com.apple.Safari", Name: "Safari"}, true, nil
+}
+
+// fakeDesktops switches desktops and records each direction.
+type fakeDesktops struct {
+	mu       sync.Mutex
+	switched []string
+}
+
+func (d *fakeDesktops) Supported() bool { return true }
+
+func (d *fakeDesktops) Switch(_ context.Context, direction string) (platform.HelperResult, error) {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	d.switched = append(d.switched, direction)
+	return platform.HelperResult{}, nil
+}
+
+func (d *fakeDesktops) directions() []string {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	return append([]string(nil), d.switched...)
 }
 
 func (w *fakeWindows) placedHandles() []api.WindowHandle {
@@ -174,19 +229,21 @@ func (w *fakeWindows) placedHandles() []api.WindowHandle {
 // services, on a computer that can quit, force quit, hide and place windows.
 type desktopFixture struct {
 	*fixture
-	apps    *fakeApps
-	windows *fakeWindows
+	apps     *fakeApps
+	windows  *fakeWindows
+	desktops *fakeDesktops
 }
 
 func newDesktopFixture(t *testing.T) *desktopFixture {
 	t.Helper()
-	apps, windows := newFakeApps(), &fakeWindows{}
+	apps, windows, desktops := newFakeApps(), &fakeWindows{}, &fakeDesktops{}
 	f := newFixture(t, func(opts *Options) {
-		opts.Apps, opts.Windows, opts.OS = apps, windows, "darwin"
+		opts.Apps = func() services.AppLifecycle { return apps }
+		opts.Windows, opts.Desktops, opts.Frontmost, opts.OS = windows, desktops, fakeFrontmost{}, "darwin"
 		opts.Capabilities = platform.NewCapabilities(platform.CapabilityAppRunning, platform.CapabilityAppQuit,
-			platform.CapabilityAppForceQuit, platform.CapabilityAppHide)
+			platform.CapabilityAppForceQuit, platform.CapabilityAppHide, platform.CapabilityFrontmostApp)
 	})
-	return &desktopFixture{fixture: f, apps: apps, windows: windows}
+	return &desktopFixture{fixture: f, apps: apps, windows: windows, desktops: desktops}
 }
 
 // runTyped runs a program in a turn the user typed, the only turn whose force quit may ask.

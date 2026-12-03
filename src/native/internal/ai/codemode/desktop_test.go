@@ -8,6 +8,7 @@ import (
 
 	"github.com/pablopunk/nvm/native/internal/ai/agent"
 	"github.com/pablopunk/nvm/native/internal/ext/api"
+	appfeature "github.com/pablopunk/nvm/native/internal/features/apps"
 )
 
 const quitMusic = `result, err := ctx.Desktop().Apps().Quit("` + musicPath + `")
@@ -198,5 +199,83 @@ func TestTheIndexShowsOnlyTheAppAndWindowAPIAProgramCanUse(t *testing.T) {
 	contains(t, windows, "sensitive-read: Windows", "write: Apply, ApplyTo, Focus, FocusNeighbor, SwitchDesktop", "### WindowLayout")
 	if strings.Contains(windows, "WaitForWindow") {
 		t.Error("the windows index shows WaitForWindow, whose polling would spend a program's calls")
+	}
+}
+
+// A process that restarted under the same ID and program while the user was asked reads the same in the question, but
+// it is another process: the answer binds the host's identity of each process, start time included, so nothing ends.
+func TestForceQuitRefusesAProcessWhoseStartTimeChanged(t *testing.T) {
+	f := newDesktopFixture(t)
+	f.steps.decide = func(*fakeRow, context.Context) (bool, error) {
+		f.apps.restartProcess(musicPath, 401, "1b")
+		return true, nil
+	}
+	if result := f.runTyped(forceQuitMusic); !result.Failed {
+		t.Fatalf("result = %+v", result)
+	}
+	if _, _, forced := f.apps.effects(); forced != 0 {
+		t.Fatalf("force quit %d times", forced)
+	}
+}
+
+// The journal tells a force quit that ended every process from one that ended some, and from one that ended none
+// because the processes had gone on their own.
+func TestTheForceQuitJournalSaysWhatTheHelperEnded(t *testing.T) {
+	for _, c := range []struct {
+		outcome appfeature.QuitOutcome
+		says    string
+	}{
+		{appfeature.QuitOutcome{Found: 2, Killed: 2}, "force quit Music (the user allowed it)"},
+		{appfeature.QuitOutcome{Found: 2, Killed: 1}, "force quit some of Music's processes"},
+		{appfeature.QuitOutcome{Found: 2}, "force quit nothing: Music's processes had already ended"},
+	} {
+		f := newDesktopFixture(t)
+		f.steps.decide = allow
+		outcome := c.outcome
+		f.apps.forceOutcome = &outcome
+		result := f.runTyped(forceQuitMusic)
+		if result.Failed {
+			t.Fatalf("result = %+v", result)
+		}
+		contains(t, result.Text, c.says)
+	}
+}
+
+func TestFrontmostAndRunningAppsRunWithoutAsking(t *testing.T) {
+	f := newDesktopFixture(t)
+	result := f.run(`front, err := ctx.Desktop().Apps().Frontmost()
+if err != nil { return nil, err }
+running, err := ctx.Desktop().Apps().Running([]string{"` + musicPath + `", "` + safariPath + `"})
+return []any{front.Name, running}, err`)
+	if result.Failed {
+		t.Fatalf("result = %+v", result)
+	}
+	contains(t, result.Text, `"Safari"`, `["`+musicPath+`"]`)
+	for _, row := range f.steps.snapshot() {
+		if row.asked {
+			t.Fatalf("a read asked: %+v", row)
+		}
+	}
+}
+
+func TestFocusingANeighborAndSwitchingDesktopRunWithoutAsking(t *testing.T) {
+	f := newDesktopFixture(t)
+	result := f.run(`focused, err := ctx.Desktop().WindowManagement().FocusNeighbor("right", false)
+if err != nil { return nil, err }
+switched, err := ctx.Desktop().WindowManagement().SwitchDesktop("next")
+return []any{focused, switched}, err`)
+	if result.Failed || result.Private {
+		t.Fatalf("result = %+v", result)
+	}
+	if neighbors := f.windows.focusedNeighbors(); !slices.Equal(neighbors, []string{"right"}) {
+		t.Fatalf("focused %v", neighbors)
+	}
+	if directions := f.desktops.directions(); !slices.Equal(directions, []string{"next"}) {
+		t.Fatalf("switched %v", directions)
+	}
+	rows := f.steps.snapshot()
+	if len(rows) != 2 || rows[0].asked || rows[1].asked || rows[0].detail != "Focus the window to the right" ||
+		rows[1].detail != "Switch to the next desktop" {
+		t.Fatalf("rows = %+v", rows)
 	}
 }

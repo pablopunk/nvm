@@ -20,9 +20,10 @@ func (h *Handler) IndexedAppAt(path string) (api.App, error) {
 }
 
 // ForceQuitQuestion is the question the host's effect policy asks right now before a force quit of the indexed app at
-// path, listing every live process it would end. Running is false when the app has no live process, and a force quit
+// path, listing every live process it would end, with the identity of those processes (ID, program, start time and
+// bundle) in Target. Running is false when the app has no live process, and a force quit
 // then asks nothing and ends nothing. The built-in AI's gate asks this question first, and its confirmation allows the
-// force quit only when the policy asks the same question again, so the processes ended are the ones the user saw.
+// force quit only when the policy asks again about the same target, so the processes ended are the ones the user saw.
 func (h *Handler) ForceQuitQuestion(path string) (question Question, running bool, err error) {
 	if err := h.require(api.CapabilityDesktopApps); err != nil {
 		return Question{}, false, err

@@ -10,7 +10,7 @@ type App struct {
 
 // QuitResult says what a quit request found and did to one app. WasRunning is false when the app had no live process,
 // so there was nothing to quit. Quit is true when the request left the app with no live process. Killed is true when
-// the app was force quit, or was killed after its grace period.
+// the app was force quit; a plain Quit never kills, so an app that stays to save is left running with Quit false.
 type QuitResult struct {
 	WasRunning bool `json:"wasRunning"`
 	Quit       bool `json:"quit"`

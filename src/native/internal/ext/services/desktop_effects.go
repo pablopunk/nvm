@@ -32,7 +32,8 @@ func (h *Handler) askEffectQuestion(ctx context.Context, question effects.Questi
 
 // effectQuestion is the policy's question as the palette shows it, under the extension's title.
 func (h *Handler) effectQuestion(question effects.Question) Question {
-	return Question{Extension: h.manifest.Identity.Title, Action: question.Action, Detail: question.Detail, Covers: question.Covers}
+	return Question{Extension: h.manifest.Identity.Title, Action: question.Action, Detail: question.Detail, Covers: question.Covers,
+		Target: question.Target}
 }
 
 // effectRefusal says a policy refusal as a permission failure the palette shows. Other failures keep their own code.

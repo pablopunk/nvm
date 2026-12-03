@@ -20,6 +20,9 @@ type Question struct {
 	Detail    string
 	// Covers lists each thing the answer covers; the palette shows one row for each.
 	Covers []string
+	// Target is the host's identity of what an effect acts on, such as each process of a force quit by ID, program,
+	// start time and bundle. The palette never shows it; the built-in AI's gate binds its answer to it.
+	Target string
 }
 
 // ConfirmFunc shows a question in the palette and returns the user's answer. It blocks until the user answers or

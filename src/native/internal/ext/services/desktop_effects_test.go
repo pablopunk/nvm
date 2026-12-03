@@ -65,6 +65,12 @@ func TestForceQuitAsksWithTheExactAppBeforeItRuns(t *testing.T) {
 		Extension: h.manifest.Identity.Title, Action: "Force quit Notes (" + notesApp + "), 1 process",
 		Detail: "Unsaved changes in it may be lost.", Covers: []string{"Process 42: " + notesApp + "/Contents/MacOS/Notes"},
 	}
+	if len(asked) == 1 && !strings.Contains(asked[0].Target, "42|"+notesApp+"/Contents/MacOS/Notes|") {
+		t.Fatalf("the question's target %q does not bind the process", asked[0].Target)
+	}
+	if len(asked) == 1 {
+		asked[0].Target = ""
+	}
 	if len(asked) != 1 || !reflect.DeepEqual(asked[0], want) {
 		t.Fatalf("asked %+v; want %+v", asked, want)
 	}

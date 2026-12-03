@@ -35,7 +35,7 @@ func (p *App) conversationProgramTools() []agent.Tool {
 		return nil
 	}
 	ports := p.ports
-	runner := codemode.NewRunner(codemode.Options{
+	opts := codemode.Options{
 		Supervisor: supervisor.Config{
 			Worker:        real.NewWorker(),
 			Clock:         ports.Clock,
@@ -62,13 +62,9 @@ func (p *App) conversationProgramTools() []agent.Tool {
 		Home:            programHome(),
 		Shell:           ports.Shell,
 		Canonicalize:    filepath.EvalSymlinks,
-		Apps:            p.programApps(),
-		Windows:         p.extensionWindows(),
-		Desktops:        ports.Desktops,
-		Frontmost:       ports.Windows,
-		Capabilities:    ports.Capabilities,
-		OS:              p.goos,
-	})
+	}
+	p.addProgramDesktop(&opts)
+	runner := codemode.NewRunner(opts)
 	offers := p.conversationOffers()
 	p.conversationPrompt = codemode.ConversationSystemPrompt(chat.ConversationSystemPrompt, offers)
 	return []agent.Tool{codemode.Tool(runner), codemode.CapabilitiesTool(offers)}
@@ -90,6 +86,17 @@ func programHome() string {
 		return ""
 	}
 	return home
+}
+
+// addProgramDesktop gives programs the apps and windows the desktop services control. The app lifecycle is read at each
+// run, not here: the chats register their tools before the app services start.
+func (p *App) addProgramDesktop(opts *codemode.Options) {
+	opts.Apps = p.programApps
+	opts.Windows = p.extensionWindows()
+	opts.Desktops = p.ports.Desktops
+	opts.Frontmost = p.ports.Windows
+	opts.Capabilities = p.ports.Capabilities
+	opts.OS = p.goos
 }
 
 // programApps is the app lifecycle the conversation's programs reach, the one extensions reach, or nil before it exists.

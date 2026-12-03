@@ -141,10 +141,12 @@ type boundConfirmation struct {
 	question *services.Question
 }
 
-// confirms reports whether the service's question is the one the user answered.
+// confirms reports whether the service's question is the one the user answered: the same words, and the same target
+// by the host's identity of it, such as each process's ID, program, start time and bundle, which the words do not all
+// show. A process that took a freed ID, or restarted with the same program, is another target.
 func (b boundConfirmation) confirms(asked services.Question) bool {
-	return b.question != nil && b.question.Action == asked.Action && b.question.Detail == asked.Detail &&
-		slices.Equal(b.question.Covers, asked.Covers)
+	return b.question != nil && b.question.Target != "" && b.question.Target == asked.Target &&
+		b.question.Action == asked.Action && b.question.Detail == asked.Detail && slices.Equal(b.question.Covers, asked.Covers)
 }
 
 func (g *gate) bindConfirmation(question *services.Question) {
@@ -180,8 +182,13 @@ func journalAppForceQuit(g *gate, _ protocol.ServiceCall, reply protocol.Service
 	name := keptPlan[appPlan](g).app.Name
 	var result api.QuitResult
 	_ = json.Unmarshal(reply.Data, &result)
-	if !result.WasRunning {
+	switch {
+	case !result.WasRunning:
 		return name + " was not running, so nothing was force quit"
+	case result.Killed && result.Quit:
+		return "force quit " + name + " (the user allowed it)"
+	case result.Killed:
+		return "force quit some of " + name + "'s processes (the user allowed it); the others had already ended or changed, so they were left alone"
 	}
-	return "force quit " + name + " (the user allowed it)"
+	return "force quit nothing: " + name + "'s processes had already ended or changed, so they were left alone"
 }

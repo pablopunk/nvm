@@ -112,7 +112,7 @@ func TestTheQuestionNamesTheExactEffectAndTarget(t *testing.T) {
 	if err := Admit(userRun(), Request{Op: OpForceQuitApp, Target: notes, Resolve: resolvingTo(notes)}, recordingAsk(nil, &asked)); err != nil {
 		t.Fatalf("allowed force quit = %v", err)
 	}
-	want := Question{Action: "Force quit Notes (/Applications/Notes.app)", Detail: "Unsaved changes in it may be lost."}
+	want := Question{Action: "Force quit Notes (/Applications/Notes.app)", Detail: "Unsaved changes in it may be lost.", Target: notes.Key}
 	if len(asked) != 1 || !reflect.DeepEqual(asked[0], want) {
 		t.Fatalf("asked %+v; want %+v", asked, want)
 	}

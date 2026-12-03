@@ -9,8 +9,8 @@
 //     last good list through a Cache so the first palette show has apps at once. Scans never block the caller.
 //   - Icons loads app icons on a bounded worker pool, caches them by path, modification time and scale.
 //   - Running reports which listed apps have a live process (Linux: by the executable in the desktop entry).
-//   - Quitter asks processes to stop: SIGTERM, a grace period on the Clock, then SIGKILL for Quit only when the
-//     app is still running; Force Quit sends SIGKILL after the user confirms. It never signals its own process,
+//   - Quitter asks processes to stop: SIGTERM and a grace period on the Clock for Quit, which never escalates to
+//     SIGKILL because nobody confirmed it; Force Quit sends SIGKILL after the user confirms. It never signals its own process,
 //     process 0 or init, and it signals single PIDs, never process groups, so a helper of the app is not hit
 //     by accident and our own group is never signalled.
 //   - Uninstall discovers the app's related files, applies the guards, and moves the selected items to the

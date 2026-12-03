@@ -72,10 +72,12 @@ type Options struct {
 	Home         string
 	Shell        platform.Shell
 	Canonicalize func(path string) (string, error)
-	// Apps quits, hides, force quits and reports the running state of the indexed apps, Windows lists and places
+	// Apps returns the app lifecycle that quits, hides, force quits and reports the running state of the indexed apps.
+	// It is read at each run, so a lifecycle the app starts after it registers the runner is the one programs use; nil,
+	// or a nil answer, leaves those operations unavailable. Windows lists and places
 	// windows, Desktops switches desktops and Frontmost names the app in front: the ports an extension's desktop
 	// services use. Capabilities and OS say what this computer supports. A nil port leaves its operations unavailable.
-	Apps         services.AppLifecycle
+	Apps         func() services.AppLifecycle
 	Windows      services.WindowEngine
 	Desktops     platform.DesktopSwitcher
 	Frontmost    services.FrontmostSource
@@ -84,6 +86,14 @@ type Options struct {
 	// MaxServiceCalls and ApprovalWait bound a run; zero selects DefaultMaxServiceCalls and DefaultApprovalWait.
 	MaxServiceCalls int
 	ApprovalWait    time.Duration
+}
+
+// appLifecycle is the app lifecycle of this run, read now.
+func (o Options) appLifecycle() services.AppLifecycle {
+	if o.Apps == nil {
+		return nil
+	}
+	return o.Apps()
 }
 
 // Runner runs the programs of conversations.
@@ -126,7 +136,7 @@ func (r *Runner) Run(ctx context.Context, body string) (agent.Result, error) {
 		Preferences: r.opts.Preferences, Tools: r.opts.Tools,
 		History: r.opts.History, Clipboard: r.opts.Clipboard, ClipboardImages: r.opts.ClipboardImages,
 		Files: r.opts.Files, Shell: r.opts.Shell, Home: r.opts.Home, HostProgram: true,
-		Apps: r.opts.Apps, Windows: r.opts.Windows, Desktops: r.opts.Desktops, Frontmost: r.opts.Frontmost,
+		Apps: r.opts.appLifecycle(), Windows: r.opts.Windows, Desktops: r.opts.Desktops, Frontmost: r.opts.Frontmost,
 		Capabilities: r.opts.Capabilities, OS: r.opts.OS},
 		api.Manifest{Identity: Identity, Capabilities: capabilities})
 	defer func() { _ = handler.Close() }()
