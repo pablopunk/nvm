@@ -1,0 +1,169 @@
+package toolservers
+
+import (
+	"context"
+	"strings"
+	"sync"
+
+	"github.com/pablopunk/nvm/native/internal/platform"
+)
+
+// HostDeps are the ports and stores a Host uses.
+type HostDeps struct {
+	File     *ConfigFile
+	Programs platform.LocalPrograms
+	HTTP     platform.ToolServerHTTP
+	Keychain platform.Keychain
+	Ledger   Ledger
+	Asker    Asker
+	Clock    platform.Clock
+}
+
+// Host owns the running servers and is their one state owner: generations, their startup outcomes, admission of
+// every process creation and credential-bearing request, credential rotation, retirement, restart records and import
+// saves all change under its single lock. Start is the only authorized startup path: discovery, Test, restarts and
+// every call go through it, and it starts nothing and lends nothing unless the current config's plan matches the
+// approved launch fingerprint and every credential it would lend is bound to that fingerprint and sink.
+type Host struct {
+	deps HostDeps
+
+	mu           sync.Mutex
+	shuttingDown bool
+	generations  map[string]*generation
+	restarts     map[string]*restartRecord
+	epochs       map[string]uint64
+}
+
+// NewHost returns a host with no running servers.
+func NewHost(deps HostDeps) *Host {
+	return &Host{
+		deps: deps, generations: map[string]*generation{}, restarts: map[string]*restartRecord{}, epochs: map[string]uint64{},
+	}
+}
+
+// Started is a running server as Start found or started it, with the fingerprints its grants must match.
+type Started struct {
+	ServerID            string
+	Tools               []ToolDefinition
+	LaunchFingerprint   string
+	BindingsFingerprint string
+	generation          *generation
+}
+
+// Tool returns the listed tool called name.
+func (s Started) Tool(name string) (ToolDefinition, bool) {
+	for _, tool := range s.Tools {
+		if tool.Name == name {
+			return tool, true
+		}
+	}
+	return ToolDefinition{}, false
+}
+
+// Start rereads mcp.json, recomputes the server's plan, checks its approval and credential bindings, and returns its
+// live generation or starts a new one. A generation of another plan, other bindings or another timeout is retired.
+func (h *Host) Start(ctx context.Context, serverID string) (Started, error) {
+	prepared, err := h.prepare(ctx, serverID)
+	if err != nil {
+		return Started{}, err
+	}
+	return h.launch(ctx, prepared)
+}
+
+func (h *Host) launch(ctx context.Context, prepared preparedStart) (Started, error) {
+	gen, err := h.liveGeneration(ctx, prepared)
+	if err != nil {
+		return Started{}, err
+	}
+	return Started{
+		ServerID: prepared.server.ID, Tools: gen.toolList(), LaunchFingerprint: prepared.launch,
+		BindingsFingerprint: prepared.bindings, generation: gen,
+	}, nil
+}
+
+// liveGeneration returns the server's ready or starting generation for the prepared start, or installs a new one and
+// runs its startup. Install, reuse and the retirement of a replaced generation are one transition of the owner.
+func (h *Host) liveGeneration(ctx context.Context, prepared preparedStart) (*generation, error) {
+	gen, created, teardown, err := h.installGeneration(ctx, prepared)
+	teardown()
+	if err != nil {
+		return nil, err
+	}
+	if created {
+		session, tools, startErr := connectAndList(gen.startContext(), func(ctx context.Context) (toolSession, error) {
+			return h.connect(ctx, prepared, gen)
+		})
+		h.recordStartup(gen, session, tools, startErr)
+	}
+	if err := gen.await(ctx); err != nil {
+		return nil, err
+	}
+	return gen, nil
+}
+
+// connect starts the server. The generation is the launch gate of a program's creation and admits every HTTP
+// request, so a generation retired meanwhile, or one whose credential rotated, lends nothing.
+func (h *Host) connect(ctx context.Context, prepared preparedStart, gen *generation) (toolSession, error) {
+	if prepared.plan.Transport == TransportHTTP {
+		return connectHTTP(ctx, h.deps.HTTP, prepared.plan, prepared.credentials, gen.admitRequest, gen.sessionEnded)
+	}
+	return connectStdio(ctx, h.deps.Programs, prepared.plan, prepared.credentials, gen, gen.sessionEnded)
+}
+
+// ResetFailures clears a server's failure records, as testing or editing it does.
+func (h *Host) ResetFailures(serverID string) {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	for id := range h.restarts {
+		if strings.HasPrefix(id, serverID+"\x00") {
+			delete(h.restarts, id)
+		}
+	}
+}
+
+// Retire stops a server's generation, as disable, remove and reconfigure do, and refuses every start prepared before.
+func (h *Host) Retire(serverID string) {
+	h.mu.Lock()
+	teardown := h.retireServerLocked(serverID)
+	h.mu.Unlock()
+	teardown()
+}
+
+// RetireAll is shutdown: it first closes the shared admission gate, so no generation launches or sends another
+// request, then retires every generation, and refuses every later start.
+func (h *Host) RetireAll() {
+	h.mu.Lock()
+	h.shuttingDown = true
+	teardowns := make([]func(), 0, len(h.generations))
+	for serverID := range h.generations {
+		teardowns = append(teardowns, h.retireServerLocked(serverID))
+	}
+	h.mu.Unlock()
+	for _, teardown := range teardowns {
+		teardown()
+	}
+}
+
+// RotateCredential publishes a new value for a credential and retires the running generation in one transition, so
+// no launch, request or call after the rotation uses the old value, its session or its grants.
+func (h *Host) RotateCredential(plan LaunchPlan, sink Sink, reference Reference, value []byte) error {
+	h.mu.Lock()
+	if err := StoreCredential(h.deps.Keychain, h.deps.Ledger, plan, sink, reference, value); err != nil {
+		h.mu.Unlock()
+		return err
+	}
+	teardown := h.retireServerLocked(plan.ServerID)
+	h.mu.Unlock()
+	teardown()
+	return nil
+}
+
+func (h *Host) retireServerLocked(serverID string) func() {
+	h.epochs[serverID]++
+	gen := h.generations[serverID]
+	delete(h.generations, serverID)
+	if gen == nil {
+		return func() {}
+	}
+	return gen.retireLocked()
+}

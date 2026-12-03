@@ -62,21 +62,28 @@ func commandPath(binary string, env []string) (string, error) {
 	if strings.ContainsAny(binary, `/\`) {
 		return binary, nil
 	}
-	for _, entry := range env {
-		key, value, ok := strings.Cut(entry, "=")
-		if !ok || !(key == "PATH" || (runtime.GOOS == "windows" && strings.EqualFold(key, "PATH"))) {
+	for _, dir := range filepath.SplitList(effectivePath(runtime.GOOS, env)) {
+		if !filepath.IsAbs(dir) {
 			continue
 		}
-		for _, dir := range filepath.SplitList(value) {
-			if !filepath.IsAbs(dir) {
-				continue
-			}
-			if path, err := exec.LookPath(filepath.Join(dir, binary)); err == nil {
-				return path, nil
-			}
+		if path, err := exec.LookPath(filepath.Join(dir, binary)); err == nil {
+			return path, nil
 		}
 	}
 	return "", &exec.Error{Name: binary, Err: exec.ErrNotFound}
+}
+
+// effectivePath is the PATH a child started with env sees: the last PATH entry, its name matched without case on
+// Windows, as exec keeps only the last of duplicate names. Lookups and checks read it, never another spelling.
+func effectivePath(goos string, env []string) string {
+	path := ""
+	for _, entry := range env {
+		key, value, ok := strings.Cut(entry, "=")
+		if ok && (key == "PATH" || (goos == "windows" && strings.EqualFold(key, "PATH"))) {
+			path = value
+		}
+	}
+	return path
 }
 
 // mergedEnvironment returns base with the user PATH in front of PATH, then the extra entries. Later entries win.
@@ -122,23 +129,49 @@ func joinPathList(first, second string) string {
 	return first + string(os.PathListSeparator) + second
 }
 
-// userPathCache reads the login PATH once, from the user's shell, on first use.
+// userPathCache reads the login PATH once, from the user's shell, on first use. env is the shell's environment; nil
+// passes on the app's own.
 type userPathCache struct {
 	once  sync.Once
 	value string
+	env   func() []string
 }
 
 func newUserPathCache() *userPathCache {
 	return &userPathCache{}
 }
 
+// newMinimalUserPathCache asks the login shell with only the variables a login needs, so nothing of the app's
+// environment reaches the profile scripts of a lookup made before any program was approved.
+func newMinimalUserPathCache() *userPathCache {
+	return &userPathCache{env: minimalLoginEnvironment}
+}
+
 func (c *userPathCache) get(ctx context.Context) string {
-	c.once.Do(func() { c.value = readUserPath(ctx) })
+	c.once.Do(func() {
+		var env []string
+		if c.env != nil {
+			env = c.env()
+		}
+		c.value = readUserPath(ctx, env)
+	})
 	return c.value
 }
 
-// readUserPath asks the user's login shell for its PATH. Windows and a missing SHELL have none to report.
-func readUserPath(ctx context.Context) string {
+// minimalLoginEnvironment is HOME, USER, LOGNAME, SHELL and the locale of the session, and nothing else.
+func minimalLoginEnvironment() []string {
+	env := []string{}
+	for _, name := range []string{"HOME", "USER", "LOGNAME", "SHELL", "LANG", "LC_ALL"} {
+		if value, ok := os.LookupEnv(name); ok {
+			env = append(env, name+"="+value)
+		}
+	}
+	return env
+}
+
+// readUserPath asks the user's login shell for its PATH, with env as its environment (nil for the app's own).
+// Windows and a missing SHELL have none to report.
+func readUserPath(ctx context.Context, env []string) string {
 	shell := os.Getenv("SHELL")
 	if runtime.GOOS == "windows" || shell == "" {
 		return ""
@@ -146,7 +179,9 @@ func readUserPath(ctx context.Context) string {
 	pathCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), userPathTimeout)
 	defer cancel()
 	script := "printf '%s%s%s' '" + userPathDelimiter + "' \"$PATH\" '" + userPathDelimiter + "'"
-	out, err := exec.CommandContext(pathCtx, shell, "-ilc", script).Output()
+	command := exec.CommandContext(pathCtx, shell, "-ilc", script)
+	command.Env = env
+	out, err := command.Output()
 	if err != nil {
 		return ""
 	}
