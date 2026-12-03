@@ -2,6 +2,7 @@ package apps
 
 import (
 	"github.com/pablopunk/nvm/native/internal/ext/api"
+	"github.com/pablopunk/nvm/native/internal/platform"
 	"github.com/pablopunk/nvm/native/internal/search"
 )
 
@@ -28,12 +29,16 @@ const (
 	noRunningSubtitle = "No running app can be force quit here."
 )
 
+// ForceQuitRequirement is the platform intent Force Quit Apps needs: a system that ties each process to its app, so the
+// host lists the command only there.
+const ForceQuitRequirement = api.Operation(platform.CapabilityAppForceQuit)
+
 // Commands lists Force Quit Apps and Quit All Apps. Both are customizable, so they take a shortcut and an alias.
 func (Extension) Commands(api.Context) ([]api.Command, error) {
 	return []api.Command{
 		{
 			ID: ForceQuitCommandID, Title: forceQuitTitle, Subtitle: forceQuitSubtitle, Icon: "stop-circle",
-			Keywords: splitWords(forceQuitKeywords), Score: forceQuitScore,
+			Keywords: splitWords(forceQuitKeywords), Score: forceQuitScore, Requires: []api.Operation{ForceQuitRequirement},
 			Appearance: &api.Appearance{Foreground: api.ColorRed},
 			Section:    search.KindCommands, LearnKey: "cmd:" + forceQuitTitle,
 		},

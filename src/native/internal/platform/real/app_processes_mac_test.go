@@ -14,10 +14,10 @@ const notesProgram = "/Applications/Notes.app/Contents/MacOS/Notes"
 
 func TestMacRunningKeepsCompleteInstancesWithTheirBundle(t *testing.T) {
 	h := fake.NewHelper()
-	h.Script("helper", fake.HelperScript{Stdout: []byte(`[{"pid":101,"executable":"` + notesProgram + `","started":"1764756000000","app":"/Applications/Notes.app"},` +
+	h.Script("helper", fake.HelperScript{Stdout: []byte(`[{"pid":101,"executable":"` + notesProgram + `","started":"1764756000000","app":"/Applications/Notes.app","bundleId":"com.apple.Notes"},` +
 		`{"pid":102,"executable":"","started":"1","app":"/Applications/Mail.app"}]`)})
 	got, err := macAppProcesses{macHelper{helper: h, binary: "helper"}}.Running(context.Background())
-	want := []platform.AppProcess{{PID: 101, Executable: notesProgram, Started: "1764756000000", AppPath: "/Applications/Notes.app"}}
+	want := []platform.AppProcess{{PID: 101, Executable: notesProgram, Started: "1764756000000", AppPath: "/Applications/Notes.app", BundleID: "com.apple.Notes"}}
 	if err != nil || !slices.Equal(got, want) {
 		t.Fatalf("Running = %+v, %v; want %+v", got, err, want)
 	}
@@ -31,11 +31,11 @@ func TestMacForceQuitHandsTheWholeIdentityToTheHelper(t *testing.T) {
 	h := fake.NewHelper()
 	h.Script("helper", fake.HelperScript{}, fake.HelperScript{ExitCode: helperProcessGone})
 	m := macAppProcesses{macHelper{helper: h, binary: "helper"}}
-	process := platform.AppProcess{PID: 101, Executable: notesProgram, Started: "1764756000000", AppPath: "/Applications/Notes.app"}
+	process := platform.AppProcess{PID: 101, Executable: notesProgram, Started: "1764756000000", AppPath: "/Applications/Notes.app", BundleID: "com.apple.Notes"}
 	if err := m.ForceQuit(context.Background(), process); err != nil {
 		t.Fatalf("ForceQuit = %v", err)
 	}
-	if args := h.Calls()[0].Args; !slices.Equal(args, []string{"apps", "force-quit", "101", process.Executable, process.Started}) {
+	if args := h.Calls()[0].Args; !slices.Equal(args, []string{"apps", "force-quit", "101", process.Executable, process.Started, process.AppPath, process.BundleID}) {
 		t.Fatalf("args = %v", args)
 	}
 	if err := m.ForceQuit(context.Background(), process); !errors.Is(err, platform.ErrNotFound) {

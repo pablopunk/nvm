@@ -200,7 +200,7 @@ func TestTabOpensAskAIOnlyAtTheRootWithAQuery(t *testing.T) {
 }
 
 // TestTabTellsAskAIWhetherTheHumanTypedTheQuery: text an extension put in the field is not the user's until they edit
-// it. A frame settles after each page change and prefill, as one does before a person's next key.
+// it. The prefill and the typing share a frame: the field must edit the prefilled text, not the one it showed before.
 func TestTabTellsAskAIWhetherTheHumanTypedTheQuery(t *testing.T) {
 	var ran []string
 	var asked []string
@@ -224,7 +224,6 @@ func TestTabTellsAskAIWhetherTheHumanTypedTheQuery(t *testing.T) {
 	h.key(0, ui.KeyTab)
 	backToTheRoot()
 	h.p.SetQuery("quit Notes")
-	h.frame()
 	h.typeText(" now")
 	h.key(0, ui.KeyTab)
 	want := []string{`"force quit every app" typed=false`, `"quit Slack" typed=true`, `"quit Notes now" typed=true`}

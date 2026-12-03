@@ -65,7 +65,7 @@ func (p *Palette) chosenItem() *search.Item {
 
 // actionableItem excludes retained rows belonging to a previous query or view.
 func (p *Palette) actionableItem() *search.Item {
-	if p.shownView != p.cur() || p.shownQuery != strings.TrimSpace(p.query) {
+	if p.shownView != p.cur() || p.shownQuery != strings.TrimSpace(p.queryText()) {
 		return nil
 	}
 	return p.chosenItem()
@@ -74,7 +74,7 @@ func (p *Palette) actionableItem() *search.Item {
 // recordPresentedChoice records what was drawn, not a later provider update.
 func (p *Palette) recordPresentedChoice() {
 	p.presented = presentedChoice{}
-	if p.shownView != p.cur() || p.shownQuery != strings.TrimSpace(p.query) {
+	if p.shownView != p.cur() || p.shownQuery != strings.TrimSpace(p.queryText()) {
 		return
 	}
 	p.presented = presentedChoice{view: p.cur(), query: p.shownQuery, shows: p.shows, version: p.rowsVersion}
@@ -90,7 +90,7 @@ func (p *Palette) recordPresentedChoice() {
 
 func (p *Palette) usesPresentedActions() bool {
 	shown := p.presented
-	return shown.row && shown.view == p.cur() && shown.query == strings.TrimSpace(p.query) && shown.shows == p.shows &&
+	return shown.row && shown.view == p.cur() && shown.query == strings.TrimSpace(p.queryText()) && shown.shows == p.shows &&
 		(!p.choicePinned || shown.version == p.rowsVersion && shown.chosen == p.chosen)
 }
 
@@ -101,7 +101,7 @@ func (p *Palette) admitPresentedChoice() bool {
 	if p.choiceLost {
 		return false
 	}
-	if shown.view == nil || shown.view != p.cur() || shown.query != strings.TrimSpace(p.query) || shown.shows != p.shows {
+	if shown.view == nil || shown.view != p.cur() || shown.query != strings.TrimSpace(p.queryText()) || shown.shows != p.shows {
 		return true
 	}
 	if shown.invalid {
@@ -144,7 +144,7 @@ func (p *Palette) runDefault() {
 	if !ok {
 		return
 	}
-	p.rememberQuery(strings.TrimSpace(p.query))
+	p.rememberQuery(strings.TrimSpace(p.queryText()))
 	p.runRowAction(it.LearnKey, action)
 }
 
@@ -173,7 +173,7 @@ func (p *Palette) runAction(a search.Action) {
 // view, or run the chosen row's first action.
 func (p *Palette) onEnter() {
 	v := p.cur()
-	q := strings.TrimSpace(p.query)
+	q := strings.TrimSpace(p.queryText())
 	diag.ActionTrace("enter", logx.F{"menu_open": p.actionsOpen, "same_view": p.shownView == v, "same_query": p.shownQuery == q, "body": v.Body != nil})
 	unseen := v.Providers != nil && !p.choicePinned && (p.presented.view != v || p.presented.query != q || p.presented.shows != p.shows)
 	if v.Body == nil && !p.actionsOpen && (p.shownView != v || p.shownQuery != q || unseen) {
@@ -200,7 +200,7 @@ func (p *Palette) onEnter() {
 		p.runMenuAction(p.actChosen)
 	case v.Body != nil:
 		if v.OnSubmit != nil {
-			q := strings.TrimSpace(p.query)
+			q := strings.TrimSpace(p.queryText())
 			if !v.KeepQuery {
 				p.clearQuery()
 			}
@@ -223,7 +223,7 @@ func (p *Palette) onEnter() {
 
 func (p *Palette) resolveDefaultEnter(v *View, q string, settled bool) {
 	i := p.defaultEnter
-	if i == nil || !settled || i.view != v || i.query != q || i.shows != p.shows || p.cur() != v || p.shownView != v || p.shownQuery != q || strings.TrimSpace(p.query) != q || !p.Visible() || p.actionsOpen || i.gen != 0 && (v.coord == nil || v.coord.Gen() != i.gen) {
+	if i == nil || !settled || i.view != v || i.query != q || i.shows != p.shows || p.cur() != v || p.shownView != v || p.shownQuery != q || strings.TrimSpace(p.queryText()) != q || !p.Visible() || p.actionsOpen || i.gen != 0 && (v.coord == nil || v.coord.Gen() != i.gen) {
 		return
 	}
 	if p.presented.view != v || p.presented.query != q || p.presented.shows != p.shows {

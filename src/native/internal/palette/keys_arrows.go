@@ -27,12 +27,11 @@ func (p *Palette) onSearchKey(k ui.TextKey) bool {
 		return false
 	}
 	if k.Key == ui.KeyEnter {
-		text := k.Text()
-		if text != p.query {
-			p.query = text
+		if text := k.Text(); text != p.queryText() {
+			p.query.commitFieldText(text)
 		}
 		p.onEnter()
-		p.syncSearchField(k, text)
+		p.syncSearchField(k, k.Text())
 		return true
 	}
 	if k.Key == ui.KeyDown || k.Key == ui.KeyUp {
@@ -42,7 +41,7 @@ func (p *Palette) onSearchKey(k ui.TextKey) bool {
 		}
 		return handled
 	}
-	if k.Text() != p.query {
+	if k.Text() != p.queryText() {
 		return false
 	}
 	start := p.searchSpan[0]
@@ -51,7 +50,7 @@ func (p *Palette) onSearchKey(k ui.TextKey) bool {
 		p.edge = gridEdge(k.Key)
 	case k.Key == ui.KeyLeft && start == 0 && p.leftLeavesSearch():
 		p.edge = edgeLeft
-	case k.Key == ui.KeyRight && start == utf8.RuneCountInString(p.query) && p.rightOpensMenu():
+	case k.Key == ui.KeyRight && start == utf8.RuneCountInString(p.queryText()) && p.rightOpensMenu():
 		p.edge = edgeRight
 	default:
 		return false
@@ -61,15 +60,15 @@ func (p *Palette) onSearchKey(k ui.TextKey) bool {
 
 // syncSearchField applies a replaced query and its caret before the next queued key reaches the field.
 func (p *Palette) syncSearchField(k ui.TextKey, text string) {
+	query := p.queryText()
+	if text != query {
+		k.SetText(query)
+		p.query.noteHostWrite()
+	}
 	if p.caretToEnd {
 		p.caretToEnd = false
-		if text != p.query {
-			k.SetText(p.query)
-		}
-		end := utf8.RuneCountInString(p.query)
+		end := utf8.RuneCountInString(query)
 		k.SetTextSelection(end, end)
-	} else if text != p.query {
-		k.SetText(p.query)
 	}
 }
 
@@ -79,13 +78,13 @@ func (p *Palette) syncSearchField(k ui.TextKey, text string) {
 // open the row after the second Down. The field is synced only when its text is the palette's query, so text typed
 // ahead of the frame is not overwritten.
 func (p *Palette) arrowOnArrival(key ui.Key, fieldText string) (handled, syncField bool) {
-	if fieldText == p.query && !p.actionsOpen && !p.admitPresentedChoice() {
+	if fieldText == p.queryText() && !p.actionsOpen && !p.admitPresentedChoice() {
 		return true, true
 	}
 	if !p.stepWithArrow(key) {
 		return false, false
 	}
-	return true, fieldText == p.query
+	return true, fieldText == p.queryText()
 }
 
 // stepWithArrow moves the choice for ArrowUp or ArrowDown as the key arrives. Enter acts as it arrives too, so keys

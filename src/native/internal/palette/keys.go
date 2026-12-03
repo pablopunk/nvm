@@ -40,16 +40,16 @@ func (p *Palette) keys(c *ui.Context, v *View) {
 		p.openActionMenu(0)
 		return
 	}
-	if len(p.stack) == 1 && p.opts.AskAI != nil && strings.TrimSpace(p.query) != "" && c.Shortcut(0, ui.KeyTab) {
-		p.rememberQuery(p.query)
-		p.push(p.opts.AskAI(strings.TrimSpace(p.query), p.queryTypedByHuman()))
+	if len(p.stack) == 1 && p.opts.AskAI != nil && strings.TrimSpace(p.queryText()) != "" && c.Shortcut(0, ui.KeyTab) {
+		p.rememberQuery(p.queryText())
+		p.push(p.opts.AskAI(strings.TrimSpace(p.queryText()), p.queryTypedByHuman()))
 		return
 	}
 	if c.Shortcut(0, ui.KeyEscape) {
 		p.escape(v)
 		return
 	}
-	if p.query == "" && (len(p.stack) > 1 || p.entryBoundary > 0) && !v.HideInput && v.Body == nil && c.Shortcut(0, ui.KeyBackspace) {
+	if p.queryText() == "" && (len(p.stack) > 1 || p.entryBoundary > 0) && !v.HideInput && v.Body == nil && c.Shortcut(0, ui.KeyBackspace) {
 		p.Pop()
 		return
 	}

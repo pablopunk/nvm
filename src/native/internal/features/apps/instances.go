@@ -4,8 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"path/filepath"
-	"strings"
+	"os"
 
 	"github.com/pablopunk/nvm/native/internal/platform"
 )
@@ -97,7 +96,16 @@ func (s *Services) ForceQuitInstances(instances []Instance) (QuitOutcome, error)
 	return out, nil
 }
 
-// sameAppPath compares two app paths as the file system of an app bundle does: ignoring case and a trailing slash.
+// sameAppPath reports whether two app paths name the same bundle on disk, by its file identity: a symlinked app such as
+// Safari matches its target, and on a case-sensitive volume Editor.app never matches editor.app.
 func sameAppPath(a, b string) bool {
-	return a != "" && strings.EqualFold(filepath.Clean(a), filepath.Clean(b))
+	if a == "" || b == "" {
+		return false
+	}
+	first, err := os.Stat(a)
+	if err != nil {
+		return false
+	}
+	second, err := os.Stat(b)
+	return err == nil && os.SameFile(first, second)
 }

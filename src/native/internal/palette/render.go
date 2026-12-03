@@ -23,7 +23,7 @@ func (p *Palette) View(c *ui.Context) {
 	theme.Background = ui.Transparent
 	ui.Themed(c, theme).Fill().Children(func() { p.viewThemed(c) })
 	p.recordPresentedChoice()
-	p.resolveDefaultEnter(p.cur(), strings.TrimSpace(p.query), p.shownView == p.cur() && p.shownQuery == strings.TrimSpace(p.query) && p.settled)
+	p.resolveDefaultEnter(p.cur(), strings.TrimSpace(p.queryText()), p.shownView == p.cur() && p.shownQuery == strings.TrimSpace(p.queryText()) && p.settled)
 	p.revealRenderedWindow()
 	if p.opts.OnNavigation != nil {
 		p.reportNavigationFrame(frame)
@@ -78,10 +78,10 @@ func (p *Palette) searchRow(c *ui.Context, v *View) {
 	data := design.SearchData{
 		HideInput:  v.HideInput,
 		Back:       len(p.stack) > 1,
-		Query:      &p.query,
+		Buffer:     &p.query.buffer,
 		Input:      &p.input,
 		CaretAtEnd: p.takeCaretToEnd(),
-		AIHint:     len(p.stack) == 1 && strings.TrimSpace(p.query) != "",
+		AIHint:     len(p.stack) == 1 && strings.TrimSpace(p.queryText()) != "",
 		Concealed:  v.Concealed,
 		OnKey:      p.onSearchInputKey,
 	}
@@ -103,6 +103,7 @@ func (p *Palette) searchRow(c *ui.Context, v *View) {
 		p.Pop()
 	}
 	if events.Changed {
+		p.query.editByUser()
 		p.resetRootHistory()
 		p.search()
 	}

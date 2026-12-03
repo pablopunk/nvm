@@ -3,6 +3,8 @@ package apps
 import (
 	"context"
 	"errors"
+	"os"
+	"path/filepath"
 	"slices"
 	"testing"
 
@@ -32,27 +34,67 @@ func (r *recordingAppProcesses) ForceQuit(_ context.Context, process platform.Ap
 	return nil
 }
 
-var (
-	notesInstance = platform.AppProcess{PID: 10, Executable: "/Applications/Notes.app/Contents/MacOS/Notes", Started: "500", AppPath: "/Applications/Notes.app"}
-	mailInstance  = platform.AppProcess{PID: 11, Executable: "/Applications/Mail.app/Contents/MacOS/Mail", Started: "600", AppPath: "/Applications/Mail.app"}
-)
+// bundles makes an empty bundle folder for each name in a new folder, and returns their paths in order.
+func bundles(t *testing.T, names ...string) []string {
+	t.Helper()
+	root := t.TempDir()
+	var paths []string
+	for _, name := range names {
+		path := filepath.Join(root, name)
+		if err := os.Mkdir(path, 0o755); err != nil {
+			t.Fatal(err)
+		}
+		paths = append(paths, path)
+	}
+	return paths
+}
+
+func instanceOf(pid int, bundle string) platform.AppProcess {
+	return platform.AppProcess{PID: pid, Executable: filepath.Join(bundle, "Contents", "MacOS", "app"), Started: "500", AppPath: bundle}
+}
 
 func TestAppInstancesComeFromTheSnapshotByBundle(t *testing.T) {
-	incomplete := platform.AppProcess{PID: 12, Executable: notesInstance.Executable, AppPath: "/Applications/Notes.app"}
-	port := &recordingAppProcesses{running: []platform.AppProcess{notesInstance, mailInstance, incomplete}}
+	paths := bundles(t, "Notes.app", "Mail.app")
+	notes, mail := instanceOf(10, paths[0]), instanceOf(11, paths[1])
+	incomplete := platform.AppProcess{PID: 12, Executable: notes.Executable, AppPath: paths[0]}
+	port := &recordingAppProcesses{running: []platform.AppProcess{notes, mail, incomplete}}
 	s := &Services{ports: platform.Ports{AppProcesses: port}, platform: "darwin"}
-	got, err := s.AppInstances(App{Name: "Notes", Path: "/applications/notes.app/"})
-	if err != nil || !slices.Equal(got, []Instance{notesInstance}) {
+	got, err := s.AppInstances(App{Name: "Notes", Path: paths[0]})
+	if err != nil || !slices.Equal(got, []Instance{notes}) {
 		t.Fatalf("AppInstances = %+v, %v; want only the complete Notes instance", got, err)
+	}
+}
+
+// TestASymlinkedAppMatchesTheBundleItPointsTo: the index may list an app by a link, as macOS does Safari, while the
+// system reports the bundle the link points to.
+func TestASymlinkedAppMatchesTheBundleItPointsTo(t *testing.T) {
+	paths := bundles(t, "Safari.app")
+	link := filepath.Join(t.TempDir(), "Safari.app")
+	if err := os.Symlink(paths[0], link); err != nil {
+		t.Skip("this system cannot make a symbolic link:", err)
+	}
+	port := &recordingAppProcesses{running: []platform.AppProcess{instanceOf(10, paths[0])}}
+	s := &Services{ports: platform.Ports{AppProcesses: port}, platform: "darwin"}
+	got, err := s.ForceQuittableApps([]App{{Name: "Safari", Path: link}})
+	if err != nil || len(got) != 1 {
+		t.Fatalf("ForceQuittableApps = %+v, %v; want the linked Safari", got, err)
+	}
+}
+
+// TestAppsAreToldApartByTheirBundleOnDisk: two bundles are different apps, whatever their names share.
+func TestAppsAreToldApartByTheirBundleOnDisk(t *testing.T) {
+	paths := bundles(t, "Editor.app", "Editor Pro.app")
+	if sameAppPath(paths[0], paths[1]) || !sameAppPath(paths[0], paths[0]+string(filepath.Separator)) || sameAppPath(paths[0], filepath.Join(paths[0], "missing")) {
+		t.Fatal("bundles must match by their identity on disk, and a missing path matches nothing")
 	}
 }
 
 // TestForceQuittableAppsReadOneSnapshot: the list comes from the same snapshot a force quit checks, taken once.
 func TestForceQuittableAppsReadOneSnapshot(t *testing.T) {
-	port := &recordingAppProcesses{running: []platform.AppProcess{notesInstance}}
+	paths := bundles(t, "Mail.app", "Notes.app")
+	port := &recordingAppProcesses{running: []platform.AppProcess{instanceOf(10, paths[1])}}
 	s := &Services{ports: platform.Ports{AppProcesses: port}, platform: "darwin"}
-	list := []App{{Name: "Mail", Path: "/Applications/Mail.app"}, {Name: "Notes", Path: "/Applications/Notes.app"}}
-	got, err := s.ForceQuittableApps(list)
+	got, err := s.ForceQuittableApps([]App{{Name: "Mail", Path: paths[0]}, {Name: "Notes", Path: paths[1]}})
 	if err != nil || len(got) != 1 || got[0].Name != "Notes" || port.snapshots != 1 {
 		t.Fatalf("ForceQuittableApps = %+v, %v after %d snapshots; want Notes from one snapshot", got, err, port.snapshots)
 	}
@@ -72,7 +114,7 @@ func TestASystemWithoutAttributionHasNothingToForceQuit(t *testing.T) {
 }
 
 func TestForceQuitEndsEachApprovedInstanceThroughThePort(t *testing.T) {
-	approved := []Instance{notesInstance, mailInstance}
+	approved := []Instance{instanceOf(10, "/Applications/Notes.app"), instanceOf(11, "/Applications/Mail.app")}
 	port := &recordingAppProcesses{gone: map[int]bool{11: true}}
 	s := &Services{ports: platform.Ports{AppProcesses: port}, platform: "darwin"}
 	outcome, err := s.ForceQuitInstances(approved)

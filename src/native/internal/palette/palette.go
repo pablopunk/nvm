@@ -105,12 +105,9 @@ type Palette struct {
 	// entryBoundary is the first view opened by an independent shortcut. Escape at that view
 	// returns focus instead of exposing the root underneath it.
 	entryBoundary int
-	query         string
-	// placedQuery is the text the palette last put in the search field itself, such as an extension's SetQuery or a
-	// recalled query. The field holds the human's own text while it differs from it.
-	placedQuery string
-	// draftPlacedQuery is placedQuery as it was when a history walk began, so Escape restores the draft's provenance.
-	draftPlacedQuery string
+	query         queryState
+	// draftTyped is the provenance of the field's text when a history walk began, so ending the walk restores it.
+	draftTyped bool
 	// caretToEnd is set when the query was replaced: the input takes the caret to the end of the text once.
 	caretToEnd    bool
 	results       []search.Item
@@ -223,7 +220,10 @@ func New(opts Options) *Palette {
 func (p *Palette) Attach(w Window) { p.win = w }
 
 // Query returns the text of the search field (search.Host).
-func (p *Palette) Query() string { return p.query }
+func (p *Palette) Query() string { return p.queryText() }
+
+// queryText is the search field's text.
+func (p *Palette) queryText() string { return p.query.text() }
 
 // SetQuery replaces the text of the search field and searches again (search.Host).
 func (p *Palette) SetQuery(q string) {
@@ -234,23 +234,19 @@ func (p *Palette) SetQuery(q string) {
 // replaceQuery puts text the palette did not type into the search field, with the caret after its last rune. The
 // text is there to be continued, as a field's value is in Electron, so typing appends to it.
 func (p *Palette) replaceQuery(q string) {
-	p.query = q
-	p.placedQuery = q
+	p.query.setByHost(q, false)
 	p.caretToEnd = true
 }
 
-// clearQuery empties the search field and forgets where its text came from, as navigation and reopening do, so text
-// the human types next is theirs whatever the palette placed there before.
+// clearQuery empties the search field as navigation and reopening do: what the human types next is theirs.
 func (p *Palette) clearQuery() {
-	p.query = ""
-	p.placedQuery = ""
-	p.draftPlacedQuery = ""
+	p.query.setByHost("", false)
+	p.draftTyped = false
 }
 
-// queryTypedByHuman reports whether the search field holds text the human typed or edited, not text the palette put
-// there and the human left as it was.
+// queryTypedByHuman reports whether the search field holds text the human typed or edited since the host last set it.
 func (p *Palette) queryTypedByHuman() bool {
-	return strings.TrimSpace(p.query) != "" && p.query != p.placedQuery
+	return strings.TrimSpace(p.queryText()) != "" && p.query.typed()
 }
 
 // takeCaretToEnd reports whether the caret moves to the end of the search text in this frame, and clears the request.

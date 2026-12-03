@@ -71,7 +71,7 @@ func TestEnterAdmitsLastPresentedRowAcrossLateRanking(t *testing.T) {
 	}
 	view := &View{Title: "Root"}
 	p := New(Options{Root: view})
-	p.query = "pu"
+	p.query.setByHost("pu", false)
 	old := search.Item{ID: "pull", Kind: "command", Publication: 1, Title: "Show Pull Requests", Actions: []search.Action{action("pull")}}
 	best := search.Item{ID: "pulse", Kind: "app", Publication: 2, Title: "Pulse", Actions: []search.Action{action("pulse")}}
 	p.showRows(view, "pu", []search.Item{old}, false, true)
@@ -93,7 +93,7 @@ func TestEnterAdmitsLastPresentedRowAcrossLateRanking(t *testing.T) {
 func TestRemovedPresentedRowCannotRunReplacement(t *testing.T) {
 	view := &View{Title: "Root"}
 	p := New(Options{Root: view})
-	p.query = "pu"
+	p.query.setByHost("pu", false)
 	p.showRows(view, "pu", []search.Item{{ID: "old", Kind: "command", Title: "Old"}}, false, true)
 	p.recordPresentedChoice()
 	p.showRows(view, "pu", []search.Item{{ID: "new", Kind: "app", Title: "New"}}, true, false)
@@ -105,7 +105,7 @@ func TestRemovedPresentedRowCannotRunReplacement(t *testing.T) {
 func TestExplicitNavigationOverridesPresentedChoice(t *testing.T) {
 	view := &View{Title: "Root"}
 	p := New(Options{Root: view})
-	p.query = "pu"
+	p.query.setByHost("pu", false)
 	p.showRows(view, "pu", []search.Item{{ID: "a"}, {ID: "b"}}, false, true)
 	p.recordPresentedChoice()
 	p.Choose(1)
@@ -118,7 +118,7 @@ func TestEnterUsesPresentedActionWhenRowMutatesInPlace(t *testing.T) {
 	var ran string
 	view := &View{Title: "Root"}
 	p := New(Options{Root: view})
-	p.query = "pu"
+	p.query.setByHost("pu", false)
 	makeRow := func(name string) search.Item {
 		return search.Item{ID: "same", Kind: "command", Title: "Command", Actions: []search.Action{{Title: name, Dismiss: search.DismissNever, Run: func(search.Host) { ran = name }}}}
 	}
@@ -174,7 +174,7 @@ func TestReplacementCannotInheritPresentedOrPinnedAction(t *testing.T) {
 			tc.replacement.Actions = []search.Action{{Title: "new", Dismiss: search.DismissNever, Run: func(search.Host) { ran = "new" }}}
 			v := &View{Title: "Root"}
 			p := New(Options{Root: v})
-			p.query = "q"
+			p.query.setByHost("q", false)
 			p.showRows(v, "q", []search.Item{tc.old}, false, true)
 			p.Choose(0)
 			p.recordPresentedChoice()
@@ -195,7 +195,7 @@ func TestReplacementCannotInheritPresentedOrPinnedAction(t *testing.T) {
 func TestDuplicateIDsDoNotPreservePinnedChoice(t *testing.T) {
 	v := &View{Title: "Root"}
 	p := New(Options{Root: v})
-	p.query = "q"
+	p.query.setByHost("q", false)
 	old := search.Item{Provider: "provider", Source: "extension", Kind: "command", ID: "same", Publication: 1}
 	p.showRows(v, "q", []search.Item{old}, false, true)
 	p.Choose(0)
@@ -209,7 +209,7 @@ func TestDuplicateIDsDoNotPreservePinnedChoice(t *testing.T) {
 func TestRemovedPresentedPublicationCannotBeRevivedBeforeFrame(t *testing.T) {
 	v := &View{Title: "Root"}
 	p := New(Options{Root: v})
-	p.query = "q"
+	p.query.setByHost("q", false)
 	old := search.Item{Provider: "provider", ID: "same", Publication: 1}
 	p.showRows(v, "q", []search.Item{old}, false, true)
 	p.recordPresentedChoice()
@@ -228,7 +228,7 @@ func TestRemovedPinnedChoiceDoesNotFallBackToPriorPresentedRow(t *testing.T) {
 	var ran bool
 	v := &View{Title: "Root"}
 	p := New(Options{Root: v})
-	p.query = "q"
+	p.query.setByHost("q", false)
 	first := search.Item{ID: "first", Publication: 1, Actions: []search.Action{{Title: "First", Dismiss: search.DismissNever, Run: func(search.Host) { ran = true }}}}
 	chosen := search.Item{ID: "chosen", Publication: 2}
 	p.showRows(v, "q", []search.Item{first, chosen}, false, true)
@@ -250,7 +250,7 @@ func TestEmptyPartialReplacementRevokesPresentedAction(t *testing.T) {
 	var ran bool
 	v := &View{Title: "Root"}
 	p := New(Options{Root: v})
-	p.query = "q"
+	p.query.setByHost("q", false)
 	row := search.Item{ID: "old", Publication: 1, Actions: []search.Action{{Title: "Old", Dismiss: search.DismissNever, Run: func(search.Host) { ran = true }}}}
 	p.showRows(v, "q", []search.Item{row}, false, true)
 	p.recordPresentedChoice()

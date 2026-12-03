@@ -13,6 +13,8 @@ type AppProcess struct {
 	Executable string
 	Started    string
 	AppPath    string
+	// BundleID is the app's bundle identifier where it has one. The final check of a force quit compares it too.
+	BundleID string
 }
 
 // Key is the process's identity as one string.

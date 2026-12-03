@@ -24,6 +24,7 @@ type macAppProcessRecord struct {
 	Executable string `json:"executable"`
 	Started    string `json:"started"`
 	App        string `json:"app"`
+	BundleID   string `json:"bundleId"`
 }
 
 // Running lists every running app instance the helper can attribute to a bundle, Nevermind's own left out.
@@ -38,12 +39,13 @@ func (m macAppProcesses) Running(ctx context.Context) ([]platform.AppProcess, er
 	return parseMacAppProcesses(result.Stdout, nevermindIdentity())
 }
 
-// ForceQuit asks the helper to force terminate the instance that still matches process.
+// ForceQuit asks the helper to force terminate the instance that still matches process: its ID, program, launch time,
+// bundle and bundle identifier.
 func (m macAppProcesses) ForceQuit(ctx context.Context, process platform.AppProcess) error {
 	if !process.Complete() || nevermindIdentity().owns(process) {
 		return platform.ErrNotFound
 	}
-	result, err := m.runApps(ctx, "force-quit", strconv.Itoa(process.PID), process.Executable, process.Started)
+	result, err := m.runApps(ctx, "force-quit", strconv.Itoa(process.PID), process.Executable, process.Started, process.AppPath, process.BundleID)
 	switch {
 	case err != nil:
 		return err
@@ -98,7 +100,7 @@ func parseMacAppProcesses(stdout []byte, self selfIdentity) ([]platform.AppProce
 	}
 	var out []platform.AppProcess
 	for _, record := range records {
-		process := platform.AppProcess{PID: record.PID, Executable: record.Executable, Started: record.Started, AppPath: record.App}
+		process := platform.AppProcess{PID: record.PID, Executable: record.Executable, Started: record.Started, AppPath: record.App, BundleID: record.BundleID}
 		if process.Complete() && !self.owns(process) {
 			out = append(out, process)
 		}
