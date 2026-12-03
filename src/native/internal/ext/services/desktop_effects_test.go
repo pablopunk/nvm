@@ -193,3 +193,20 @@ func TestForceQuitListsEveryProcessItCovers(t *testing.T) {
 		t.Fatalf("asked %+v; want a row for each of the %d processes", asked, len(instances))
 	}
 }
+
+// TestForceQuittableListsOnlyRunningAppsWithIdentifiedProcesses: an app the host cannot identify a process of is left
+// out, so the picker never offers it.
+func TestForceQuittableListsOnlyRunningAppsWithIdentifiedProcesses(t *testing.T) {
+	port := &lifecycleRecorder{running: []appfeature.App{{Name: "Notes", Path: notesApp}}}
+	h := effectHandler(t, port, answering(true, nil, &[]Question{}))
+	var eligible []api.App
+	mustDecode(t, mustOK(t, serve(t, h, protocol.ServiceDesktopApps, protocol.OpForceQuittable, nil)), &eligible)
+	if len(eligible) != 1 || eligible[0].Path != notesApp {
+		t.Fatalf("eligible = %+v; want Notes", eligible)
+	}
+	port.instances = []appfeature.Instance{}
+	mustDecode(t, mustOK(t, serve(t, h, protocol.ServiceDesktopApps, protocol.OpForceQuittable, nil)), &eligible)
+	if len(eligible) != 0 {
+		t.Fatalf("eligible = %+v; want none when no process can be identified", eligible)
+	}
+}

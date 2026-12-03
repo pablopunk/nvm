@@ -7,7 +7,6 @@ import (
 	"testing"
 
 	"github.com/pablopunk/nvm/native/internal/platform"
-	"github.com/pablopunk/nvm/native/internal/platform/fake"
 )
 
 // recordingAppProcesses answers Instances with a fixed list, records the target it was asked about and each force quit,
@@ -32,23 +31,33 @@ func (r *recordingAppProcesses) ForceQuit(_ context.Context, process platform.Ap
 	return nil
 }
 
-func TestLinuxInstancesAskForTheDesktopEntrysProgram(t *testing.T) {
-	files := fake.NewFS()
-	entry := "/usr/share/applications/notes.desktop"
-	if err := files.WriteFile(entry, []byte("[Desktop Entry]\nName=Notes\nExec=env FOO=1 /usr/bin/gnome-notes-application %U\n"), 0o644); err != nil {
-		t.Fatal(err)
-	}
+func TestLinuxInstancesAskByTheDesktopFileID(t *testing.T) {
 	port := &recordingAppProcesses{instances: []platform.AppProcess{
-		{PID: 10, Executable: "/usr/bin/gnome-notes-application", Started: "500"},
-		{PID: 11, Executable: "/usr/bin/gnome-notes-application"},
+		{PID: 10, Executable: "/usr/bin/gnome-notes", Started: "500"},
+		{PID: 11, Executable: "/usr/bin/gnome-notes"},
 	}}
-	s := &Services{ports: platform.Ports{FS: files, AppProcesses: port}, platform: "linux"}
-	got, err := s.AppInstances(App{Name: "Notes", Path: entry})
+	s := &Services{ports: platform.Ports{AppProcesses: port}, platform: "linux"}
+	got, err := s.AppInstances(App{Name: "Notes", Path: "/usr/share/applications/org.gnome.Notes.desktop"})
 	if err != nil || len(got) != 1 || got[0].PID != 10 {
 		t.Fatalf("AppInstances = %+v, %v; want only the process with a full identity", got, err)
 	}
-	if want := []string{"/usr/bin/gnome-notes-application"}; len(port.asked) != 1 || !slices.Equal(port.asked[0].Programs, want) || len(port.asked[0].Arguments) != 0 {
-		t.Fatalf("asked %+v; want the full program path, not a 15-byte name", port.asked)
+	if len(port.asked) != 1 || port.asked[0].DesktopID != "org.gnome.Notes" {
+		t.Fatalf("asked %+v; want the desktop file ID", port.asked)
+	}
+}
+
+func TestDesktopFileIDFollowsTheSpecification(t *testing.T) {
+	cases := map[string]string{
+		"/usr/share/applications/org.gnome.Notes.desktop":             "org.gnome.Notes",
+		"/home/a/.local/share/applications/kde4/kate.desktop":         "kde4-kate",
+		"/var/lib/flatpak/exports/share/applications/org.foo.desktop": "org.foo",
+		"/Applications/Notes.app":                                     "",
+		"/opt/notes/notes.desktop":                                    "",
+	}
+	for path, want := range cases {
+		if got := DesktopFileID(path); got != want {
+			t.Errorf("DesktopFileID(%q) = %q, want %q", path, got, want)
+		}
 	}
 }
 
@@ -69,21 +78,5 @@ func TestForceQuitIsUnavailableWithoutAProcessHandle(t *testing.T) {
 	}
 	if _, err := s.ForceQuitInstances([]Instance{{PID: 10}}); !errors.Is(err, platform.ErrUnsupported) {
 		t.Fatalf("ForceQuitInstances = %v; want ErrUnsupported", err)
-	}
-}
-
-func TestLinuxTargetCarriesTheLaunchersArguments(t *testing.T) {
-	files := fake.NewFS()
-	entry := "/usr/share/applications/notes-java.desktop"
-	if err := files.WriteFile(entry, []byte("[Desktop Entry]\nName=Notes\nExec=java -jar /opt/notes/Notes.jar %U\n"), 0o644); err != nil {
-		t.Fatal(err)
-	}
-	port := &recordingAppProcesses{}
-	s := &Services{ports: platform.Ports{FS: files, AppProcesses: port}, platform: "linux"}
-	if _, err := s.AppInstances(App{Name: "Notes", Path: entry}); err != nil {
-		t.Fatal(err)
-	}
-	if got := port.asked[0]; !slices.Equal(got.Programs, []string{"java"}) || !slices.Equal(got.Arguments, []string{"-jar", "/opt/notes/Notes.jar"}) {
-		t.Fatalf("asked %+v; want java with its -jar arguments", got)
 	}
 }

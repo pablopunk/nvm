@@ -1,6 +1,7 @@
 package palette
 
 import (
+	"strings"
 	"sync/atomic"
 
 	"github.com/egoist/mygo/ui"
@@ -105,8 +106,11 @@ type Palette struct {
 	// returns focus instead of exposing the root underneath it.
 	entryBoundary int
 	query         string
-	// queryTyped is set when the human edited the search field since the palette last put text there itself.
-	queryTyped bool
+	// placedQuery is the text the palette last put in the search field itself, such as an extension's SetQuery or a
+	// recalled query. The field holds the human's own text while it differs from it.
+	placedQuery string
+	// draftPlacedQuery is placedQuery as it was when a history walk began, so Escape restores the draft's provenance.
+	draftPlacedQuery string
 	// caretToEnd is set when the query was replaced: the input takes the caret to the end of the text once.
 	caretToEnd    bool
 	results       []search.Item
@@ -231,8 +235,14 @@ func (p *Palette) SetQuery(q string) {
 // text is there to be continued, as a field's value is in Electron, so typing appends to it.
 func (p *Palette) replaceQuery(q string) {
 	p.query = q
-	p.queryTyped = false
+	p.placedQuery = q
 	p.caretToEnd = true
+}
+
+// queryTypedByHuman reports whether the search field holds text the human typed or edited, not text the palette put
+// there and the human left as it was.
+func (p *Palette) queryTypedByHuman() bool {
+	return strings.TrimSpace(p.query) != "" && p.query != p.placedQuery
 }
 
 // takeCaretToEnd reports whether the caret moves to the end of the search text in this frame, and clears the request.

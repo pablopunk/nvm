@@ -1,6 +1,8 @@
 package palette
 
 import (
+	"fmt"
+	"slices"
 	"testing"
 
 	"github.com/egoist/mygo/ui"
@@ -201,11 +203,11 @@ func TestTabOpensAskAIOnlyAtTheRootWithAQuery(t *testing.T) {
 // it.
 func TestTabTellsAskAIWhetherTheHumanTypedTheQuery(t *testing.T) {
 	var ran []string
-	var typed []bool
+	var asked []string
 	ai := &View{Title: "AI Chat", Search: func(string) []search.Item { return nil }}
 	askAI := func(o *Options) {
-		o.AskAI = func(_ string, wasTyped bool) *View {
-			typed = append(typed, wasTyped)
+		o.AskAI = func(q string, typed bool) *View {
+			asked = append(asked, fmt.Sprintf("%q typed=%v", q, typed))
 			return ai
 		}
 	}
@@ -219,8 +221,26 @@ func TestTabTellsAskAIWhetherTheHumanTypedTheQuery(t *testing.T) {
 	h.p.SetQuery("quit Notes")
 	h.typeText(" now")
 	h.key(0, ui.KeyTab)
-	if len(typed) != 3 || typed[0] || !typed[1] || !typed[2] {
-		t.Fatalf("typed = %v; want prefilled text untyped, then typed text and edited prefilled text typed", typed)
+	want := []string{`"force quit every app" typed=false`, `"quit Slack" typed=true`, `"quit Notes now" typed=true`}
+	if !slices.Equal(asked, want) {
+		t.Fatalf("Ask AI got %v; want %v", asked, want)
+	}
+}
+
+// TestRestoringATypedDraftKeepsItTyped: browsing the history and pressing Escape gives back the human's own text.
+func TestRestoringATypedDraftKeepsItTyped(t *testing.T) {
+	var ran []string
+	history := NewQueryHistory([]string{"earlier question"}, nil)
+	h := newHarness(t, rowsView("Root", &ran, "Alpha"), true, func(o *Options) { o.History = history })
+	h.typeText("quit Slack")
+	if !h.p.queryTypedByHuman() {
+		t.Fatalf("typed %q is not marked as the human's", h.p.Query())
+	}
+	if !h.p.stepRootHistory(true, false) || h.p.queryTypedByHuman() {
+		t.Fatalf("recalled %q should be placed text", h.p.Query())
+	}
+	if !h.p.restoreRootDraft() || h.p.Query() != "quit Slack" || !h.p.queryTypedByHuman() {
+		t.Fatalf("restored %q typed=%v; want the typed draft back as the human's", h.p.Query(), h.p.queryTypedByHuman())
 	}
 }
 

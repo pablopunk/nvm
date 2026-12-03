@@ -67,3 +67,26 @@ func processCount(n int) string {
 	}
 	return fmt.Sprintf("%d processes", n)
 }
+
+// forceQuittableApps lists the running indexed apps force quit can end: each has at least one process the host can
+// identify. Nevermind has none, because the system's listing leaves it out, so it is never offered.
+func (h *Handler) forceQuittableApps(ctx context.Context) ([]api.App, error) {
+	lifecycle, err := h.lifecycle(platform.CapabilityAppQuit, "force quit")
+	if err != nil {
+		return nil, err
+	}
+	if err := ctx.Err(); err != nil {
+		return nil, err
+	}
+	running, err := lifecycle.RunningApps(lifecycle.IndexedApps())
+	if err != nil {
+		return nil, h.lifecycleFailure("force quit", err)
+	}
+	out := []api.App{}
+	for _, app := range running {
+		if instances, err := lifecycle.AppInstances(app); err == nil && len(instances) > 0 {
+			out = append(out, api.App{ID: app.ID, Name: app.Name, Path: app.Path})
+		}
+	}
+	return out, nil
+}

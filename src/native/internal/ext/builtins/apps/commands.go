@@ -46,18 +46,15 @@ func (Extension) Commands(api.Context) ([]api.Command, error) {
 	}, nil
 }
 
-// forceQuitCommand opens the list of running apps, each with its force quit behind a confirmation.
+// forceQuitCommand opens the list of the apps force quit can end, as the host decides, each with its force quit.
 func forceQuitCommand(ctx api.Context) (api.Result, error) {
-	list, err := ctx.Desktop().Apps().List()
+	list, err := ctx.Desktop().Apps().ForceQuittable()
 	if err != nil {
 		return api.Result{}, err
 	}
-	running := runningAmong(ctx, list)
 	var items []api.Item
 	for _, app := range list {
-		if running[app.Path] {
-			items = append(items, forceQuitItem(app))
-		}
+		items = append(items, forceQuitItem(app))
 	}
 	view := api.ListView(forceQuitTitle, items...)
 	view.Placeholder = "Search running apps"

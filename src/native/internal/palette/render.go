@@ -103,7 +103,6 @@ func (p *Palette) searchRow(c *ui.Context, v *View) {
 		p.Pop()
 	}
 	if events.Changed {
-		p.queryTyped = true
 		p.resetRootHistory()
 		p.search()
 	}

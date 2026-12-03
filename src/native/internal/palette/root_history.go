@@ -44,8 +44,13 @@ func (p *Palette) stepRootHistory(up, down bool) bool {
 	}
 	switch {
 	case up && p.rootSelectionIsAtTop():
+		walking := h.Navigating()
+		placed := p.placedQuery
 		recalled, ok := h.Older(p.query)
 		if ok {
+			if !walking {
+				p.draftPlacedQuery = placed
+			}
 			p.recallQuery(recalled)
 		}
 		return ok
@@ -66,6 +71,7 @@ func (p *Palette) restoreRootDraft() bool {
 	}
 	typed, _ := h.Restore()
 	p.recallQuery(typed)
+	p.placedQuery = p.draftPlacedQuery
 	return true
 }
 

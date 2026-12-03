@@ -24,15 +24,11 @@ func (p AppProcess) Complete() bool {
 	return p.PID > 1 && p.Executable != "" && p.Started != ""
 }
 
-// AppTarget names an installed app: its bundle or desktop entry path, and the programs its launcher runs, as written
-// there. The system resolves the programs to the files its processes run.
+// AppTarget names an installed app: its bundle or desktop entry path, and on Linux its desktop file ID, which names the
+// launch scope the desktop starts the app in.
 type AppTarget struct {
-	Path     string
-	Programs []string
-	// Arguments are the arguments the launcher passes its program, as written. Where the system matches processes by
-	// the file they run, every process of that file must have been started with them, or the program is a shared
-	// launcher, such as an interpreter, and the app's processes cannot be told apart.
-	Arguments []string
+	Path      string
+	DesktopID string
 }
 
 // AppProcesses is the intent "force quit exactly the app processes the user saw". Instances lists an app's live

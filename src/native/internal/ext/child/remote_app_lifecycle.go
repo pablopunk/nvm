@@ -26,6 +26,13 @@ func (a remoteApps) ForceQuit(path string) (api.QuitResult, error) {
 	return result, err
 }
 
+// ForceQuittable asks the host which running apps force quit can end.
+func (a remoteApps) ForceQuittable() ([]api.App, error) {
+	var apps []api.App
+	err := a.link.Call(protocol.ServiceDesktopApps, protocol.OpForceQuittable, nil, &apps)
+	return apps, err
+}
+
 // QuitAll asks every running app to quit through the host, and returns the apps it asked.
 func (a remoteApps) QuitAll() ([]api.App, error) {
 	var asked []api.App

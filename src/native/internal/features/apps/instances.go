@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"path"
+	"strings"
 
 	"github.com/pablopunk/nvm/native/internal/platform"
 )
@@ -59,23 +60,27 @@ func (s *Services) ForceQuitInstances(instances []Instance) (QuitOutcome, error)
 	return out, nil
 }
 
-// appTarget names app for the process port: its path, and on Linux the program and arguments its desktop entry's Exec
-// line launches. A macOS bundle needs neither: its instances are found by the bundle.
+// appTarget names app for the process port: its path, and for a Linux desktop entry its desktop file ID. A macOS bundle
+// needs no ID: its instances are found by the bundle.
 func (s *Services) appTarget(app App) platform.AppTarget {
 	target := platform.AppTarget{Path: app.Path}
-	if s.platform != "linux" || s.ports.FS == nil || path.Ext(app.Path) != ".desktop" {
-		return target
-	}
-	data, err := s.ports.FS.ReadFile(app.Path)
-	if err != nil {
-		return target
-	}
-	entry, ok := ParseDesktopEntry(string(data))
-	if !ok {
-		return target
-	}
-	if program, arguments := LaunchedCommand(entry.Command); program != "" {
-		target.Programs, target.Arguments = []string{program}, arguments
+	if s.platform == "linux" {
+		target.DesktopID = DesktopFileID(app.Path)
 	}
 	return target
+}
+
+// DesktopFileID is the desktop file ID of the entry at entryPath: its path below an "applications" folder, with each
+// "/" written "-" and without ".desktop", as the freedesktop specification names it. It is "" for any other path.
+func DesktopFileID(entryPath string) string {
+	if path.Ext(entryPath) != ".desktop" {
+		return ""
+	}
+	const folder = "/applications/"
+	at := strings.LastIndex(entryPath, folder)
+	if at < 0 {
+		return ""
+	}
+	relative := strings.TrimSuffix(entryPath[at+len(folder):], ".desktop")
+	return strings.ReplaceAll(relative, "/", "-")
 }

@@ -977,6 +977,7 @@ func (W _github_com_pablopunk_nvm_native_internal_ext_api_ActionHandler) RunActi
 type _github_com_pablopunk_nvm_native_internal_ext_api_Apps struct {
 	IValue           interface{}
 	WForceQuit       func(path string) (api.QuitResult, error)
+	WForceQuittable  func() ([]api.App, error)
 	WFrontmost       func() (api.App, error)
 	WHide            func(path string) error
 	WIcon            func(path string) (dataURL string, found bool, err error)
@@ -992,6 +993,9 @@ type _github_com_pablopunk_nvm_native_internal_ext_api_Apps struct {
 
 func (W _github_com_pablopunk_nvm_native_internal_ext_api_Apps) ForceQuit(path string) (api.QuitResult, error) {
 	return W.WForceQuit(path)
+}
+func (W _github_com_pablopunk_nvm_native_internal_ext_api_Apps) ForceQuittable() ([]api.App, error) {
+	return W.WForceQuittable()
 }
 func (W _github_com_pablopunk_nvm_native_internal_ext_api_Apps) Frontmost() (api.App, error) {
 	return W.WFrontmost()

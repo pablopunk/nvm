@@ -170,3 +170,20 @@ func TestQuitAllQuitsThroughTheHost(t *testing.T) {
 		t.Fatalf("quit all asked %d times, want 2", apps.quitAsked)
 	}
 }
+
+// TestForceQuitOffersOnlyTheAppsTheHostCanEnd: a running app the host cannot force quit, such as Nevermind, has no row.
+func TestForceQuitOffersOnlyTheAppsTheHostCanEnd(t *testing.T) {
+	list := []api.App{{Name: "Nevermind", Path: "/Applications/Nevermind.app"}, {Name: "Zed", Path: "/Applications/Zed.app"}}
+	apps := &fakeApps{
+		list:       list,
+		running:    map[string]bool{"/Applications/Nevermind.app": true, "/Applications/Zed.app": true},
+		ineligible: map[string]bool{"/Applications/Nevermind.app": true},
+	}
+	result, err := New().RunAction(newTestContext(apps), api.Invocation{Ref: api.ActionRef{ID: ForceQuitCommandID}})
+	if err != nil || result.View == nil {
+		t.Fatalf("result = %+v, %v", result, err)
+	}
+	if got := titlesOf(result.View.Items); !slices.Equal(got, []string{"Zed"}) {
+		t.Fatalf("list = %v; want only Zed", got)
+	}
+}

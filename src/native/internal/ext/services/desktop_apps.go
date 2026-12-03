@@ -45,6 +45,8 @@ func (h *Handler) serveDesktopApps(ctx context.Context, call protocol.ServiceCal
 		return h.quitApp(ctx, call.Args, false)
 	case protocol.OpForceQuit:
 		return h.quitApp(ctx, call.Args, true)
+	case protocol.OpForceQuittable:
+		return h.forceQuittableApps(ctx)
 	case protocol.OpQuitAll:
 		return h.quitAllApps(ctx)
 	case protocol.OpHideApp:
