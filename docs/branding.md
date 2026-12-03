@@ -38,7 +38,7 @@ It is drawn on a 32-unit square, the physical pixels of a 16 pt icon on a 2x dis
 
 The bolt has 36 dots. Two smaller dots fill the tail where a full dot does not fit, and the tip ends on a full dot. Scale the whole mark together; do not change dot sizes or positions independently.
 
-In the command palette, tint it with the theme’s accent. In the menu bar, let it take the bar’s foreground color. It must stay legible on light and dark bars.
+In the command palette, tint it with the theme’s accent. In the menu bar, let it take the bar’s foreground color; it is the default menu bar style. It must stay legible on light and dark bars.
 
 The simplified dot bolt keeps the silhouette and slant at sizes where the full grid would blur. Do not scale the full grid down to replace it.
 
@@ -46,7 +46,7 @@ The simplified dot bolt keeps the silhouette and slant at sizes where the full g
 
 The website keeps its existing layout and dark palette. Use dots and warm light as quiet decoration behind selected sections, not as a redesign.
 
-A warm gradient behind glass artwork is brightest close to the glass and fades into deep espresso. Background dots sit on a regular grid, varying in size and opacity so the field thins out away from the light. Keep them softer than the bolt, and place text where the background is dark and even enough to read comfortably.
+A warm gradient behind glass artwork is brightest close to the glass and fades into deep espresso. Background dots sit on a regular grid, varying in size and opacity so the field thins out away from the light. On the website the field drifts slowly, like a swell passing through it, and holds still for people who prefer reduced motion. Keep the dots softer than the bolt, and place text where the background is dark and even enough to read comfortably.
 
 ## Color
 

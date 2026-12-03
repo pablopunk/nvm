@@ -27,14 +27,9 @@ const { lights } = Astro.props;
 </style>
 
 <script>
-  import { drawDotField, type DotFieldLight } from './brand/dot-field';
+  import { animateDotField, type DotFieldLight } from './brand/dot-field';
 
   for (const canvas of document.querySelectorAll<HTMLCanvasElement>('[data-dot-field]')) {
-    const lights = JSON.parse(canvas.dataset.dotField ?? '[]') as DotFieldLight[];
-    let frame = 0;
-    new ResizeObserver(function redrawDotField() {
-      cancelAnimationFrame(frame);
-      frame = requestAnimationFrame(() => drawDotField(canvas, lights));
-    }).observe(canvas);
+    animateDotField(canvas, JSON.parse(canvas.dataset.dotField ?? '[]') as DotFieldLight[]);
   }
 </script>
