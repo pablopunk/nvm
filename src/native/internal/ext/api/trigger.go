@@ -11,12 +11,10 @@ import (
 type TriggerType string
 
 const (
-	TriggerStartup          TriggerType = "startup"
-	TriggerInterval         TriggerType = "interval"
-	TriggerFilesChanged     TriggerType = "files.changed"
-	TriggerClipboardChanged TriggerType = "clipboard.changed"
-	// TriggerAppFrontmostChange fires when another app comes to the front, and once for the app already in front when
-	// the first command declaring it is enabled. Systems that cannot tell the front app (Windows, Wayland) never fire it.
+	TriggerStartup            TriggerType = "startup"
+	TriggerInterval           TriggerType = "interval"
+	TriggerFilesChanged       TriggerType = "files.changed"
+	TriggerClipboardChanged   TriggerType = "clipboard.changed"
 	TriggerAppFrontmostChange TriggerType = "app.frontmost.changed"
 	TriggerWake               TriggerType = "wake"
 	TriggerLogin              TriggerType = "login"

@@ -16,6 +16,16 @@ func newGeneration() *generation {
 	return &generation{done: make(chan struct{})}
 }
 
+// registeredLocked returns the record of a registered job: not one that was removed while its run still returns. The
+// caller holds s.mu.
+func (s *Scheduler) registeredLocked(id string) (*record, bool) {
+	r, ok := s.jobs[id]
+	if !ok || r.removed {
+		return nil, false
+	}
+	return r, true
+}
+
 // currentLocked returns the job's record when gen is still its installed generation. The caller holds s.mu.
 func (s *Scheduler) currentLocked(id string, gen *generation) (*record, bool) {
 	r, ok := s.jobs[id]
@@ -46,10 +56,15 @@ func (r *record) retiring() bool {
 func (s *Scheduler) retireLocked(r *record, run Run, err error) {
 	now := s.clock.Now()
 	outcome, reason := outcomeOf(err)
-	s.recordLocked(r, HistoryEntry{StartedAt: run.StartedAt, FinishedAt: now, Duration: now.Sub(run.StartedAt), Reason: run.Reason, Outcome: outcome, Error: reason})
+	s.recordLocked(r, HistoryEntry{StartedAt: run.StartedAt, FinishedAt: now, Duration: now.Sub(run.StartedAt), Reason: run.Reason, Outcome: outcome, Error: reason, Retired: true})
 	r.running = false
 	r.runGen = nil
 	endContinuousRunLocked(r)
+	if r.removed {
+		delete(s.jobs, r.def.ID)
+		s.notifyLocked()
+		return
+	}
 	queued := r.pending
 	r.pending = nil
 	if queued != nil {
@@ -61,7 +76,7 @@ func (s *Scheduler) retireLocked(r *record, run Run, err error) {
 // startQueuedLocked starts a queued run while the generation that queued it is still installed. The caller holds s.mu.
 func (s *Scheduler) startQueuedLocked(r *record, queued *queuedRun) {
 	if queued.gen != nil && queued.gen == r.gen {
-		_ = s.startLocked(r.def.ID, queued.reason, queued.payload, false)
+		_ = s.startLocked(r.def.ID, queued.reason, queued.payload, queued.manual)
 	}
 }
 

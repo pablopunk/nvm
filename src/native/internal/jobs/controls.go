@@ -16,7 +16,7 @@ func (s *Scheduler) SetEnabled(id string, enabled bool) error {
 	if s.closed {
 		return ErrClosed
 	}
-	r, ok := s.jobs[id]
+	r, ok := s.registeredLocked(id)
 	if !ok {
 		return ErrUnknownJob
 	}
@@ -41,7 +41,7 @@ func (s *Scheduler) SetEnabled(id string, enabled bool) error {
 func (s *Scheduler) ClearError(id string) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	r, ok := s.jobs[id]
+	r, ok := s.registeredLocked(id)
 	if !ok {
 		return ErrUnknownJob
 	}

@@ -125,7 +125,7 @@ func TestFailedContinuousRunStartsAgainAfterItsBackoff(t *testing.T) {
 	}
 }
 
-func TestAnOldRunFinishingLateLeavesItsReplacementRunning(t *testing.T) {
+func TestARemovedRunHoldsItsJobUntilItReturns(t *testing.T) {
 	h := newHarness(t)
 	run := newBlockingRun()
 	run.exitAfterCancel = make(chan struct{})
@@ -133,10 +133,18 @@ func TestAnOldRunFinishingLateLeavesItsReplacementRunning(t *testing.T) {
 	awaitSignal(t, run.started, "first run")
 	h.sched.Unregister("watch")
 	awaitSignal(t, run.cancelled, "cancel of the first run")
+	if h.sched.Has("watch") {
+		t.Fatal("a removed job is still listed while its run returns")
+	}
 	mustRegister(t, h, continuousJob(run))
-	awaitSignal(t, run.started, "replacement run")
+	select {
+	case <-run.started:
+		t.Fatal("the replacement started while the removed run still held the job")
+	case <-time.After(20 * time.Millisecond):
+	}
 
 	close(run.exitAfterCancel)
+	awaitSignal(t, run.started, "replacement run after the old one returned")
 	h.awaitJob("watch", func(s Snapshot) bool { return s.Running })
 	time.Sleep(20 * time.Millisecond)
 	select {

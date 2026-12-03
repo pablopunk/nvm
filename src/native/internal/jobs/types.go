@@ -159,6 +159,9 @@ type HistoryEntry struct {
 	Outcome    Outcome       `json:"outcome"`
 	Reason     string        `json:"reason"`
 	Error      string        `json:"error,omitempty"`
+	// Retired marks a run whose triggers were replaced, disabled or removed before it returned. It is logged but never
+	// restored as the job's last run.
+	Retired bool `json:"retired,omitempty"`
 }
 
 // Snapshot is a copy of one job's state for views.

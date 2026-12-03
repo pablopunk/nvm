@@ -12,6 +12,8 @@ type queuedRun struct {
 	reason  string
 	payload Payload
 	gen     *generation
+	// manual keeps a queued Run Now a manual run: it ignores the backoff when it starts.
+	manual bool
 }
 
 // pendingEvent is a debounced event that has not fired yet. Closing stop cancels its timer.
@@ -29,7 +31,10 @@ type record struct {
 	running     bool
 	pending     *queuedRun
 	gen         *generation
-	events      map[int]*pendingEvent
+	// removed marks a job that was unregistered while a run still held it. The record stays, hidden from every
+	// listing and control, until that run returns, so a new registration with the same ID waits behind it.
+	removed bool
+	events  map[int]*pendingEvent
 	// runGen is the generation the run in progress started under, nil when none runs. A run whose generation is no
 	// longer installed is retiring: it holds the job until it returns, and its outcome is dropped. cancelRun ends the
 	// run of a continuous job.
@@ -69,13 +74,14 @@ func newRecord(def Definition, saved JobState) *record {
 	return r
 }
 
-// restoreLastRun copies the newest run that executed (skipped runs never did) into the last-run fields.
+// restoreLastRun copies the newest run of the job's own triggers that executed into the last-run fields. Skipped runs
+// never executed, and retired runs belonged to triggers that were replaced.
 func (r *record) restoreLastRun() {
 	r.lastReason, r.lastError = "", ""
 	r.lastStarted, r.lastFinished = time.Time{}, time.Time{}
 	r.lastDuration, r.lastOutcome = 0, ""
 	for _, entry := range r.history {
-		if entry.Outcome == OutcomeSkipped {
+		if entry.Outcome == OutcomeSkipped || entry.Retired {
 			continue
 		}
 		r.lastReason, r.lastStarted, r.lastFinished = entry.Reason, entry.StartedAt, entry.FinishedAt
@@ -97,7 +103,7 @@ func (r *record) enabled() bool {
 
 // runnable reports whether triggers and runs may happen: enabled and not halted by a failure policy.
 func (r *record) runnable() bool {
-	return r.enabled() && r.halted == ""
+	return !r.removed && r.enabled() && r.halted == ""
 }
 
 // status is what the palette shows for the job at now.

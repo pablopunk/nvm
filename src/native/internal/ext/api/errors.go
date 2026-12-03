@@ -13,8 +13,7 @@ var (
 	ErrInvalidInput  = errors.New("invalid input")
 	ErrNotFound      = errors.New("not found")
 	ErrQuotaExceeded = errors.New("quota exceeded")
-	// ErrAlreadyRunning refuses to start work that is already running and runs until it is stopped, such as a
-	// background job that watches the system. Nothing failed; the work goes on.
+	// ErrAlreadyRunning: the work already runs; nothing failed.
 	ErrAlreadyRunning = errors.New("already running")
 	// ErrUnsupported is the failure of an operation that this operating system does not have (see
 	// PlatformOperations), such as AppleScript off macOS. It is a kind of ErrNotAvailable, so code that checks for
