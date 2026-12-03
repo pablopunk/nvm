@@ -56,14 +56,15 @@ func DedupeAndSort(apps []App) []App {
 	return out
 }
 
-// DistinctTargetsSorted keeps the last app listed for each launch target, as identity keys it, then sorts by name,
-// case-insensitively, and by target. Two installs that share a name stay two apps, so resolving a name can tell them
-// apart instead of picking whichever was listed last.
-func DistinctTargetsSorted(apps []App, identity func(path string) string) []App {
+// DistinctTargetsSorted keeps the last app listed for each exact launch target, then sorts by name, case-insensitively,
+// and by target, the order the platform lists apps in. Two installs that share a name stay two apps, even when their
+// paths differ only in case on a case-sensitive volume, so resolving a name can tell them apart. DedupeAndSort over
+// this order keeps the same palette row as over the platform's own listing.
+func DistinctTargetsSorted(apps []App) []App {
 	byTarget := make(map[string]App, len(apps))
 	order := make([]string, 0, len(apps))
 	for _, app := range apps {
-		key := targetKey(app, identity)
+		key := targetKey(app)
 		if _, seen := byTarget[key]; !seen {
 			order = append(order, key)
 		}
@@ -78,18 +79,15 @@ func DistinctTargetsSorted(apps []App, identity func(path string) string) []App 
 		if a != b {
 			return a < b
 		}
-		if out[i].Name != out[j].Name {
-			return out[i].Name < out[j].Name
-		}
 		return out[i].Path < out[j].Path
 	})
 	return out
 }
 
-// targetKey is what DistinctTargetsSorted keys an app by: its launch target, or its name when it has none.
-func targetKey(app App, identity func(path string) string) string {
+// targetKey is what DistinctTargetsSorted keys an app by: its exact launch target, or its name when it has none.
+func targetKey(app App) string {
 	if app.Path == "" {
 		return "name:" + normalizeName(app.Name)
 	}
-	return "path:" + identity(app.Path)
+	return "path:" + app.Path
 }

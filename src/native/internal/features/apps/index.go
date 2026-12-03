@@ -110,7 +110,7 @@ func (x *Index) LoadCache() error {
 	}
 	if !x.completeSnapshot {
 		// A partial scan may finish while disk loading is in flight. Keep its discoveries and the last complete cache.
-		next := DistinctTargetsSorted(append(slices.Clone(snapshot.Apps), x.apps...), x.opts.Identity)
+		next := DistinctTargetsSorted(append(slices.Clone(snapshot.Apps), x.apps...))
 		if !slices.Equal(x.apps, next) {
 			x.revision++
 		}
@@ -120,7 +120,7 @@ func (x *Index) LoadCache() error {
 	if snapshot.FirstSeen.ByID != nil {
 		x.firstSeen = cloneFirstSeen(snapshot.FirstSeen)
 	}
-	x.savedListLoaded = x.savedListLoaded || snapshot.Version > 0
+	x.savedListLoaded = x.savedListLoaded || snapshot.Version == SnapshotVersion
 	return nil
 }
 
@@ -170,7 +170,7 @@ func (x *Index) adopt(scan ScanResult, initializeBaseline bool) {
 		candidates = append(slices.Clone(x.apps), scan.Apps...)
 	}
 	tracked, next, _ := TrackFirstSeen(candidates, x.firstSeen, initializeBaseline, x.opts.Clock.Now().UnixMilli(), x.opts.Identity)
-	apps := DistinctTargetsSorted(tracked, x.opts.Identity)
+	apps := DistinctTargetsSorted(tracked)
 	if !slices.Equal(x.apps, apps) {
 		x.revision++
 	}

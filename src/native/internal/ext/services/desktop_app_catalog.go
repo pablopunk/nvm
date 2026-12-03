@@ -67,15 +67,39 @@ func (h *Handler) indexedApp(target string) (platform.App, error) {
 	if err != nil {
 		return platform.App{}, err
 	}
-	for _, app := range catalog {
-		if sameAppTarget(app.Path, target) {
-			return platform.App{ID: app.ID, Name: app.Name, Path: app.Path}, nil
-		}
+	if app, found := catalogApp(catalog, target); found {
+		return platform.App{ID: app.ID, Name: app.Name, Path: app.Path}, nil
 	}
 	if !filepath.IsAbs(target) {
 		return platform.App{}, invalid("an app path must be absolute, or a shell item the host lists")
 	}
 	return platform.App{}, notFound("no installed app is at %s", target)
+}
+
+// listedApps returns the indexed apps among paths, read from one catalog listing. A path the index does not list is
+// left out; a catalog with no listing yet fails, so "not running" never stands for "not known yet".
+func (h *Handler) listedApps(paths []string) ([]appfeature.App, error) {
+	catalog, err := h.appCatalog()
+	if err != nil {
+		return nil, err
+	}
+	var out []appfeature.App
+	for _, path := range paths {
+		if app, found := catalogApp(catalog, path); found {
+			out = append(out, app)
+		}
+	}
+	return out, nil
+}
+
+// catalogApp is the app of catalog whose launch target is target.
+func catalogApp(catalog []appfeature.App, target string) (appfeature.App, bool) {
+	for _, app := range catalog {
+		if sameAppTarget(app.Path, target) {
+			return app, true
+		}
+	}
+	return appfeature.App{}, false
 }
 
 // sameAppTarget reports whether requested names the listed launch target.

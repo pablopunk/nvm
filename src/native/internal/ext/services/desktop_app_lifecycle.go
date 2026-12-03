@@ -49,7 +49,10 @@ func (h *Handler) runningPaths(ctx context.Context, raw json.RawMessage) ([]stri
 	if err != nil {
 		return nil, err
 	}
-	listed := h.listedApps(args.Paths)
+	listed, err := h.listedApps(args.Paths)
+	if err != nil {
+		return nil, err
+	}
 	if err := h.admitDesktopEffect(ctx); err != nil {
 		return nil, err
 	}
@@ -154,17 +157,6 @@ func (h *Handler) lifecycle(capability platform.Capability, action string) (AppL
 		return nil, unavailable("%s is not available on this system yet", action)
 	}
 	return h.deps.Apps, nil
-}
-
-// listedApps returns the indexed apps among paths. A path the index does not list is left out.
-func (h *Handler) listedApps(paths []string) []appfeature.App {
-	var out []appfeature.App
-	for _, path := range paths {
-		if app, err := h.indexedApp(path); err == nil {
-			out = append(out, featureApp(app))
-		}
-	}
-	return out
 }
 
 // lifecycleFailure reports an app action the OS refused. A script's own reason goes to the HUD and the log, as the

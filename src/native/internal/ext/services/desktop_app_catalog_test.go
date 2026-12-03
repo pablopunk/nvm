@@ -6,6 +6,7 @@ import (
 
 	"github.com/pablopunk/nvm/native/internal/ext/api"
 	"github.com/pablopunk/nvm/native/internal/ext/protocol"
+	appfeature "github.com/pablopunk/nvm/native/internal/features/apps"
 	"github.com/pablopunk/nvm/native/internal/platform"
 	"github.com/pablopunk/nvm/native/internal/platform/testpath"
 )
@@ -54,4 +55,14 @@ func TestAppSearchFiltersTheWholeCatalogBeforeItsLimit(t *testing.T) {
 		t.Fatalf("list returned %d apps; want %d", len(listed), maxListedApps)
 	}
 	mustOK(t, serveRun(t, h, protocol.ServiceDesktopApps, protocol.OpLaunch, protocol.PathArgs{Path: testpath.Abs("Applications", "Tool 599.app")}))
+}
+
+// Before the index has a usable listing, Running fails as unavailable rather than answering that nothing runs.
+func TestRunningFailsWhileTheCatalogHasNoListing(t *testing.T) {
+	port := &lifecycleRecorder{running: []appfeature.App{{Name: "Notes", Path: notesApp}}, catalogErr: appfeature.ErrCatalogLoading}
+	h, _, _ := lifecycleTestHandler(t, port, platform.CapabilityAppRunning)
+	requireCode(t, serve(t, h, protocol.ServiceDesktopApps, protocol.OpRunning, protocol.PathsArgs{Paths: []string{notesApp}}), api.CodeUnavailable, "still being listed")
+	if len(port.asked) != 0 {
+		t.Fatalf("asked about %v without a listing", port.asked)
+	}
 }
