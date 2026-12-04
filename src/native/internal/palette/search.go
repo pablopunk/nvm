@@ -141,7 +141,7 @@ func (p *Palette) showRows(v *View, q string, rows []search.Item, settled, pendi
 		p.chosen = 0
 	}
 	p.shownView, p.shownQuery = v, q
-	if newQuery || !republishesRows(p.results, rows) {
+	if newQuery || !sameRowsAndActions(p.results, rows) && !republishesRows(p.results, rows) {
 		p.rowsVersion++
 	}
 	p.results, p.settled, p.pending = rows, settled, pending

@@ -48,9 +48,7 @@ func (s *Session) commandAction(action api.Action, initial *api.View, launch com
 	mapped := s.withShortcut(s.actionBody(action, ""), action.Shortcut)
 	mapped.MenuOnly = action.Preview
 	mapped.Subtitle = action.Subtitle
-	if len(launch.context.Arguments) == 0 {
-		mapped.Payload = s.actionDescriptor(action, "")
-	}
+	mapped.Payload = s.commandDescriptor(action, launch)
 	if action.Kind == api.ActionRun && action.Ref != nil {
 		mapped.Dismiss = runDismissal(action)
 		token := s.issue("", route{extID: s.extID, action: action, command: true, initialView: initial, launch: launch.context, listener: launch.listener})

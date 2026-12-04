@@ -22,3 +22,12 @@ func (s *Session) actionDescriptor(action api.Action, key string) string {
 	sum := sha256.Sum256(raw)
 	return hex.EncodeToString(sum[:])
 }
+
+// commandDescriptor is the descriptor of a command's action. A launch with arguments acts on more than the wire action
+// says, so it stays undescribed.
+func (s *Session) commandDescriptor(action api.Action, launch commandLaunch) string {
+	if len(launch.context.Arguments) != 0 {
+		return ""
+	}
+	return s.actionDescriptor(action, "")
+}
