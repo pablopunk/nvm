@@ -96,7 +96,7 @@ func TestRemoveRunsUnderTheApprovalLock(t *testing.T) {
 func TestHeldPreviewTokensAreLongUniqueAndBoundToWhatWasShown(t *testing.T) {
 	h := newHostHarness(t, `{}`)
 	ctx := context.Background()
-	token, preview, err := h.host.PreviewProposal(ctx, echoProposal("echo"), false)
+	token, _, err := h.host.PreviewProposal(ctx, echoProposal("echo"), false)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -109,7 +109,7 @@ func TestHeldPreviewTokensAreLongUniqueAndBoundToWhatWasShown(t *testing.T) {
 	if config := mustRead(t, h); len(config.Servers) != 0 {
 		t.Fatalf("a save of another fingerprint wrote %+v", config.Servers)
 	}
-	token, preview, err = h.host.PreviewProposal(ctx, echoProposal("echo"), false)
+	token, preview, err := h.host.PreviewProposal(ctx, echoProposal("echo"), false)
 	if err != nil {
 		t.Fatal(err)
 	}
