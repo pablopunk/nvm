@@ -242,8 +242,8 @@ func TestCameraMuteAndControlsReachThePageWithoutRestart(t *testing.T) {
 	page := rig.fakePage()
 	rig.activate()
 	before := len(page.Scripts())
-	rig.session.action(api.Action{Kind: api.ActionCamera, Op: "toggle-muted"}, "").Run(rig.host)
-	rig.session.action(api.Action{Kind: api.ActionCamera, Op: "toggle-controls"}, "").Run(rig.host)
+	rig.session.action(api.Action{Kind: api.ActionCamera, Op: "toggle-muted"}).Run(rig.host)
+	rig.session.action(api.Action{Kind: api.ActionCamera, Op: "toggle-controls"}).Run(rig.host)
 	if len(page.Scripts()) != before+2 {
 		t.Fatalf("toggles sent %d scripts", len(page.Scripts())-before)
 	}

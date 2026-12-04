@@ -122,20 +122,8 @@ func (p *Palette) showRows(v *View, q string, rows []search.Item, settled, pendi
 		return
 	}
 	newQuery := p.shownView != v || p.shownQuery != q
-	if !newQuery && p.presented.view == v && p.presented.query == q {
-		present := false
-		if p.presented.publication != 0 {
-			count := 0
-			for _, row := range rows {
-				if row.Provider == p.presented.provider && row.Source == p.presented.source && row.Publication == p.presented.publication {
-					count++
-				}
-			}
-			present = count == 1
-		}
-		if !present {
-			p.presented.invalid = true
-		}
+	if !newQuery && p.presented.view == v && p.presented.query == q && !p.presentedRowSurvives(rows) {
+		p.presented.invalid = true
 	}
 	before := p.chosen
 	if newQuery {
@@ -163,6 +151,26 @@ func (p *Palette) showRows(v *View, q string, rows []search.Item, settled, pendi
 	if p.actionsOpen && p.menuOwner != p.menuOwnerKey() {
 		p.closeActionMenu()
 	}
+}
+
+// presentedRowSurvives reports whether the row last drawn chosen is still unambiguously among rows: by its stable
+// identity when it has an ID, and otherwise by the publication its provider stamped. Enter then runs the action that
+// was drawn, whatever a later answer did to the row; a row that is gone or ambiguous is never replaced by another.
+func (p *Palette) presentedRowSurvives(rows []search.Item) bool {
+	shown := p.presented
+	if shown.id != "" {
+		return liveRowIndex(rows, shown) >= 0
+	}
+	if shown.publication == 0 {
+		return false
+	}
+	count := 0
+	for _, row := range rows {
+		if row.Provider == shown.provider && row.Source == shown.source && row.Publication == shown.publication {
+			count++
+		}
+	}
+	return count == 1
 }
 
 // loadingMore reports whether the rows on screen are missing a second batch that is still arriving: the providers of

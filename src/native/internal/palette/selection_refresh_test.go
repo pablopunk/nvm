@@ -126,13 +126,120 @@ func TestEnterUsesPresentedActionWhenRowMutatesInPlace(t *testing.T) {
 	p.recordPresentedChoice()
 	p.showRows(view, "pu", []search.Item{makeRow("updated")}, true, false)
 	p.onEnter()
-	if ran != "" {
-		t.Fatalf("undrawn replacement ran action %q", ran)
+	if ran != "shown" {
+		t.Fatalf("Enter before the update was drawn ran %q, want the drawn action", ran)
 	}
 	p.recordPresentedChoice()
 	p.onEnter()
 	if ran != "updated" {
 		t.Fatalf("new frame did not adopt updated action: %q", ran)
+	}
+}
+
+// emojiRow is a row of the emoji grid whose Enter action has payload and reports handler when it runs.
+func emojiRow(id string, publication uint64, payload string, ran *string, handler string) search.Item {
+	return search.Item{ID: id, Provider: "extensions", Source: "emoji", Publication: publication, Title: id,
+		Actions: []search.Action{{Title: "Paste", Payload: payload, Dismiss: search.DismissNever, Run: func(search.Host) { *ran = handler }}}}
+}
+
+// Enter runs exactly the action that was drawn while the drawn row is still on screen, whatever a later answer that
+// was not drawn yet did to it: a resend, new content under the same title, a closure aimed at another setting key.
+func TestEnterRunsTheDrawnActionWhileTheDrawnRowIsLive(t *testing.T) {
+	for _, tc := range []struct {
+		name                string
+		drawn, resent       uint64
+		drawnPay, resentPay string
+	}{
+		{"resend under a new publication", 426, 501, "paste:🔥", "paste:🔥"},
+		{"resend without publications", 0, 0, "paste:🔥", "paste:🔥"},
+		{"changed payload", 1, 2, "copy:A", "copy:B"},
+		{"settings refresh to another key", 1, 2, "choices", "choices"},
+		{"undescribed", 1, 2, "", ""},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			var ran string
+			view := &View{Title: "Emoji"}
+			p := New(Options{Root: view})
+			p.query.setByHost("fire")
+			p.showRows(view, "fire", []search.Item{emojiRow("fire", tc.drawn, tc.drawnPay, &ran, "drawn")}, true, false)
+			p.recordPresentedChoice()
+			p.showRows(view, "fire", []search.Item{emojiRow("fire", tc.resent, tc.resentPay, &ran, "resent")}, true, false)
+			p.onEnter()
+			if ran != "drawn" {
+				t.Fatalf("Enter before the resend was drawn ran %q, want the drawn action", ran)
+			}
+			p.recordPresentedChoice()
+			p.onEnter()
+			if ran != "resent" {
+				t.Fatalf("after the frame Enter ran %q, want the newly drawn action", ran)
+			}
+		})
+	}
+}
+
+func TestEnterRunsTheDrawnRowAcrossTwoReordersBeforeTheFrame(t *testing.T) {
+	for _, tc := range []struct{ name, sourceOfB string }{{"one answer", "emoji"}, {"two answers", "symbols"}} {
+		t.Run(tc.name, func(t *testing.T) {
+			var ran string
+			b := func(publication uint64, handler string) search.Item {
+				row := emojiRow("B", publication, "paste:B", &ran, handler)
+				row.Source = tc.sourceOfB
+				return row
+			}
+			view := &View{Title: "Emoji"}
+			p := New(Options{Root: view})
+			p.query.setByHost("fire")
+			p.showRows(view, "fire", []search.Item{emojiRow("A", 1, "paste:A", &ran, "A1"), b(1, "B1")}, false, true)
+			p.recordPresentedChoice()
+			p.showRows(view, "fire", []search.Item{b(1, "B1"), emojiRow("A", 1, "paste:A", &ran, "A1")}, false, true)
+			p.showRows(view, "fire", []search.Item{b(2, "B2"), emojiRow("A", 2, "paste:B", &ran, "A2")}, true, false)
+			p.onEnter()
+			if ran != "A1" {
+				t.Fatalf("Enter ran %q, want the drawn row A's drawn action", ran)
+			}
+		})
+	}
+}
+
+func TestEnterRefusesADrawnRowWhoseActionWasWithdrawn(t *testing.T) {
+	for _, tc := range []struct {
+		name     string
+		withdraw func(*search.Item)
+	}{
+		{"row disabled", func(row *search.Item) { row.Disabled = true }},
+		{"action withdrawn", func(row *search.Item) { row.Actions = nil }},
+		{"action disabled", func(row *search.Item) { row.Actions[0].Disabled = "Busy" }},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			var ran string
+			view := &View{Title: "Emoji"}
+			p := New(Options{Root: view})
+			p.query.setByHost("fire")
+			p.showRows(view, "fire", []search.Item{emojiRow("fire", 1, "paste:🔥", &ran, "drawn")}, true, false)
+			p.recordPresentedChoice()
+			resent := emojiRow("fire", 2, "paste:🔥", &ran, "resent")
+			tc.withdraw(&resent)
+			p.showRows(view, "fire", []search.Item{resent}, true, false)
+			p.onEnter()
+			if ran != "" {
+				t.Fatalf("Enter ran %q on a row that no longer offers its action", ran)
+			}
+		})
+	}
+}
+
+func TestEnterRunsTheDrawnRowTheUserMovedToAcrossAResend(t *testing.T) {
+	var ran string
+	view := &View{Title: "Emoji"}
+	p := New(Options{Root: view})
+	p.query.setByHost("fire")
+	p.showRows(view, "fire", []search.Item{emojiRow("A", 1, "paste:A", &ran, "A1"), emojiRow("B", 1, "paste:B", &ran, "B1")}, true, false)
+	p.Choose(1)
+	p.recordPresentedChoice()
+	p.showRows(view, "fire", []search.Item{emojiRow("A", 2, "paste:A", &ran, "A2"), emojiRow("B", 2, "paste:B", &ran, "B2")}, true, false)
+	p.onEnter()
+	if ran != "B1" {
+		t.Fatalf("Enter ran %q, want the drawn action of the row the user moved to", ran)
 	}
 }
 
@@ -162,11 +269,12 @@ func TestReplacementCannotInheritPresentedOrPinnedAction(t *testing.T) {
 	for _, tc := range []struct {
 		name             string
 		old, replacement search.Item
+		beforeDraw       string
 	}{
-		{"same ID new publication", search.Item{Provider: "extensions", Source: "one", ID: "same", Kind: "command", Publication: 1}, search.Item{Provider: "extensions", Source: "one", ID: "same", Kind: "command", Publication: 2}},
-		{"different extension", search.Item{Provider: "extensions", Source: "one", ID: "same", Kind: "command", Publication: 1}, search.Item{Provider: "extensions", Source: "two", ID: "same", Kind: "command", Publication: 2}},
-		{"different provider", search.Item{Provider: "one", ID: "same", Kind: "command", Publication: 1}, search.Item{Provider: "two", ID: "same", Kind: "command", Publication: 2}},
-		{"missing ID and same title", search.Item{Provider: "one", Title: "same", Publication: 1}, search.Item{Provider: "one", Title: "same", Publication: 2}},
+		{"same ID new publication", search.Item{Provider: "extensions", Source: "one", ID: "same", Kind: "command", Publication: 1}, search.Item{Provider: "extensions", Source: "one", ID: "same", Kind: "command", Publication: 2}, "old"},
+		{"different extension", search.Item{Provider: "extensions", Source: "one", ID: "same", Kind: "command", Publication: 1}, search.Item{Provider: "extensions", Source: "two", ID: "same", Kind: "command", Publication: 2}, ""},
+		{"different provider", search.Item{Provider: "one", ID: "same", Kind: "command", Publication: 1}, search.Item{Provider: "two", ID: "same", Kind: "command", Publication: 2}, ""},
+		{"missing ID and same title", search.Item{Provider: "one", Title: "same", Publication: 1}, search.Item{Provider: "one", Title: "same", Publication: 2}, ""},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			var ran string
@@ -180,8 +288,8 @@ func TestReplacementCannotInheritPresentedOrPinnedAction(t *testing.T) {
 			p.recordPresentedChoice()
 			p.showRows(v, "q", []search.Item{tc.replacement}, true, false)
 			p.onEnter()
-			if ran != "" {
-				t.Fatalf("before draw ran %q", ran)
+			if ran != tc.beforeDraw {
+				t.Fatalf("before draw ran %q, want %q: only the drawn row itself runs its drawn action", ran, tc.beforeDraw)
 			}
 			p.recordPresentedChoice()
 			p.onEnter()

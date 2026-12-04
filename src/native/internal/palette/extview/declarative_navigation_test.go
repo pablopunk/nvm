@@ -53,7 +53,7 @@ func TestDeclarativeViewNavigationPreservesStackAndCancelsOldWork(t *testing.T) 
 			h.Push(old.Open(h))
 			h.query = "old filter"
 			destination := api.ListView("Destination", api.Item{ID: "target", Title: "Target"})
-			action := old.action(api.Action{Kind: tc.kind, Title: "Navigate", View: &destination}, "x")
+			action := old.action(api.Action{Kind: tc.kind, Title: "Navigate", View: &destination})
 			if action.Dismiss != search.DismissNever {
 				t.Fatal("navigation dismisses palette")
 			}
@@ -84,13 +84,13 @@ func TestDeclarativeViewNavigationRejectsInvalidAndHonorsConfirmation(t *testing
 	s := NewSession(Deps{}, "acme", api.ListView("Parent"))
 	h.Push(s.Open(h))
 	bad := api.View{Kind: api.ViewGrid, Title: "Broken"}
-	s.action(api.Action{Kind: api.ActionReplaceView, View: &bad}, "bad").Run(h)
+	s.action(api.Action{Kind: api.ActionReplaceView, View: &bad}).Run(h)
 	if len(h.stack) != 2 || len(h.toasts) != 1 {
 		t.Fatalf("invalid destination navigated: %+v", h)
 	}
 	dest := api.ListView("Confirmed")
 	a := api.Action{Kind: api.ActionRootView, Title: "Reset", View: &dest, Confirm: &api.Confirmation{Title: "Continue?"}}
-	s.action(a, "confirm").Run(h)
+	s.action(a).Run(h)
 	if len(h.stack) != 3 || h.stack[2].Title != "Confirm" {
 		t.Fatal("confirmation was skipped")
 	}

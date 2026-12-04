@@ -21,7 +21,7 @@ func TestToggleSettingActionRequiresConfirmationAndUsesOrigin(t *testing.T) {
 	s := NewSession(deps, "acme.settings", api.ListView("Settings"))
 	h := &fakeHost{}
 	action := api.Action{Kind: api.ActionToggleSetting, Title: "Toggle", Setting: "compact", Confirm: &api.Confirmation{Title: "Confirm toggle"}}
-	s.action(action, "toggle").Run(h)
+	s.action(action).Run(h)
 	if calls != 0 || len(h.pushed) != 1 || h.pushed[0].Title != "Confirm" {
 		t.Fatal("confirmation skipped")
 	}
@@ -40,7 +40,7 @@ func TestToggleSettingActionReportsFailureAndDropsLateResult(t *testing.T) {
 	deps := Deps{ToggleSetting: func(_ string, _ string, _ any, finish func(error)) { done = finish }}
 	s := NewSession(deps, "acme", api.ListView("Settings"))
 	h := &fakeHost{}
-	action := s.action(api.Action{Kind: api.ActionToggleSetting, Setting: "compact"}, "toggle")
+	action := s.action(api.Action{Kind: api.ActionToggleSetting, Setting: "compact"})
 	action.Run(h)
 	done(errors.New("denied"))
 	if len(h.toasts) != 1 || h.toasts[0] != "denied" || h.refresh != 0 {
@@ -80,7 +80,7 @@ func TestToggleSettingUsesViewInstallationAfterReplacement(t *testing.T) {
 	deps := Deps{CommandSnapshotIdentity: func(string) any { return current }, ToggleSetting: func(_ string, _ string, identity any, _ func(error)) { got = identity }}
 	s := NewSession(deps, "acme", api.ListView("Settings"))
 	current = replacement
-	s.action(api.Action{Kind: api.ActionToggleSetting, Setting: "compact"}, "toggle").Run(&fakeHost{})
+	s.action(api.Action{Kind: api.ActionToggleSetting, Setting: "compact"}).Run(&fakeHost{})
 	if got != old {
 		t.Fatal("old view used replacement installation authority")
 	}
@@ -96,7 +96,7 @@ func TestToggleSettingInNestedViewKeepsOriginalInstallation(t *testing.T) {
 	current = replacement
 	toggle := api.Action{Kind: api.ActionToggleSetting, Setting: "compact"}
 	view := api.ListView("Nested", api.Item{ID: "toggle", Title: "Toggle", Primary: api.Primary(toggle)})
-	parent.action(api.PushView("Open", view), "open").Run(host)
+	parent.action(api.PushView("Open", view)).Run(host)
 	host.pushed[0].Search("")[0].Actions[0].Run(host)
 	if got != old {
 		t.Fatal("nested view acquired replacement installation authority")

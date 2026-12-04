@@ -186,7 +186,10 @@ func waitClipboard(t *testing.T, app *App, ok func(string) bool) string {
 			return got
 		}
 		if time.Now().After(deadline) {
-			t.Fatalf("clipboard = %q (err %v) never satisfied the check", got, err)
+			shoot(t, app, "clipboard-check-failed")
+			targets, targetsErr := app.ClipboardTargets()
+			t.Logf("app log:\n%s", tail(app.Log(), 12))
+			t.Fatalf("clipboard = %q (err %v) never satisfied the check; the owner offers %v (err %v)", got, err, targets, targetsErr)
 		}
 		time.Sleep(pollInterval)
 	}

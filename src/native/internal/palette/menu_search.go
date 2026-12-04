@@ -15,9 +15,9 @@ func (p *Palette) openActionMenu(chosen int) {
 		return
 	}
 	if p.usesPresentedActions() {
-		p.menuSnapshot = menuActionsFrom(p.presented.actions)
+		p.buildMenuFrom(p.presented.actions)
 	} else {
-		p.menuSnapshot = append([]search.Action(nil), p.menuActions()...)
+		p.buildMenuFrom(p.actions())
 	}
 	p.menuOwner = p.menuOwnerKey()
 	p.menuActionsVersion = p.pageActionsVersion()
@@ -65,7 +65,14 @@ func (p *Palette) rebuildMenuWhenPageActionsChange() {
 		return
 	}
 	p.menuActionsVersion = version
-	p.menuSnapshot = append([]search.Action(nil), p.menuActions()...)
+	p.buildMenuFrom(p.actions())
+}
+
+// buildMenuFrom makes the open menu from source: the drawn row's actions when keys run what was drawn, the live ones
+// otherwise. The menu lists the visible ones, and the shortcuts of all of them resolve against the same set.
+func (p *Palette) buildMenuFrom(source []search.Action) {
+	p.menuSource = append([]search.Action(nil), source...)
+	p.menuSnapshot = menuActionsFrom(p.menuSource)
 	p.menuRanked = nil
 }
 
@@ -155,5 +162,6 @@ func (p *Palette) resetActionMenu() {
 	p.actionsOpen = false
 	p.menuQuery = ""
 	p.menuSnapshot = nil
+	p.menuSource = nil
 	p.menuRanked = nil
 }

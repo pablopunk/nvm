@@ -42,10 +42,10 @@ func (c *clipboard) ReadText() (string, error) {
 	return mygo.Clipboard.ReadText(), nil
 }
 
-// WriteText replaces the clipboard with plain text.
+// WriteText replaces the clipboard with plain text. It returns MyGo's error, so a write the system refuses (another
+// owner kept the selection, or a provider was mid-read) fails the copy instead of reporting it done.
 func (c *clipboard) WriteText(text string) error {
-	mygo.Clipboard.WriteText(text)
-	return nil
+	return mygo.Clipboard.Write(transfer.TextData(text))
 }
 
 // ReadImagePNG returns the clipboard image, or ErrNotFound when there is none.

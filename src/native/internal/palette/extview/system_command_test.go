@@ -20,7 +20,7 @@ func TestSystemConfirmationIsSingleUseAndKeepsOrigin(t *testing.T) {
 	host := &fakeHost{}
 	action := api.SystemOp("Empty Trash", "empty-trash")
 	action.Confirm = &api.Confirmation{}
-	session.action(action, "trash").Run(host)
+	session.action(action).Run(host)
 	if calls != 0 || len(host.pushed) != 1 {
 		t.Fatal("confirmation skipped")
 	}
@@ -39,7 +39,7 @@ func TestSystemConfirmationCannotResumeAfterHide(t *testing.T) {
 	host := &fakeHost{}
 	action := api.SystemOp("Empty Trash", "empty-trash")
 	action.Confirm = &api.Confirmation{}
-	session.action(action, "trash").Run(host)
+	session.action(action).Run(host)
 	page := host.pushed[0]
 	confirm := page.Search("")[0].Actions[0]
 	page.OnHide()

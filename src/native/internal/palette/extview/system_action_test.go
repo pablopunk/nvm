@@ -63,7 +63,7 @@ func TestSystemSettingsPaneConfirmationPreservesTargetAndInstallation(t *testing
 	session := NewSession(deps, "acme.settings", api.ListView("Settings"))
 	host := &fakeHost{}
 	action := api.Action{Kind: api.ActionSystem, Op: "open-system-settings", Setting: "original-pane", Confirm: &api.Confirmation{}}
-	session.action(action, "settings").Run(host)
+	session.action(action).Run(host)
 	if calls != 0 || len(host.pushed) != 1 || host.hidden {
 		t.Fatal("settings pane bypassed confirmation")
 	}

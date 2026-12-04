@@ -144,7 +144,7 @@ func (s *Session) settingAction(row api.SettingRow) search.Action {
 	if row.Action == nil {
 		return search.Action{Title: orDefault(row.ActionTitle, "Run"), Run: func(h search.Host) { h.Toast(unavailableMessage) }}
 	}
-	return s.action(*row.Action, row.ID)
+	return s.action(*row.Action)
 }
 
 func (s *Session) toggleAction(row api.SettingRow) search.Action {
@@ -159,9 +159,14 @@ func (s *Session) toggleAction(row api.SettingRow) search.Action {
 }
 
 // choiceAction steps the setting to the choice after the current one, and back to the first after the last. Its payload
-// is the choices, so a refresh that lists other choices rebuilds an open action menu.
+// is the setting key and the choices, so a refresh that aims the row at another key or lists other choices rebuilds an
+// open action menu.
 func (s *Session) choiceAction(row api.SettingRow) search.Action {
-	return search.Action{Title: orDefault(row.ActionTitle, "Next"), Dismiss: search.DismissNever, Payload: string(mustJSON(row.Choices)), Run: func(h search.Host) {
+	payload := string(mustJSON(struct {
+		Setting string
+		Choices []api.SettingChoice
+	}{row.Setting, row.Choices}))
+	return search.Action{Title: orDefault(row.ActionTitle, "Next"), Dismiss: search.DismissNever, Payload: payload, Run: func(h search.Host) {
 		value, err := s.readSetting(row)
 		if err != nil {
 			s.reportSettingFailure(h, err)

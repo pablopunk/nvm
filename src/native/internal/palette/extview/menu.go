@@ -111,20 +111,16 @@ func (s *Session) viewActionsNotIn(own []api.Action) []api.Action {
 	return out
 }
 
-// sectionActions maps the sections of the menu of itemID to palette actions. The actions are numbered from first, and
-// each takes the title of its group.
-func (s *Session) sectionActions(itemID string, first int, sections []MenuSection) []search.Action {
+// sectionActions maps the sections of a menu to palette actions, each under the title of its group.
+func (s *Session) sectionActions(sections []MenuSection) []search.Action {
 	var out []search.Action
 	hasPrimary := sectionsHavePrimary(sections)
-	index := first
 	for _, section := range sections {
 		for _, action := range section.Actions {
-			actionIndex := index
-			index++
 			if !actionSupported(s.deps, action) {
 				continue
 			}
-			mapped := s.actionAt(itemID, actionIndex, action)
+			mapped := s.action(action)
 			if hasPrimary && !section.Primary {
 				mapped.MenuOnly = true
 			}
@@ -137,7 +133,7 @@ func (s *Session) sectionActions(itemID string, first int, sections []MenuSectio
 
 // pageActions is the view's own menu, listed while no row is chosen, such as on an empty list.
 func (s *Session) pageActions() []search.Action {
-	out := s.sectionActions("", 0, MenuSections(nil, s.view.ActionPanel, s.view.Actions))
+	out := s.sectionActions(MenuSections(nil, s.view.ActionPanel, s.view.Actions))
 	out = s.withAccessoryActions(out)
 	if s.viewHidesMenu() {
 		return HideFromMenu(out)

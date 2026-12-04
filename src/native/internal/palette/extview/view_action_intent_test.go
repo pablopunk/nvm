@@ -19,7 +19,7 @@ func TestViewActionIntentConfirmationAndFollowUp(t *testing.T) {
 	action := api.Action{Kind: api.ActionRun, Ref: &api.ActionRef{ID: "private"}, Confirm: &api.Confirmation{}}
 	host := &fakeHost{}
 	s := NewSession(deps, "acme", api.View{})
-	mapped := s.action(action, "row")
+	mapped := s.action(action)
 	mapped.Run(host)
 	if view != 0 || generic != 0 {
 		t.Fatal("invoked before confirmation")

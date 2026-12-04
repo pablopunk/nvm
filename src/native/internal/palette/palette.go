@@ -128,7 +128,10 @@ type Palette struct {
 	actChosen    int
 	menuQuery    string
 	menuSnapshot []search.Action
-	menuOwner    string
+	// menuSource is the action set the open menu was built from, hidden actions included. The menu lists it and its
+	// shortcuts resolve against it, so a key runs the action the menu shows.
+	menuSource []search.Action
+	menuOwner  string
 	// menuActionsVersion is the page's ActionsVersion when the menu's actions were built.
 	menuActionsVersion string
 	menuRanked         []search.Action
@@ -202,6 +205,11 @@ type presentedChoice struct {
 	actions                []search.Action
 	hasAction              bool
 	learnKey               string
+}
+
+// identity is the drawn row as uniqueRowIndex finds it among later rows.
+func (c presentedChoice) identity() search.Item {
+	return search.Item{ID: c.id, Kind: c.kind, Provider: c.provider, Source: c.source}
 }
 
 type defaultEnterIntent struct {
