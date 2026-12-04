@@ -5,11 +5,13 @@ import (
 	"strings"
 
 	"github.com/pablopunk/nvm/native/internal/ext/api"
+	"github.com/pablopunk/nvm/native/internal/ext/protocol"
 	"github.com/pablopunk/nvm/native/internal/features/toolservers"
 )
 
-// maxMCPAnswerBytes caps the encoded answer of one MCP call that crosses into the extension child.
-const maxMCPAnswerBytes = 1 << 20
+// maxMCPReplyBytes caps the encoded data of one mcpTools reply, so the reply line with its envelope stays under the
+// protocol's line bound.
+const maxMCPReplyBytes = protocol.MaxLineBytes - 64<<10
 
 // The payloads of this file cross into the extension child: server ids, statuses, tool names and the server's own
 // text and answers, which the host scrubbed of every credential it lent. No program, endpoint, credential or grant
@@ -36,14 +38,23 @@ func mcpToolsOf(list toolservers.ExtensionToolList) []api.MCPTool {
 	return tools
 }
 
-func mcpResultOf(result toolservers.ToolResult) (api.MCPToolResult, error) {
-	converted := api.MCPToolResult{
+func mcpResultOf(result toolservers.ToolResult) api.MCPToolResult {
+	return api.MCPToolResult{
 		Text: textOfContent(result.Content), Content: result.Content, Structured: result.StructuredContent, IsError: result.IsError,
 	}
-	if encoded, err := json.Marshal(converted); err != nil || len(encoded) > maxMCPAnswerBytes {
-		return api.MCPToolResult{}, invalid("the tool's answer is larger than %d bytes", maxMCPAnswerBytes)
+}
+
+// boundedReply is the reply as it will be encoded, or a normal failure when it would not fit one protocol line, such
+// as a tool's very large answer or a catalog of very long schemas.
+func boundedReply(reply any) (any, error) {
+	encoded, err := json.Marshal(reply)
+	if err != nil {
+		return nil, err
 	}
-	return converted, nil
+	if len(encoded) > maxMCPReplyBytes {
+		return nil, invalid("the MCP reply is %d bytes, over the %d bytes one reply may carry", len(encoded), maxMCPReplyBytes)
+	}
+	return json.RawMessage(encoded), nil
 }
 
 // textOfContent joins the text parts of an MCP content list, one per line.

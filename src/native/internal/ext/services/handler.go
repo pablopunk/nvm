@@ -200,6 +200,9 @@ type Handler struct {
 	settingsMu        sync.Mutex
 	// hostSettings keeps the settings of a built-in in the host's store. Nil means the extension's settings file.
 	hostSettings SettingsHost
+	// installation is the revision of the extension's files these services answer for; grants bind it.
+	installation string
+	mcpCalls     *rateLimiter
 }
 
 // New returns the services of one extension. Nothing is opened until the extension makes its first call.
@@ -222,6 +225,7 @@ func New(deps Deps, manifest api.Manifest) *Handler {
 		ocrReads:         newRateLimiter(deps.Clock, ocrReadsPerMinute),
 		screenReads:      newRateLimiter(deps.Clock, screenReadsPerMinute),
 		rootRefreshes:    newBurstRateLimiter(deps.Clock, rootRefreshBurst, rootRefreshesPerMinute),
+		mcpCalls:         newRateLimiter(deps.Clock, mcpCallsPerMinute),
 		aiCalls:          aiCallWindow(deps, quotaOwner(manifest)),
 		ai:               newAIState(),
 		schedules:        newScheduleBook(deps.Clock, scheduledFire(deps, manifest.ID)),

@@ -494,16 +494,23 @@ Settled in PR 4:
 Settled in PR 5:
 
 - **Extensions call through `ctx.MCPTools()`**, behind the `mcp` capability: `List` (server ids, statuses and the
-  tools granted to this extension; starts nothing), `Tools` and `Call`. The payloads carry ids, statuses, tool text and
-  answers scrubbed of every lent credential; never a program, endpoint, credential or fingerprint.
-- **The caller is the extension, derived by the host.** Chat grants never reach it, and its grants never reach the chat
-  or another extension. It never prompts: a palette run, a job and a scheduled run all need its stored grant, and one
-  without a grant is refused before mcp.json is read. Inside an AI turn a tool list or an answer is private data, so
-  extension code that read one makes no further call in that turn.
-- **`RequestMCPToolAccess` is the request-access action.** Only an enabled extension that declares `mcp` may run it.
-  The host accepts hand edits as opening MCP Servers does, starts the server for the user, and asks in its own words
-  (the extension's title, the server's id and program, the tool's name). Allow stores a lasting grant bound to the plan,
-  the credential bindings and the definition the question showed; a change meanwhile stores nothing. MCP Servers lists
-  the grant with Revoke.
+  tools granted to this installation, names scrubbed; starts nothing), `Tools` and `Call`. The payloads carry ids,
+  statuses, tool text and answers scrubbed of every lent credential; never a program, endpoint, credential or
+  fingerprint. A reply that would not fit one protocol line is a normal failure.
+- **The caller is one installation of the extension, derived by the host**: its id and the revision of its files.
+  Chat grants never reach it, and its grants never reach the chat, another extension or another revision of the same
+  one; an uninstall drops them. It never prompts: a palette run, a job and a scheduled run all need its stored grant,
+  and one without a grant is refused before mcp.json is read. One request makes at most 20 MCP call attempts and an
+  extension 60 a minute.
+- **After a private read in an AI turn, nothing is sent out.** The service boundary refuses the network, model calls,
+  MCP servers (a tool list included) and processes, as it refuses nested extension code. A tool list or an answer is
+  itself private data.
+- **`RequestMCPToolAccess` runs only from a row or menu action the user chooses**; as a follow-up it is refused. Only
+  the enabled installation that drew the row, declaring `mcp`, may ask. The question is built from the server's
+  approved plan and the tools the host already listed: it starts nothing and accepts no hand edit, and a server that
+  needs approval is refused with "approve it in MCP Servers first". It names the extension's title and id, the
+  server's resolved program and masked arguments or its URL without the query, and the tool, with invisible
+  characters written out. Allow rechecks the installation and the plan, credentials and definition shown, then stores
+  a lasting grant bound to them. MCP Servers lists the grant with Revoke.
 - **`Tools` lends a server to an extension only after a grant on it**; before that it answers from the list the server
   last gave the user, and starts nothing.

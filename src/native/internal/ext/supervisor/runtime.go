@@ -227,6 +227,7 @@ func (r *Runtime) Do(ctx context.Context, req protocol.Request) (protocol.Respon
 		if (req.Method == protocol.MethodSearch || req.Invocation != nil && req.Invocation.AwaitInitialView) && !carriesArguments(req) {
 			exchangeCtx = ctx
 		}
+		exchangeCtx = protocol.WithRunAttempts(exchangeCtx)
 		response, err := r.exchange(ctx, exchangeCtx, lifetime, gate, req, onDenied)
 		reportArgumentsEnd(ctx, req, response.Failure, err)
 		result <- callResult{response: response, err: err}

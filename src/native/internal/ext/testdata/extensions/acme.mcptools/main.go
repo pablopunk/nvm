@@ -9,8 +9,8 @@ import (
 // acme.mcptools is the dev fixture of ctx.MCPTools and the host-owned request-access action. "MCP tools fixture" lists
 // every tool of the user's MCP servers from the host after paint, each with its grant: a granted tool runs on Enter and
 // shows its answer, another asks the user for access in the host's own question. "add 2 and 3" calls the fixture
-// server's add tool directly and shows the refusal until the user allowed it; "allow add" asks for that access, so the
-// rig drives both from the root. "states" and "empty" render the row shapes from static data: granted, not granted,
+// server's add tool directly and shows the refusal until the user allowed it; "allow add" shows one row that asks for
+// that access when the user chooses it, so the rig drives both from the root. "states" and "empty" render the row shapes from static data: granted, not granted,
 // unavailable, a failed server, and the empty list.
 
 const (
@@ -38,7 +38,9 @@ func RunAction(ctx api.Context, in api.Invocation) (api.Result, error) {
 	case "add":
 		return callView(ctx, fixtureServer, fixtureTool), nil
 	case "allow-add":
-		return ctx.Navigation().Run(api.RequestMCPToolAccess("Allow add", fixtureServer, fixtureTool)), nil
+		ask := api.RequestMCPToolAccess("Ask for Access", fixtureServer, fixtureTool)
+		view := api.ListView("Allow add", api.Item{ID: "ask", Title: "Ask for access to add", Subtitle: "From the MCP server " + fixtureServer, Icon: "shield-check", Primary: &ask})
+		return ctx.Navigation().Push(&view), nil
 	case "call":
 		return callView(ctx, in.Ref.Args["server"], in.Ref.Args["tool"]), nil
 	case "states":

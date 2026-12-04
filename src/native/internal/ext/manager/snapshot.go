@@ -14,6 +14,18 @@ func (m *Manager) SnapshotIdentity(id string) any {
 	return snapshotIdentityLocked(e)
 }
 
+// InstallationRevision is the revision of the files of the enabled installation identity names, the snapshot identity
+// a view of it was drawn under. It reports false when that installation was disabled, replaced or removed since.
+func (m *Manager) InstallationRevision(id string, identity any) (string, bool) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	e, err := m.findLocked(id)
+	if err != nil || e.builtin || e.runtime == nil || !m.isRunnable(e) || identity == nil || identity != e.snapshotIdentity {
+		return "", false
+	}
+	return e.bundle.Hash, true
+}
+
 // snapshotIdentityLocked returns the identity of the originating installation. Caller holds the manager lock.
 func snapshotIdentityLocked(e *entry) any {
 	if e.builtin {

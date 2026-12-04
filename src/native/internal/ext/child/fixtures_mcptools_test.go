@@ -41,11 +41,14 @@ func TestMCPToolsFixtureListLoadsAfterPaintAndHasAnEmptyState(t *testing.T) {
 	}
 }
 
-func TestMCPToolsFixtureAsksForAccessAsAFollowUp(t *testing.T) {
+func TestMCPToolsFixtureAsksForAccessFromARowTheUserChooses(t *testing.T) {
 	result := runFixtureCommand(t, "acme.mcptools", "allow-add")
-	if result.Next == nil || result.Next.Kind != api.ActionMCPToolAccess || result.Next.Validate() != nil ||
-		*result.Next.MCPTool != (api.MCPToolRef{Server: "fixture", Tool: "add"}) {
-		t.Fatalf("next = %+v; want the request for add", result.Next)
+	if result.Next != nil || result.View == nil || len(result.View.Items) != 1 {
+		t.Fatalf("result = %+v; want one row and no follow-up", result)
+	}
+	ask := result.View.Items[0].Primary
+	if ask == nil || ask.Kind != api.ActionMCPToolAccess || ask.Validate() != nil || *ask.MCPTool != (api.MCPToolRef{Server: "fixture", Tool: "add"}) {
+		t.Fatalf("row primary = %+v; want the request for add", ask)
 	}
 }
 

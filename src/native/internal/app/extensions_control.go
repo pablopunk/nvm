@@ -18,7 +18,7 @@ type extensionController interface {
 // change the views make tells the background scheduler to bring the extension triggers up to date.
 func (p *App) currentExtensionController() extensionController {
 	if m := p.extensionManager(); m != nil {
-		return notifyingController{extensionController: m, removed: p.removeChatsOfExtension, changed: p.extensionsChanged}
+		return notifyingController{extensionController: m, removed: p.forgetRemovedExtension, changed: p.extensionsChanged}
 	}
 	return nil
 }

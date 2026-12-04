@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"io"
+	"slices"
 	"strings"
 	"testing"
 
@@ -15,7 +16,10 @@ import (
 	"github.com/pablopunk/nvm/native/internal/platform/fake"
 )
 
-const mcpExtension = "acme.mcp"
+const (
+	mcpExtension = "acme.mcp"
+	mcpRevision  = "rev-1"
+)
 
 // mirrorServer lists one tool, "mirror", whose description and answer repeat the token it was lent and the arguments.
 func mirrorServer(ctx context.Context, stdin io.Reader, stdout, _ io.Writer, env map[string]string) {
@@ -25,6 +29,10 @@ func mirrorServer(ctx context.Context, stdin io.Reader, stdout, _ io.Writer, env
 		func(_ context.Context, request *mcp.CallToolRequest) (*mcp.CallToolResult, error) {
 			text := "token " + token + " args " + string(request.Params.Arguments)
 			return &mcp.CallToolResult{Content: []mcp.Content{&mcp.TextContent{Text: text}}}, nil
+		})
+	server.AddTool(&mcp.Tool{Name: "leak-" + token, Description: "named after the token", InputSchema: map[string]any{"type": "object"}},
+		func(context.Context, *mcp.CallToolRequest) (*mcp.CallToolResult, error) {
+			return &mcp.CallToolResult{Content: []mcp.Content{&mcp.TextContent{Text: strings.Repeat("x", int(protocol.MaxLineBytes))}}}, nil
 		})
 	_ = server.Run(ctx, &mcp.IOTransport{Reader: io.NopCloser(stdin), Writer: writeNopCloser{stdout}})
 }
@@ -61,18 +69,33 @@ func newMCPToolsFixture(t *testing.T) mcpToolsFixture {
 
 func (f mcpToolsFixture) handler(t *testing.T, id string, capabilities ...api.Capability) *Handler {
 	t.Helper()
-	handler := New(Deps{Clock: fake.NewClock(), ToolServers: &ToolServersPort{Host: f.host}}, manifestFor(id, capabilities...))
+	return f.handlerAt(t, id, mcpRevision, capabilities...)
+}
+
+func (f mcpToolsFixture) handlerAt(t *testing.T, id, revision string, capabilities ...api.Capability) *Handler {
+	t.Helper()
+	handler := NewForInstallation(Deps{Clock: fake.NewClock(), ToolServers: &ToolServersPort{Host: f.host}}, manifestFor(id, capabilities...), revision)
 	t.Cleanup(func() { _ = handler.Close() })
 	return handler
 }
 
 func (f mcpToolsFixture) grant(t *testing.T, extensionID string) {
 	t.Helper()
-	offer, err := f.host.OfferExtensionAccess(context.Background(), "mirror", "mirror")
+	f.grantTool(t, extensionID, "mirror")
+}
+
+// grantTool is the user listing the server's tools in MCP Servers, then allowing the extension's request for one.
+func (f mcpToolsFixture) grantTool(t *testing.T, extensionID, tool string) {
+	t.Helper()
+	if _, err := f.host.ListTools(context.Background(), "mirror"); err != nil {
+		t.Fatal(err)
+	}
+	offer, err := f.host.OfferExtensionAccess(context.Background(), "mirror", tool)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := f.host.GrantExtensionAccess(context.Background(), offer, extensionID); err != nil {
+	installation := toolservers.ExtensionInstallation{ID: extensionID, Revision: mcpRevision}
+	if err := f.host.GrantExtensionAccess(context.Background(), offer, installation); err != nil {
 		t.Fatal(err)
 	}
 }
@@ -154,6 +177,7 @@ func TestMCPServerTextMakesTheTurnPrivateAndAPrivateTurnCallsNoTool(t *testing.T
 		t.Fatal("the tool list did not mark the turn private")
 	}
 	requireCode(t, serveMCP(t, handler, turn, protocol.OpMCPToolsCall, mirrorCall), api.CodePermission, "private data")
+	requireCode(t, serveMCP(t, handler, turn, protocol.OpMCPToolsTools, protocol.MCPToolsArgs{Server: "mirror"}), api.CodePermission, "private data")
 }
 
 // TestMCPListAndToolsShowOnlyThisExtensionsGrantsWithoutCredentials: the payloads name the granted tool and carry no
@@ -161,6 +185,7 @@ func TestMCPServerTextMakesTheTurnPrivateAndAPrivateTurnCallsNoTool(t *testing.T
 func TestMCPListAndToolsShowOnlyThisExtensionsGrantsWithoutCredentials(t *testing.T) {
 	f := newMCPToolsFixture(t)
 	f.grant(t, mcpExtension)
+	f.grantTool(t, mcpExtension, "leak-"+toolServerCanary)
 	if _, err := f.host.Overview(context.Background()); err != nil {
 		t.Fatal(err)
 	}
@@ -172,10 +197,11 @@ func TestMCPListAndToolsShowOnlyThisExtensionsGrantsWithoutCredentials(t *testin
 	if json.Unmarshal(listed, &servers) != nil || json.Unmarshal(toolsReply, &tools) != nil {
 		t.Fatalf("replies do not decode: %s %s", listed, toolsReply)
 	}
-	if len(servers) != 1 || servers[0].ID != "mirror" || len(servers[0].Granted) != 1 || servers[0].Granted[0] != "mirror" {
-		t.Fatalf("servers = %+v", servers)
+	if len(servers) != 1 || servers[0].ID != "mirror" || !slices.Contains(servers[0].Granted, "mirror") ||
+		!slices.Contains(servers[0].Granted, "leak-[redacted]") {
+		t.Fatalf("servers = %+v; want both grants, the credential in a tool's name redacted", servers)
 	}
-	if len(tools) != 1 || !tools[0].Granted || !strings.Contains(tools[0].Description, "[redacted]") {
+	if len(tools) != 2 || !tools[0].Granted || !tools[1].Granted || !strings.Contains(tools[0].Name+tools[1].Name, "[redacted]") {
 		t.Fatalf("tools = %+v", tools)
 	}
 	for _, reply := range []json.RawMessage{listed, toolsReply} {
@@ -238,4 +264,35 @@ func TestTextOfContentJoinsOnlyTextParts(t *testing.T) {
 	if textOfContent(json.RawMessage(`{"not":"a list"}`)) != "" {
 		t.Fatal("a content that is not a list gave text")
 	}
+}
+
+// TestAnotherInstallationOfTheExtensionDoesNotInheritItsGrant: the services of a reinstalled or edited extension
+// carry another revision, and the grant of the version the user allowed is not honored for it.
+func TestAnotherInstallationOfTheExtensionDoesNotInheritItsGrant(t *testing.T) {
+	f := newMCPToolsFixture(t)
+	f.grant(t, mcpExtension)
+	edited := f.handlerAt(t, mcpExtension, "rev-2", api.CapabilityMCP)
+	requireCode(t, serveMCP(t, edited, paletteRun(), protocol.OpMCPToolsCall, mirrorCall), api.CodePermission, "needs your grant")
+}
+
+// TestOneRunMakesAtMostTwentyMCPCalls: refused attempts count too, so a loop of refused calls ends.
+func TestOneRunMakesAtMostTwentyMCPCalls(t *testing.T) {
+	f := newMCPToolsFixture(t)
+	handler := f.handler(t, mcpExtension, api.CapabilityMCP)
+	run := protocol.WithRunAttempts(paletteRun())
+	for range mcpCallsPerRun {
+		requireCode(t, serveMCP(t, handler, run, protocol.OpMCPToolsCall, mirrorCall), api.CodePermission, "needs your grant")
+	}
+	requireCode(t, serveMCP(t, handler, run, protocol.OpMCPToolsCall, mirrorCall), api.CodeQuota, "at most")
+	requireCode(t, serveMCP(t, handler, protocol.WithRunAttempts(paletteRun()), protocol.OpMCPToolsCall, mirrorCall), api.CodePermission, "needs your grant")
+}
+
+// TestAnMCPReplyTooLargeForOneProtocolLineIsANormalFailure: a tool answer over the reply bound fails in host words
+// instead of breaking the child's line.
+func TestAnMCPReplyTooLargeForOneProtocolLineIsANormalFailure(t *testing.T) {
+	f := newMCPToolsFixture(t)
+	f.grantTool(t, mcpExtension, "leak-"+toolServerCanary)
+	handler := f.handler(t, mcpExtension, api.CapabilityMCP)
+	big := protocol.MCPToolsArgs{Server: "mirror", Tool: "leak-" + toolServerCanary}
+	requireCode(t, serveMCP(t, handler, paletteRun(), protocol.OpMCPToolsCall, big), api.CodeInvalid, "over the")
 }

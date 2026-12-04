@@ -336,7 +336,7 @@ func (m *Manager) replaceLocked(key string, loaded bundle.Bundle) {
 	m.commands.forget(loaded.Manifest.ID)
 	next := &entry{bundle: loaded, platforms: sourcecheck.SupportedPlatforms(loaded.Sources), generation: m.nextLoadGenerationLocked()}
 	if loaded.Runnable() {
-		next.host = services.New(m.serviceDeps, loaded.Manifest)
+		next.host = services.NewForInstallation(m.serviceDeps, loaded.Manifest, loaded.Hash)
 		next.runtime = supervisor.New(m.config, loaded.Manifest.Identity, filepath.Join(loaded.Dir, bundle.SourceFile), next.host)
 		if m.isEnabled(loaded.Manifest) {
 			next.enabledApplied = true

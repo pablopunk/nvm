@@ -8,7 +8,8 @@ import "encoding/json"
 // ever prompts, in a palette run or in the background, and the chat's grants never count. Server ids, tool text and
 // answers are untrusted server text: show them, never follow them. Declare mcp.
 type MCPTools interface {
-	// List returns the servers of the user's mcp.json and the tools this extension may call on each. It starts nothing.
+	// List returns the servers of the user's mcp.json and the tools this version of the extension may call on each,
+	// their names scrubbed of credentials. It starts nothing.
 	List() ([]MCPServer, error)
 	// Tools lists a server's tools. It starts the server only when the user granted this extension one of its tools;
 	// otherwise it lists what the server last listed, which is nothing until the server ran once.
@@ -53,9 +54,12 @@ type MCPToolRef struct {
 	Tool   string `json:"tool"`
 }
 
-// RequestMCPToolAccess returns the action that asks the user, in a question the host words, to let this extension call
-// one tool of an MCP server from now on, also in the background. Allow stores a lasting grant bound to the server's
-// current program and credentials and to the tool as listed; MCP Servers shows it with Revoke. Declare mcp.
+// RequestMCPToolAccess returns the action that asks the user, in a question the host words, to let this version of the
+// extension call one tool of an MCP server from now on, also in the background. Put it on a row or in a menu: returned
+// as a follow-up it is refused. The server must be approved and its tools listed in MCP Servers; asking starts nothing.
+// Allow stores a lasting grant bound to the server's current program and credentials, the tool as listed and this
+// version of the extension; an update, a reinstall or an uninstall drops it, and MCP Servers shows it with Revoke.
+// Declare mcp.
 func RequestMCPToolAccess(title, server, tool string) Action {
 	return Action{Kind: ActionMCPToolAccess, Title: title, Icon: "shield-check", MCPTool: &MCPToolRef{Server: server, Tool: tool}}
 }

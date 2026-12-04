@@ -45,7 +45,7 @@ func (r *Runner) servingCall(ctx context.Context, method string) (call *Runner, 
 		return r, func() {}
 	}
 	nested, release := protocol.NestedServiceContext(ctx)
-	serviceCtx := protocol.WithRequestMethod(nested, method)
+	serviceCtx := protocol.WithRunAttempts(protocol.WithRequestMethod(nested, method))
 	serving := *r
 	serving.context = r.context.Serving(func(request protocol.ServiceCall) protocol.ServiceReply {
 		return r.serve(serviceCtx, request)

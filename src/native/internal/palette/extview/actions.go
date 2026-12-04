@@ -186,8 +186,8 @@ func (s *Session) actionBody(action api.Action) search.Action {
 		if action.MCPTool == nil || s.deps.MCPToolAccess == nil {
 			break
 		}
-		tool := *action.MCPTool
-		return search.Action{Title: title, Dismiss: search.DismissNever, Run: func(h search.Host) { s.deps.MCPToolAccess(h, s.extID, tool) }}
+		tool, identity := *action.MCPTool, s.installationIdentity
+		return search.Action{Title: title, Dismiss: search.DismissNever, Run: func(h search.Host) { s.deps.MCPToolAccess(h, s.extID, identity, tool) }}
 	case api.ActionChat:
 		if action.Chat == nil || s.deps.Chats == nil {
 			break
@@ -208,6 +208,10 @@ func (s *Session) actionBody(action api.Action) search.Action {
 }
 
 const unavailableMessage = "This action is not available yet"
+
+// mcpAccessOnlyFromARow refuses an MCP access request an extension returns as a follow-up: the user asks for access
+// only by choosing the row or menu action that carries it.
+const mcpAccessOnlyFromARow = "Ask for MCP tool access from a row you choose"
 
 // issue makes the handle of route under the current revocation epoch.
 func (s *Session) issue(r route) handle {
@@ -356,6 +360,10 @@ func (s *Session) runFollowUp(h search.Host, extID string, action api.Action, de
 	}
 	if action.Kind == api.ActionShellExec {
 		s.runRoute(h, route{extID: extID, action: action, identity: s.installationIdentity})
+		return
+	}
+	if action.Kind == api.ActionMCPToolAccess {
+		h.Toast(mcpAccessOnlyFromARow)
 		return
 	}
 	if action.Confirm != nil {

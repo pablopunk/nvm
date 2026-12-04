@@ -38,10 +38,24 @@ var operationsRefusedAfterAPrivateRead = map[[2]string]bool{
 	{protocol.ServiceExtensions, protocol.OpSetMenuBarItem}: true,
 }
 
-// refusalAfterAPrivateRead refuses call when it reaches extension code and the work it is nested under read private data.
+// servicesRefusedAfterAPrivateRead are the services that send data out or disclose it: the network, model calls, MCP
+// servers (whose tool list would also start them) and processes. Once the work they are nested under has read private
+// data, every call to them is refused before it runs, so the data cannot leave through any of them.
+var servicesRefusedAfterAPrivateRead = map[string]bool{
+	protocol.ServiceNetwork: true, protocol.ServiceAI: true, protocol.ServiceMCPTools: true, protocol.ServiceDesktopShell: true,
+}
+
+// refusalAfterAPrivateRead refuses call when the work it is nested under read private data and the call runs extension
+// code or sends data out. It is the one admission boundary for both, ahead of every service.
 func refusalAfterAPrivateRead(ctx context.Context, call protocol.ServiceCall) error {
-	if !protocol.PrivateReadsOf(ctx).Read() || !operationsRefusedAfterAPrivateRead[[2]string{call.Service, call.Op}] {
+	if !protocol.PrivateReadsOf(ctx).Read() {
 		return nil
 	}
-	return permissionDenied("extension code does not run after reading private data in this turn")
+	if operationsRefusedAfterAPrivateRead[[2]string{call.Service, call.Op}] {
+		return permissionDenied("extension code does not run after reading private data in this turn")
+	}
+	if servicesRefusedAfterAPrivateRead[call.Service] {
+		return permissionDenied("nothing is sent out after reading private data in this turn")
+	}
+	return nil
 }

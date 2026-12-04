@@ -10,14 +10,15 @@ import (
 
 const (
 	mcpExtensionTitle = "MCP tools fixture"
-	// mcpAccessQuestion is the row the host writes from its own data: the extension's title and the tool's name.
-	mcpAccessQuestion = "Allow “" + mcpExtensionTitle + "” to use “add”"
+	// mcpAccessQuestion is the row the host writes from its own data: the extension's title and id and the tool's name.
+	mcpAccessQuestion = `Allow "` + mcpExtensionTitle + `" ("acme.mcptools") to use "add"`
 )
 
 // TestJourneyJ36AnExtensionCallsAnMCPToolOnlyAfterTheUserAllowsIt is J36: with the fixture server in mcp.json and the
-// acme.mcptools fixture enabled through its review, the extension's call of "add" is refused in host words; its
-// request-access action opens the host's own question, which names the extension, the tool and the server; Allow
-// stores the grant, and the same call then returns the sum.
+// acme.mcptools fixture enabled through its review, the extension's call of "add" is refused in host words. The user
+// opens the server's tools in MCP Servers, which accepts the hand-written entry and lists its tools; then the
+// extension's row asks for access, and the host's own question names the extension and its id, the tool, and exactly
+// what the server runs. Allow stores the grant, and the same call then returns the sum.
 // The fixture server is built by scripts/rig/run-journeys.sh from features/toolservers/testdata.
 func TestJourneyJ36AnExtensionCallsAnMCPToolOnlyAfterTheUserAllowsIt(t *testing.T) {
 	server := os.Getenv("NVM_RIG_MCP_SERVER")
@@ -38,9 +39,20 @@ func TestJourneyJ36AnExtensionCallsAnMCPToolOnlyAfterTheUserAllowsIt(t *testing.
 	shoot(t, app, "j36-1-refused-without-a-grant")
 	hidePalette(t, app)
 
+	must(t, app.SummonPalette())
+	must(t, app.Type("mcp servers"))
+	waitForText(t, app, "Tool servers the AI can use", elementWait)
+	must(t, app.Key("Return"))
+	waitForText(t, app, "nvm-mcp-fixture", streamWait)
+	must(t, app.Key("Return"))
+	waitForText(t, app, "Add Numbers", mcpStartWait)
+	hidePalette(t, app)
+
 	runRootCommand(t, app, mcpExtensionTitle+": allow add")
+	waitForRow(t, app, "Ask for access to add", elementWait)
+	must(t, app.Key("Return"))
 	waitForRow(t, app, mcpAccessQuestion, mcpStartWait)
-	waitForText(t, app, "From the MCP server "+mcpChatServerID, elementWait)
+	waitForText(t, app, `"`+server+`"`, elementWait)
 	waitForRow(t, app, "Don’t Allow", elementWait)
 	shoot(t, app, "j36-2-host-asks-for-the-extension")
 	must(t, app.Key("Return"))

@@ -67,8 +67,8 @@ func TestReferenceNamesTheEntryPointsAndTheirContext(t *testing.T) {
 // ToolServerCredential and SetToolServerCredential) added 730, and its plan binding with the host-owned config editor
 // (ActionToolServerConfig, ToolServerConfig and its ops) 501 more; the toolServers service is the built-in's alone and
 // adds nothing. The MCP tools extensions call (MCPTools with List, Tools and Call, its four payload types, the mcp
-// capability and the host-owned request-access action RequestMCPToolAccess) added 1368.
-const maxReferenceBytes = 63<<10 + 1536 + 1574 + 30 + 232 + 31 + 100 + 159 + 131 + 42 + 97 + 20 + 220 + 848 + 673 + 73 + 730 + 501 + 1368
+// capability and the host-owned request-access action RequestMCPToolAccess) added 1383.
+const maxReferenceBytes = 63<<10 + 1536 + 1574 + 30 + 232 + 31 + 100 + 159 + 131 + 42 + 97 + 20 + 220 + 848 + 673 + 73 + 730 + 501 + 1383
 
 func TestReferenceStaysWithinItsSizeBudget(t *testing.T) {
 	if len(apiReference) > maxReferenceBytes {
