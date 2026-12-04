@@ -58,6 +58,9 @@ type Host struct {
 	rotating map[string]int
 	// signIns is each server's OAuth sign-in state (oauth_state.go).
 	signIns map[string]*signInState
+	// beforeRefusalCheck, set only by tests, runs when a 401 of a signed-in server has arrived and before it is checked
+	// against the stored bearer, so a test can hold it there while another bearer is installed.
+	beforeRefusalCheck func()
 }
 
 // NewHost returns a host with no running servers.

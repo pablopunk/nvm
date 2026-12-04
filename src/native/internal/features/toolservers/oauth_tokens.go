@@ -252,18 +252,21 @@ func cancelWhenAborted(ctx context.Context, cancel context.CancelFunc, aborted <
 
 // recordUnauthorized is a 401 from gen's server for the bearer authorization carried. A server with no sign-in now
 // needs one for this plan. Otherwise it is one compare-and-set under the credential lock, which every write of a
-// bearer also takes: when authorization is not the stored bearer of the generation's sign-in, nothing changes; the
-// current bearer gets one forced refresh on the next request, and a refusal of the bearer that forced refresh produced
-// needs a sign-in.
+// bearer also takes: when authorization is not the stored bearer of the generation's sign-in, nothing changes, not
+// even the generation's count of refusals; the current bearer gets one forced refresh on the next request, and a
+// refusal of the bearer that forced refresh produced needs a sign-in.
 func (h *Host) recordUnauthorized(gen *generation, challenge signInChallenge, authorization string) {
-	h.mu.Lock()
-	gen.unauthorized++
-	h.mu.Unlock()
 	if gen.oauth == nil {
+		h.mu.Lock()
+		gen.unauthorized++
+		h.mu.Unlock()
 		if gen.signInPlan != nil {
 			h.recordSignInNeed(*gen.signInPlan, "", challenge, false)
 		}
 		return
+	}
+	if h.beforeRefusalCheck != nil {
+		h.beforeRefusalCheck()
 	}
 	h.credentialMu.Lock()
 	defer h.credentialMu.Unlock()
@@ -272,6 +275,7 @@ func (h *Host) recordUnauthorized(gen *generation, challenge signInChallenge, au
 		return
 	}
 	h.mu.Lock()
+	gen.unauthorized++
 	state := h.signInStateLocked(gen.serverID)
 	refreshedAlready := state.forcedBearer == bearerKey(authorization)
 	if !refreshedAlready {

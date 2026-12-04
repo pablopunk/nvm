@@ -35,24 +35,21 @@ func (h *Host) SignIn(ctx context.Context, origin SignInOrigin, serverID, shownP
 	if h.deps.Browser == nil {
 		return fmt.Errorf("%w: no browser to open", ErrSignInUnsupported)
 	}
-	server, plan, err := h.signInPlan(ctx, serverID, shownPlan)
+	ctx, attempt, done, err := h.beginSignIn(ctx, serverID, shownPlan)
 	if err != nil {
 		return err
 	}
-	h.syncCredentialEpochs()
-	epoch := h.credentialEpochOf(server.ID)
-	ctx, attempt, done := h.beginSignIn(ctx, serverID, epoch)
 	defer done()
-	session, err := h.authorize(ctx, plan)
+	session, err := h.authorize(ctx, attempt.plan)
 	if err != nil {
 		return err
 	}
-	session.Epoch = epoch
-	return h.storeSignIn(ctx, serverID, attempt, epoch, session)
+	session.Epoch = attempt.epoch
+	return h.storeSignIn(ctx, serverID, attempt, session)
 }
 
 // signInPlan is the server and its shown plan, of an approved HTTP server that does not set its own Authorization
-// header.
+// header. beginSignIn reads it under the credential lock, with the epoch.
 func (h *Host) signInPlan(ctx context.Context, serverID, shownPlan string) (ServerConfig, LaunchPlan, error) {
 	server, plan, err := h.serverAndPlan(ctx, serverID)
 	if err != nil {
@@ -248,27 +245,31 @@ func sameOrigin(a, b string) bool {
 }
 
 // storeSignIn commits a sign-in: under the credential lock, with refreshes excluded, it stores the tokens only while
-// attempt is the server's current one, was not cancelled, its context has not ended, and the server's credential epoch
-// is still the one the attempt began in (no edit, re-approval or sign-out since). The tokens are bound to the plan in
-// that epoch under a new credential revision. It is a rotation: the running generation is retired first.
-func (h *Host) storeSignIn(ctx context.Context, serverID string, attempt, epoch uint64, session oauthSession) error {
+// the attempt is the server's current one, was not cancelled and its context has not ended, the server's credential
+// epoch is still the one the attempt began in (no edit, re-approval or sign-out since), and the plan configured and
+// approved now is the very plan the attempt validated. The tokens are bound to that plan in that epoch under a new
+// credential revision. It is a rotation: the running generation is retired first.
+func (h *Host) storeSignIn(ctx context.Context, serverID string, attempt *signInAttempt, session oauthSession) error {
 	err := h.whileRotating(serverID, true, func() error {
 		h.syncCredentialEpochsLocked()
 		_, plan, err := h.serverAndPlan(ctx, serverID)
-		if err != nil || checkLaunchApproval(h.deps.Ledger, plan) != nil || h.credentialEpochOf(serverID) != epoch {
+		approval, approved := h.deps.Ledger.LaunchApproval(serverID)
+		if err != nil || checkLaunchApproval(h.deps.Ledger, plan) != nil || !approved ||
+			plan.Fingerprint() != attempt.fingerprint || approval.Fingerprint != attempt.fingerprint ||
+			h.credentialEpochOf(serverID) != attempt.epoch {
 			return ErrChangedDuringEntry
 		}
 		if !resourceServes(session.Resource, plan.Target.URL) {
 			return fmt.Errorf("%w: the tokens were issued for another resource", ErrSignInRefused)
 		}
-		if !h.attemptMayCommit(serverID, attempt, epoch) {
+		if !h.attemptMayCommit(serverID, attempt) {
 			return ErrSignInSuperseded
 		}
 		revision := randomSuffix()
 		if err := writeOAuthSession(h.deps.Keychain, serverID, revision, session); err != nil {
 			return err
 		}
-		bindOAuth(h.deps.Ledger, plan, revision, epoch)
+		bindOAuth(h.deps.Ledger, plan, revision, attempt.epoch)
 		h.rememberLent(serverID, session)
 		return nil
 	})

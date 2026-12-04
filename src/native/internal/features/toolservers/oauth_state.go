@@ -27,11 +27,13 @@ type signInState struct {
 // signInAttempt is one sign-in in progress. A newer sign-in, a sign-out or a removal cancels it under the credential
 // lock, and its commit, under the same lock, stores nothing once it is cancelled.
 type signInAttempt struct {
-	id        uint64
-	epoch     uint64
-	ctx       context.Context
-	cancel    context.CancelFunc
-	cancelled bool
+	id          uint64
+	epoch       uint64
+	plan        LaunchPlan
+	fingerprint string
+	ctx         context.Context
+	cancel      context.CancelFunc
+	cancelled   bool
 }
 
 // signInNeed is a server, for one plan, asking for a sign-in: its 401 challenge, the revision of the sign-in it refused
@@ -57,21 +59,31 @@ func (h *Host) signInStateLocked(serverID string) *signInState {
 	return state
 }
 
-// beginSignIn starts a new attempt in epoch and cancels the one in progress, under the credential lock that commits
-// sign-ins, so a superseded attempt can never store its tokens after this one began. done forgets the attempt.
-func (h *Host) beginSignIn(ctx context.Context, serverID string, epoch uint64) (context.Context, uint64, func()) {
-	ctx, cancel := context.WithCancel(ctx)
+// beginSignIn validates the shown plan and starts a new attempt for it, in one step under the credential lock that
+// commits sign-ins and moves epochs: the entry is read afresh, the plan, its approval, its fingerprint and the
+// server's credential epoch are captured together, and the attempt in progress is cancelled, so a superseded attempt
+// can never store its tokens after this one began. done forgets the attempt.
+func (h *Host) beginSignIn(ctx context.Context, serverID, shownPlan string) (context.Context, *signInAttempt, func(), error) {
 	h.credentialMu.Lock()
+	defer h.credentialMu.Unlock()
+	h.syncCredentialEpochsLocked()
+	_, plan, err := h.signInPlan(ctx, serverID, shownPlan)
+	if err != nil {
+		return nil, nil, nil, err
+	}
+	ctx, cancel := context.WithCancel(ctx)
+	attempt := &signInAttempt{
+		epoch: h.credentialEpochOf(serverID), plan: plan, fingerprint: plan.Fingerprint(), ctx: ctx, cancel: cancel,
+	}
 	h.mu.Lock()
 	state := h.signInStateLocked(serverID)
 	h.cancelAttemptLocked(state)
 	state.attempts++
-	attempt := &signInAttempt{id: state.attempts, epoch: epoch, ctx: ctx, cancel: cancel}
+	attempt.id = state.attempts
 	state.attempt = attempt
 	delete(h.overviews, serverID)
 	h.mu.Unlock()
-	h.credentialMu.Unlock()
-	return ctx, attempt.id, func() {
+	return ctx, attempt, func() {
 		cancel()
 		h.mu.Lock()
 		if state := h.signIns[serverID]; state != nil && state.attempt == attempt {
@@ -79,7 +91,7 @@ func (h *Host) beginSignIn(ctx context.Context, serverID string, epoch uint64) (
 		}
 		delete(h.overviews, serverID)
 		h.mu.Unlock()
-	}
+	}, nil
 }
 
 // cancelAttemptLocked cancels the attempt in progress. The caller holds h.mu, and the credential lock when the attempt
@@ -91,17 +103,13 @@ func (h *Host) cancelAttemptLocked(state *signInState) {
 	}
 }
 
-// attemptMayCommit reports whether attempt id may store its tokens in epoch: it is the server's attempt in progress, it
-// was not cancelled, its context has not ended, and it began in epoch. The commit asks it under the credential lock.
-func (h *Host) attemptMayCommit(serverID string, id, epoch uint64) bool {
+// attemptMayCommit reports whether attempt is still the server's attempt in progress, was not cancelled and its
+// context has not ended. The commit asks it under the credential lock.
+func (h *Host) attemptMayCommit(serverID string, attempt *signInAttempt) bool {
 	h.mu.Lock()
 	defer h.mu.Unlock()
 	state := h.signIns[serverID]
-	if state == nil || state.attempt == nil {
-		return false
-	}
-	attempt := state.attempt
-	return attempt.id == id && !attempt.cancelled && attempt.ctx.Err() == nil && attempt.epoch == epoch
+	return state != nil && state.attempt == attempt && !attempt.cancelled && attempt.ctx.Err() == nil
 }
 
 // cancelSignIn stops the attempt in progress and forgets the server's sign-in state, as removing it does.
