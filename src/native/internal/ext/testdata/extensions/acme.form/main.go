@@ -25,6 +25,7 @@ func Commands(ctx api.Context) ([]api.Command, error) {
 		{ID: "form", Title: "Form fixture"},
 		{ID: "prompt", Title: "Prompt fixture"},
 		{ID: "compose", Title: "Dev UI · Project Prompt"},
+		{ID: "url-prompt", Title: "Dev UI · Link Prompt"},
 		{ID: "preferences", Title: "Preferences fixture"},
 	}, nil
 }
@@ -59,6 +60,15 @@ func RunAction(ctx api.Context, in api.Invocation) (api.Result, error) {
 	case "projects":
 		view := projects(in.Form["message"].Text)
 		return api.Result{View: &view, Navigation: api.NavPush}, nil
+	case "url-prompt":
+		field := api.FieldOf("url", api.FieldURL, "Link")
+		field.Placeholder = "Paste a link"
+		field.Required = true
+		prompt := ctx.Input().Prompt(api.PromptSpec{
+			Title: "Open a Link", Message: "Use an HTTP or HTTPS link.", Fields: []api.Field{field},
+			SubmitTitle: "Continue", Action: api.Run("save", "Continue", nil),
+		})
+		return api.Result{View: prompt.View}, nil
 	case "start-project":
 		text := fmt.Sprintf("%s · %s", in.Ref.Args["project"], in.Ref.Args["message"])
 		return api.Result{Toast: &api.Toast{Message: text}}, nil

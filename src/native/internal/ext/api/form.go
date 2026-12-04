@@ -122,7 +122,7 @@ type FormSpec struct {
 	// SaveOnChange suits settings: Submit runs whenever a field's value changes, with no save row or shortcut. The
 	// form stays open; only the result's toast is shown.
 	SaveOnChange bool `json:"saveOnChange,omitempty"`
-	// Composer opens directly in a multiline input. Input.Prompt sets it for a single enabled textarea.
+	// Composer opens directly in a text input. Input.Prompt sets it for one enabled text-like field.
 	//
 	//apiref:hidden
 	Composer bool `json:"composer,omitempty"`
@@ -131,7 +131,7 @@ type FormSpec struct {
 // Validate checks field ids and types. Value validation is ValidateFieldValue.
 func (f FormSpec) Validate() error {
 	if f.Composer && !f.validComposer() {
-		return errors.New("a composer requires one enabled textarea, an optional description, and a Run submit action without confirmation")
+		return errors.New("a direct prompt requires one enabled text-like field, an optional description, and a Run submit action without confirmation")
 	}
 	seen := map[string]bool{}
 	for _, field := range f.Fields {
@@ -155,5 +155,6 @@ func (f FormSpec) validComposer() bool {
 		return false
 	}
 	field := f.Fields[len(f.Fields)-1]
-	return field.Type == FieldTextarea && !field.Disabled && (len(f.Fields) == 1 || f.Fields[0].Type == FieldDescription)
+	return oneOf(field.Type, FieldText, FieldTextarea, FieldPassword, FieldEmail, FieldURL, FieldNumber, FieldDate) &&
+		!field.Disabled && (len(f.Fields) == 1 || f.Fields[0].Type == FieldDescription)
 }

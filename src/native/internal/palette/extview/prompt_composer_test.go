@@ -84,6 +84,33 @@ func TestPromptComposerIgnoresRepeatedSubmitAndAResultAfterBack(t *testing.T) {
 	}
 }
 
+func TestLinkPromptValidatesAndSubmitsFromTheFirstInput(t *testing.T) {
+	field := api.FieldOf("url", api.FieldURL, "Link")
+	field.Required = true
+	prompt := api.NewInput().Prompt(api.PromptSpec{
+		Title: "Open a Link", Message: "Paste a web link", Fields: []api.Field{field},
+		Action: api.Run("open", "Open", nil), SubmitTitle: "Open",
+	})
+	var got api.Invocation
+	_, tt := openPromptPage(t, *prompt.View, Deps{Invoke: func(_ string, in api.Invocation, done func(api.Result, *api.Failure)) {
+		got = in
+		done(api.Result{}, nil)
+	}})
+	tt.Type("example.com")
+	tt.Key(0, ui.KeyEnter)
+	tt.Frame()
+	if got.Ref.ID != "" || !tt.HasText("Enter an http or https address") {
+		t.Fatal("an invalid link should show a validation error in the prompt")
+	}
+	tt.Key(palette.Mod, ui.KeyA)
+	tt.Type("https://example.com/video")
+	tt.Key(0, ui.KeyEnter)
+	tt.Frame()
+	if got.Ref.ID != "open" || got.Form["url"].Text != "https://example.com/video" {
+		t.Fatalf("submission = %+v, want the typed URL", got)
+	}
+}
+
 func openComposer(t *testing.T, deps Deps) (*palette.Palette, *ui.Tester) {
 	t.Helper()
 	field := api.FieldOf("message", api.FieldTextarea, "Prompt")
@@ -93,10 +120,15 @@ func openComposer(t *testing.T, deps Deps) (*palette.Palette, *ui.Tester) {
 		Action: api.Run("projects", "Choose Project", nil), SubmitTitle: "Choose Project",
 	})
 	prompt.View.Actions = []api.Action{{Kind: api.ActionPop, Title: "Cancel"}}
+	return openPromptPage(t, *prompt.View, deps)
+}
+
+func openPromptPage(t *testing.T, view api.View, deps Deps) (*palette.Palette, *ui.Tester) {
+	t.Helper()
 	p := palette.New(palette.Options{Root: &palette.View{}, Clock: fake.NewClock(), Synchronous: true})
 	p.Attach(editWindow{})
 	p.Show()
-	p.Push(NewSession(deps, "acme.form", *prompt.View).Open(p))
+	p.Push(NewSession(deps, "acme.form", view).Open(p))
 	tt := ui.NewTester(p.View, 720, 470)
 	tt.Frame()
 	return p, tt
