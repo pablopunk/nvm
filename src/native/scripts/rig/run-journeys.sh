@@ -38,5 +38,8 @@ go build -tags automation -o "$NVM_RIG_BIN" ./cmd/nvm
 # The dev-only MCP server the MCP Servers journey adds. It lives in testdata, so it is never packaged.
 export NVM_RIG_MCP_SERVER="${NVM_RIG_MCP_SERVER:-$run_dir/nvm-mcp-fixture}"
 go build -o "$NVM_RIG_MCP_SERVER" ./internal/features/toolservers/testdata/fixtureserver
+# The dev-only remote MCP server that asks for OAuth, for the sign-in journey. It also lives in testdata.
+export NVM_RIG_OAUTH_SERVER="${NVM_RIG_OAUTH_SERVER:-$run_dir/nvm-oauth-fixture}"
+go build -o "$NVM_RIG_OAUTH_SERVER" ./internal/features/toolservers/testdata/oauthserver
 # The full journey suite runs longer than go test's default 10m; the CI job's own timeout stays the outer bound.
 go test -count=1 -timeout "${RIG_TEST_TIMEOUT:-25m}" -tags rig ./internal/rigtest/ "${tests[@]}"

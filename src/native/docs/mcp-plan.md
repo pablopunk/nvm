@@ -434,9 +434,8 @@ journey.
    run twice, literal secrets in arguments are refused.
 5. **Extension host point.** `List`, `Tools`, `Call`, request-access action, per-extension grants, fixture updates.
    Acceptance: no call without a grant, background never prompts, payload round-trip tests.
-6. **OAuth for remote servers.** Authorization code with PKCE and `state`, a loopback redirect (fallback `nvm://`),
-   issuer and resource binding of tokens to the approved endpoint, refresh serialized per server, tokens in the
-   keychain, sign-out.
+6. **OAuth for remote servers.** Authorization code with PKCE and `state`, a loopback redirect, issuer and resource
+   binding of tokens to the approved endpoint, refresh serialized per server, tokens in the keychain, sign-out.
    Acceptance: tests against an `httptest` authorization server for mismatched state, wrong issuer, wrong resource,
    concurrent refresh, and revocation.
 
@@ -526,3 +525,28 @@ Settled in PR 5:
   changed code loads as a new installation with none of the old one's grants.
 - **`Tools` lends a server to an extension only after a grant on it**; before that it answers from the list the server
   last gave the user, and starts nothing.
+
+Settled in PR 6:
+
+- **Sign-in starts only from the user's choice in MCP Servers.** It is the host-owned credential action with the kinds
+  `oauth` (sign in in the browser) and `oauth-client` (the masked prompt for a client ID), so only a built-in row can
+  offer it and only the user's selection runs it. There is no service operation to start one: a chat, the AI's
+  management tools, an extension, a follow-up and a background run can only report "Needs sign-in". Sign-out is an
+  operation, because it only takes access away.
+- **A server learns it needs a sign-in from its own 401.** A remote server without its own Authorization header that
+  answers 401 needs a sign-in for that plan; until the user signs in, no start sends another request. The challenge's
+  protected resource metadata hint is used, but the metadata must name the exact target (or its origin) as its resource;
+  otherwise the server is taken as its own authorization server (the 2025-03-26 fallback).
+- **The SDK's authorization handler is not used.** It re-authorizes by itself on any 401, which would start a sign-in
+  from a chat call. The host uses the SDK's metadata discovery and dynamic registration and does PKCE (S256), state,
+  RFC 9207 issuer checks, the RFC 8707 resource indicator on every token request, refresh and RFC 7009 revocation itself.
+- **Tokens are a lent credential under the PR 2 binding model.** They are one keychain item bound to the plan's
+  fingerprint and the Authorization header, under a credential revision. A new sign-in is a rotation (new revision,
+  the running server retired, old grants stale); a refresh keeps the revision, so grants and the running session stay.
+  Refreshes are serialized per server, and a token is read, and refreshed when about to expire, for each request, so a
+  long session never sends an expired one. A refused token gets one forced refresh, then needs a sign-in.
+- **Every sign-in request goes through the tool server port**, bound to its own URL: direct, size-capped, never
+  redirected, and refused on a network the server is not on (a public server cannot point at loopback or private
+  endpoints). The redirect is a loopback listener on 127.0.0.1 with a system-picked port and one exact path.
+- **Clients:** dynamic registration per sign-in for the exact redirect URI; without it, the client ID the user sets.
+  Client ID metadata documents and the `nvm://` fallback are later work.
