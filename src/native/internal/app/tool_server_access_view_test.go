@@ -18,7 +18,7 @@ const narrowAccessWidth = 320
 // none of the long values sits on a row where it would be cut, and Allow appears only once the details page, a wrapping
 // editor holding every value whole, was opened.
 func TestAllowWaitsUntilTheWholeDetailsWereShownOnANarrowPalette(t *testing.T) {
-	longTitle := "Weather " + strings.Repeat("and more ", 12)
+	longTitle := strings.TrimSpace("Weather " + strings.Repeat("and more ", 12))
 	reaches := `Runs "/usr/local/bin/` + strings.Repeat("deep/", 20) + `mcp" "--flag"`
 	requester := mcpRequester{title: longTitle, installation: toolservers.ExtensionInstallation{ID: "acme.weather", Revision: "r"}}
 	offer := toolservers.AccessOffer{ServerID: "fixture", Reaches: reaches, Tool: toolservers.ToolDefinition{Name: "forecast"}}
@@ -39,7 +39,7 @@ func TestAllowWaitsUntilTheWholeDetailsWereShownOnANarrowPalette(t *testing.T) {
 	tt.Key(0, ui.KeyEnter)
 	tt.Frame()
 	details := mcpAccessDetails(requester, offer)
-	for _, whole := range []string{`"` + strings.TrimSpace(longTitle) + `"`, `("acme.weather")`, `"forecast"`, reaches} {
+	for _, whole := range []string{`"` + longTitle + `"`, `("acme.weather")`, `"forecast"`, reaches} {
 		if !strings.Contains(details, whole) {
 			t.Fatalf("the details lack %q", whole)
 		}
