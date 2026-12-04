@@ -6,7 +6,6 @@ import (
 	"errors"
 	"strings"
 	"testing"
-	"time"
 )
 
 // TestTheSchemaTheModelSeesIsScrubbedButValidationUsesTheOriginal: a schema that holds the lent credential reaches the
@@ -79,7 +78,7 @@ func TestAToolListChangeRetiresTheCatalogAndDropsTheOldDefinitionsGrant(t *testi
 	}
 	key := h.generationKey("echo")
 	h.echo.redescribeEcho("Echo the arguments, now louder")
-	waitUntil(t, func() bool {
+	waitUntil(t, "the tool list change retires the catalog", func() bool {
 		_, known := h.host.knownToolsOfKey("echo", key)
 		return !known
 	})
@@ -132,16 +131,4 @@ func (h *hostHarness) generationKey(serverID string) string {
 		return gen.key
 	}
 	return ""
-}
-
-// waitUntil polls condition for up to five seconds of real time; the host's notifications arrive on their own goroutine.
-func waitUntil(t *testing.T, condition func() bool) {
-	t.Helper()
-	deadline := time.Now().Add(5 * time.Second)
-	for !condition() {
-		if time.Now().After(deadline) {
-			t.Fatal("the condition never held")
-		}
-		time.Sleep(5 * time.Millisecond)
-	}
 }
