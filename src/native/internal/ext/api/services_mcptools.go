@@ -39,13 +39,13 @@ type MCPTool struct {
 	Granted     bool            `json:"granted,omitempty"`
 }
 
-// MCPToolResult is a tool's answer: Text joins its text parts, Content is the MCP content list and Structured its
-// structured content. IsError is a failure the tool reported in its own words.
+// MCPToolResult is a tool's answer: Text joins its text parts, Content is the MCP content list and StructuredContent
+// its structured content. IsError is a failure the tool reported in its own words.
 type MCPToolResult struct {
-	Text       string          `json:"text,omitempty"`
-	Content    json.RawMessage `json:"content,omitempty"`
-	Structured json.RawMessage `json:"structured,omitempty"`
-	IsError    bool            `json:"isError,omitempty"`
+	Text              string          `json:"text,omitempty"`
+	Content           json.RawMessage `json:"content,omitempty"`
+	StructuredContent json.RawMessage `json:"structuredContent,omitempty"`
+	IsError           bool            `json:"isError,omitempty"`
 }
 
 // MCPToolRef names one tool of one MCP server, for ActionMCPToolAccess.

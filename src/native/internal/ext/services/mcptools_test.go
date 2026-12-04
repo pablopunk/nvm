@@ -212,8 +212,10 @@ func TestMCPListAndToolsShowOnlyThisExtensionsGrantsWithoutCredentials(t *testin
 		}
 	}
 	other := f.handler(t, "acme.other", api.CapabilityMCP)
-	if err := json.Unmarshal(mustOK(t, serveMCP(t, other, paletteRun(), protocol.OpMCPToolsList, nil)), &servers); err != nil || len(servers[0].Granted) != 0 {
-		t.Fatalf("another extension's list = %+v, %v; want no granted tools", servers, err)
+	var otherServers []api.MCPServer
+	if err := json.Unmarshal(mustOK(t, serveMCP(t, other, paletteRun(), protocol.OpMCPToolsList, nil)), &otherServers); err != nil ||
+		len(otherServers) != 1 || len(otherServers[0].Granted) != 0 {
+		t.Fatalf("another extension's list = %+v, %v; want no granted tools", otherServers, err)
 	}
 }
 
@@ -222,7 +224,7 @@ func TestMCPPayloadsRoundTrip(t *testing.T) {
 	shapes := []any{
 		&api.MCPServer{ID: "fixture", Status: api.ToolServerReady, ToolCount: 3, Granted: []string{"add"}},
 		&api.MCPTool{Name: "add", Title: "Add", Description: "Adds", InputSchema: json.RawMessage(`{"type":"object"}`), Granted: true},
-		&api.MCPToolResult{Text: "5", Content: json.RawMessage(`[{"text":"5","type":"text"}]`), Structured: json.RawMessage(`{"sum":5}`), IsError: true},
+		&api.MCPToolResult{Text: "5", Content: json.RawMessage(`[{"text":"5","type":"text"}]`), StructuredContent: json.RawMessage(`{"sum":5}`), IsError: true},
 		&protocol.MCPToolsArgs{Server: "fixture", Tool: "add", Arguments: json.RawMessage(`{"a":2,"b":3}`)},
 	}
 	for _, shape := range shapes {

@@ -40,7 +40,7 @@ func mcpToolsOf(list toolservers.ExtensionToolList) []api.MCPTool {
 
 func mcpResultOf(result toolservers.ToolResult) api.MCPToolResult {
 	return api.MCPToolResult{
-		Text: textOfContent(result.Content), Content: result.Content, Structured: result.StructuredContent, IsError: result.IsError,
+		Text: textOfContent(result.Content), Content: result.Content, StructuredContent: result.StructuredContent, IsError: result.IsError,
 	}
 }
 
