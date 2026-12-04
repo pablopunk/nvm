@@ -72,8 +72,12 @@ func (shell) AppIcon(path string, size int) ([]byte, error) {
 	return mygo.Shell.FileIcon(path, size)
 }
 
-// LaunchApp starts an application or brings it forward.
+// LaunchApp starts an application or brings it forward. On Linux a desktop entry starts in its own systemd scope where
+// the user's systemd runs (see scopedAppLauncher), so Quit can tell its processes apart.
 func (shell) LaunchApp(app platform.App) error {
+	if handled, err := appScopes.launch(app); handled {
+		return err
+	}
 	return mygo.Shell.LaunchApp(mygo.InstalledApp{Name: app.Name, ID: app.ID, Path: app.Path})
 }
 

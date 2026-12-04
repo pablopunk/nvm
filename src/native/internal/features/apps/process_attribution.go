@@ -2,9 +2,6 @@ package apps
 
 import (
 	"errors"
-	"fmt"
-	"path"
-	"strings"
 
 	"github.com/pablopunk/nvm/native/internal/platform"
 )
@@ -23,8 +20,9 @@ func ByName(names []string) ProcessMatcher {
 }
 
 // appProcesses picks the processes that are positively the app's. On Linux that is the process tree a desktop launch
-// put in the systemd unit named for the app's desktop entry (app-[launcher-]<id>-<n>.scope or
-// app-[launcher-]<id>[@<n>].service), by the exact, escaped desktop file ID. The Exec line, a process name and a
+// put in the systemd unit named for the app's desktop entry (app-[launcher-]<id>-<n>.scope,
+// app-[launcher-]<id>[@<n>].service, or snap.<snap>.<app>-<uuid>.scope), by the exact, escaped desktop file ID, at any
+// depth of the process's control group. Nevermind's own launches make such a unit too (see Shell.LaunchApp). The Exec line, a process name and a
 // program path are never evidence: a shared runtime, a symlink to one, a wrapper or an env PATH can make any of them
 // name another app's processes. Elsewhere the processes are picked by the app's name, as before.
 func (s *Services) appProcesses(app App) (ProcessMatcher, error) {
@@ -35,11 +33,11 @@ func (s *Services) appProcesses(app App) (ProcessMatcher, error) {
 		}
 		return ByName(names), nil
 	}
-	id := desktopFileID(app.Path)
+	id := platform.DesktopFileID(app.Path)
 	if id == "" {
 		return nil, ErrUnattributableApp
 	}
-	return inLaunchUnitOf(escapeUnitName(id)), nil
+	return inLaunchUnitOf(id), nil
 }
 
 // attributedQuitProcesses is appProcesses for a quit: on Linux, an app that appears to run, by the names the running
@@ -59,67 +57,15 @@ func (s *Services) attributedQuitProcesses(app App) (ProcessMatcher, error) {
 	return match, nil
 }
 
-// inLaunchUnitOf picks the processes whose systemd unit a desktop launch made for the escaped desktop file ID.
-func inLaunchUnitOf(escapedID string) ProcessMatcher {
+// inLaunchUnitOf picks the processes whose control group lies in a unit a desktop launch made for the desktop ID.
+func inLaunchUnitOf(desktopID string) ProcessMatcher {
 	return func(list []platform.Process) []int {
 		var pids []int
 		for _, process := range list {
-			if unitLaunchedDesktopID(process.Unit, escapedID) {
+			if platform.ControlGroupLaunchedDesktopID(process.ControlGroup, desktopID) {
 				pids = append(pids, process.PID)
 			}
 		}
 		return pids
 	}
-}
-
-// unitLaunchedDesktopID reports whether unit is the unit a desktop launch makes for the escaped ID, by the XDG
-// application unit names systemd documents: app[-<launcher>]-<ID>-<RANDOM>.scope and app[-<launcher>]-<ID>[@<RANDOM>].service.
-// An escaped ID holds no dash, so the dashes split the name exactly; a name of any other shape matches nothing.
-func unitLaunchedDesktopID(unit, escapedID string) bool {
-	if escapedID == "" {
-		return false
-	}
-	if name, isScope := strings.CutSuffix(unit, ".scope"); isScope {
-		tokens := strings.Split(name, "-")
-		n := len(tokens)
-		return tokens[0] == "app" && (n == 3 || n == 4) && tokens[n-2] == escapedID && tokens[n-1] != ""
-	}
-	if name, isService := strings.CutSuffix(unit, ".service"); isService {
-		name, _, _ = strings.Cut(name, "@")
-		tokens := strings.Split(name, "-")
-		n := len(tokens)
-		return tokens[0] == "app" && (n == 2 || n == 3) && tokens[n-1] == escapedID
-	}
-	return false
-}
-
-// desktopFileID is the desktop file ID of an entry path: its path below an applications folder, with slashes as
-// dashes and without .desktop, as the XDG desktop entry spec defines it. A path outside one has no ID.
-func desktopFileID(entryPath string) string {
-	if path.Ext(entryPath) != ".desktop" {
-		return ""
-	}
-	const folder = "/applications/"
-	at := strings.LastIndex(entryPath, folder)
-	if at < 0 {
-		return ""
-	}
-	relative := strings.TrimSuffix(entryPath[at+len(folder):], ".desktop")
-	return strings.ReplaceAll(relative, "/", "-")
-}
-
-// escapeUnitName escapes a name for a systemd unit as systemd-escape does: every byte but ASCII letters, digits, ":",
-// "_" and a "." that does not lead becomes \xNN, a dash included.
-func escapeUnitName(name string) string {
-	var escaped strings.Builder
-	for i := 0; i < len(name); i++ {
-		c := name[i]
-		switch {
-		case c >= 'a' && c <= 'z', c >= 'A' && c <= 'Z', c >= '0' && c <= '9', c == ':', c == '_', c == '.' && i > 0:
-			escaped.WriteByte(c)
-		default:
-			fmt.Fprintf(&escaped, `\x%02x`, c)
-		}
-	}
-	return escaped.String()
 }

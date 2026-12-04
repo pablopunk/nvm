@@ -90,37 +90,46 @@ func (s *Services) QuitApp(app App) (QuitOutcome, error) {
 	return s.Quitter.Quit(match)
 }
 
-// QuitAllApps asks every running app but Nevermind and the desktop's own apps to quit. It returns the apps it asked.
-func (s *Services) QuitAllApps() ([]App, error) {
+// QuitAllOutcome is what Quit All did: the apps it asked to quit, and the running apps it left running because it
+// cannot tell which processes are theirs (see ErrUnattributableApp).
+type QuitAllOutcome struct {
+	Asked       []App
+	LeftRunning []App
+}
+
+// QuitAllApps asks every running app but Nevermind and the desktop's own apps to quit. It never asks an app whose
+// processes it cannot attribute, and says which apps it left running.
+func (s *Services) QuitAllApps() (QuitAllOutcome, error) {
 	if s.platform == "darwin" {
 		out, err := s.runMacScript(macQuitAllLines)
 		if err != nil {
-			return nil, err
+			return QuitAllOutcome{}, err
 		}
-		return namedApps(out), nil
+		return QuitAllOutcome{Asked: namedApps(out)}, nil
 	}
 	running, err := s.RunningApps(s.Index.Apps())
 	if err != nil {
-		return nil, err
+		return QuitAllOutcome{}, err
 	}
 	var matchers []ProcessMatcher
-	quit := []App{}
+	outcome := QuitAllOutcome{Asked: []App{}}
 	for _, app := range running {
 		if len(quitAllNames(s.ProcessNames(app))) == 0 {
 			continue
 		}
-		match, err := s.appProcesses(app)
+		match, err := s.attributedQuitProcesses(app)
 		if err != nil {
+			outcome.LeftRunning = append(outcome.LeftRunning, app)
 			continue
 		}
 		matchers = append(matchers, match)
-		quit = append(quit, app)
+		outcome.Asked = append(outcome.Asked, app)
 	}
 	if len(matchers) == 0 {
-		return quit, nil
+		return outcome, nil
 	}
 	_, err = s.Quitter.Quit(anyOf(matchers))
-	return quit, err
+	return outcome, err
 }
 
 // anyOf picks the processes any of the matchers picks, each once.

@@ -103,7 +103,9 @@ func (a *fakeApps) ForceQuitInstances(instances []appfeature.Instance) (appfeatu
 	return appfeature.QuitOutcome{Found: len(instances), Killed: len(instances)}, nil
 }
 
-func (a *fakeApps) QuitAllApps() ([]appfeature.App, error) { return nil, nil }
+func (a *fakeApps) QuitAllApps() (appfeature.QuitAllOutcome, error) {
+	return appfeature.QuitAllOutcome{}, nil
+}
 
 func (a *fakeApps) HideApp(app appfeature.App) error {
 	a.mu.Lock()

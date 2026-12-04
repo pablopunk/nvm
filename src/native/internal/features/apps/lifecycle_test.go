@@ -82,10 +82,11 @@ func TestHideIsUnsupportedOffMacOS(t *testing.T) {
 func TestQuitAllOnMacReadsTheNamesAppleScriptAsked(t *testing.T) {
 	helper := fake.NewHelper()
 	helper.Script(osascriptBinary, fake.HelperScript{Stdout: []byte("Notes\nSafari\n\n")})
-	asked, err := macServices(helper).QuitAllApps()
+	outcome, err := macServices(helper).QuitAllApps()
 	if err != nil {
 		t.Fatalf("QuitAllApps = %v", err)
 	}
+	asked := outcome.Asked
 	if len(asked) != 2 || asked[0].Name != "Notes" || asked[1].Name != "Safari" {
 		t.Fatalf("asked = %+v; want Notes and Safari", asked)
 	}

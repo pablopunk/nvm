@@ -10,13 +10,13 @@ import (
 	"github.com/pablopunk/nvm/native/internal/platform/fake"
 )
 
-// The editor app the Linux quit tests install: its desktop entry, and the unit a GNOME launch puts it in.
+// The editor app the Linux quit tests install: its desktop entry, and the control group a GNOME launch puts it in.
 const (
 	editorEntry = "/usr/share/applications/org.example.editor-app.desktop"
-	editorUnit  = `app-gnome-org.example.editor\x2dapp-4242.scope`
+	editorUnit  = `/user.slice/user@1000.service/app.slice/app-gnome-org.example.editor\x2dapp-4242.scope`
 	// otherUnit is the launch unit of another app, and sessionUnit the login session a terminal's processes run in.
-	otherUnit   = "app-gnome-org.example.Builder-77.scope"
-	sessionUnit = "session-2.scope"
+	otherUnit   = "/user.slice/user@1000.service/app.slice/app-gnome-org.example.Builder-77.scope"
+	sessionUnit = "/user.slice/user-1000.slice/session-2.scope"
 )
 
 // linuxEntryServices are Linux app services over an installed editor: a desktop entry whose Exec line is exec, and the
@@ -58,9 +58,9 @@ func quitEditor(t *testing.T, exec string, processes ...platform.Process) (*fake
 // symlink to that java.
 func TestLinuxQuitSignalsOnlyTheJavaProcessInTheAppsLaunchUnit(t *testing.T) {
 	procs, out, err := quitEditor(t, "Exec=/opt/editor/bin/editor-runtime -jar /opt/editor/editor.jar",
-		platform.Process{PID: 20, Name: "java", Unit: editorUnit},
-		platform.Process{PID: 21, Name: "java", Unit: otherUnit},
-		platform.Process{PID: 22, Name: "java", Unit: sessionUnit},
+		platform.Process{PID: 20, Name: "java", ControlGroup: editorUnit},
+		platform.Process{PID: 21, Name: "java", ControlGroup: otherUnit},
+		platform.Process{PID: 22, Name: "java", ControlGroup: sessionUnit},
 	)
 	if err != nil {
 		t.Fatal(err)
@@ -80,9 +80,9 @@ func TestLinuxQuitRefusesAProcessTheExecLineSeemsToName(t *testing.T) {
 		exec    string
 		process platform.Process
 	}{
-		{"Exec=/opt/editor/bin/editor-runtime -jar /opt/editor/editor.jar", platform.Process{PID: 30, Name: "editor-runtime", Unit: sessionUnit}},
-		{"Exec=env PATH=/opt/editor/bin editor", platform.Process{PID: 31, Name: "editor", Unit: sessionUnit}},
-		{"Exec=java -jar /opt/editor/editor.jar", platform.Process{PID: 32, Name: "java", Unit: otherUnit}},
+		{"Exec=/opt/editor/bin/editor-runtime -jar /opt/editor/editor.jar", platform.Process{PID: 30, Name: "editor-runtime", ControlGroup: sessionUnit}},
+		{"Exec=env PATH=/opt/editor/bin editor", platform.Process{PID: 31, Name: "editor", ControlGroup: sessionUnit}},
+		{"Exec=java -jar /opt/editor/editor.jar", platform.Process{PID: 32, Name: "java", ControlGroup: otherUnit}},
 		{"Exec=editor", platform.Process{PID: 33, Name: "editor"}},
 	} {
 		procs, _, err := quitEditor(t, c.exec, c.process)
@@ -94,48 +94,22 @@ func TestLinuxQuitRefusesAProcessTheExecLineSeemsToName(t *testing.T) {
 
 // An app with no process anywhere is not running: nothing is refused or signalled.
 func TestLinuxQuitOfAnAppThatIsNotRunningSignalsNothing(t *testing.T) {
-	procs, out, err := quitEditor(t, "Exec=editor", platform.Process{PID: 40, Name: "builder", Unit: otherUnit})
+	procs, out, err := quitEditor(t, "Exec=editor", platform.Process{PID: 40, Name: "builder", ControlGroup: otherUnit})
 	if err != nil || out.Found != 0 || len(procs.Signals()) != 0 {
 		t.Fatalf("outcome = %+v, err = %v, signals = %+v", out, err, procs.Signals())
 	}
 }
 
-// The unit must be the one a launch makes for exactly this desktop ID: the ID as a launcher, another ID that starts
-// the same, an unescaped dash, or a unit of another shape attributes nothing.
-func TestALaunchUnitNamesExactlyOneDesktopID(t *testing.T) {
-	id := escapeUnitName("org.example.editor-app")
-	for unit, want := range map[string]bool{
-		`app-gnome-org.example.editor\x2dapp-4242.scope`:   true,
-		`app-org.example.editor\x2dapp-4242.scope`:         true,
-		`app-flatpak-org.example.editor\x2dapp@3.service`:  true,
-		`app-org.example.editor\x2dapp.service`:            true,
-		`app-org.example.editor\x2dapp-other-4242.scope`:   false,
-		`app-org.example.editor\x2dapp\x2dbeta-4242.scope`: false,
-		"app-gnome-org.example.editor-app-4242.scope":      false,
-		`app-gnome-org.example.editor\x2dapp.scope`:        false,
-		`session-org.example.editor\x2dapp-4242.scope`:     false,
-		`app-gnome-org.example.editor\x2dapp-4242.slice`:   false,
-		"": false,
-	} {
-		if got := unitLaunchedDesktopID(unit, id); got != want {
-			t.Errorf("unit %q for %q = %v, want %v", unit, id, got, want)
-		}
-	}
-}
-
-// A desktop file ID is the entry's path below its applications folder, with slashes as dashes.
-func TestTheDesktopFileIDOfAnEntry(t *testing.T) {
-	for entry, want := range map[string]string{
-		"/usr/share/applications/org.gnome.TextEditor.desktop":       "org.gnome.TextEditor",
-		"/home/u/.local/share/applications/kde/org.kde.kate.desktop": "kde-org.kde.kate",
-		"/opt/editor/editor.desktop":                                 "",
-		"/usr/share/applications/editor":                             "",
-	} {
-		if got := desktopFileID(entry); got != want {
-			t.Errorf("ID of %s = %q, want %q", entry, got, want)
-		}
-	}
-	if got, want := escapeUnitName(".hidden-app"), `\x2ehidden\x2dapp`; got != want {
-		t.Errorf("escaped = %q, want %q", got, want)
+// An app Nevermind opened runs in the scope Nevermind's launch made for it, so its Quit signals it; a process the app
+// moved below that scope is the app's too.
+func TestLinuxQuitSignalsTheAppNevermindLaunched(t *testing.T) {
+	scope := "/user.slice/user@1000.service/app.slice/" +
+		platform.AppLaunchScope(platform.NevermindLaunchUnitLauncher, platform.DesktopFileID(editorEntry), "1f2e")
+	procs, out, err := quitEditor(t, "Exec=editor",
+		platform.Process{PID: 50, Name: "editor", ControlGroup: scope},
+		platform.Process{PID: 51, Name: "editor-worker", ControlGroup: scope + "/workers"},
+	)
+	if err != nil || out.Found != 2 || len(procs.Signals()) != 2 {
+		t.Fatalf("outcome = %+v, err = %v, signals = %+v", out, err, procs.Signals())
 	}
 }

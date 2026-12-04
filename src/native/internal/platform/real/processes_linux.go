@@ -89,32 +89,35 @@ func readProcessEntry(dir string, pid, uid int, pageKB int64) (platform.Process,
 	if err != nil {
 		return platform.Process{}, false
 	}
-	return platform.Process{PID: pid, Name: strings.TrimSpace(string(comm)), Unit: processUnit(dir), ResidentKB: pages * pageKB}, true
+	return platform.Process{PID: pid, Name: strings.TrimSpace(string(comm)), ControlGroup: processControlGroup(dir), ResidentKB: pages * pageKB}, true
 }
 
-// processUnit is the systemd unit of the process: the last component of its control group path, from the unified
-// hierarchy or the systemd one, when it is a scope or a service. It is "" when the file cannot be read or the process
-// runs in no such unit.
-func processUnit(dir string) string {
+// processControlGroup is the process's path in the control group hierarchy systemd manages, or "" when it cannot be
+// read.
+func processControlGroup(dir string) string {
 	data, err := os.ReadFile(filepath.Join(dir, "cgroup"))
 	if err != nil {
 		return ""
 	}
-	return unitOfControlGroups(string(data))
+	return systemdControlGroup(string(data))
 }
 
-// unitOfControlGroups reads the unit from /proc/<pid>/cgroup lines such as "0::/user.slice/.../app-x-1.scope" or
-// "1:name=systemd:/user.slice/.../app-x-1.scope".
-func unitOfControlGroups(groups string) string {
+// systemdControlGroup picks, from /proc/<pid>/cgroup, the path in the hierarchy systemd manages: the unified one ("0::")
+// on a unified or hybrid system, otherwise the named systemd one ("N:name=systemd:"). Paths of other controllers, such
+// as cpu or memory, are never read: a v1 controller's path is not where systemd tracks units.
+func systemdControlGroup(groups string) string {
+	var named string
 	for _, line := range strings.Split(groups, "\n") {
-		parts := strings.SplitN(line, ":", 3)
-		if len(parts) != 3 || (parts[1] != "" && parts[1] != "name=systemd") {
+		parts := strings.SplitN(strings.TrimSpace(line), ":", 3)
+		if len(parts) != 3 {
 			continue
 		}
-		unit := parts[2][strings.LastIndex(parts[2], "/")+1:]
-		if strings.HasSuffix(unit, ".scope") || strings.HasSuffix(unit, ".service") {
-			return unit
+		switch {
+		case parts[0] == "0" && parts[1] == "":
+			return parts[2]
+		case parts[1] == "name=systemd" && named == "":
+			named = parts[2]
 		}
 	}
-	return ""
+	return named
 }
