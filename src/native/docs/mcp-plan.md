@@ -250,7 +250,7 @@ code-mode program, extension, background run), extension or job id, user presenc
 |---|---|---|
 | Interactive chat or its code-mode program, no grant | Ask (Allow once / for this chat / always for this tool) | Ask, one-shot disclosure approval (`PrivateTurnDisclosure`); no "for this chat" or "always" option |
 | Interactive chat or its code-mode program, granted | Runs | One-shot disclosure approval |
-| Extension code (any run) | Needs a grant; else refused with "Grant access in MCP Servers" | Refused, absolute, as #362 refuses extension code after a private read (`codemode/private_data.go`) |
+| Extension code (any run) | Needs a grant; else refused with "This extension needs your grant to use this tool" | Refused, absolute, as #362 refuses extension code after a private read (`codemode/private_data.go`) |
 | Background run (jobs, follow-ups) | Needs a grant; never prompts | Refused |
 
 Per boundary:
@@ -358,7 +358,8 @@ the same action. Its real extension-child fixture lands in the same PR.
 
 ## 9. Extensions
 
-User extensions get `ctx.ToolServers()` with `List`, `Tools` and `Call` in PR 5. Management stays with the built-in
+User extensions get `ctx.MCPTools()` with `List`, `Tools` and `Call` in PR 5 (`ctx.ToolServers()` stays the built-in's
+management surface). Management stays with the built-in
 and the AI. `Call` goes through `Invoke` with the extension as caller, so it needs the user's grant for that extension
 and tool, and it is refused without exception in a turn or run that read private data. A request-access action lets an extension ask the user to grant from a user-started run. The compact builder
 reference includes only these three methods. MCP prompts as commands, resources as search provider items, elicitation,
@@ -489,3 +490,20 @@ Settled in PR 4:
 - **Changes and saves are bound to what was shown.** Enable, disable and remove compare the entry their question
   showed inside the config transaction; a held preview's 128-bit token saves once, and only the preview whose
   fingerprint the question showed. Remove runs under the approval lock.
+
+Settled in PR 5:
+
+- **Extensions call through `ctx.MCPTools()`**, behind the `mcp` capability: `List` (server ids, statuses and the
+  tools granted to this extension; starts nothing), `Tools` and `Call`. The payloads carry ids, statuses, tool text and
+  answers scrubbed of every lent credential; never a program, endpoint, credential or fingerprint.
+- **The caller is the extension, derived by the host.** Chat grants never reach it, and its grants never reach the chat
+  or another extension. It never prompts: a palette run, a job and a scheduled run all need its stored grant, and one
+  without a grant is refused before mcp.json is read. Inside an AI turn a tool list or an answer is private data, so
+  extension code that read one makes no further call in that turn.
+- **`RequestMCPToolAccess` is the request-access action.** Only an enabled extension that declares `mcp` may run it.
+  The host accepts hand edits as opening MCP Servers does, starts the server for the user, and asks in its own words
+  (the extension's title, the server's id and program, the tool's name). Allow stores a lasting grant bound to the plan,
+  the credential bindings and the definition the question showed; a change meanwhile stores nothing. MCP Servers lists
+  the grant with Revoke.
+- **`Tools` lends a server to an extension only after a grant on it**; before that it answers from the list the server
+  last gave the user, and starts nothing.

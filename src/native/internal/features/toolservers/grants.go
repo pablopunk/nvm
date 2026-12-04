@@ -122,6 +122,17 @@ func mayHaveGrant(ledger Ledger, ctx grantContext, caller Caller) bool {
 	return false
 }
 
+// holdsGrantForTool reports whether caller holds a lasting grant for the tool under any plan. It is the cheap first
+// check for callers that never prompt; the grant must still match the server's current fingerprints at dispatch.
+func holdsGrantForTool(ledger Ledger, ref ToolRef, caller Caller) bool {
+	for _, grant := range ledger.Grants(ref.ServerID) {
+		if grant.Tool == ref.Tool && grant.CallerKind == caller.Kind && grant.CallerID == caller.ID && grant.Scope == GrantAlways {
+			return true
+		}
+	}
+	return false
+}
+
 func grantApplies(grant Grant, ctx grantContext, caller Caller) bool {
 	return grantCoversCaller(grant, ctx, caller) && grant.ToolFingerprint == ctx.tool.Fingerprint()
 }

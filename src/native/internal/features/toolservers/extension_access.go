@@ -102,8 +102,10 @@ type AccessOffer struct {
 	identity grantContext
 }
 
-// OfferExtensionAccess starts the server for the user, who chose the request, and finds the tool. Errors are scrubbed.
+// OfferExtensionAccess starts the server for the user, who chose the request, and finds the tool. Like opening MCP
+// Servers, it first accepts what the user wrote in mcp.json by hand. Errors are scrubbed.
 func (h *Host) OfferExtensionAccess(ctx context.Context, serverID, tool string) (AccessOffer, error) {
+	h.RecordHandEdits(ctx)
 	prepared, started, definition, err := h.startedTool(ctx, serverID, tool)
 	if err != nil {
 		return AccessOffer{}, err
