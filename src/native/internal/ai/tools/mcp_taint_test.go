@@ -38,8 +38,8 @@ func TestSearchingAServerThenCallingItOffersLastingAnswers(t *testing.T) {
 	if decision := lastDecision(t, host); decision.Outcome != toolservers.OutcomeAsk || len(decision.Scopes) != 2 {
 		t.Fatalf("decision = %+v, want the question with lasting answers", decision)
 	}
-	if host.invoked[0].caller.ChatID != "" {
-		t.Fatalf("chat id = %q outside a conversation", host.invoked[0].caller.ChatID)
+	if host.invoked[0].caller.ChatID != "c1" {
+		t.Fatalf("chat id = %q, want the turn's chat for an \"Allow for this chat\" grant", host.invoked[0].caller.ChatID)
 	}
 }
 
