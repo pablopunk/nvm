@@ -17,10 +17,50 @@ import (
 // slowExit runs main and, once it returns, takes a while to finish, as a process group does while it is terminated and
 // killed. exited reports when it is fully gone.
 func slowExit(main func(context.Context, io.Reader, io.Writer, io.Writer, map[string]string), exited *atomic.Bool) func(context.Context, io.Reader, io.Writer, io.Writer, map[string]string) {
+	return exitAfter(150*time.Millisecond, main, exited)
+}
+
+func exitAfter(delay time.Duration, main func(context.Context, io.Reader, io.Writer, io.Writer, map[string]string), exited *atomic.Bool) func(context.Context, io.Reader, io.Writer, io.Writer, map[string]string) {
 	return func(ctx context.Context, stdin io.Reader, stdout, stderr io.Writer, env map[string]string) {
 		main(ctx, stdin, stdout, stderr, env)
-		time.Sleep(150 * time.Millisecond)
+		time.Sleep(delay)
 		exited.Store(true)
+	}
+}
+
+// TestFailedToolListingStopsTheProgramBeforeStartReturns: a server that fails tools/list is stopped, and its process
+// gone, before the start reports the failure, so nothing it started outlives the generation.
+func TestFailedToolListingStopsTheProgramBeforeStartReturns(t *testing.T) {
+	h := newHostHarness(t, `{"mcpServers":{"slow":{"command":"slow-mcp"}}}`)
+	var exited atomic.Bool
+	h.programs.Install("/usr/local/bin/slow-mcp", slowExit(failsListingWithToken, &exited))
+	h.approve("slow")
+	if _, err := h.host.Start(context.Background(), "slow"); err == nil {
+		t.Fatal("a failing tool listing started")
+	}
+	if !exited.Load() {
+		t.Fatal("the start returned while the failed program was still running")
+	}
+}
+
+// TestQuitStopsEveryServerAtOnceUnderOneDeadline: quit starts every teardown together, so two servers that each take a
+// while to stop are both gone in about the time of one.
+func TestQuitStopsEveryServerAtOnceUnderOneDeadline(t *testing.T) {
+	h := newHostHarness(t, `{"mcpServers":{"a":{"command":"a-mcp"},"b":{"command":"b-mcp"}}}`)
+	const exitDelay = 600 * time.Millisecond
+	var exitedA, exitedB atomic.Bool
+	h.programs.Install("/usr/local/bin/a-mcp", exitAfter(exitDelay, newEchoServer().main, &exitedA))
+	h.programs.Install("/usr/local/bin/b-mcp", exitAfter(exitDelay, newEchoServer().main, &exitedB))
+	for _, id := range []string{"a", "b"} {
+		h.approve(id)
+		if _, err := h.host.Start(context.Background(), id); err != nil {
+			t.Fatal(err)
+		}
+	}
+	started := time.Now()
+	h.host.RetireAll()
+	if elapsed := time.Since(started); !exitedA.Load() || !exitedB.Load() || elapsed >= 2*exitDelay {
+		t.Fatalf("quit took %s (a gone %v, b gone %v); want both gone in parallel", elapsed, exitedA.Load(), exitedB.Load())
 	}
 }
 
@@ -47,7 +87,7 @@ func TestQuitDuringInitializeWaitsForTheProgramToStop(t *testing.T) {
 	h := newHostHarness(t, `{"mcpServers":{"slow":{"command":"slow-mcp"}}}`)
 	var exited atomic.Bool
 	h.programs.Install("/usr/local/bin/slow-mcp", slowExit(neverInitializes, &exited))
-	h.overview("slow")
+	h.approve("slow")
 	go func() { _, _ = h.host.Start(context.Background(), "slow") }()
 	waitUntil(t, "the program started", func() bool { return len(h.programs.Starts()) == 1 })
 	h.host.RetireAll()
@@ -62,7 +102,7 @@ func TestQuitWaitsForAnIdleTeardownStillRunning(t *testing.T) {
 	h := newHostHarness(t, `{"mcpServers":{"slow":{"command":"slow-mcp"}}}`)
 	var exited atomic.Bool
 	h.programs.Install("/usr/local/bin/slow-mcp", slowExit(newEchoServer().main, &exited))
-	h.overview("slow")
+	h.approve("slow")
 	if _, err := h.host.Start(context.Background(), "slow"); err != nil {
 		t.Fatal(err)
 	}
@@ -91,7 +131,7 @@ func TestHostTestRecoversAServerStoppedAfterRepeatedFailures(t *testing.T) {
 		}
 		echo.main(ctx, stdin, stdout, stderr, env)
 	})
-	h.overview("flaky")
+	h.approve("flaky")
 	ctx := context.Background()
 	for range failuresUntilStop {
 		if _, err := h.host.Start(ctx, "flaky"); err == nil {
@@ -148,7 +188,7 @@ func canaryHarness(t *testing.T, main func(context.Context, io.Reader, io.Writer
 	t.Helper()
 	h := newHostHarness(t, `{"mcpServers":{"echo":{"command":"canary-mcp","env":{"ECHO_TOKEN":"${secret:token}"}}}}`)
 	h.programs.Install("/usr/local/bin/canary-mcp", main)
-	h.storeToken(*h.overview("echo").Plan, credentialCanary)
+	h.storeToken(h.approve("echo"), credentialCanary)
 	return h
 }
 

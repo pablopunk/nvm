@@ -28,8 +28,8 @@ const goldenMCPServers = `{"mcpServers":{
 
 func idleProgram(context.Context, io.Reader, io.Writer, io.Writer, map[string]string) {}
 
-// goldenToolServers is a host over fakes holding config. The first overview approves every entry as the user's hand
-// edit; the fixture's program is then replaced at the same path, so it shows changed since approval.
+// goldenToolServers is a host over fakes holding config, with every server the user approved; the fixture's program is
+// then replaced at the same path, so it shows changed since approval.
 func goldenToolServers(t *testing.T, config string) *services.ToolServersPort {
 	t.Helper()
 	files, programs := fake.NewFS(), fake.NewLocalPrograms()
@@ -37,13 +37,20 @@ func goldenToolServers(t *testing.T, config string) *services.ToolServersPort {
 	for _, program := range []string{"/usr/local/bin/npx", "/usr/local/bin/github-mcp", "/usr/local/bin/nvm-mcp-fixture", "/usr/local/bin/old-mcp"} {
 		programs.Install(program, idleProgram)
 	}
+	ledger := toolservers.NewMemoryLedger()
 	host := toolservers.NewHost(toolservers.HostDeps{
 		File: toolservers.OpenConfigFile(files, goldenMCPConfigPath), Programs: programs, HTTP: &fake.ToolServerHTTP{},
-		Keychain: fake.NewKeychain(), Ledger: toolservers.NewMemoryLedger(), Clock: fake.NewClock(),
+		Keychain: fake.NewKeychain(), Ledger: ledger, Clock: fake.NewClock(),
 	})
 	t.Cleanup(host.RetireAll)
-	if _, err := host.Overview(context.Background()); err != nil {
+	overviews, err := host.Overview(context.Background())
+	if err != nil {
 		t.Fatal(err)
+	}
+	for _, overview := range overviews {
+		if overview.Plan != nil {
+			toolservers.ApproveLaunch(ledger, *overview.Plan, toolservers.ApprovedInPalette)
+		}
 	}
 	programs.Replace("/usr/local/bin/nvm-mcp-fixture")
 	if _, err := host.Overview(context.Background()); err != nil {

@@ -22,7 +22,8 @@ func TestSavingAnotherServerDoesNotApproveAReplacedProgram(t *testing.T) {
 	h := newHostHarness(t, twoServerConfig)
 	h.programs.Install(otherProgram, newEchoServer().main)
 	ctx := context.Background()
-	h.overview("echo")
+	h.approve("echo")
+	h.approve("other")
 	h.programs.Replace(echoProgram)
 	if err := h.host.SetEnabled(ctx, "other", false); err != nil {
 		t.Fatal(err)
@@ -39,7 +40,7 @@ func TestSavingAnotherServerDoesNotApproveAReplacedProgram(t *testing.T) {
 // program swapped in while it was open is not approved.
 func TestApproveRefusesAProgramReplacedWhileTheQuestionWasOpen(t *testing.T) {
 	h := newHostHarness(t, `{"mcpServers":{"echo":{"command":"echo-mcp"}}}`)
-	h.overview("echo")
+	h.approve("echo")
 	h.programs.Replace(echoProgram)
 	shown := h.plan("echo").Fingerprint()
 	h.programs.Replace(echoProgram)
@@ -56,7 +57,7 @@ func TestApproveRefusesAProgramReplacedWhileTheQuestionWasOpen(t *testing.T) {
 func TestCredentialReuseAndPromptRefuseAPlanChangedSinceShown(t *testing.T) {
 	h := newHostHarness(t, echoConfig)
 	ctx := context.Background()
-	h.storeToken(*h.overview("echo").Plan, "t1")
+	h.storeToken(h.approve("echo"), "t1")
 	if err := h.host.ReplaceEntry(ctx, "echo", `{"command":"echo-mcp","args":["--v2"],"env":{"ECHO_TOKEN":"${secret:token}"}}`); err != nil {
 		t.Fatal(err)
 	}
@@ -111,7 +112,7 @@ func TestCachedOverviewPaintsWithoutResolvingPrograms(t *testing.T) {
 	close(blocked.release)
 	h.overview("echo")
 	cached, err := h.host.CachedOverview()
-	if err != nil || len(cached) != 1 || cached[0].Status != StatusNeedsCredential || cached[0].Plan == nil {
+	if err != nil || len(cached) != 1 || cached[0].Status != StatusNeedsApproval || cached[0].Plan == nil {
 		t.Fatalf("cached = %+v, %v; want the fresh overview cached", cached, err)
 	}
 }

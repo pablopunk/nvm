@@ -8,14 +8,13 @@ import (
 // LedgerDocumentName is the app store document that keeps the tool server records.
 const LedgerDocumentName = "tool-servers.json"
 
-// LedgerDocument is the stored form of the ledger: launch approvals, credential bindings, grants, import journals and
-// the hash of each mcp.json entry the host last saw. It never holds a credential value.
+// LedgerDocument is the stored form of the ledger: launch approvals, credential bindings, grants and import journals.
+// It never holds a credential value.
 type LedgerDocument struct {
 	Approvals map[string]LaunchApproval      `json:"approvals,omitempty"`
 	Bindings  map[string][]CredentialBinding `json:"bindings,omitempty"`
 	Grants    map[string][]Grant             `json:"grants,omitempty"`
 	Journals  map[string]ImportJournal       `json:"journals,omitempty"`
-	Seen      map[string]string              `json:"seen,omitempty"`
 }
 
 // StoreLedger is the durable Ledger of the app, one store document. Reads see the document as loaded; a write the
@@ -95,25 +94,10 @@ func (l *StoreLedger) SetImportJournal(journal ImportJournal) {
 	})
 }
 
-func (l *StoreLedger) SeenEntry(serverID string) (string, bool) {
-	hash, ok := l.read().Seen[serverID]
-	return hash, ok
-}
-
-func (l *StoreLedger) SetSeenEntry(serverID, hash string) {
-	l.write(func(d *LedgerDocument) {
-		if d.Seen == nil {
-			d.Seen = map[string]string{}
-		}
-		d.Seen[serverID] = hash
-	})
-}
-
 func (l *StoreLedger) ForgetServer(serverID string) {
 	l.write(func(d *LedgerDocument) {
 		delete(d.Approvals, serverID)
 		delete(d.Bindings, serverID)
 		delete(d.Grants, serverID)
-		delete(d.Seen, serverID)
 	})
 }

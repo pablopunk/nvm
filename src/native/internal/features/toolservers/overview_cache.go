@@ -1,6 +1,9 @@
 package toolservers
 
 import (
+	"bytes"
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
 	"sort"
 )
@@ -53,4 +56,40 @@ func checkingOverview(serverID string, raw json.RawMessage) ServerOverview {
 		overview.Transport, overview.Summary = server.Transport, configSummary(server)
 	}
 	return overview
+}
+
+// launchRelevantEntry is what of an entry decides what runs and where credentials go. Formatting, key order, unknown
+// keys and the disabled flag are left out, so a rewrite of the document by a save of another server, or a toggle,
+// never looks like an edit of this one.
+type launchRelevantEntry struct {
+	Transport   Transport         `json:"transport"`
+	Command     string            `json:"command,omitempty"`
+	Args        []string          `json:"args,omitempty"`
+	Env         map[string]string `json:"env,omitempty"`
+	Cwd         string            `json:"cwd,omitempty"`
+	URL         string            `json:"url,omitempty"`
+	Headers     map[string]string `json:"headers,omitempty"`
+	Timeout     string            `json:"timeout"`
+	Unavailable string            `json:"unavailable,omitempty"`
+}
+
+// entryHash identifies what one mcp.json entry would launch. An entry the config does not accept is identified by its
+// compacted JSON.
+func entryHash(serverID string, raw json.RawMessage) string {
+	var normalized []byte
+	if server, err := parseServer(serverID, raw); err == nil {
+		normalized, _ = json.Marshal(launchRelevantEntry{
+			Transport: server.Transport, Command: server.Command, Args: server.Args, Env: server.Env, Cwd: server.Cwd,
+			URL: server.URL, Headers: server.Headers, Timeout: server.Timeout.String(), Unavailable: server.Unavailable,
+		})
+	} else {
+		var compact bytes.Buffer
+		if json.Compact(&compact, raw) == nil {
+			normalized = compact.Bytes()
+		} else {
+			normalized = raw
+		}
+	}
+	sum := sha256.Sum256(normalized)
+	return hex.EncodeToString(sum[:])
 }

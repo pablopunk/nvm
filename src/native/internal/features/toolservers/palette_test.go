@@ -22,18 +22,25 @@ func (h *hostHarness) overview(serverID string) ServerOverview {
 	return ServerOverview{}
 }
 
-// TestOverviewApprovesAHandEditOnceAndShowsWhatTheServerNeeds: an entry the host never saw is the user's hand edit, so
-// it is approved; it then needs its credential, is idle once that is set, and ready with its tool count after Test.
-func TestOverviewApprovesAHandEditOnceAndShowsWhatTheServerNeeds(t *testing.T) {
+// TestOverviewNeverApprovesAServerAndShowsWhatItNeeds: an entry the host never saw waits for the user's explicit
+// approval; once approved it needs its credential, is idle once that is set, and ready with its tool count after Test.
+func TestOverviewNeverApprovesAServerAndShowsWhatItNeeds(t *testing.T) {
 	h := newHostHarness(t, echoConfig)
 	overview := h.overview("echo")
-	if overview.Status != StatusNeedsCredential || len(overview.Slots) != 1 || overview.Slots[0].State != SlotMissing {
-		t.Fatalf("overview = %+v; want Needs credential with one missing slot", overview)
+	if overview.Status != StatusNeedsApproval {
+		t.Fatalf("overview = %+v; want Needs approval", overview)
 	}
-	if approval, ok := h.ledger.LaunchApproval("echo"); !ok || approval.Source != ApprovedByHandEdit {
-		t.Fatalf("approval = %+v, %v; want the hand edit approved", approval, ok)
+	if _, ok := h.ledger.LaunchApproval("echo"); ok {
+		t.Fatal("the overview approved a server")
 	}
-	h.storeToken(*overview.Plan, "t1")
+	if err := h.host.Approve(context.Background(), "echo", overview.Plan.Fingerprint()); err != nil {
+		t.Fatal(err)
+	}
+	approved := h.overview("echo")
+	if approved.Status != StatusNeedsCredential || len(approved.Slots) != 1 || approved.Slots[0].State != SlotMissing {
+		t.Fatalf("overview = %+v; want Needs credential with one missing slot", approved)
+	}
+	h.storeToken(*approved.Plan, "t1")
 	if status := h.overview("echo").Status; status != StatusIdle {
 		t.Fatalf("status = %s; want idle once the credential is set", status)
 	}
@@ -50,7 +57,7 @@ func TestOverviewApprovesAHandEditOnceAndShowsWhatTheServerNeeds(t *testing.T) {
 // same path is not a hand edit and needs the user's approval of the new identity.
 func TestReplacedProgramStaysChangedUntilApprovedInThePalette(t *testing.T) {
 	h := newHostHarness(t, echoConfig)
-	h.storeToken(*h.overview("echo").Plan, "t1")
+	h.storeToken(h.approve("echo"), "t1")
 	h.programs.Replace(echoProgram)
 	if status := h.overview("echo").Status; status != StatusChanged {
 		t.Fatalf("status = %s; want changed since approval", status)
@@ -68,7 +75,7 @@ func TestReplacedProgramStaysChangedUntilApprovedInThePalette(t *testing.T) {
 
 func TestStoreSecretRefusesWhenThePlanChangedWhileTyping(t *testing.T) {
 	h := newHostHarness(t, echoConfig)
-	h.overview("echo")
+	h.approve("echo")
 	ctx := context.Background()
 	target, err := h.host.OpenSecretEntry(ctx, "echo", h.plan("echo").Fingerprint(), tokenReference)
 	if err != nil {

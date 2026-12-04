@@ -53,15 +53,16 @@ func toolServerOf(overview toolservers.ServerOverview) api.ToolServer {
 	return server
 }
 
-// planProgram is what a plan runs: the resolved executable and its arguments, or the full endpoint.
+// planProgram is what a plan runs: the resolved executable and its arguments with credential-looking values masked, or
+// the full endpoint.
 func planProgram(plan toolservers.LaunchPlan) (string, []string) {
 	if plan.Target != nil {
 		return plan.Target.URL, nil
 	}
 	if plan.Program != nil {
-		return plan.Program.Path, plan.Args
+		return plan.Program.Path, toolservers.MaskedArgs(plan.Args)
 	}
-	return "", plan.Args
+	return "", toolservers.MaskedArgs(plan.Args)
 }
 
 func sinkLabel(sink toolservers.Sink) string {

@@ -101,8 +101,8 @@ func (h *Host) HeldImport(token string) (ImportPreview, error) {
 	return preview, nil
 }
 
-// SaveHeldImport saves the preview held under token, then records the saved entries as seen, so an entry whose plan
-// changed since the preview stays unapproved instead of passing as a hand edit.
+// SaveHeldImport saves the preview held under token under the approval lock. Each imported server is approved only when
+// its plan is still the one the preview showed; otherwise it waits for the user's explicit approval.
 func (h *Host) SaveHeldImport(ctx context.Context, token string) (ImportPreview, error) {
 	h.mu.Lock()
 	preview, ok := h.previews[token]
@@ -110,14 +110,12 @@ func (h *Host) SaveHeldImport(ctx context.Context, token string) (ImportPreview,
 	if !ok {
 		return ImportPreview{}, ErrPreviewExpired
 	}
-	if err := h.SaveImport(ctx, preview); err != nil {
+	h.approvalMu.Lock()
+	err := h.SaveImport(ctx, preview)
+	h.approvalMu.Unlock()
+	if err != nil {
 		return ImportPreview{}, err
 	}
-	ids := make([]string, 0, len(preview.Servers))
-	for _, server := range preview.Servers {
-		ids = append(ids, server.ID)
-	}
-	h.markSeen(ids...)
 	h.mu.Lock()
 	delete(h.previews, token)
 	h.mu.Unlock()

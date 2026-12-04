@@ -18,6 +18,11 @@ import (
 
 const toolServerCanary = "canary-secret-91be"
 
+// tokenLikeCanary is a bare argument that looks like a generated token.
+const tokenLikeCanary = "sk9f8a7d6s5a4f3g2h1j0kq91be"
+
+const cursorConfigPath = "/home/acme/.cursor/mcp.json"
+
 const toolServerCanaryConfig = `{"mcpServers":{
   "leaky":{"command":"leaky-mcp","env":{"LEAKY_TOKEN":"${secret:token}"}},
   "failing":{"command":"failing-mcp","env":{"LEAKY_TOKEN":"${secret:token}"}}
@@ -77,13 +82,16 @@ func toolServersHandler(t *testing.T) *Handler {
 		t.Fatal(err)
 	}
 	for _, overview := range overviews {
+		toolservers.ApproveLaunch(ledger, *overview.Plan, toolservers.ApprovedInPalette)
 		sink := toolservers.Sink{Kind: toolservers.SinkEnv, Name: "LEAKY_TOKEN"}
 		reference := toolservers.Reference{Kind: toolservers.ReferenceSecret, Name: "token"}
 		if err := toolservers.StoreCredential(keychain, ledger, *overview.Plan, sink, reference, []byte(toolServerCanary)); err != nil {
 			t.Fatal(err)
 		}
 	}
-	handler := New(Deps{Clock: fake.NewClock(), ToolServers: &ToolServersPort{Host: host}}, manifestFor("nevermind.mcp-servers"))
+	files.Seed(cursorConfigPath, []byte(`{"mcpServers":{"pasted":{"command":"leaky-mcp","args":["--api-key","`+toolServerCanary+`","`+tokenLikeCanary+`"]}}}`))
+	locations := []toolservers.ImportLocation{{Source: toolservers.ImportCursor, Title: "Cursor", Path: cursorConfigPath}}
+	handler := New(Deps{Clock: fake.NewClock(), ToolServers: &ToolServersPort{Host: host, Locations: locations}}, manifestFor("nevermind.mcp-servers"))
 	t.Cleanup(func() { _ = handler.Close() })
 	return handler
 }
@@ -122,4 +130,17 @@ func TestToolServersAreForBuiltInsOnly(t *testing.T) {
 	handler := New(Deps{Clock: fake.NewClock(), ToolServers: &ToolServersPort{}}, manifestFor("acme.toolservers"))
 	t.Cleanup(func() { _ = handler.Close() })
 	requireCode(t, serve(t, handler, protocol.ServiceToolServers, protocol.OpToolServersList, nil), api.CodeUnavailable, "built-in")
+}
+
+// TestImportPreviewArgvCarriesNoCredential: an import preview of another app's list masks credential values in argv
+// before it reaches the built-in.
+func TestImportPreviewArgvCarriesNoCredential(t *testing.T) {
+	handler := toolServersHandler(t)
+	reply := mustOK(t, serve(t, handler, protocol.ServiceToolServers, protocol.OpToolServersPreviewImport, protocol.ToolServerImportArgs{Source: "cursor"}))
+	if strings.Contains(string(reply), toolServerCanary) || strings.Contains(string(reply), tokenLikeCanary) {
+		t.Fatalf("the preview carries a credential: %s", reply)
+	}
+	if !strings.Contains(string(reply), "--api-key") {
+		t.Fatalf("preview = %s; want the flag kept readable", reply)
+	}
 }

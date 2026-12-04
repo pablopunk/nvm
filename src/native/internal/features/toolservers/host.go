@@ -6,6 +6,7 @@ import (
 	"sync"
 
 	"github.com/pablopunk/nvm/native/internal/platform"
+	"github.com/pablopunk/nvm/native/internal/safego"
 )
 
 // HostDeps are the ports and stores a Host uses.
@@ -27,6 +28,9 @@ type HostDeps struct {
 type Host struct {
 	deps HostDeps
 
+	// approvalMu orders every write of launch approvals: explicit approvals, import saves and hand-edit acceptance.
+	// It is taken before mu, never after.
+	approvalMu   sync.Mutex
 	mu           sync.Mutex
 	shuttingDown bool
 	generations  map[string]*generation
@@ -147,7 +151,7 @@ func (h *Host) RetireAll() {
 	}
 	h.mu.Unlock()
 	for _, teardown := range teardowns {
-		teardown()
+		safego.Go("toolservers.quit-teardown", func(context.Context) { teardown() })
 	}
 	h.teardowns.wait(quitWait)
 }

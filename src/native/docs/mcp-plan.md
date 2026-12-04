@@ -109,8 +109,8 @@ Three separate host records, all in the app store, never in `mcp.json`:
 - **Grants** (per tool, per caller): bound to the launch fingerprint, the credential bindings and the tool definition
   fingerprint (name, description, input schema). A change of any of them drops the grant.
 
-A hand edit authorizes the config change (owner decision) and so produces a new approved launch fingerprint, but it
-does not carry existing credentials over: lending a stored secret or an env binding to the changed plan needs a fresh
+A hand edit that keeps the approved program identity is accepted as config (owner decision), but it does not carry
+existing credentials over: lending a stored secret or an env binding to the changed plan needs a fresh
 binding from the user (one Cmd+K action "Use existing credential" per slot). When the user submits a secret, the host
 recomputes the plan and refuses if the server's target or sink changed since the prompt opened.
 
@@ -132,11 +132,14 @@ A **launch plan** is the canonical, host-computed form of one server config:
   The PATH lookup reuses `platform/real/commands.go`; its environment merge does not.
 - HTTP: the exact canonical request target (3.3) and the header sinks.
 
-Its **launch fingerprint** is a hash of that form. A server starts only when its current fingerprint equals its
-persisted **approved launch fingerprint**. Approval comes from a prepared AI change the user allowed (section 7), a
-palette edit, an import the user saved, or, for a hand edit of `mcp.json`, the watcher recording the new fingerprint
-as user-approved. A same-path replacement of the executable changes its identity and therefore the fingerprint: the
-server shows "Changed since approval" and the row offers "Approve this program", which shows the new identity.
+Its **launch fingerprint** is a hash of that form. A launch approval has two parts. The **program identity** (the
+resolved executable with its file identity, bytes and interpreters, or the exact request target) is written only by an
+explicit user approval that names the plan the user saw: Approve in the palette, Save of an import preview, or a
+prepared AI change the user allowed (section 7). The **accepted config** (the whole fingerprint) follows edits the user
+makes by hand or in the palette with no prompt, but only while the plan keeps the approved identity. A server starts
+only when its current fingerprint is the accepted one with the approved identity. A new server, a same-path
+replacement of the executable or a new endpoint therefore shows "Changed since approval" (or "Needs approval") until
+the user approves it; no hand edit, palette save, import race or refresh can approve an identity.
 
 An unversioned package-manager command (`npx -y pkg`, `uvx pkg`, `bunx pkg`, `pipx run pkg`) runs whatever the
 registry serves later. The fingerprint binds the package manager, not the package. It is a **standing grant**: the

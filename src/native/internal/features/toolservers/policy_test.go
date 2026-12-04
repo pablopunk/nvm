@@ -78,7 +78,7 @@ func TestFingerprintChangeDropsGrants(t *testing.T) {
 	}
 	h.programs.Replace(echoProgram)
 	replaced := h.plan("echo")
-	RecordHandEdit(h.ledger, replaced)
+	ApproveLaunch(h.ledger, replaced, ApprovedInPalette)
 	if err := BindCredential(h.ledger, h.keychain, replaced, tokenSink, tokenReference); err != nil {
 		t.Fatal(err)
 	}

@@ -80,6 +80,7 @@ func connectAndList(ctx context.Context, connect func(context.Context) (toolSess
 	tools, err := session.listTools(ctx)
 	if err != nil {
 		session.close()
+		waitForSessionEnd(session)
 		return nil, nil, err
 	}
 	return session, tools, nil

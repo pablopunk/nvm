@@ -46,7 +46,7 @@ func (h *Host) serverAndPlan(ctx context.Context, serverID string) (ServerConfig
 // server that changed since approval stays so.
 func (h *Host) SetEnabled(ctx context.Context, serverID string, enabled bool) error {
 	h.RecordHandEdits(ctx)
-	committed, err := h.deps.File.UpdateCommitted(func(editor *ConfigEditor) error {
+	err := h.deps.File.Update(func(editor *ConfigEditor) error {
 		if !editor.HasServer(serverID) {
 			return fmt.Errorf("%w: %q", ErrUnknownServer, serverID)
 		}
@@ -58,7 +58,6 @@ func (h *Host) SetEnabled(ctx context.Context, serverID string, enabled bool) er
 	if err != nil {
 		return err
 	}
-	h.markCommitted(committed, serverID)
 	if !enabled {
 		h.Retire(serverID)
 	}
@@ -66,16 +65,16 @@ func (h *Host) SetEnabled(ctx context.Context, serverID string, enabled bool) er
 	return nil
 }
 
-// Approve records the plan the user was shown, named by its fingerprint, as approved in the palette. When the
-// program or endpoint changed since, it approves nothing.
+// Approve is the user's explicit approval of the plan the row showed, named by its fingerprint: its program identity and
+// its config. When the program or endpoint changed since, it approves nothing.
 func (h *Host) Approve(ctx context.Context, serverID, shownPlan string) error {
-	h.RecordHandEdits(ctx)
+	h.approvalMu.Lock()
+	defer h.approvalMu.Unlock()
 	plan, err := h.planMatching(ctx, serverID, shownPlan)
 	if err != nil {
 		return err
 	}
 	ApproveLaunch(h.deps.Ledger, plan, ApprovedInPalette)
-	h.markSeen(serverID)
 	h.ResetFailures(serverID)
 	return nil
 }
@@ -98,14 +97,14 @@ func (h *Host) Entry(serverID string) (string, error) {
 }
 
 // ReplaceEntry saves the user's edit of one server entry. The entry must parse and hold no literal secret. The edit is
-// the user's own, so its plan is approved in the palette; no stored credential is lent to it until it is bound again.
+// the user's own, so its config is accepted while it keeps the approved program identity; a new executable or endpoint
+// waits for the user's explicit approval. No stored credential is lent to it until it is bound again.
 func (h *Host) ReplaceEntry(ctx context.Context, serverID, text string) error {
 	raw, err := validatedEntry(serverID, []byte(text))
 	if err != nil {
 		return err
 	}
-	h.RecordHandEdits(ctx)
-	committed, err := h.deps.File.UpdateCommitted(func(editor *ConfigEditor) error {
+	err = h.deps.File.Update(func(editor *ConfigEditor) error {
 		if !editor.HasServer(serverID) {
 			return fmt.Errorf("%w: %q", ErrUnknownServer, serverID)
 		}
@@ -116,11 +115,8 @@ func (h *Host) ReplaceEntry(ctx context.Context, serverID, text string) error {
 		return err
 	}
 	h.Retire(serverID)
-	h.markCommitted(committed, serverID)
 	h.ResetFailures(serverID)
-	if _, plan, err := h.serverAndPlan(ctx, serverID); err == nil {
-		ApproveLaunch(h.deps.Ledger, plan, ApprovedInPalette)
-	}
+	h.RecordHandEdits(ctx)
 	return nil
 }
 

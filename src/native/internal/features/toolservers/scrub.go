@@ -2,6 +2,9 @@ package toolservers
 
 import (
 	"context"
+	"encoding/base64"
+	"net/url"
+	"sort"
 	"strings"
 )
 
@@ -11,8 +14,9 @@ const redactedMark = "[redacted]"
 // minScrubbedLength skips values too short to scrub without mangling ordinary words.
 const minScrubbedLength = 4
 
-// scrubText removes every credential value a generation lends from text a server produced: errors, tool names,
-// titles, descriptions and hints. A server may echo what it was given; its output must not carry it further.
+// scrubText removes every form of every credential a generation lends (see secretForms) from text a server produced:
+// errors, tool names, titles, descriptions and hints. A server may echo what it was given; its output must not carry it
+// further.
 func scrubText(text string, secrets []string) string {
 	for _, secret := range secrets {
 		if len(secret) >= minScrubbedLength {
@@ -20,6 +24,36 @@ func scrubText(text string, secrets []string) string {
 		}
 	}
 	return text
+}
+
+// secretForms are the spellings of one credential a server may echo: the value itself, the value of an
+// "<scheme> <token>" header without its scheme, and each of those in standard and URL-safe base64 (padded or not) and
+// URL-escaped. Longer forms come first, so a form is replaced before a shorter one inside it.
+func secretForms(secrets []string) []string {
+	seen := map[string]bool{}
+	var forms []string
+	add := func(form string) {
+		if len(form) >= minScrubbedLength && !seen[form] {
+			seen[form] = true
+			forms = append(forms, form)
+		}
+	}
+	for _, secret := range secrets {
+		values := []string{secret}
+		if scheme, token, ok := strings.Cut(strings.TrimSpace(secret), " "); ok && scheme != "" && strings.TrimSpace(token) != "" {
+			values = append(values, strings.TrimSpace(token))
+		}
+		for _, value := range values {
+			add(value)
+			for _, encoding := range []*base64.Encoding{base64.StdEncoding, base64.RawStdEncoding, base64.URLEncoding, base64.RawURLEncoding} {
+				add(encoding.EncodeToString([]byte(value)))
+			}
+			add(url.QueryEscape(value))
+			add(url.PathEscape(value))
+		}
+	}
+	sort.SliceStable(forms, func(i, j int) bool { return len(forms[i]) > len(forms[j]) })
+	return forms
 }
 
 // scrubbedError keeps the cause for errors.Is and reports a message scrubbed of credential values.

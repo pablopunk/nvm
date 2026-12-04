@@ -75,14 +75,18 @@ func startupFailureText(err error) string {
 	return text
 }
 
-// Overview records hand edits of mcp.json, then describes every configured server. It starts nothing.
+// Overview accepts hand edits of mcp.json, then describes every configured server from one read of the file, which also
+// keys the cached rows. It starts nothing.
 func (h *Host) Overview(ctx context.Context) ([]ServerOverview, error) {
 	h.RecordHandEdits(ctx)
-	config, err := h.deps.File.Read()
+	entries, err := h.deps.File.serverEntries()
 	if err != nil {
 		return nil, err
 	}
-	entries, _ := h.deps.File.serverEntries()
+	config, err := configFromServers(entries)
+	if err != nil {
+		return nil, err
+	}
 	overviews := make([]ServerOverview, 0, len(config.Servers))
 	cache := map[string]cachedOverview{}
 	for _, server := range config.Servers {

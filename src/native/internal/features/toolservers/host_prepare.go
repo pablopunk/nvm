@@ -56,7 +56,7 @@ func (h *Host) prepare(ctx context.Context, serverID string) (preparedStart, err
 		return preparedStart{}, err
 	}
 	return preparedStart{
-		server: server, plan: plan, credentials: credentials, secrets: secrets, launch: launch, epoch: epoch,
+		server: server, plan: plan, credentials: credentials, secrets: secretForms(secrets), launch: launch, epoch: epoch,
 		bindings: bindingsFingerprint(bindings, launch),
 	}, nil
 }

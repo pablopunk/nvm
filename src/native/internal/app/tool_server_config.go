@@ -53,9 +53,13 @@ func (p *App) openToolServerConfig(h search.Host, extID string, action api.Actio
 }
 
 func (p *App) saveToolServerEntry(h search.Host, host *toolservers.Host, serverID, text string) {
+	stillShown := editorStillShown(h)
 	go func() {
 		err := host.ReplaceEntry(context.Background(), serverID, text)
 		p.onUI(func() {
+			if !stillShown() {
+				return
+			}
 			if err != nil {
 				h.Toast("Not saved: " + err.Error())
 				return
@@ -69,6 +73,7 @@ func (p *App) saveToolServerEntry(h search.Host, host *toolservers.Host, serverI
 // previewToolServerConfig holds the preview of what was typed or pasted and shows the built-in's preview of it in
 // place of the editor.
 func (p *App) previewToolServerConfig(h search.Host, host *toolservers.Host, extID string, action api.Action, text string) {
+	stillShown := editorStillShown(h)
 	go func() {
 		data := []byte(text)
 		var err error
@@ -80,6 +85,9 @@ func (p *App) previewToolServerConfig(h search.Host, host *toolservers.Host, ext
 			token, _, err = host.PreviewImportData(context.Background(), toolservers.ImportPasted, data)
 		}
 		p.onUI(func() {
+			if !stillShown() {
+				return
+			}
 			if err != nil {
 				h.Toast(err.Error())
 				return
@@ -109,4 +117,13 @@ func (p *App) showHeldToolServerPreview(h search.Host, extID string, ref api.Act
 		return
 	}
 	h.Push(p.openBuiltInSession(extview.NewSession(p.extensionViewDeps(m), extID, *result.View, result.SnapshotEvidence)))
+}
+
+// editorStillShown returns a probe, taken when the editor submits, that reports whether that editor is still the page
+// shown. A completion that arrives after Escape or another navigation must not pop or push anything.
+func editorStillShown(h search.Host) func() bool {
+	if loading, ok := h.(search.ActionLoadingHost); ok {
+		return loading.BeginAction()
+	}
+	return func() bool { return true }
 }
