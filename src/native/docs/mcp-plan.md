@@ -479,11 +479,13 @@ Settled in PR 4:
 - **Only user-initiated turns can propose** (typed, or the built-in chat page's Ask Again/Retry). Any other turn fails
   before a preview is held or a question is asked.
 - **Questions show the whole plan.** Each argument is quoted on its own with hidden characters written out; change
-  questions and the server list never show env or header values, and the list leaves URL queries out. A request the
-  chat row cuts can be allowed only after Show Full Request opened it.
+  questions and the server list never show env or header values, and the list leaves URL queries out. The chat row
+  shows a request whole, wrapped to its width, or, when it is too long for the row, offers Allow only after Show Full
+  Request opened it.
 - **AI proposals carry no credential at all**: credential-looking arguments, a sensitive header that mixes a literal
-  with a placeholder (other than an auth scheme before one placeholder), token-like values and query values other than
-  placeholders are refused.
+  with a placeholder (only `Authorization: <scheme> ${secret:…}` may), token-like values, query keys that name a
+  credential and any placeholder in the query (the plan never substitutes there) are refused. Argument masking and
+  these checks share one list of credential words.
 - **Changes and saves are bound to what was shown.** Enable, disable and remove compare the entry their question
   showed inside the config transaction; a held preview's 128-bit token saves once, and only the preview whose
   fingerprint the question showed. Remove runs under the approval lock.

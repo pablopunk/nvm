@@ -9,8 +9,20 @@ import (
 // MaskedArgMark replaces an argument value that looks like a credential.
 const MaskedArgMark = "••••"
 
-// credentialFlagWords mark a flag whose value is a credential, such as --api-key or --auth-token.
-var credentialFlagWords = []string{"key", "token", "secret", "password", "passwd", "auth", "credential", "bearer"}
+// credentialWords mark a name that carries a credential: a flag such as --api-key, a header such as X-Session or a
+// query key. Argument masking and the AI proposal checks share this one list, so they cannot drift apart.
+var credentialWords = []string{"key", "token", "secret", "password", "passwd", "auth", "credential", "bearer", "cookie", "session"}
+
+// namesCredential reports whether a flag, header or query key name holds one of credentialWords.
+func namesCredential(name string) bool {
+	lower := strings.ToLower(name)
+	for _, word := range credentialWords {
+		if strings.Contains(lower, word) {
+			return true
+		}
+	}
+	return false
+}
 
 // minTokenLikeLength is the shortest bare argument masked for looking like a generated token.
 const minTokenLikeLength = 20
@@ -51,13 +63,7 @@ func MaskedArgs(args []string) []string {
 }
 
 func isCredentialFlag(flag string) bool {
-	lower := strings.ToLower(strings.TrimLeft(flag, "-"))
-	for _, word := range credentialFlagWords {
-		if strings.Contains(lower, word) {
-			return true
-		}
-	}
-	return false
+	return namesCredential(strings.TrimLeft(flag, "-"))
 }
 
 // looksLikeToken reports a long run of letters, digits and token punctuation that mixes letters and digits and has no
@@ -84,22 +90,16 @@ func isHeaderFlag(arg string) bool {
 	return arg == "-H" || arg == "--header"
 }
 
-// credentialHeaderWords mark a header value that holds a credential.
-var credentialHeaderWords = []string{"auth", "bearer", "token", "key", "secret", "cookie", "password", "passwd"}
-
 // maskedHeader keeps a header's name and masks its value when the name or the value names a credential.
 func maskedHeader(header string) string {
 	name, _, hasValue := strings.Cut(header, ":")
-	lower := strings.ToLower(header)
-	for _, word := range credentialHeaderWords {
-		if strings.Contains(lower, word) {
-			if hasValue {
-				return strings.TrimSpace(name) + ": " + MaskedArgMark
-			}
-			return MaskedArgMark
-		}
+	if !namesCredential(header) {
+		return header
 	}
-	return header
+	if hasValue {
+		return strings.TrimSpace(name) + ": " + MaskedArgMark
+	}
+	return MaskedArgMark
 }
 
 // attachedHeaderPattern is a -H with the header attached: -HName: value or -H=Name: value.

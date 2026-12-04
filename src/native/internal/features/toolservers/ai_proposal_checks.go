@@ -10,13 +10,13 @@ import (
 // The checks of this file are stricter than an import's: an import moves a literal credential to the keychain, while
 // the AI may never carry one at all. A credential reaches a server only through MCP Servers' masked prompt.
 
-// schemeAndPlaceholder is a sensitive header value that names an auth scheme before one placeholder, such as
-// "Bearer ${secret:api-key}". Any other literal next to a placeholder is refused.
-var schemeAndPlaceholder = regexp.MustCompile(`^[A-Za-z][A-Za-z0-9-]{0,19} \$\{[^}]+\}$`)
+// schemeAndSecret is the one form in which a literal may sit next to a placeholder: an Authorization value that names
+// its scheme before one secret slot, such as "Bearer ${secret:api-key}".
+var schemeAndSecret = regexp.MustCompile(`^[A-Za-z][A-Za-z0-9-]{0,19} \$\{secret:[^}]+\}$`)
 
 // checkProposalCredentials refuses a proposal that carries anything that looks like a credential: a credential-bearing
 // argument (as MaskedArgs would mask it), a sensitive env or header value that is not only placeholders, any value that
-// looks like a generated token, and a URL whose query holds a value that is not a placeholder.
+// looks like a generated token, and a URL query that names a credential or holds a placeholder or token-like value.
 func checkProposalCredentials(proposal ProposedServer) error {
 	for i, masked := range MaskedArgs(proposal.Args) {
 		if masked != proposal.Args[i] {
@@ -29,7 +29,8 @@ func checkProposalCredentials(proposal ProposedServer) error {
 		}
 	}
 	for name, value := range proposal.Headers {
-		if err := checkProposalValue("header "+name, value, isSecretHeaderName(name), allowedHeaderForm(name)); err != nil {
+		sensitive := isSecretHeaderName(name) || namesCredential(name)
+		if err := checkProposalValue("header "+name, value, sensitive, allowedHeaderForm(name)); err != nil {
 			return err
 		}
 	}
@@ -53,7 +54,8 @@ func checkProposalValue(sink, value string, sensitive bool, allowed func(string)
 	return nil
 }
 
-// checkProposalQuery refuses a URL whose query holds a value other than one placeholder.
+// checkProposalQuery refuses a query key that names a credential and any query value that holds a placeholder or looks
+// like a token. A launch plan never substitutes into the URL, so a placeholder there would be sent as it is written.
 func checkProposalQuery(raw string) error {
 	if raw == "" {
 		return nil
@@ -67,8 +69,11 @@ func checkProposalQuery(raw string) error {
 		return fmt.Errorf("%w: the URL's query cannot be read", ErrInvalidConfig)
 	}
 	for key, list := range values {
+		if namesCredential(key) {
+			return fmt.Errorf("%w (the URL's query key %q)", ErrProposalCredentialValue, key)
+		}
 		for _, value := range list {
-			if value != "" && !isOnlyPlaceholders(value) {
+			if referencePattern.MatchString(value) || looksLikeToken(value) {
 				return fmt.Errorf("%w (the URL's query value of %q)", ErrProposalCredentialValue, key)
 			}
 		}
@@ -76,11 +81,10 @@ func checkProposalQuery(raw string) error {
 	return nil
 }
 
-// allowedHeaderForm is the form a sensitive header may take: an authorization header may name its scheme before one
-// placeholder ("Bearer ${secret:k}"); any other sensitive header is placeholders only.
+// allowedHeaderForm is the form a sensitive header may take: Authorization may name its scheme before one secret slot
+// ("Bearer ${secret:k}"); any other sensitive header, Proxy-Authorization included, is placeholders only.
 func allowedHeaderForm(name string) func(string) bool {
-	lower := strings.ToLower(name)
-	if lower == "authorization" || lower == "proxy-authorization" {
+	if strings.EqualFold(name, "authorization") {
 		return isPlaceholderWithScheme
 	}
 	return isOnlyPlaceholders
@@ -92,11 +96,11 @@ func isOnlyPlaceholders(value string) bool {
 	return err == nil && len(references) > 0 && strings.TrimSpace(referencePattern.ReplaceAllString(value, "")) == ""
 }
 
-// isPlaceholderWithScheme reports placeholders only, or one auth scheme word before one placeholder.
+// isPlaceholderWithScheme reports placeholders only, or one auth scheme word before one secret slot.
 func isPlaceholderWithScheme(value string) bool {
 	if isOnlyPlaceholders(value) {
 		return true
 	}
 	references, err := parseReferences(value)
-	return err == nil && len(references) == 1 && schemeAndPlaceholder.MatchString(value)
+	return err == nil && len(references) == 1 && schemeAndSecret.MatchString(value)
 }

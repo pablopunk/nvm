@@ -52,7 +52,10 @@ func (x *ExtensionChat) activity(c *ui.Context) {
 			}
 			if m.Tool.Input != "" {
 				request, cut := compactRequest(m.Tool.Input)
-				ui.Text(c, request).FontSize(11).TextColor(k.Muted).MaxLines(2)
+				shown := ui.Text(c, request).FontSize(11).TextColor(k.Muted)
+				if cut {
+					shown.MaxLines(2)
+				}
 				if cut {
 					ui.Text(c, fullRequestHint(x.requestNeedsReading())).FontSize(11).TextColor(k.Muted)
 				}
