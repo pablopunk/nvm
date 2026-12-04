@@ -68,6 +68,8 @@ type ExtensionChat struct {
 	copyActions   []search.Action
 	// drawnAllowToken is the question whose Allow the activity row drew in the last frame, the one ⌘Enter answers.
 	drawnAllowToken string
+	// readRequestToken is the question whose whole request the user opened with Show Full Request.
+	readRequestToken string
 	// answersHadKeyboard marks that one of the waiting question's answer buttons had the keyboard in the last frame.
 	answersHadKeyboard bool
 	// composing marks an input method's marked text in the composer, which the draft holds only once it is committed.
@@ -376,6 +378,9 @@ func (x *ExtensionChat) primaryKey() *design.KeyHint {
 	case x.canSend(strings.TrimSpace(x.draft)) && !x.sendBlocked():
 		x.footerRun = func() { x.send(x.draft) }
 		return &design.KeyHint{Title: "Send", Key: palette.KeyLabel("↵"), Emphasized: true}
+	case x.requestNeedsReading():
+		x.footerRun = func() { x.openWaitingRequest(x.host) }
+		return &design.KeyHint{Title: showFullRequestTitle, Key: palette.KeyLabel("⌃I"), Emphasized: true}
 	case x.canAllow():
 		token := x.waitingQuestionToken()
 		x.footerRun = func() { x.allowQuestion(x.host, token) }

@@ -30,9 +30,10 @@ func (x *ExtensionChat) waitingQuestionToken() string {
 	return m.Tool.ApprovalToken
 }
 
-// canAllow reports whether the host offers its Allow for a question the transcript shows waiting.
+// canAllow reports whether the host offers its Allow for a question the transcript shows waiting. A request the row
+// cut is allowed only after the user opened it whole, so no answer covers a part the user could not see.
 func (x *ExtensionChat) canAllow() bool {
-	return x.spec.Allow != nil && x.waitingQuestionToken() != ""
+	return x.spec.Allow != nil && x.waitingQuestionToken() != "" && !x.requestNeedsReading()
 }
 
 // allowQuestion presents token, captured when the control that allows was drawn, to the host's Allow, which checks it

@@ -125,6 +125,18 @@ func (e *ConfigEditor) store(serverID string, fields map[string]json.RawMessage)
 	return nil
 }
 
+// requireEntry refuses when the server's entry is gone or is no longer expected, the entry a question showed.
+func (e *ConfigEditor) requireEntry(serverID string, expected json.RawMessage) error {
+	current, ok := e.doc.entries[serverID]
+	if !ok {
+		return fmt.Errorf("%w: %q", ErrUnknownServer, serverID)
+	}
+	if !sameEntry(current, expected) {
+		return ErrPlanChanged
+	}
+	return nil
+}
+
 // putServer stores a whole server entry, as an import does.
 func (e *ConfigEditor) putServer(serverID string, entry json.RawMessage) {
 	e.doc.entries[serverID] = entry

@@ -451,8 +451,9 @@ Settled in PR 3:
 - **Turn references are opaque host ids** (`t1`, `t2`), each bound to that identity and the tool definition's hash.
   A call is refused when any part changed, including after the server's `tools/list_changed`, which retires its
   catalog; a grant is bound to the definition hash, so a changed tool asks again.
-- **Only a turn the user typed is interactive.** A turn any other path starts (an extension's prompt, a regenerate, a
-  retry) calls as that chat's background run: no question, no lasting answer, refused without a background grant.
+- **Only user-initiated turns (typed, or the built-in chat page's Ask Again/Retry) are interactive.** A turn any other
+  path starts (an extension's prompt, or a regenerate or retry an extension asks for) calls as that chat's background
+  run: no question, no lasting answer, refused without a background grant.
 - **One payload, checked for the user's sake.** Arguments are parsed once, refused when an object repeats a key or
   they nest too deep, and encoded again: the approval row shows exactly what the server receives. A best-effort
   pre-check against the tool's schema runs only on schemas inside a safe subset (no references or identifiers, no
@@ -461,3 +462,30 @@ Settled in PR 3:
 - **Handles bind the server's own text.** A turn's handle carries the hash of the unredacted definition; the redacted
   copy is only for the model. A server that cannot send `tools/list_changed` (HTTP, or one that does not announce it)
   is listed again before each question, and a changed definition refuses the handle and drops the grants bound to it.
+
+Settled in PR 4:
+
+- **The chat manages servers with fixed host tools**, as it calls them: `list_mcp_servers`, `add_mcp_server`,
+  `edit_mcp_server` and `change_mcp_server` (enable, disable, remove). Code-mode `toolServers` operations wait for a
+  measured need.
+- **An AI add or edit is an import preview.** The host computes the plan of the proposal and holds it under a token;
+  the chat's question shows that plan, and Allow is the Save of that held preview, the same save as the palette's. It
+  marks the id pending before mcp.json changes, so an AI write is never accepted on first sight, and it approves only
+  the plan the question showed. An edit names the entry it replaces; a save after that entry changed is refused.
+- **Enable is bound to the plan its question showed**; disable and remove ask with the server's host data.
+- **Credential values never pass through the model.** A literal credential in a proposal is refused; the AI writes
+  `${secret:<slot>}` or `${env:NAME}`, and the result tells the user to set the value in MCP Servers, whose masked
+  prompt is the server's next step.
+- **Only user-initiated turns can propose** (typed, or the built-in chat page's Ask Again/Retry). Any other turn fails
+  before a preview is held or a question is asked.
+- **Questions show the whole plan.** Each argument is quoted on its own with hidden characters written out; change
+  questions and the server list never show env or header values, and the list leaves URL queries out. The chat row
+  shows a request whole, wrapped to its width, or, when it is too long for the row, offers Allow only after Show Full
+  Request opened it.
+- **AI proposals carry no credential at all**: credential-looking arguments, a sensitive header that mixes a literal
+  with a placeholder (only `Authorization: <scheme> ${secret:…}` may), token-like values, query keys that name a
+  credential and any placeholder in the query (the plan never substitutes there) are refused. Argument masking and
+  these checks share one list of credential words.
+- **Changes and saves are bound to what was shown.** Enable, disable and remove compare the entry their question
+  showed inside the config transaction; a held preview's 128-bit token saves once, and only the preview whose
+  fingerprint the question showed. Remove runs under the approval lock.

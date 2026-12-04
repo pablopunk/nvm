@@ -19,16 +19,17 @@ func (p *App) chatToolset() chat.Toolset {
 		return chat.Toolset{}
 	}
 	set, err := tools.Standard(tools.Deps{
-		Home:         home,
-		FS:           p.ports.FS,
-		Shell:        p.ports.Shell,
-		Clipboard:    p.ports.Clipboard,
-		Host:         p.chatHostOperations(),
-		Selection:    p.aiSelection(),
-		Screen:       p.aiScreen(),
-		ToolServers:  p.chatToolServers(),
-		Canonicalize: filepath.EvalSymlinks,
-		Extra:        p.conversationProgramTools(),
+		Home:              home,
+		FS:                p.ports.FS,
+		Shell:             p.ports.Shell,
+		Clipboard:         p.ports.Clipboard,
+		Host:              p.chatHostOperations(),
+		Selection:         p.aiSelection(),
+		Screen:            p.aiScreen(),
+		ToolServers:       p.chatToolServers(),
+		ToolServerManager: p.chatToolServerManager(),
+		Canonicalize:      filepath.EvalSymlinks,
+		Extra:             p.conversationProgramTools(),
 	})
 	if err != nil {
 		log.Println("chat tools: could not register them:", err)
@@ -47,6 +48,15 @@ func (p *App) chatToolServers() tools.ToolServerHost {
 		return host
 	}
 	return nil
+}
+
+// chatToolServerManager is the MCP servers host the chat's management tools reach, or nil where the chat's MCP tools
+// are unavailable.
+func (p *App) chatToolServerManager() tools.ToolServerManager {
+	if p.chatToolServers() == nil {
+		return nil
+	}
+	return p.toolServerHost()
 }
 
 // chatHostOperations answers the conversation tools' host operations through the same extension services, app index and
