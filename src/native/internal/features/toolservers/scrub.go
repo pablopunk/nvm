@@ -11,8 +11,9 @@ import (
 // redactedMark replaces a credential value found in server output.
 const redactedMark = "[redacted]"
 
-// minScrubbedLength skips values too short to scrub without mangling ordinary words.
-const minScrubbedLength = 4
+// minScrubbedLength is the shortest form scrubbed: every non-empty bound secret is, accepting that a very short one
+// also masks unrelated text that contains it.
+const minScrubbedLength = 1
 
 // scrubText removes every form of every credential a generation lends (see secretForms) from text a server produced:
 // errors, tool names, titles, descriptions and hints. A server may echo what it was given; its output must not carry it

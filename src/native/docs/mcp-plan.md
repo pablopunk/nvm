@@ -146,9 +146,15 @@ approved identity.
   same-path replacement of the executable or a new endpoint therefore shows "Changed since approval" until the user
   approves it, whatever else the edit changed.
 - Under the approval lock, an import marks the ids it is about to write as pending its explicit approval (with the
-  preview's fingerprint) before it writes `mcp.json`, and removing a server keeps a tombstone of its identity. No
-  refresh accepts a pending or tombstoned id on first sight; re-adding the same program is accepted, another needs
-  approval.
+  preview's fingerprint, keeping a tombstone's identity) and syncs that record to disk before it writes `mcp.json`; if
+  the record cannot be made durable, nothing is written and the earlier records come back. Removing a server keeps a
+  tombstone of its identity. No refresh accepts a pending or tombstoned id on first sight; re-adding the same program
+  is accepted, another needs approval.
+- First sight needs an intact ledger. A marker beside the ledger tells a true first run (no ledger, no marker: first
+  sight on) from a ledger the store quarantined as corrupt or one deleted while its marker stays: then the ledger is
+  in recovery, first sight is off, and every id in `mcp.json` needs the user's explicit approval until each has one.
+- Extension file operations (`desktop.files` write, move, trash) refuse `mcp.json` and the ledger's folder, after
+  resolving symbolic links and, where the file system ignores it, case.
 
 An unversioned package-manager command (`npx -y pkg`, `uvx pkg`, `bunx pkg`, `pipx run pkg`) runs whatever the
 registry serves later. The fingerprint binds the package manager, not the package. It is a **standing grant**: the
@@ -374,6 +380,10 @@ sampling, and Nevermind as an MCP server are later plans.
   environment included, and is checked again with its running executable right after the start. A file swapped in
   and back between those two checks is accepted: whoever can rewrite the user's own executables already controls the
   account. The owner decided that credential-bearing stdio servers must work on every platform.
+- **The ledger and its marker deleted together by a process running as the user.** That looks like a true first run,
+  so the servers in `mcp.json` are accepted on first sight. Such a process can already rewrite the user's own
+  programs; the same holds for an extension the user granted shell or process capabilities, which the file-operation
+  refusal does not cover.
 - **A request admitted just before retirement.** A request admitted in the instant before its server is retired may
   still reach the transport; it carries the credential only to that server's own approved URL, so nothing leaks.
 

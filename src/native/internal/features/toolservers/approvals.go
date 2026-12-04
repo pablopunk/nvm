@@ -61,6 +61,9 @@ func ApproveLaunch(ledger Ledger, plan LaunchPlan, source ApprovalSource) {
 func RecordHandEdit(ledger Ledger, plan LaunchPlan) bool {
 	approval, ok := ledger.LaunchApproval(plan.ServerID)
 	if !ok {
+		if !ledger.FirstSightAllowed() {
+			return false
+		}
 		ApproveLaunch(ledger, plan, ApprovedByHandEdit)
 		return true
 	}
@@ -75,16 +78,58 @@ func RecordHandEdit(ledger Ledger, plan LaunchPlan) bool {
 }
 
 // markImportPending records the ids an import is about to write as pending its explicit approval, with the plan the
-// preview showed, before mcp.json holds them, so no refresh accepts them on first sight. It runs under the approval
-// lock.
-func markImportPending(ledger Ledger, preview ImportPreview) {
+// preview showed, and makes that durable before mcp.json holds them, so no refresh accepts them on first sight, not even
+// after a crash. A tombstone keeps its earlier identity. It returns the records it replaced, for restorePending. It runs
+// under the approval lock.
+func markImportPending(ledger Ledger, preview ImportPreview) (map[string]*LaunchApproval, error) {
+	previous := map[string]*LaunchApproval{}
 	for _, server := range preview.Servers {
-		pending := LaunchApproval{ServerID: server.ID, Pending: true, Source: ApprovedByImport}
+		pending := LaunchApproval{ServerID: server.ID, Source: ApprovedByImport}
+		if earlier, ok := ledger.LaunchApproval(server.ID); ok {
+			kept := earlier
+			previous[server.ID] = &kept
+			pending.Identity = earlier.Identity
+		} else {
+			previous[server.ID] = nil
+		}
+		pending.Pending = true
 		if server.Plan != nil {
 			pending.Fingerprint = server.Plan.Fingerprint()
 		}
 		ledger.SetLaunchApproval(pending)
 	}
+	if err := ledger.Persist(); err != nil {
+		restorePending(ledger, previous)
+		return nil, err
+	}
+	return previous, nil
+}
+
+// restorePending puts back the records an import marked pending, when it stopped before writing mcp.json.
+func restorePending(ledger Ledger, previous map[string]*LaunchApproval) {
+	for serverID, earlier := range previous {
+		if earlier == nil {
+			ledger.RemoveLaunchApproval(serverID)
+		} else {
+			ledger.SetLaunchApproval(*earlier)
+		}
+	}
+	_ = ledger.Persist()
+}
+
+// endRecoveryWhenApproved ends the ledger's recovery once every server of mcp.json has an approved identity again,
+// which in recovery only the user's explicit approvals give.
+func endRecoveryWhenApproved(ledger Ledger, config Config) {
+	if ledger.FirstSightAllowed() {
+		return
+	}
+	for _, server := range config.Servers {
+		approval, ok := ledger.LaunchApproval(server.ID)
+		if !ok || approval.Pending || approval.Identity == "" || approval.Removed {
+			return
+		}
+	}
+	ledger.EndRecovery()
 }
 
 func checkLaunchApproval(ledger Ledger, plan LaunchPlan) error {

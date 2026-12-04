@@ -18,8 +18,8 @@ var ErrImportStale = errors.New("the import preview is out of date")
 // each launch plan that is still the one the preview showed is approved, with the moved secrets its plan uses bound.
 // A failure at any step leaves a state that saving the same preview again completes.
 func (h *Host) SaveImport(ctx context.Context, preview ImportPreview) error {
-	h.mu.Lock()
-	defer h.mu.Unlock()
+	h.importMu.Lock()
+	defer h.importMu.Unlock()
 	journal := h.importJournal(preview.nonce)
 	if !journal.Committed {
 		if err := h.validateImport(preview); err != nil {
@@ -31,8 +31,12 @@ func (h *Host) SaveImport(ctx context.Context, preview ImportPreview) error {
 		if err := h.recordExpectedDestinations(preview, journal); err != nil {
 			return err
 		}
-		markImportPending(h.deps.Ledger, preview)
+		previous, err := markImportPending(h.deps.Ledger, preview)
+		if err != nil {
+			return fmt.Errorf("the import could not record its servers durably, so nothing was written: %w", err)
+		}
 		if err := h.deps.File.Update(func(editor *ConfigEditor) error { return writeImportedServers(editor, preview) }); err != nil {
+			restorePending(h.deps.Ledger, previous)
 			return err
 		}
 		journal.Committed = true

@@ -2,6 +2,7 @@ package toolservers
 
 import (
 	"github.com/pablopunk/nvm/native/internal/logx"
+	"github.com/pablopunk/nvm/native/internal/platform"
 	"github.com/pablopunk/nvm/native/internal/store"
 )
 
@@ -15,6 +16,8 @@ type LedgerDocument struct {
 	Bindings  map[string][]CredentialBinding `json:"bindings,omitempty"`
 	Grants    map[string][]Grant             `json:"grants,omitempty"`
 	Journals  map[string]ImportJournal       `json:"journals,omitempty"`
+	// Recovering is set while the ledger recovers from being corrupt or deleted: no id is accepted on first sight.
+	Recovering bool `json:"recovering,omitempty"`
 }
 
 // StoreLedger is the durable Ledger of the app, one store document. Reads see the document as loaded; a write the
@@ -22,11 +25,15 @@ type LedgerDocument struct {
 // approval that was not kept.
 type StoreLedger struct {
 	doc *store.Collection[LedgerDocument]
+	// unwritable is set when the document opened read-only: no first sight, since nothing it accepted would be kept.
+	unwritable bool
 }
 
-// OpenStoreLedger registers the ledger document in st.
-func OpenStoreLedger(st *store.Store) *StoreLedger {
-	return &StoreLedger{doc: store.Doc(st, LedgerDocumentName, 1, func() LedgerDocument { return LedgerDocument{} })}
+// OpenStoreLedger registers the ledger document in st and decides whether first sight is allowed (see openLedgerState).
+func OpenStoreLedger(st *store.Store, files platform.FS) *StoreLedger {
+	ledger := &StoreLedger{doc: store.Doc(st, LedgerDocumentName, 1, func() LedgerDocument { return LedgerDocument{} })}
+	ledger.openLedgerState(files)
+	return ledger
 }
 
 func (l *StoreLedger) read() LedgerDocument {
@@ -102,4 +109,21 @@ func (l *StoreLedger) ForgetServer(serverID string) {
 		delete(d.Bindings, serverID)
 		delete(d.Grants, serverID)
 	})
+}
+
+func (l *StoreLedger) RemoveLaunchApproval(serverID string) {
+	l.write(func(d *LedgerDocument) { delete(d.Approvals, serverID) })
+}
+
+// Persist saves the document now: written to a synced temporary file and renamed over the old one.
+func (l *StoreLedger) Persist() error {
+	return l.doc.Save()
+}
+
+func (l *StoreLedger) FirstSightAllowed() bool {
+	return !l.unwritable && !l.read().Recovering
+}
+
+func (l *StoreLedger) EndRecovery() {
+	l.write(func(d *LedgerDocument) { d.Recovering = false })
 }

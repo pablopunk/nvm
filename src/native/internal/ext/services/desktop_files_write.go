@@ -51,6 +51,9 @@ func (h *Handler) writeContent(ctx context.Context, rawPath string, data []byte,
 		return api.FileRef{}, unavailable("files are not available in this build")
 	}
 	path := filepath.Clean(rawPath)
+	if err := h.refuseHostOwnedPath(path); err != nil {
+		return api.FileRef{}, err
+	}
 	if err := h.checkWritableTarget(path, overwrite); err != nil {
 		return api.FileRef{}, err
 	}

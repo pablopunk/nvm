@@ -7,7 +7,7 @@ import (
 
 // Teardown bounds. A session's end includes stopping its process group (terminate, then kill), so it is bounded but
 // not instant; quit waits for every teardown still running, up to quitWait.
-const (
+var (
 	sessionEndWait = 10 * time.Second
 	quitWait       = 15 * time.Second
 )

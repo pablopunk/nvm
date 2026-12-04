@@ -10,6 +10,7 @@ import (
 	"path/filepath"
 	"sort"
 	"strings"
+	"time"
 
 	"github.com/pablopunk/nvm/native/internal/platform"
 )
@@ -50,6 +51,8 @@ type LaunchPlan struct {
 	Headers       map[string]string          `json:"headers,omitempty"`
 	Credentials   []CredentialSlot           `json:"credentials,omitempty"`
 	StandingGrant bool                       `json:"standingGrant,omitempty"`
+	// Timeout is the call timeout, so the plan an import preview showed names it too.
+	Timeout time.Duration `json:"timeout,omitempty"`
 }
 
 // Fingerprint is a hash of the whole plan. Any change of program identity, argv, folder, literal env, target, header
@@ -74,7 +77,7 @@ func BuildLaunchPlan(ctx context.Context, programs platform.LocalPrograms, serve
 	if server.Unavailable != "" {
 		return LaunchPlan{}, fmt.Errorf("%w: %s", ErrServerUnavailable, server.Unavailable)
 	}
-	plan := LaunchPlan{ServerID: server.ID, Transport: server.Transport}
+	plan := LaunchPlan{ServerID: server.ID, Transport: server.Transport, Timeout: server.Timeout}
 	var err error
 	switch server.Transport {
 	case TransportStdio:

@@ -15,13 +15,20 @@ var credentialFlagWords = []string{"key", "token", "secret", "password", "passwd
 const minTokenLikeLength = 20
 
 // MaskedArgs is argv as the host shows it to an extension: the value of a credential flag (--api-key VALUE,
-// --token=VALUE) and any bare argument that looks like a generated token are masked; flags, paths, URLs and package
+// --token=VALUE), the value of a credential header passed with -H or --header, and any bare argument that looks like a
+// generated token are masked; flags, paths, URLs and package
 // names stay readable. The plan the host runs keeps the real argv.
 func MaskedArgs(args []string) []string {
 	masked := make([]string, len(args))
-	maskNext := false
+	maskNext, headerNext := false, false
 	for i, arg := range args {
 		switch {
+		case headerNext && !strings.HasPrefix(arg, "-"):
+			masked[i], headerNext = maskedHeader(arg), false
+		case isHeaderFlag(arg):
+			masked[i], headerNext = arg, true
+		case strings.HasPrefix(arg, "--header="):
+			masked[i] = "--header=" + maskedHeader(strings.TrimPrefix(arg, "--header="))
 		case maskNext && !strings.HasPrefix(arg, "-"):
 			masked[i], maskNext = MaskedArgMark, false
 		case strings.HasPrefix(arg, "-"):
@@ -67,4 +74,26 @@ func looksLikeToken(arg string) bool {
 		}
 	}
 	return letters && digits
+}
+
+func isHeaderFlag(arg string) bool {
+	return arg == "-H" || arg == "--header"
+}
+
+// credentialHeaderWords mark a header value that holds a credential.
+var credentialHeaderWords = []string{"authorization", "bearer", "token", "key", "secret", "cookie", "password"}
+
+// maskedHeader keeps a header's name and masks its value when the name or the value names a credential.
+func maskedHeader(header string) string {
+	name, _, hasValue := strings.Cut(header, ":")
+	lower := strings.ToLower(header)
+	for _, word := range credentialHeaderWords {
+		if strings.Contains(lower, word) {
+			if hasValue {
+				return strings.TrimSpace(name) + ": " + MaskedArgMark
+			}
+			return MaskedArgMark
+		}
+	}
+	return header
 }

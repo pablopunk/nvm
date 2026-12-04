@@ -54,6 +54,15 @@ type Ledger interface {
 	SetGrants(serverID string, grants []Grant)
 	ImportJournal(nonce string) (ImportJournal, bool)
 	SetImportJournal(journal ImportJournal)
+	// RemoveLaunchApproval drops the approval record of a server, as an import that failed before writing does for an id
+	// it had marked pending and that had no record before.
+	RemoveLaunchApproval(serverID string)
+	// Persist writes every change durably now (synced to disk). An import calls it before it replaces mcp.json.
+	Persist() error
+	// FirstSightAllowed reports whether a server id with no record may be accepted on first sight. It is false while
+	// the ledger recovers from being corrupt or deleted (see StoreLedger), until EndRecovery.
+	FirstSightAllowed() bool
+	EndRecovery()
 	// ForgetServer drops the bindings and grants of a removed server and leaves a tombstone of its approval (see
 	// LaunchApproval.Removed), so the id is never accepted on first sight again.
 	ForgetServer(serverID string)
@@ -77,6 +86,9 @@ type MemoryLedger struct {
 	bindings  map[string][]CredentialBinding
 	grants    map[string][]Grant
 	journals  map[string]ImportJournal
+	// recovering and persistErr let tests put the ledger in recovery and make Persist fail.
+	recovering bool
+	persistErr error
 }
 
 // NewMemoryLedger returns an empty ledger.
@@ -152,4 +164,28 @@ func (l *MemoryLedger) ForgetServer(serverID string) {
 // tombstone is what is kept of a removed server's approval: the identity it had, accepting nothing.
 func tombstone(approval LaunchApproval) LaunchApproval {
 	return LaunchApproval{ServerID: approval.ServerID, Identity: approval.Identity, Removed: true}
+}
+
+func (l *MemoryLedger) RemoveLaunchApproval(serverID string) {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	delete(l.approvals, serverID)
+}
+
+func (l *MemoryLedger) Persist() error {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	return l.persistErr
+}
+
+func (l *MemoryLedger) FirstSightAllowed() bool {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	return !l.recovering
+}
+
+func (l *MemoryLedger) EndRecovery() {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	l.recovering = false
 }

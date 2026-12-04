@@ -21,12 +21,22 @@ type toolServerRuntime struct {
 	host atomic.Pointer[toolservers.Host]
 }
 
+// toolServerOwnedPaths are mcp.json and the folder of the MCP servers' records. Extension file operations may not change
+// them: mcp.json is changed through MCP Servers, and the records decide what may run.
+func toolServerOwnedPaths() []string {
+	return []string{filepath.Join(sharedDir(), toolservers.ConfigFileName), toolServerStoreDir()}
+}
+
+func toolServerStoreDir() string {
+	return filepath.Join(dataDir(), "tool-servers")
+}
+
 // toolServerHost returns the MCP servers host: mcp.json in the shared folder, its records in the machine-local store,
 // programs and remote servers through the tool server ports. It is nil when its store cannot open; the "MCP Servers"
 // built-in then reports the service unavailable. Quitting retires every running server.
 func (p *App) toolServerHost() *toolservers.Host {
 	p.toolServers.once.Do(func() {
-		st, err := store.Open(p.ports.FS, p.ports.Clock, filepath.Join(dataDir(), "tool-servers"))
+		st, err := store.Open(p.ports.FS, p.ports.Clock, toolServerStoreDir())
 		if err != nil {
 			log.Println("tool servers: store unavailable:", err)
 			return
@@ -34,7 +44,7 @@ func (p *App) toolServerHost() *toolservers.Host {
 		host := toolservers.NewHost(toolservers.HostDeps{
 			File:     toolservers.OpenConfigFile(p.ports.FS, filepath.Join(sharedDir(), toolservers.ConfigFileName)),
 			Programs: p.ports.LocalPrograms, HTTP: p.ports.ToolServerHTTP, Keychain: p.ports.Keychain,
-			Ledger: toolservers.OpenStoreLedger(st), Clock: p.ports.Clock,
+			Ledger: toolservers.OpenStoreLedger(st, p.ports.FS), Clock: p.ports.Clock,
 		})
 		mygo.App.OnQuit(func() {
 			host.RetireAll()

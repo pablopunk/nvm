@@ -4,6 +4,7 @@ import (
 	"context"
 	"strings"
 	"sync"
+	"time"
 
 	"github.com/pablopunk/nvm/native/internal/platform"
 	"github.com/pablopunk/nvm/native/internal/safego"
@@ -30,7 +31,9 @@ type Host struct {
 
 	// approvalMu orders every write of launch approvals: explicit approvals, import saves and hand-edit acceptance.
 	// It is taken before mu, never after.
-	approvalMu   sync.Mutex
+	approvalMu sync.Mutex
+	// importMu serializes import saves, which do file and keychain work and so never hold mu.
+	importMu     sync.Mutex
 	mu           sync.Mutex
 	shuttingDown bool
 	generations  map[string]*generation
@@ -143,6 +146,7 @@ func (h *Host) Retire(serverID string) {
 // request, then retires every generation, refuses every later start, and returns once every teardown still running
 // (its own, an idle sweep's, a retired startup's) has stopped its process.
 func (h *Host) RetireAll() {
+	deadline := time.Now().Add(quitWait)
 	h.mu.Lock()
 	h.shuttingDown = true
 	teardowns := make([]func(), 0, len(h.generations))
@@ -153,7 +157,7 @@ func (h *Host) RetireAll() {
 	for _, teardown := range teardowns {
 		safego.Go("toolservers.quit-teardown", func(context.Context) { teardown() })
 	}
-	h.teardowns.wait(quitWait)
+	h.teardowns.wait(time.Until(deadline))
 }
 
 // RotateCredential publishes a new value for a credential and retires the running generation in one transition, so

@@ -32,6 +32,11 @@ func (h *Handler) moveFile(ctx context.Context, raw json.RawMessage) (api.FileRe
 		return api.FileRef{}, unavailable("files cannot be moved in this build")
 	}
 	from, to := filepath.Clean(args.From), filepath.Clean(args.To)
+	for _, path := range []string{from, to} {
+		if err := h.refuseHostOwnedPath(path); err != nil {
+			return api.FileRef{}, err
+		}
+	}
 	if err := h.checkMoveTarget(to); err != nil {
 		return api.FileRef{}, err
 	}
@@ -91,11 +96,17 @@ func (h *Handler) trashFile(ctx context.Context, raw json.RawMessage) error {
 	if !filepath.IsAbs(args.Path) {
 		return invalid("a file path must be absolute")
 	}
-	trash, ok := h.deps.Shell.(platform.GuardedTrash)
-	if !ok || h.deps.Files == nil {
+	if h.deps.Files == nil {
 		return unavailable("files cannot be moved to the Trash safely in this build")
 	}
 	path := filepath.Clean(args.Path)
+	if err := h.refuseHostOwnedPath(path); err != nil {
+		return err
+	}
+	trash, ok := h.deps.Shell.(platform.GuardedTrash)
+	if !ok {
+		return unavailable("files cannot be moved to the Trash safely in this build")
+	}
 	asked, err := h.identityToTrash(path, args.Expect)
 	if err != nil {
 		return err

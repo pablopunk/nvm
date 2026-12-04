@@ -169,3 +169,23 @@ func TestMaskedArgsHideCredentialValuesAndKeepTheRest(t *testing.T) {
 		t.Fatalf("masked = %q; want %q", got, want)
 	}
 }
+
+func TestMaskedArgsHideCredentialHeaders(t *testing.T) {
+	args := []string{"-H", "Authorization: Bearer abc", "--header", "X-Api-Key: k", "--header=Accept: json", "--header=X-Token: t"}
+	got := strings.Join(MaskedArgs(args), " | ")
+	want := "-H | Authorization: •••• | --header | X-Api-Key: •••• | --header=Accept: json | --header=X-Token: ••••"
+	if got != want {
+		t.Fatalf("masked = %q; want %q", got, want)
+	}
+}
+
+// TestShortSecretsAreScrubbedToo: a bound secret of any non-empty length is scrubbed, accepting over-scrubbing.
+func TestShortSecretsAreScrubbedToo(t *testing.T) {
+	forms := secretForms([]string{"q7"})
+	if scrubbed := scrubText("token q7 echoed", forms); strings.Contains(scrubbed, "q7") {
+		t.Fatalf("scrubbed = %q; want the short secret gone", scrubbed)
+	}
+	if forms := secretForms([]string{""}); len(forms) != 0 {
+		t.Fatalf("forms of an empty secret = %v; want none", forms)
+	}
+}

@@ -23,4 +23,5 @@ func (h *Host) RecordHandEdits(ctx context.Context) {
 		}
 		RecordHandEdit(h.deps.Ledger, plan)
 	}
+	endRecoveryWhenApproved(h.deps.Ledger, config)
 }
