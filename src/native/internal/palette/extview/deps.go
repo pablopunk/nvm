@@ -164,7 +164,9 @@ type ChatPages interface {
 	Start(kind, prompt, extension string, typedByUser bool) (chatID string, err error)
 	// Send sends a message. typedByUser is true only for the text the human typed into the built-in chat composer.
 	Send(chatID, text string, images []chat.Image, typedByUser bool) error
-	Regenerate(chatID string) error
+	// Regenerate and Retry take byUser: true only when the user chose them in the built-in chat page, whose turn is the
+	// user's; anything an extension or a follow-up asks for is background.
+	Regenerate(chatID string, byUser bool) error
 	Refuse(chatID, callID string) error
 	PendingApproval(chatID string) (chat.Approval, bool)
 	// Answering reports whether a turn of the chat still runs, also where its transcript shows nothing running yet.
@@ -176,7 +178,7 @@ type ChatPages interface {
 	// Retry leaves the chat alone and starts a new one from the request the answer at index replied to. shown is the
 	// transcript the user chose from; the store refuses it when the chat has changed since. It returns the new chat's ID,
 	// which is not empty when the chat exists even though its first reply could not start, and the error says why.
-	Retry(chatID string, index int, shown []api.ChatMessage) (newChatID string, err error)
+	Retry(chatID string, index int, shown []api.ChatMessage, byUser bool) (newChatID string, err error)
 }
 
 // userActionInvoker is the runner of an action the user chose: InvokeUserAction, or Invoke without one.

@@ -13,7 +13,7 @@ const chatChangedMessage = "Chat changed. Choose the message again."
 // a replacement or a dismissal makes the row refuse. The store checks the same transcript against the chat it keeps.
 // The original chat is never changed; the store starts a new chat from the chosen answer's request, and the palette
 // shows that chat once it exists.
-func (s *Session) retryMessage(title, chatID string, index int) search.Action {
+func (s *Session) retryMessage(title, chatID string, index int, byUser bool) search.Action {
 	displayed, revision := s.view.Chat, s.chatRevision
 	var snapshot []api.ChatMessage
 	if displayed != nil {
@@ -29,7 +29,7 @@ func (s *Session) retryMessage(title, chatID string, index int) search.Action {
 			h.Refresh()
 			return
 		}
-		newChat, err := s.deps.Chats.Retry(chatID, index, snapshot)
+		newChat, err := s.deps.Chats.Retry(chatID, index, snapshot, byUser)
 		if err != nil {
 			h.Toast(err.Error())
 		}

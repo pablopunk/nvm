@@ -7,32 +7,36 @@ import (
 )
 
 // localReferenceProblem is why the local $ref graph of a schema cannot be validated safely, or "": a reference that is
-// not a JSON pointer into the schema (an anchor, a dynamic or recursive reference), a pointer to nothing, or a cycle
-// of references. Remote references are refused before this, and the validator never loads one.
+// not a JSON pointer into the schema (an anchor, a dynamic or recursive reference), a pointer to nothing, or a cycle of
+// references that never steps into the instance, such as {"$ref":"#"}, which a validator would follow forever. A cycle
+// that passes through a keyword applying to a part of the instance (properties, items and the like), such as a tree
+// whose children refer back to the root, is valid recursion: it ends with the instance, whose depth validation bounds.
+// Remote references are refused before this, and the validator never loads one.
 func localReferenceProblem(root any) string {
-	walker := referenceWalker{root: root, state: map[string]referenceState{}}
-	if !walker.visit(root) {
+	walker := referenceWalker{root: root, onPath: map[string]int{}, done: map[string]bool{}}
+	if !walker.visit(root, 0) {
 		return walker.problem
 	}
 	return ""
 }
 
-type referenceState int
+// instanceKeywords are the keywords whose subschemas apply to a part of the instance, one level down.
+var instanceKeywords = map[string]bool{
+	"properties": true, "patternProperties": true, "additionalProperties": true, "unevaluatedProperties": true,
+	"propertyNames": true, "items": true, "prefixItems": true, "additionalItems": true, "unevaluatedItems": true,
+	"contains": true,
+}
 
-const (
-	referenceVisiting referenceState = iota + 1
-	referenceDone
-)
-
-// referenceWalker follows every local $ref depth first, coloring each pointer: a pointer met again while it is still
-// being visited closes a cycle.
+// referenceWalker follows every local $ref depth first. level counts the instance keywords on the way down; a pointer met
+// again at the level it is still being followed on closes a cycle that never steps into the instance.
 type referenceWalker struct {
 	root    any
-	state   map[string]referenceState
+	onPath  map[string]int
+	done    map[string]bool
 	problem string
 }
 
-func (w *referenceWalker) visit(value any) bool {
+func (w *referenceWalker) visit(value any, level int) bool {
 	switch typed := value.(type) {
 	case map[string]any:
 		for key, child := range typed {
@@ -41,18 +45,22 @@ func (w *referenceWalker) visit(value any) bool {
 				return false
 			}
 			if reference, ok := child.(string); ok && key == "$ref" {
-				if !w.follow(reference) {
+				if !w.follow(reference, level) {
 					return false
 				}
 				continue
 			}
-			if !w.visit(child) {
+			childLevel := level
+			if instanceKeywords[key] {
+				childLevel++
+			}
+			if !w.visit(child, childLevel) {
 				return false
 			}
 		}
 	case []any:
 		for _, child := range typed {
-			if !w.visit(child) {
+			if !w.visit(child, level) {
 				return false
 			}
 		}
@@ -60,24 +68,28 @@ func (w *referenceWalker) visit(value any) bool {
 	return true
 }
 
-func (w *referenceWalker) follow(reference string) bool {
-	switch w.state[reference] {
-	case referenceDone:
+func (w *referenceWalker) follow(reference string, level int) bool {
+	if w.done[reference] {
 		return true
-	case referenceVisiting:
-		w.problem = "the input schema refers to itself in a cycle"
-		return false
+	}
+	if followedAt, onPath := w.onPath[reference]; onPath {
+		if followedAt == level {
+			w.problem = "the input schema refers to itself in a cycle"
+			return false
+		}
+		return true
 	}
 	target, ok := resolveLocalPointer(w.root, reference)
 	if !ok {
 		w.problem = "the input schema has a reference it cannot resolve"
 		return false
 	}
-	w.state[reference] = referenceVisiting
-	if !w.visit(target) {
+	w.onPath[reference] = level
+	if !w.visit(target, level) {
 		return false
 	}
-	w.state[reference] = referenceDone
+	delete(w.onPath, reference)
+	w.done[reference] = true
 	return true
 }
 

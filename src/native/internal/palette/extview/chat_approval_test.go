@@ -140,9 +140,9 @@ func TestExtensionsCannotAllowAToolCall(t *testing.T) {
 		chats := &approvalChats{pending: chat.Approval{ChatID: "c1", Turn: 1, CallID: "d1", Token: "q1"}, waiting: true}
 		s := NewSession(Deps{Chats: chats, Invoke: func(string, api.Invocation, func(api.Result, *api.Failure)) {}}, extension, chatFixtureView())
 		host := &fakeHost{}
-		s.chatOperation(api.Action{Kind: api.ActionChat, Op: api.ChatAllow, Chat: &api.ChatAction{ChatID: "c1", CallID: "d1"}}, "Allow").Run(host)
-		s.chatOperation(api.Action{Kind: api.ActionChat, Op: api.ChatContinue, Chat: &api.ChatAction{ChatID: "c1"}}, "Continue").Run(host)
-		s.chatOperation(api.Action{Kind: api.ActionChat, Op: api.ChatRefuse, Chat: &api.ChatAction{ChatID: "c1", CallID: "d1"}}, "Refuse").Run(host)
+		s.chatOperation(api.Action{Kind: api.ActionChat, Op: api.ChatAllow, Chat: &api.ChatAction{ChatID: "c1", CallID: "d1"}}, "Allow", false).Run(host)
+		s.chatOperation(api.Action{Kind: api.ActionChat, Op: api.ChatContinue, Chat: &api.ChatAction{ChatID: "c1"}}, "Continue", false).Run(host)
+		s.chatOperation(api.Action{Kind: api.ActionChat, Op: api.ChatRefuse, Chat: &api.ChatAction{ChatID: "c1", CallID: "d1"}}, "Refuse", false).Run(host)
 		if len(chats.approved) != 0 || len(chats.sent) != 0 {
 			t.Fatalf("%s: approved %+v and sent %q; want neither", extension, chats.approved, chats.sent)
 		}

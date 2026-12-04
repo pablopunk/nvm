@@ -100,7 +100,7 @@ func TestRetryIsRefusedForABuilderChat(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := (extensionChatPages{p: p}).Retry(builder.ID, 1, nil); !errors.Is(err, chat.ErrBuilderFork) {
+	if _, err := (extensionChatPages{p: p}).Retry(builder.ID, 1, nil, true); !errors.Is(err, chat.ErrBuilderFork) {
 		t.Fatalf("retry of a builder chat = %v, want it refused", err)
 	}
 }

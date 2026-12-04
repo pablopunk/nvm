@@ -95,16 +95,17 @@ func TestAToolListChangeRetiresTheCatalogAndDropsTheOldDefinitionsGrant(t *testi
 }
 
 // TestSchemasWithReferenceCyclesOrUnresolvableReferencesAreUnavailable: the local $ref graph is checked before any
-// validation, and a remote reference stays refused.
+// validation; a cycle that never steps into the instance, an unresolvable or dynamic reference, and a remote one are
+// refused.
 func TestSchemasWithReferenceCyclesOrUnresolvableReferencesAreUnavailable(t *testing.T) {
 	cases := map[string]string{
 		`{"$ref":"#"}`: "cycle",
 		`{"$defs":{"a":{"$ref":"#/$defs/b"},"b":{"$ref":"#/$defs/a"}},"$ref":"#/$defs/a"}`: "cycle",
-		`{"type":"object","properties":{"child":{"$ref":"#"}}}`:                            "cycle",
-		`{"$ref":"#/$defs/missing"}`:                                                       "cannot resolve",
-		`{"$ref":"#anchor"}`:                                                               "cannot resolve",
-		`{"$dynamicRef":"#meta"}`:                                                          "dynamic",
-		`{"$ref":"https://example.com/schema.json"}`:                                       "another document",
+		`{"$defs":{"a":{"allOf":[{"$ref":"#/$defs/a"}]}},"$ref":"#/$defs/a"}`:              "cycle",
+		`{"$ref":"#/$defs/missing"}`:                 "cannot resolve",
+		`{"$ref":"#anchor"}`:                         "cannot resolve",
+		`{"$dynamicRef":"#meta"}`:                    "dynamic",
+		`{"$ref":"https://example.com/schema.json"}`: "another document",
 	}
 	for schema, want := range cases {
 		if reason := inputSchemaUnavailableReason(json.RawMessage(schema)); !strings.Contains(reason, want) {
@@ -120,6 +121,34 @@ func TestSchemasWithReferenceCyclesOrUnresolvableReferencesAreUnavailable(t *tes
 	}
 	if err := validateArguments(ToolDefinition{InputSchema: json.RawMessage(shared)}, []byte(`{"a":"x"}`)); !errors.Is(err, ErrInvalidArguments) {
 		t.Fatalf("validation through a shared reference = %v, want ErrInvalidArguments", err)
+	}
+}
+
+// TestTreeShapedSchemasValidateNestedInstancesWithinTheDepthBound: recursion that steps into the instance, through
+// the root or a local definition, is valid; a nested instance validates, a wrong leaf is refused, and an instance deeper
+// than the bound is refused before the validator walks it.
+func TestTreeShapedSchemasValidateNestedInstancesWithinTheDepthBound(t *testing.T) {
+	trees := []string{
+		`{"type":"object","properties":{"name":{"type":"string"},"children":{"type":"array","items":{"$ref":"#"}}},"required":["name"]}`,
+		`{"$defs":{"node":{"type":"object","properties":{"name":{"type":"string"},"children":{"type":"array","items":{"$ref":"#/$defs/node"}}},"required":["name"]}},"$ref":"#/$defs/node"}`,
+	}
+	nested := `{"name":"root","children":[{"name":"a","children":[{"name":"b","children":[]}]}]}`
+	wrongLeaf := `{"name":"root","children":[{"name":"a","children":[{"children":[]}]}]}`
+	for _, schema := range trees {
+		tool := ToolDefinition{InputSchema: json.RawMessage(schema)}
+		if reason := inputSchemaUnavailableReason(tool.InputSchema); reason != "" {
+			t.Fatalf("%s is unavailable: %q", schema, reason)
+		}
+		if err := validateArguments(tool, []byte(nested)); err != nil {
+			t.Fatalf("%s: nested instance = %v", schema, err)
+		}
+		if err := validateArguments(tool, []byte(wrongLeaf)); !errors.Is(err, ErrInvalidArguments) {
+			t.Fatalf("%s: wrong leaf = %v, want ErrInvalidArguments", schema, err)
+		}
+		deep := strings.Repeat(`{"name":"n","children":[`, 40) + `{"name":"leaf"}` + strings.Repeat(`]}`, 40)
+		if err := validateArguments(tool, []byte(deep)); !errors.Is(err, ErrInvalidArguments) || !strings.Contains(err.Error(), "deeper") {
+			t.Fatalf("%s: deep instance = %v, want the depth refusal", schema, err)
+		}
 	}
 }
 

@@ -186,7 +186,7 @@ func (s *Session) actionBody(action api.Action) search.Action {
 		if action.Chat == nil || s.deps.Chats == nil {
 			break
 		}
-		return s.chatOperation(action, title)
+		return s.chatOperation(action, title, s.offersUsersOwnChatChoice())
 	case api.ActionBuilder:
 		if action.Builder == nil || s.deps.Chats == nil || !api.IsBuiltInID(s.extID) {
 			break
@@ -358,6 +358,10 @@ func (s *Session) runFollowUp(h search.Host, extID string, action api.Action, de
 			r.identity = s.installationIdentity
 		}
 		h.Push(s.confirmPage(r))
+		return
+	}
+	if action.Kind == api.ActionChat && action.Chat != nil && s.deps.Chats != nil {
+		s.chatOperation(action, action.Title, false).Run(h)
 		return
 	}
 	if action.Kind != api.ActionRun {

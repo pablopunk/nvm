@@ -162,10 +162,14 @@ func (c extensionChatPages) SetTier(chatID string, tier chat.Tier) error {
 	return c.p.chats.SetTier(chatID, tier)
 }
 
-// Regenerate drops the last reply of the chat with id and asks its last question again.
-func (c extensionChatPages) Regenerate(chatID string) error {
+// Regenerate drops the last reply of the chat with id and asks its last question again. byUser marks the user's own
+// choice in the chat page, whose turn is the user's.
+func (c extensionChatPages) Regenerate(chatID string, byUser bool) error {
 	if c.p.chats == nil {
 		return errChatsUnavailable
+	}
+	if byUser {
+		return c.p.chats.RegenerateByUser(chatID)
 	}
 	return c.p.chats.Regenerate(chatID)
 }
