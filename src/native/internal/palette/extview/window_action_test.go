@@ -85,7 +85,7 @@ func TestWindowActionConfirmationKeepsOriginalInstallation(t *testing.T) {
 	session := NewSession(deps, "acme.window", api.ListView("Window"))
 	host := &fakeHost{}
 	action := api.Action{Kind: api.ActionWindow, Op: "show", Window: &api.WindowRef{ID: "sample"}, Confirm: &api.Confirmation{}}
-	session.action(action, "window").Run(host)
+	session.action(action).Run(host)
 	if calls != 0 || host.hidden || len(host.pushed) != 1 {
 		t.Fatal("confirmation skipped")
 	}

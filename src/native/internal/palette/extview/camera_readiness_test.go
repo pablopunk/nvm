@@ -12,7 +12,7 @@ func TestCameraWaitsForDriverAndAppliesLatestConfiguration(t *testing.T) {
 	page := rig.fakePage()
 	rig.activate()
 	for _, op := range []string{"toggle-muted", "toggle-controls"} {
-		rig.session.action(api.Action{Kind: api.ActionCamera, Op: op}, "").Run(rig.host)
+		rig.session.action(api.Action{Kind: api.ActionCamera, Op: op}).Run(rig.host)
 	}
 	if len(page.Scripts()) != 0 || !rig.draw().HasText("Requesting camera…") {
 		t.Fatalf("camera must wait for its driver without losing loading feedback: scripts=%v", page.Scripts())

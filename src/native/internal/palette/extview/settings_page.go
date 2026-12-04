@@ -144,7 +144,7 @@ func (s *Session) settingAction(row api.SettingRow) search.Action {
 	if row.Action == nil {
 		return search.Action{Title: orDefault(row.ActionTitle, "Run"), Run: func(h search.Host) { h.Toast(unavailableMessage) }}
 	}
-	return s.action(*row.Action, row.ID)
+	return s.action(*row.Action)
 }
 
 func (s *Session) toggleAction(row api.SettingRow) search.Action {

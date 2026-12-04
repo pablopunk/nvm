@@ -122,10 +122,8 @@ func (p *Palette) showRows(v *View, q string, rows []search.Item, settled, pendi
 		return
 	}
 	newQuery := p.shownView != v || p.shownQuery != q
-	if !newQuery && p.presented.view == v && p.presented.query == q {
-		if !p.presentedPublicationSurvives(rows) && !p.adoptRepublishedChoice(rows) {
-			p.presented.invalid = true
-		}
+	if !newQuery && p.presented.view == v && p.presented.query == q && !p.presentedRowSurvives(rows) {
+		p.presented.invalid = true
 	}
 	before := p.chosen
 	if newQuery {
@@ -141,7 +139,7 @@ func (p *Palette) showRows(v *View, q string, rows []search.Item, settled, pendi
 		p.chosen = 0
 	}
 	p.shownView, p.shownQuery = v, q
-	if newQuery || !sameRowsAndActions(p.results, rows) && !republishesRows(p.results, rows) {
+	if newQuery || !sameRowsAndActions(p.results, rows) {
 		p.rowsVersion++
 	}
 	p.results, p.settled, p.pending = rows, settled, pending
@@ -155,37 +153,24 @@ func (p *Palette) showRows(v *View, q string, rows []search.Item, settled, pendi
 	}
 }
 
-// presentedPublicationSurvives reports whether the row last drawn chosen is still unambiguously in rows, found by the
-// publication its provider stamped. An unstamped row cannot be told from a replacement.
-func (p *Palette) presentedPublicationSurvives(rows []search.Item) bool {
-	if p.presented.publication == 0 {
+// presentedRowSurvives reports whether the row last drawn chosen is still unambiguously among rows: by its stable
+// identity when it has an ID, and otherwise by the publication its provider stamped. Enter then runs the action that
+// was drawn, whatever a later answer did to the row; a row that is gone or ambiguous is never replaced by another.
+func (p *Palette) presentedRowSurvives(rows []search.Item) bool {
+	shown := p.presented
+	if shown.id != "" {
+		return uniqueRowIndex(rows, shown.identity()) >= 0
+	}
+	if shown.publication == 0 {
 		return false
 	}
 	count := 0
 	for _, row := range rows {
-		if row.Provider == p.presented.provider && row.Source == p.presented.source && row.Publication == p.presented.publication {
+		if row.Provider == shown.provider && row.Source == shown.source && row.Publication == shown.publication {
 			count++
 		}
 	}
 	return count == 1
-}
-
-// adoptRepublishedChoice points the drawn choice at the drawn row in a provider's new answer, found by its stable
-// identity and never by position, so a reorder cannot hand Enter another row. It refuses, keeping the choice for the
-// next frame, when the row is gone or ambiguous or its actions no longer do what the drawn ones did.
-func (p *Palette) adoptRepublishedChoice(rows []search.Item) bool {
-	shown := &p.presented
-	if !shown.row || shown.invalid {
-		return false
-	}
-	i := uniqueRowIndex(rows, search.Item{ID: shown.id, Kind: shown.kind, Provider: shown.provider, Source: shown.source})
-	if i < 0 || !sameDescribedActions(shown.actions, rows[i].Actions) {
-		return false
-	}
-	shown.publication = rows[i].Publication
-	shown.action, shown.hasAction = rows[i].DefaultAction()
-	shown.actions = append([]search.Action(nil), rows[i].Actions...)
-	return true
 }
 
 // loadingMore reports whether the rows on screen are missing a second batch that is still arriving: the providers of

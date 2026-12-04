@@ -21,36 +21,6 @@ func sameRowsAndActions(shown, rows []search.Item) bool {
 	return true
 }
 
-// republishesRows reports whether rows repeat the shown rows in the same order with actions that do the same, under any
-// publication stamps: a provider that answered again with the same rows, which keeps the rows version.
-func republishesRows(shown, rows []search.Item) bool {
-	if len(shown) != len(rows) {
-		return false
-	}
-	for i, row := range rows {
-		again := shown[i]
-		again.Publication = row.Publication
-		if !sameRowIdentity(again, row) || !sameDescribedActions(shown[i].Actions, row.Actions) {
-			return false
-		}
-	}
-	return true
-}
-
-// sameDescribedActions reports whether b's actions do what a's did. Only an action whose Payload describes what Run acts
-// on can be compared, since a refreshed Run closure may act on new text under the same title.
-func sameDescribedActions(a, b []search.Action) bool {
-	if !sameActions(a, b) {
-		return false
-	}
-	for _, action := range a {
-		if action.Payload == "" {
-			return false
-		}
-	}
-	return true
-}
-
 func sameRowIdentity(a, b search.Item) bool {
 	return a.ID != "" && a.ID == b.ID && a.Kind == b.Kind && a.Provider == b.Provider && a.Source == b.Source &&
 		a.Publication == b.Publication && a.Disabled == b.Disabled

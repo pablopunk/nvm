@@ -17,7 +17,7 @@ func TestManualRefreshPreservesRowsAndRejectsObsoleteLoads(t *testing.T) {
 	}}, "test", api.View{Kind: api.ViewList, Source: &api.DataSource{CacheKey: "key", Loader: "load"}})
 	host := &removalHost{}
 	page := s.Open(host)
-	action := s.actionBody(api.Action{Kind: api.ActionRefreshView}, "refresh")
+	action := s.actionBody(api.Action{Kind: api.ActionRefreshView})
 	action.Run(host)
 	action.Run(host)
 	if len(loads) != 2 || len(s.items) != 1 || s.items[0].ID != "cached" {
@@ -43,7 +43,7 @@ func TestManualRefreshPreservesRowsAndRejectsObsoleteLoads(t *testing.T) {
 func TestManualRefreshReportsUnavailable(t *testing.T) {
 	s := NewSession(Deps{}, "test", api.View{})
 	h := &fakeHost{}
-	s.actionBody(api.Action{Kind: api.ActionRefreshView}, "").Run(h)
+	s.actionBody(api.Action{Kind: api.ActionRefreshView}).Run(h)
 	if len(h.toasts) != 1 || h.toasts[0] != unavailableMessage {
 		t.Fatalf("toasts: %v", h.toasts)
 	}
@@ -56,7 +56,7 @@ func TestManualRefreshJoinsInFlightAndReportsFailure(t *testing.T) {
 	s := NewSession(Deps{Invoke: func(_ string, _ api.Invocation, cb func(api.Result, *api.Failure)) { calls++; done = cb }}, "test", api.View{Kind: api.ViewList, Refresh: &api.Refresh{Ref: &ref}})
 	h := &fakeHost{}
 	s.refreshNow()
-	action := s.actionBody(api.Action{Kind: api.ActionRefreshView}, "")
+	action := s.actionBody(api.Action{Kind: api.ActionRefreshView})
 	action.Run(h)
 	action.Run(h)
 	if calls != 1 {
@@ -83,7 +83,7 @@ func TestManualRefreshRejectsIncompatibleViews(t *testing.T) {
 		calls := 0
 		s := NewSession(Deps{Load: func(string, string, func([]api.Item, *api.SnapshotEvidence, *api.Failure)) { calls++ }, Invoke: func(string, api.Invocation, func(api.Result, *api.Failure)) { calls++ }}, "test", view)
 		h := &fakeHost{}
-		s.actionBody(api.Action{Kind: api.ActionRefreshView}, "").Run(h)
+		s.actionBody(api.Action{Kind: api.ActionRefreshView}).Run(h)
 		if calls != 0 || len(h.toasts) != 1 || h.toasts[0] != unavailableMessage {
 			t.Fatalf("view=%v calls=%d toasts=%v", view.Kind, calls, h.toasts)
 		}
@@ -95,7 +95,7 @@ func TestManualSourceRefreshKeepsRowsOnFailure(t *testing.T) {
 	s := NewSession(Deps{Load: func(_ string, _ string, cb func([]api.Item, *api.SnapshotEvidence, *api.Failure)) { done = cb }}, "test", api.View{Kind: api.ViewGrid, Source: &api.DataSource{Loader: "load"}})
 	s.items = []api.Item{{ID: "cached"}}
 	h := &fakeHost{}
-	s.actionBody(api.Action{Kind: api.ActionRefreshView}, "").Run(h)
+	s.actionBody(api.Action{Kind: api.ActionRefreshView}).Run(h)
 	done(nil, nil, &api.Failure{Message: "load failed"})
 	if len(s.items) != 1 || s.items[0].ID != "cached" || s.failure == nil || s.failure.Message != "load failed" {
 		t.Fatalf("items=%v failure=%v", s.items, s.failure)

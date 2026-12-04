@@ -204,6 +204,11 @@ type presentedChoice struct {
 	learnKey               string
 }
 
+// identity is the drawn row as uniqueRowIndex finds it among later rows.
+func (c presentedChoice) identity() search.Item {
+	return search.Item{ID: c.id, Kind: c.kind, Provider: c.provider, Source: c.source}
+}
+
 type defaultEnterIntent struct {
 	view  *View
 	query string

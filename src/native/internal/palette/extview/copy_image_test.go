@@ -25,7 +25,7 @@ func TestCopyImageActionCarriesOriginAndInstallation(t *testing.T) {
 		},
 	}
 	s := NewSession(deps, "local.screenshots", api.View{})
-	action := s.action(api.Action{Kind: api.ActionCopyImage, Path: "/home/test/Desktop/shot.png"}, "shot")
+	action := s.action(api.Action{Kind: api.ActionCopyImage, Path: "/home/test/Desktop/shot.png"})
 	action.Run(&fakeHost{})
 	if !called {
 		t.Fatal("copy was not dispatched")

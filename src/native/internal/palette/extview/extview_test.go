@@ -245,7 +245,9 @@ func TestStaleHandleIsRefused(t *testing.T) {
 	log := &invokeLog{}
 	s := NewSession(log.deps(nil), "acme", listItems(api.Item{ID: "a", Title: "Alpha", Primary: ptrAction(api.Run("x", "Run", nil))}))
 	row := findRow(t, s.rows(""), "Alpha")
-	s.handles = map[handle]route{}
+	s.guard.Lock()
+	s.revokeHandlesLocked()
+	s.guard.Unlock()
 	h := &fakeHost{}
 	row.Actions[0].Run(h)
 	if len(log.calls) != 0 || len(h.toasts) != 1 {

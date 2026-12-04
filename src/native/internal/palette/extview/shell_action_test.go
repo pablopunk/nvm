@@ -21,7 +21,7 @@ func TestShellActionConfirmationFreezesArgumentsAndOrigin(t *testing.T) {
 	session := NewSession(deps, "acme.shell", api.ListView("Shell"))
 	host := &fakeHost{}
 	command := api.ShellCommand{Command: "tool", Args: []string{"original"}, Env: map[string]string{"MODE": "original"}}
-	session.action(api.Action{Kind: api.ActionShellExec, Title: "Run tool", Shell: &command}, "shell").Run(host)
+	session.action(api.Action{Kind: api.ActionShellExec, Title: "Run tool", Shell: &command}).Run(host)
 	if calls != 0 || len(host.pushed) != 1 || host.pushed[0].Search("")[0].Title != "Run" {
 		t.Fatal("default confirmation missing")
 	}
@@ -53,14 +53,14 @@ func TestShellActionCannotResumeDismissedConfirmationOrPublishLateResult(t *test
 	session := NewSession(deps, "acme.shell", api.ListView("Shell"))
 	host := &fakeHost{}
 	action := api.Action{Kind: api.ActionShellExec, Shell: &api.ShellCommand{Script: "echo fixture"}, Confirm: &api.Confirmation{Title: "Explicit question"}}
-	session.action(action, "shell").Run(host)
+	session.action(action).Run(host)
 	question := host.pushed[0]
 	question.OnHide()
 	question.Search("")[0].Actions[0].Run(host)
 	if calls != 0 {
 		t.Fatal("dismissed confirmation ran")
 	}
-	session.action(action, "shell").Run(host)
+	session.action(action).Run(host)
 	host.pushed[1].Search("")[0].Actions[0].Run(host)
 	if calls != 1 {
 		t.Fatal("explicit confirmation failed")
@@ -84,7 +84,7 @@ func TestShellActionBackgroundDetachesWithoutOpeningOutput(t *testing.T) {
 	}}, "acme.shell", api.ListView("Shell"))
 	host := &fakeHost{}
 	action := api.Action{Kind: api.ActionShellExec, Shell: &api.ShellCommand{Command: "tool"}, Background: true}
-	session.action(action, "shell").Run(host)
+	session.action(action).Run(host)
 	host.pushed[0].Search("")[0].Actions[0].Run(host)
 	session.close()
 	if admitted.Err() != nil {

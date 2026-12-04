@@ -100,7 +100,7 @@ func (s *Session) applySnapshotImageDenial(generation, version uint64, denial *a
 	filterSnapshotDenied(&result, s.snapshotStaleHashes)
 	s.view, s.items, s.sections = view, view.Items, view.Sections
 	s.guard.Lock()
-	s.handles = make(map[handle]route)
+	s.revokeHandlesLocked()
 	s.filePreviews = nil
 	s.guard.Unlock()
 	if s.snapshotRef != nil && s.deps.CommandSnapshots != nil {

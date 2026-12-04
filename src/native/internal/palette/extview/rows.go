@@ -73,9 +73,9 @@ func (s *Session) itemActions(item api.Item) []search.Action {
 	if item.Shortcut != "" && len(own) > 0 && own[0].Actions[0].Shortcut == "" && !sectionsHaveShortcut(own, item.Shortcut) {
 		own[0].Actions[0].Shortcut = item.Shortcut
 	}
-	out := s.sectionActions(item.ID, 0, own)
+	out := s.sectionActions(own)
 	view := []MenuSection{{Title: viewGroupTitle, Actions: s.viewActionsNotIn(MenuWireActions(item.Primary, item.ActionPanel, item.Actions))}}
-	for _, mapped := range s.sectionActions(item.ID, len(flattenSections(own)), view) {
+	for _, mapped := range s.sectionActions(view) {
 		mapped.MenuHidden, mapped.MenuOnly = s.viewHidesMenu(), true
 		out = append(out, mapped)
 	}
