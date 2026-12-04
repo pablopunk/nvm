@@ -1,0 +1,24 @@
+package extview
+
+import (
+	"crypto/sha256"
+	"encoding/hex"
+	"encoding/json"
+
+	"github.com/pablopunk/nvm/native/internal/ext/api"
+)
+
+// actionDescriptor names everything a mapped action acts on: the wire action, with its text, URL, ref and arguments,
+// and the row key its handle is issued under. The palette compares it to tell a refreshed action that does the same
+// thing from one that does not, which the Run closure cannot show. Empty means the action could not be described.
+func (s *Session) actionDescriptor(action api.Action, key string) string {
+	raw, err := json.Marshal(struct {
+		Extension, Key string
+		Action         api.Action
+	}{s.extID, key, action})
+	if err != nil {
+		return ""
+	}
+	sum := sha256.Sum256(raw)
+	return hex.EncodeToString(sum[:])
+}

@@ -136,6 +136,12 @@ func TestEnterUsesPresentedActionWhenRowMutatesInPlace(t *testing.T) {
 	}
 }
 
+// emojiRow is a row of the emoji grid whose Enter action pastes payload and reports handler when it runs.
+func emojiRow(id string, publication uint64, payload string, ran *string, handler string) search.Item {
+	return search.Item{ID: id, Provider: "extensions", Source: "emoji", Publication: publication, Title: id,
+		Actions: []search.Action{{Title: "Paste", Payload: payload, Dismiss: search.DismissNever, Run: func(search.Host) { *ran = handler }}}}
+}
+
 func TestEnterRunsTheDrawnRowAcrossARepublishBeforeTheFrame(t *testing.T) {
 	for _, tc := range []struct {
 		name               string
@@ -143,19 +149,65 @@ func TestEnterRunsTheDrawnRowAcrossARepublishBeforeTheFrame(t *testing.T) {
 	}{{"stamped", 426, 501}, {"unstamped", 0, 0}} {
 		t.Run(tc.name, func(t *testing.T) {
 			var ran string
-			fire := func(publication uint64, handler string) search.Item {
-				return search.Item{ID: "fire", Provider: "extensions", Source: "emoji", Publication: publication, Title: "Fire",
-					Actions: []search.Action{{Title: "Paste Fire", Dismiss: search.DismissNever, Run: func(search.Host) { ran = handler }}}}
+			view := &View{Title: "Emoji"}
+			p := New(Options{Root: view})
+			p.query.setByHost("fire")
+			p.showRows(view, "fire", []search.Item{emojiRow("fire", tc.drawn, "paste:🔥", &ran, "drawn")}, true, false)
+			p.recordPresentedChoice()
+			p.showRows(view, "fire", []search.Item{emojiRow("fire", tc.republished, "paste:🔥", &ran, "republished")}, true, false)
+			p.onEnter()
+			if ran != "republished" {
+				t.Fatalf("Enter after a republish of the drawn rows ran %q, want the republished handler", ran)
+			}
+		})
+	}
+}
+
+func TestARepublishedActionThatActsOnNewContentWaitsForTheFrame(t *testing.T) {
+	for _, tc := range []struct{ name, drawn, republished string }{
+		{"changed payload", "copy:A", "copy:B"},
+		{"undescribed", "", ""},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			var ran string
+			view := &View{Title: "Emoji"}
+			p := New(Options{Root: view})
+			p.query.setByHost("fire")
+			p.showRows(view, "fire", []search.Item{emojiRow("fire", 1, tc.drawn, &ran, "A")}, true, false)
+			p.recordPresentedChoice()
+			p.showRows(view, "fire", []search.Item{emojiRow("fire", 2, tc.republished, &ran, "B")}, true, false)
+			p.onEnter()
+			if ran != "" {
+				t.Fatalf("Enter ran %q before the changed row was drawn", ran)
+			}
+			p.recordPresentedChoice()
+			p.onEnter()
+			if ran != "B" {
+				t.Fatalf("after the frame Enter ran %q, want the drawn row's new action", ran)
+			}
+		})
+	}
+}
+
+func TestEnterKeepsTheDrawnRowAcrossTwoReordersBeforeTheFrame(t *testing.T) {
+	for _, tc := range []struct{ name, sourceOfB string }{{"one answer", "emoji"}, {"two answers", "symbols"}} {
+		t.Run(tc.name, func(t *testing.T) {
+			var ran string
+			b := func(publication uint64, handler string) search.Item {
+				row := emojiRow("B", publication, "paste:B", &ran, handler)
+				row.Source = tc.sourceOfB
+				return row
 			}
 			view := &View{Title: "Emoji"}
 			p := New(Options{Root: view})
 			p.query.setByHost("fire")
-			p.showRows(view, "fire", []search.Item{fire(tc.drawn, "drawn")}, true, false)
+			p.showRows(view, "fire", []search.Item{emojiRow("A", 1, "paste:A", &ran, "A1"), b(1, "B1")}, false, true)
 			p.recordPresentedChoice()
-			p.showRows(view, "fire", []search.Item{fire(tc.republished, "republished")}, true, false)
+			p.showRows(view, "fire", []search.Item{b(1, "B1"), emojiRow("A", 1, "paste:A", &ran, "A1")}, false, true)
+			p.showRows(view, "fire", []search.Item{b(2, "B2"), emojiRow("A", 2, "paste:A", &ran, "A2")}, true, false)
 			p.onEnter()
-			if ran != "republished" {
-				t.Fatalf("Enter after a republish of the drawn rows ran %q, want the republished handler", ran)
+			if ran != "A2" {
+				t.Fatalf("Enter ran %q, want the drawn row A with its republished handler", ran)
 			}
 		})
 	}

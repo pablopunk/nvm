@@ -116,6 +116,10 @@ func (p *Palette) admitPresentedChoice() bool {
 	if shown.publication == 0 {
 		return false
 	}
+	if i := p.presentedRowIndex(); i >= 0 {
+		p.chosen = i
+		return true
+	}
 	match := -1
 	for i, row := range p.results {
 		if row.Provider == shown.provider && row.Source == shown.source && row.Publication == shown.publication {
@@ -130,6 +134,18 @@ func (p *Palette) admitPresentedChoice() bool {
 		return true
 	}
 	return false
+}
+
+// presentedRowIndex finds the drawn row among the live rows by its stable identity and the publication it was drawn or
+// adopted under, so a reorder of one answer's rows, which share a publication, still finds it. It is -1 when the row has
+// no ID, is ambiguous or was replaced since.
+func (p *Palette) presentedRowIndex() int {
+	shown := p.presented
+	i := uniqueRowIndex(p.results, search.Item{ID: shown.id, Kind: shown.kind, Provider: shown.provider, Source: shown.source})
+	if i < 0 || p.results[i].Publication != shown.publication {
+		return -1
+	}
+	return i
 }
 
 // runDefault runs the first action of the chosen row: what Enter does. At the root the query is remembered

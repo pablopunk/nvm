@@ -123,9 +123,7 @@ func (p *Palette) showRows(v *View, q string, rows []search.Item, settled, pendi
 	}
 	newQuery := p.shownView != v || p.shownQuery != q
 	if !newQuery && p.presented.view == v && p.presented.query == q {
-		if republishesRows(p.results, rows) {
-			p.adoptRepublishedChoice(rows)
-		} else if !p.presentedPublicationSurvives(rows) {
+		if !p.presentedPublicationSurvives(rows) && !p.adoptRepublishedChoice(rows) {
 			p.presented.invalid = true
 		}
 	}
@@ -172,17 +170,22 @@ func (p *Palette) presentedPublicationSurvives(rows []search.Item) bool {
 	return count == 1
 }
 
-// adoptRepublishedChoice points the drawn choice at its row in a republish of the same rows, so Enter runs the
-// provider's current handler for the row the user saw. An invalidated choice stays invalid until it is drawn again.
-func (p *Palette) adoptRepublishedChoice(rows []search.Item) {
+// adoptRepublishedChoice points the drawn choice at the drawn row in a provider's new answer, found by its stable
+// identity and never by position, so a reorder cannot hand Enter another row. It refuses, keeping the choice for the
+// next frame, when the row is gone or ambiguous or its actions no longer do what the drawn ones did.
+func (p *Palette) adoptRepublishedChoice(rows []search.Item) bool {
 	shown := &p.presented
-	if !shown.row || shown.invalid || shown.chosen < 0 || shown.chosen >= len(rows) {
-		return
+	if !shown.row || shown.invalid {
+		return false
 	}
-	row := rows[shown.chosen]
-	shown.publication = row.Publication
-	shown.action, shown.hasAction = row.DefaultAction()
-	shown.actions = append([]search.Action(nil), row.Actions...)
+	i := uniqueRowIndex(rows, search.Item{ID: shown.id, Kind: shown.kind, Provider: shown.provider, Source: shown.source})
+	if i < 0 || !sameDescribedActions(shown.actions, rows[i].Actions) {
+		return false
+	}
+	shown.publication = rows[i].Publication
+	shown.action, shown.hasAction = rows[i].DefaultAction()
+	shown.actions = append([]search.Action(nil), rows[i].Actions...)
+	return true
 }
 
 // loadingMore reports whether the rows on screen are missing a second batch that is still arriving: the providers of

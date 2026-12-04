@@ -48,6 +48,9 @@ func (s *Session) commandAction(action api.Action, initial *api.View, launch com
 	mapped := s.withShortcut(s.actionBody(action, ""), action.Shortcut)
 	mapped.MenuOnly = action.Preview
 	mapped.Subtitle = action.Subtitle
+	if len(launch.context.Arguments) == 0 {
+		mapped.Payload = s.actionDescriptor(action, "")
+	}
 	if action.Kind == api.ActionRun && action.Ref != nil {
 		mapped.Dismiss = runDismissal(action)
 		token := s.issue("", route{extID: s.extID, action: action, command: true, initialView: initial, launch: launch.context, listener: launch.listener})
@@ -71,6 +74,7 @@ func (s *Session) action(action api.Action, key string) search.Action {
 	mapped := s.withShortcut(s.actionBody(action, key), action.Shortcut)
 	mapped.MenuOnly = action.Preview
 	mapped.Subtitle = action.Subtitle
+	mapped.Payload = s.actionDescriptor(action, key)
 	return s.withOperationGuard(mapped, action)
 }
 
