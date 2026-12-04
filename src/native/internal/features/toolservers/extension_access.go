@@ -123,15 +123,12 @@ func (h *Host) listedTools(serverID, key string) ([]ToolDefinition, bool) {
 	return nil, false
 }
 
-// RevokeExtensionGrants drops every grant of an extension, whatever its installation, as its uninstall does.
+// RevokeExtensionGrants drops every grant of an extension, whatever its installation, as its uninstall does. It reads
+// the grants from the ledger alone, so an unreadable mcp.json keeps none of them.
 func (h *Host) RevokeExtensionGrants(extensionID string) {
-	entries, err := h.deps.File.serverEntries()
-	if err != nil {
-		return
-	}
 	h.grantsMu.Lock()
 	defer h.grantsMu.Unlock()
-	for serverID := range entries {
+	for _, serverID := range h.deps.Ledger.GrantedServers() {
 		grants := h.deps.Ledger.Grants(serverID)
 		kept := grants[:0:0]
 		for _, grant := range grants {

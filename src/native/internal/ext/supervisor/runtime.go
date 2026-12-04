@@ -17,7 +17,9 @@ import (
 type Runtime struct {
 	cfg        Config
 	sourcePath string
-	identity   api.Identity
+	// revision is the bundle hash the child must find on disk; empty loads the folder as it is.
+	revision string
+	identity api.Identity
 	// program makes the child run one AI conversation program: it serves MethodProgram only.
 	program          bool
 	services         ServiceHandler
@@ -39,6 +41,14 @@ type Runtime struct {
 	// lifetime ends when the extension stops; host waits on behalf of a call end with it.
 	lifetime       context.Context
 	cancelLifetime context.CancelFunc
+}
+
+// NewForRevision is New for the scanned revision of an extension folder: the child loads the folder only while it
+// still hashes to revision, and otherwise fails so the host scans again (Config.OnSourceChanged).
+func NewForRevision(cfg Config, identity api.Identity, sourcePath, revision string, services ServiceHandler) *Runtime {
+	r := New(cfg, identity, sourcePath, services)
+	r.revision = revision
+	return r
 }
 
 // New prepares a runtime for the extension source at sourcePath. Nothing runs until Start. services answers the

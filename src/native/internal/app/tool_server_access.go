@@ -2,13 +2,11 @@ package app
 
 import (
 	"context"
-	"strconv"
 	"time"
 
 	"github.com/pablopunk/nvm/native/internal/ext/api"
 	"github.com/pablopunk/nvm/native/internal/ext/grants"
 	"github.com/pablopunk/nvm/native/internal/features/toolservers"
-	"github.com/pablopunk/nvm/native/internal/palette"
 	"github.com/pablopunk/nvm/native/internal/search"
 )
 
@@ -73,42 +71,20 @@ func (p *App) mcpRequesterOf(extID string, identity any) (mcpRequester, string) 
 	return mcpRequester{title: listing.Title, installation: toolservers.ExtensionInstallation{ID: extID, Revision: revision}}, ""
 }
 
+// stillInstalled reports, when the grant is written, whether the installation that asked is still the running one.
+func (p *App) stillInstalled(identity any) func(toolservers.ExtensionInstallation) bool {
+	return func(installation toolservers.ExtensionInstallation) bool {
+		revision, current := p.installationRevision(installation.ID, identity)
+		return current && revision == installation.Revision
+	}
+}
+
 func (p *App) installationRevision(extID string, identity any) (string, bool) {
 	m := p.extensionManager()
 	if m == nil {
 		return "", false
 	}
 	return m.InstallationRevision(extID, identity)
-}
-
-func (p *App) mcpToolAccessView(host *toolservers.Host, identity any, requester mcpRequester, offer toolservers.AccessOffer) *palette.View {
-	question := mcpAccessQuestion(requester, offer)
-	allow := search.Item{
-		ID: "mcp-tool-access:allow", Title: question, Subtitle: "Also in the background, until you revoke it in MCP Servers",
-		Icon: "shield-check",
-		Actions: []search.Action{{Title: "Allow", Dismiss: search.DismissNever, Run: func(h search.Host) {
-			p.grantMCPToolAccess(h, host, identity, requester, offer)
-		}}},
-	}
-	server := search.Item{
-		ID: "mcp-tool-access:server", Title: "MCP server " + strconv.QuoteToGraphic(offer.ServerID), Subtitle: offer.Reaches,
-		Icon: "terminal", Disabled: true,
-	}
-	refuse := search.Item{
-		ID: "mcp-tool-access:refuse", Title: "Don’t Allow", Icon: "x",
-		Actions: []search.Action{{Title: "Don’t Allow", Dismiss: search.DismissNever, Run: func(h search.Host) { h.Pop() }}},
-	}
-	return &palette.View{
-		Title: "Allow MCP Tool", Placeholder: question + "?",
-		Search: func(string) []search.Item { return []search.Item{allow, server, refuse} },
-	}
-}
-
-// mcpAccessQuestion names the extension by its title and id and the tool by its name, each quoted with invisible and
-// bidirectional characters written out, so neither can pass for something else.
-func mcpAccessQuestion(requester mcpRequester, offer toolservers.AccessOffer) string {
-	return "Allow " + strconv.QuoteToGraphic(requester.title) + " (" + strconv.QuoteToGraphic(requester.installation.ID) +
-		") to use " + strconv.QuoteToGraphic(offer.Tool.Name)
 }
 
 // grantMCPToolAccess checks that the installation that asked is still the one running, stores the grant off the UI
@@ -122,7 +98,7 @@ func (p *App) grantMCPToolAccess(h search.Host, host *toolservers.Host, identity
 	go func() {
 		ctx, cancel := context.WithTimeout(context.Background(), toolAccessTimeout)
 		defer cancel()
-		err := host.GrantExtensionAccess(ctx, offer, requester.installation)
+		err := host.GrantExtensionAccess(ctx, offer, requester.installation, p.stillInstalled(identity))
 		p.onUI(func() {
 			if err != nil {
 				h.Toast(err.Error())

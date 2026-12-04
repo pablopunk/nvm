@@ -1,6 +1,9 @@
 package manager
 
-import "github.com/pablopunk/nvm/native/internal/ext/api"
+import (
+	"github.com/pablopunk/nvm/native/internal/ext/api"
+	"github.com/pablopunk/nvm/native/internal/logx"
+)
 
 // SnapshotIdentity scopes an in-memory presentation snapshot to an enabled installation.
 // The opaque identity is replaced on disable or installation replacement.
@@ -58,4 +61,16 @@ func (m *Manager) MayCopyImage(id string, identity any, clipboardPicture bool) b
 		}
 	}
 	return false
+}
+
+// rescanAfterSourceChange scans the folder again after a child refused files that changed since the last scan, so the
+// changed version loads as a new installation with services of its own revision, and none of the old one's grants.
+func (m *Manager) rescanAfterSourceChange() {
+	if err := m.Refresh(); err != nil {
+		logs := m.ports.Logs
+		if logs == nil {
+			logs = logx.Default()
+		}
+		logs.Warn("rescan after a source change failed", logx.F{"error": err.Error()})
+	}
 }

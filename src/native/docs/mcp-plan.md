@@ -391,6 +391,10 @@ sampling, and Nevermind as an MCP server are later plans.
   extension file operations on `mcp.json`, the ledger's folder and the folders that hold them is defense in depth, not a
   guarantee; symbolic-link swaps between check and write and hard-link aliases fall under this risk. The same holds for
   deleting the ledger together with its marker, which looks like a first run.
+- **Local writes after a private read.** In an AI turn that read private data, extension code may still write files
+  and the clipboard: the user's disk and clipboard are theirs, and many flows need them. A file written into a synced
+  folder (iCloud Drive, Dropbox, a network share) can still leave the computer that way. Only the network, model calls,
+  MCP servers and processes are refused.
 - **A request admitted just before retirement.** A request admitted in the instant before its server is retired may
   still reach the transport; it carries the credential only to that server's own approved URL, so nothing leaks.
 
@@ -513,7 +517,12 @@ Settled in PR 5:
   approved plan and the tools the host already listed: it starts nothing and accepts no hand edit, and a server that
   needs approval is refused with "approve it in MCP Servers first". It names the extension's title and id, the
   server's resolved program and masked arguments or its URL without the query, and the tool, with invisible
-  characters written out. Allow rechecks the installation and the plan, credentials and definition shown, then stores
-  a lasting grant bound to them. MCP Servers lists the grant with Revoke.
+  characters written out, on a wrapping details page; Allow is offered only once that page was opened, so nothing the
+  user allows is ever cut on a row. Allow rechecks the plan, credentials and definition shown, then checks the
+  installation under the same lock as the write, and stores a lasting grant bound to them. MCP Servers lists the grant
+  with Revoke; an uninstall revokes it from the ledger, whatever mcp.json says.
+- **The child runs exactly the scanned revision.** It reads the folder once, refuses it when it no longer hashes to the
+  revision the host scanned, and runs the source built from those bytes; the refusal makes the host scan again, so
+  changed code loads as a new installation with none of the old one's grants.
 - **`Tools` lends a server to an extension only after a grant on it**; before that it answers from the list the server
   last gave the user, and starts nothing.

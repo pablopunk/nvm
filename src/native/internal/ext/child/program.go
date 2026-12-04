@@ -28,11 +28,11 @@ const (
 var programSignature = reflect.TypeOf((func(api.Context) (any, error))(nil))
 
 // loadIn loads the source at path for the child's mode.
-func loadIn(m mode, path string, identity api.Identity, clock platform.Clock, link *hostLink) (*extension, error) {
+func loadIn(m mode, path, revision string, identity api.Identity, clock platform.Clock, link *hostLink) (*extension, error) {
 	if m == modeProgram {
 		return loadProgram(path, identity, clock, link)
 	}
-	return load(path, identity, clock, link)
+	return load(path, revision, identity, clock, link)
 }
 
 // loadProgram interprets a staged program with the restricted symbol table. The host wrote the file from a checked

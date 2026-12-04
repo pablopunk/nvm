@@ -72,12 +72,20 @@ func (r *Runtime) awaitReady(child *childProcess) (ready bool, broken bool, reas
 			return false, false, "the ready line is not valid JSON"
 		}
 		if !message.OK {
+			r.noteSourceChanged(message.Failure)
 			return false, true, failureMessage(message.Failure)
 		}
 		child.methods = message.Methods
 		return true, false, ""
 	case <-r.cfg.Clock.After(r.cfg.startTimeout()):
 		return false, false, fmt.Sprintf("did not start within %s", r.cfg.startTimeout())
+	}
+}
+
+// noteSourceChanged tells the host to scan again when the child refused a folder that changed since it was scanned.
+func (r *Runtime) noteSourceChanged(failure *api.Failure) {
+	if failure != nil && failure.Message == protocol.SourceChangedMessage && r.cfg.OnSourceChanged != nil {
+		go r.cfg.OnSourceChanged()
 	}
 }
 
@@ -232,6 +240,9 @@ func (r *Runtime) childArgs() []string {
 	}
 	if r.program {
 		args = append(args, protocol.ProgramArg)
+	}
+	if r.revision != "" {
+		args = append(args, protocol.RevisionArgPrefix+r.revision)
 	}
 	return args
 }

@@ -40,10 +40,15 @@ func (h *Host) OfferExtensionAccess(ctx context.Context, serverID, tool string) 
 	}, nil
 }
 
+// ErrExtensionGone refuses a grant for an installation that is no longer the running one, such as one uninstalled
+// while the question was open.
+var ErrExtensionGone = errors.New("the extension changed or was removed since you were asked")
+
 // GrantExtensionAccess stores the user's lasting grant of the offer for one installation of an extension. It checks
 // again, without starting anything, that the server's plan, credentials and tool definition are exactly those the
-// question showed, and refuses otherwise.
-func (h *Host) GrantExtensionAccess(ctx context.Context, offer AccessOffer, installation ExtensionInstallation) error {
+// question showed, and refuses otherwise. stillInstalled is asked under the same lock as the grant write and as
+// RevokeExtensionGrants, so an uninstall either refuses this grant or removes it after it is written.
+func (h *Host) GrantExtensionAccess(ctx context.Context, offer AccessOffer, installation ExtensionInstallation, stillInstalled func(ExtensionInstallation) bool) error {
 	if installation.ID == "" {
 		return ErrNoExtension
 	}
@@ -59,6 +64,9 @@ func (h *Host) GrantExtensionAccess(ctx context.Context, offer AccessOffer, inst
 	caller := ExtensionCaller(installation, true, false)
 	h.grantsMu.Lock()
 	defer h.grantsMu.Unlock()
+	if stillInstalled != nil && !stillInstalled(installation) {
+		return ErrExtensionGone
+	}
 	if !hasGrant(h.deps.Ledger, shown, caller) {
 		addGrant(h.deps.Ledger, shown, caller, GrantAlways)
 	}

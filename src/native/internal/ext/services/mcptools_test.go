@@ -95,7 +95,7 @@ func (f mcpToolsFixture) grantTool(t *testing.T, extensionID, tool string) {
 		t.Fatal(err)
 	}
 	installation := toolservers.ExtensionInstallation{ID: extensionID, Revision: mcpRevision}
-	if err := f.host.GrantExtensionAccess(context.Background(), offer, installation); err != nil {
+	if err := f.host.GrantExtensionAccess(context.Background(), offer, installation, nil); err != nil {
 		t.Fatal(err)
 	}
 }

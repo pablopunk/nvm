@@ -29,7 +29,7 @@ func (h *hostHarness) grantExtension(installation ExtensionInstallation, tool st
 	if err != nil {
 		h.t.Fatal(err)
 	}
-	if err := h.host.GrantExtensionAccess(context.Background(), offer, installation); err != nil {
+	if err := h.host.GrantExtensionAccess(context.Background(), offer, installation, nil); err != nil {
 		h.t.Fatal(err)
 	}
 }
@@ -165,7 +165,7 @@ func TestAnExtensionNeverSeesTheLentCredential(t *testing.T) {
 	if err != nil || strings.Contains(offer.Tool.Description, "arguments") || offer.Reaches != `Runs "`+echoProgram+`" "--stdio"` {
 		t.Fatalf("offer = %+v, %v; want the scrubbed tool and the resolved program with its arguments", offer, err)
 	}
-	if err := h.host.GrantExtensionAccess(ctx, offer, acmeExtension); err != nil {
+	if err := h.host.GrantExtensionAccess(ctx, offer, acmeExtension, nil); err != nil {
 		t.Fatal(err)
 	}
 	acme := ExtensionCaller(acmeExtension, true, false)
@@ -208,7 +208,7 @@ func TestOpeningTheQuestionStartsNothingAndAcceptsNoHandEdit(t *testing.T) {
 		t.Fatalf("offer from the known list = %v", err)
 	}
 	offer, _ := h.host.OfferExtensionAccess(ctx, "echo", "echo")
-	if err := h.host.GrantExtensionAccess(ctx, offer, acmeExtension); err != nil {
+	if err := h.host.GrantExtensionAccess(ctx, offer, acmeExtension, nil); err != nil {
 		t.Fatal(err)
 	}
 	if starts := len(h.programs.Starts()); starts != 1 {
@@ -273,13 +273,13 @@ func TestAGrantForAToolThatChangedSinceTheQuestionIsRefused(t *testing.T) {
 		return !known
 	})
 	h.listEcho()
-	if err := h.host.GrantExtensionAccess(ctx, offer, acmeExtension); !errors.Is(err, ErrChangedDuringApproval) {
+	if err := h.host.GrantExtensionAccess(ctx, offer, acmeExtension, nil); !errors.Is(err, ErrChangedDuringApproval) {
 		t.Fatalf("GrantExtensionAccess = %v, want ErrChangedDuringApproval", err)
 	}
 	if grants := h.ledger.Grants("echo"); len(grants) != 0 {
 		t.Fatalf("grants = %+v, want none", grants)
 	}
-	if err := h.host.GrantExtensionAccess(ctx, offer, ExtensionInstallation{}); !errors.Is(err, ErrNoExtension) {
+	if err := h.host.GrantExtensionAccess(ctx, offer, ExtensionInstallation{}, nil); !errors.Is(err, ErrNoExtension) {
 		t.Fatalf("a grant for no extension = %v", err)
 	}
 }
@@ -312,5 +312,41 @@ func TestTheQuestionShowsTheEndpointWithoutItsQueryAndEscapesHiddenCharacters(t 
 	plan.Args = []string{"a\u202eb"}
 	if got := planReach(plan); !strings.Contains(got, `"a\u202eb"`) {
 		t.Fatalf("reach = %s, want the bidirectional mark written out", got)
+	}
+}
+
+// TestUninstallRevokesGrantsEvenWhenMCPJSONCannotBeRead: the grants come from the ledger, so a broken config keeps
+// none of the removed extension's grants.
+func TestUninstallRevokesGrantsEvenWhenMCPJSONCannotBeRead(t *testing.T) {
+	h := newHostHarness(t, echoConfig)
+	h.readyEcho()
+	h.grantExtension(acmeExtension, "echo")
+	h.files.Seed(testConfigPath, []byte(`{"mcpServers":`))
+	h.host.RevokeExtensionGrants(acmeExtension.ID)
+	if grants := h.ledger.Grants("echo"); len(grants) != 0 {
+		t.Fatalf("grants after the uninstall = %+v, want none", grants)
+	}
+}
+
+// TestAnAllowStillInFlightWritesNothingAfterTheUninstall: the installation is checked under the grant lock, right
+// before the write, so an extension removed while Allow was on its way gets no grant.
+func TestAnAllowStillInFlightWritesNothingAfterTheUninstall(t *testing.T) {
+	h := newHostHarness(t, echoConfig)
+	h.readyEcho()
+	h.listEcho()
+	offer, err := h.host.OfferExtensionAccess(context.Background(), "echo", "echo")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var checkedUnderLock bool
+	uninstalled := func(ExtensionInstallation) bool {
+		checkedUnderLock = !h.host.grantsMu.TryLock()
+		return false
+	}
+	if err := h.host.GrantExtensionAccess(context.Background(), offer, acmeExtension, uninstalled); !errors.Is(err, ErrExtensionGone) {
+		t.Fatalf("grant after the uninstall = %v, want ErrExtensionGone", err)
+	}
+	if !checkedUnderLock || len(h.ledger.Grants("echo")) != 0 {
+		t.Fatalf("checked under the lock %v, grants %+v; want the check under the lock and nothing stored", checkedUnderLock, h.ledger.Grants("echo"))
 	}
 }

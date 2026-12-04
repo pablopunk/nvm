@@ -1,6 +1,10 @@
 package toolservers
 
-import "sync"
+import (
+	"maps"
+	"slices"
+	"sync"
+)
 
 // ApprovalSource is who approved a launch plan.
 type ApprovalSource string
@@ -52,6 +56,8 @@ type Ledger interface {
 	SetCredentialBindings(serverID string, bindings []CredentialBinding)
 	Grants(serverID string) []Grant
 	SetGrants(serverID string, grants []Grant)
+	// GrantedServers lists every server id that has grants, whether or not mcp.json still names it.
+	GrantedServers() []string
 	ImportJournal(nonce string) (ImportJournal, bool)
 	SetImportJournal(journal ImportJournal)
 	// RemoveLaunchApproval drops the approval record of a server, as an import that failed before writing does for an id
@@ -136,6 +142,12 @@ func (l *MemoryLedger) SetGrants(serverID string, grants []Grant) {
 	l.mu.Lock()
 	defer l.mu.Unlock()
 	l.grants[serverID] = append([]Grant(nil), grants...)
+}
+
+func (l *MemoryLedger) GrantedServers() []string {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	return slices.Sorted(maps.Keys(l.grants))
 }
 
 func (l *MemoryLedger) ImportJournal(nonce string) (ImportJournal, bool) {

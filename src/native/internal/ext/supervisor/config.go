@@ -74,6 +74,9 @@ type Config struct {
 	// OnStateChange runs, on its own goroutine, after every change of a runtime's state. Views use it to redraw
 	// what they show about the extension.
 	OnStateChange func()
+	// OnSourceChanged runs, on its own goroutine, when a child refuses to load a folder that changed since the host
+	// scanned it. The manager scans again. Nil does nothing.
+	OnSourceChanged func()
 	// Log records the lifecycle of the child (running, failed, disabled) with its reason. Nil records nothing.
 	Log *logx.Logger
 }

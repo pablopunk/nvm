@@ -54,3 +54,17 @@ func TestNothingIsSentOutAfterAPrivateRead(t *testing.T) {
 	network.Script(fake.Response{Status: 204})
 	mustOK(t, serveIn(t, fresh, h, protocol.ServiceNetwork, protocol.OpFetch, fetchArgs("https://example.com/ok")))
 }
+
+// TestLocalWritesStayAvailableAfterAPrivateRead: writing a file or the clipboard keeps the data on the user's own
+// computer, an accepted risk (docs/mcp-plan.md), so the boundary that stops data leaving does not refuse them.
+func TestLocalWritesStayAvailableAfterAPrivateRead(t *testing.T) {
+	turn := privateTurn()
+	for _, call := range []protocol.ServiceCall{
+		{Service: protocol.ServiceDesktopFiles, Op: protocol.OpWriteBytes},
+		{Service: protocol.ServiceDesktopClipboard, Op: protocol.OpWriteText},
+	} {
+		if err := refusalAfterAPrivateRead(turn, call); err != nil {
+			t.Fatalf("%s.%s after a private read = %v, want it admitted", call.Service, call.Op, err)
+		}
+	}
+}
