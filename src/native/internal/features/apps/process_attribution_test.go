@@ -113,3 +113,28 @@ func TestLinuxQuitSignalsTheAppNevermindLaunched(t *testing.T) {
 		t.Fatalf("outcome = %+v, err = %v, signals = %+v", out, err, procs.Signals())
 	}
 }
+
+// Quit All asks the app whose process runs in its launch unit and leaves running, apart, the app that seems to run by
+// name but whose processes it cannot attribute: it never signals that app's process.
+func TestQuitAllLeavesAnAppItCannotAttributeRunning(t *testing.T) {
+	procs := fake.NewProcesses(
+		platform.Process{PID: 60, Name: "editor", ControlGroup: editorUnit},
+		platform.Process{PID: 61, Name: "builder", ControlGroup: sessionUnit},
+	)
+	quitter := &Quitter{Processes: procs, Clock: fake.NewClock(), Self: 999, Grace: time.Second, Poll: 250 * time.Millisecond}
+	services := linuxEntryServices(t, quitter, "Exec=editor")
+	builder := "/usr/share/applications/org.example.Builder.desktop"
+	if err := services.ports.FS.WriteFile(builder, []byte("[Desktop Entry]\nType=Application\nName=Builder\nExec=builder\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	outcome, err := services.quitAttributedApps([]App{{Name: "Editor", Path: editorEntry}, {Name: "Builder", Path: builder}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(outcome.Asked) != 1 || outcome.Asked[0].Name != "Editor" || len(outcome.LeftRunning) != 1 || outcome.LeftRunning[0].Name != "Builder" {
+		t.Fatalf("outcome = %+v; want Editor asked and Builder left running", outcome)
+	}
+	if want := []fake.SignalCall{{PID: 60, Signal: platform.SignalTerminate}}; !reflect.DeepEqual(procs.Signals(), want) {
+		t.Fatalf("signals = %+v, want only the editor's process", procs.Signals())
+	}
+}

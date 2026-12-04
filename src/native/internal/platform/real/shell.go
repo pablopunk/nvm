@@ -78,7 +78,7 @@ func (shell) LaunchApp(app platform.App) error {
 	if handled, err := appScopes.launch(app); handled {
 		return err
 	}
-	return mygo.Shell.LaunchApp(mygo.InstalledApp{Name: app.Name, ID: app.ID, Path: app.Path})
+	return plainLaunch(app)
 }
 
 // Beep plays the system alert sound.

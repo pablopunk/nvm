@@ -41,6 +41,12 @@ func TestAControlGroupInALaunchUnitNamesItsDesktopID(t *testing.T) {
 		{slice + "snap.firefox.geckodriver-0f1e2d3c-4b5a-6978-8a9b-0c1d2e3f4a5b.scope", "firefox_firefox", false},
 		{slice + "snap.firefox.firefox-1234.scope", "firefox_firefox", false},
 		{slice + "snap.firefox.firefox-0f1e2d3c-4b5a-6978-8a9b-0c1d2e3f4a5b.scope", "firefox", false},
+		{slice + "snap.firefox_test.firefox-0f1e2d3c-4b5a-6978-8a9b-0c1d2e3f4a5b.scope", "firefox+test_firefox", true},
+		{slice + "snap.firefox.firefox-0f1e2d3c-4b5a-6978-8a9b-0c1d2e3f4a5b.scope", "firefox+test_firefox", false},
+		{slice + "snap.firefox_test.firefox-0f1e2d3c-4b5a-6978-8a9b-0c1d2e3f4a5b.scope", "firefox_firefox", false},
+		// A D-Bus activated app runs in the bus's own unit, whose shape differs between buses, so it is never the app's.
+		{slice + "dbus-:1.2-org.example.editor\\x2dapp@0.service", "org.example.editor-app", false},
+		{slice + "app-dbus\\x2d:1.2\\x2dorg.example.editor\\x2dapp@0.service", "org.example.editor-app", false},
 		{"/user.slice/user-1000.slice/session-2.scope", "org.example.editor-app", false},
 		{slice + `app-gnome-org.example.editor\x2dapp-4242.scope`, "", false},
 	} {
@@ -56,6 +62,8 @@ func TestTheDesktopFileIDOfAnEntry(t *testing.T) {
 		"/usr/share/applications/org.gnome.TextEditor.desktop":        "org.gnome.TextEditor",
 		"/home/u/.local/share/applications/kde/org.kde.kate.desktop":  "kde-org.kde.kate",
 		"/var/lib/snapd/desktop/applications/firefox_firefox.desktop": "firefox_firefox",
+		"/usr/share/applications/../applications/editor.desktop":      "",
+		"usr/share/applications/editor.desktop":                       "",
 		"/opt/editor/editor.desktop":                                  "",
 		"/usr/share/applications/editor":                              "",
 	} {

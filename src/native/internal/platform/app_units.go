@@ -12,9 +12,10 @@ import (
 const NevermindLaunchUnitLauncher = "nevermind"
 
 // DesktopFileID is the desktop file ID of an entry path: its path below an applications folder, with slashes as dashes
-// and without .desktop, as the XDG desktop entry spec defines it. A path outside one has no ID.
+// and without .desktop, as the XDG desktop entry spec defines it. A path outside one has no ID, and so has one that is
+// not absolute and clean, so a ".." cannot name another ID than the entry the launch opens.
 func DesktopFileID(entryPath string) string {
-	if path.Ext(entryPath) != ".desktop" {
+	if !path.IsAbs(entryPath) || path.Clean(entryPath) != entryPath || path.Ext(entryPath) != ".desktop" {
 		return ""
 	}
 	const folder = "/applications/"
@@ -89,14 +90,16 @@ func UnitLaunchedDesktopID(unit, escapedID string) bool {
 var snapScopeInstance = regexp.MustCompile(`^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$`)
 
 // snapUnitLaunchedDesktopID reports whether unit is the scope snapd makes for the app of a snap desktop ID
-// <snap>_<app>: snap.<snap>.<app>-<uuid>.scope.
+// <snap>_<app>: snap.<snap>.<app>-<uuid>.scope. A parallel install's desktop ID names its instance <snap>+<key>, and
+// its scope <snap>_<key>.
 func snapUnitLaunchedDesktopID(unit, desktopID string) bool {
 	snap, app, isSnap := strings.Cut(desktopID, "_")
-	if !isSnap || snap == "" || app == "" {
+	if !isSnap || snap == "" || app == "" || strings.HasPrefix(snap, "+") || strings.HasSuffix(snap, "+") {
 		return false
 	}
+	instanceName := strings.Replace(snap, "+", "_", 1)
 	name, isScope := strings.CutSuffix(unit, ".scope")
-	instance, named := strings.CutPrefix(name, "snap."+snap+"."+app+"-")
+	instance, named := strings.CutPrefix(name, "snap."+instanceName+"."+app+"-")
 	return isScope && named && snapScopeInstance.MatchString(instance)
 }
 

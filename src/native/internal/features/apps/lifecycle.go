@@ -111,6 +111,11 @@ func (s *Services) QuitAllApps() (QuitAllOutcome, error) {
 	if err != nil {
 		return QuitAllOutcome{}, err
 	}
+	return s.quitAttributedApps(running)
+}
+
+// quitAttributedApps asks the running apps whose processes it can attribute to quit, and leaves the others running.
+func (s *Services) quitAttributedApps(running []App) (QuitAllOutcome, error) {
 	var matchers []ProcessMatcher
 	outcome := QuitAllOutcome{Asked: []App{}}
 	for _, app := range running {
@@ -128,7 +133,7 @@ func (s *Services) QuitAllApps() (QuitAllOutcome, error) {
 	if len(matchers) == 0 {
 		return outcome, nil
 	}
-	_, err = s.Quitter.Quit(anyOf(matchers))
+	_, err := s.Quitter.Quit(anyOf(matchers))
 	return outcome, err
 }
 
