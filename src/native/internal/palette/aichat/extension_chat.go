@@ -70,6 +70,8 @@ type ExtensionChat struct {
 	drawnAllowToken string
 	// readRequestToken is the question whose whole request the user opened with Show Full Request.
 	readRequestToken string
+	// answersHadKeyboard marks that one of the waiting question's answer buttons had the keyboard in the last frame.
+	answersHadKeyboard bool
 	// composing marks an input method's marked text in the composer, which the draft holds only once it is committed.
 	composing bool
 	// footerRun is the footer's primary action as primaryKey drew it this frame, bound to what the footer showed.
@@ -137,6 +139,7 @@ func (x *ExtensionChat) body(c *ui.Context, h search.Host) {
 	}
 	k := design.Tokens(c)
 	x.refocusWhenAReplyEnds()
+	x.refocusWhenTheAnswersGoAway()
 	x.drawnAllowToken = ""
 	ui.Column(c).Grow(1).FillHeight().MinHeight(0).Padding(design.Inset, design.Inset, 0, design.Inset).Children(func() {
 		x.transcript(c)
@@ -155,6 +158,15 @@ func (x *ExtensionChat) refocusWhenAReplyEnds() {
 		x.input.Focus()
 	}
 	x.wasBusy = busy
+}
+
+// refocusWhenTheAnswersGoAway gives the keyboard to the composer as soon as the question whose Allow the user reached
+// with Tab is answered or goes away, so it never stays on a button that is gone until the reply ends.
+func (x *ExtensionChat) refocusWhenTheAnswersGoAway() {
+	if x.answersHadKeyboard && !x.canAllow() {
+		x.input.Focus()
+	}
+	x.answersHadKeyboard = false
 }
 
 // actionMenuOwnsKeyboard reports whether the palette's action menu is open over the chat.

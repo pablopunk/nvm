@@ -76,6 +76,7 @@ func TestJourneyJ32ApprovalRowAllowsWithAClickAndRefusesWithCtrlD(t *testing.T) 
 	must(t, err)
 	assertCtrlEnterDoesNotAllow(t, app, fake)
 	clickAllow(t, app)
+	assertComposerHasKeyboard(t, app, "a click on Allow")
 	_, err = app.WaitFor(approvalAllowedAnswer, streamWait)
 	must(t, err)
 	if bodies := chatRequestBodies(fake); len(bodies) < 2 || !strings.Contains(bodies[1], approvalClipboardText) {
@@ -86,6 +87,7 @@ func TestJourneyJ32ApprovalRowAllowsWithAClickAndRefusesWithCtrlD(t *testing.T) 
 	shoot(t, app, "j32-2-allowed")
 
 	must(t, app.Type(approvalSecondQuestion))
+	waitForReplyToEnd(t, app)
 	must(t, app.Key("Return"))
 	_, err = app.WaitFor(approvalWaiting, streamWait)
 	must(t, err)
@@ -114,6 +116,34 @@ func assertCtrlEnterDoesNotAllow(t *testing.T, app *App, fake *FakeBackend) {
 	}
 	_, err := app.WaitFor(approvalWaiting, elementWait)
 	must(t, err)
+}
+
+// chatComposerLabel names the chat's composer for assistive technology, and stopTitle is the footer's Stop, offered
+// while a reply runs, when Enter sends nothing.
+const (
+	chatComposerLabel = "Message"
+	stopTitle         = "Stop"
+)
+
+// assertComposerHasKeyboard fails unless the chat's composer has the keyboard, so what the user types next lands in it.
+func assertComposerHasKeyboard(t *testing.T, app *App, after string) {
+	t.Helper()
+	tree, err := app.Tree()
+	must(t, err)
+	for _, node := range tree.Nodes {
+		if node.ID == tree.Focus && node.Label == chatComposerLabel {
+			return
+		}
+	}
+	t.Fatalf("after %s the composer does not have the keyboard (focus %q)", after, tree.Focus)
+}
+
+// waitForReplyToEnd waits until the footer stops offering Stop, so Enter sends what is typed.
+func waitForReplyToEnd(t *testing.T, app *App) {
+	t.Helper()
+	if !waitUntilPaletteLacks(t, app, stopTitle, streamWait) {
+		t.Fatal("the reply did not end")
+	}
 }
 
 // clickAllow clicks the Allow button of the waiting question with the pointer, as a user does.

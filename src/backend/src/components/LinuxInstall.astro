@@ -1,0 +1,59 @@
+---
+import { Check, Copy } from '@lucide/astro';
+
+const command = 'curl -fsSL https://github.com/pablopunk/nvm/releases/latest/download/install.sh | sh';
+---
+<div class="linux-install" data-linux-install hidden>
+  <span class="linux-install__label">Or install from your terminal</span>
+  <div class="linux-install__box">
+    <span class="linux-install__prompt" aria-hidden="true">$</span>
+    <code class="linux-install__command">{command}</code>
+    <button type="button" class="linux-install__copy" aria-label="Copy install command" title="Copy">
+      <Copy size={14} class="linux-install__copy-icon" />
+      <Check size={14} class="linux-install__done-icon" />
+    </button>
+  </div>
+  <span class="linux-install__status" role="status"></span>
+</div>
+
+<script>
+  const COPIED_FEEDBACK_MS = 2000;
+
+  function isDesktopLinux() {
+    return /Linux/.test(navigator.userAgent) && !/Android/.test(navigator.userAgent);
+  }
+
+  function setUpLinuxInstall(root: HTMLElement) {
+    const command = root.querySelector<HTMLElement>('.linux-install__command');
+    const button = root.querySelector<HTMLButtonElement>('.linux-install__copy');
+    const status = root.querySelector<HTMLElement>('[role="status"]');
+    if (!command || !button || !status) return;
+    let resetTimer: number | undefined;
+
+    function resetFeedback() {
+      delete button!.dataset.copied;
+      status!.textContent = '';
+    }
+
+    async function copyCommand() {
+      try {
+        await navigator.clipboard.writeText(command!.textContent ?? '');
+      } catch {
+        window.getSelection()?.selectAllChildren(command!);
+        status!.textContent = 'Could not copy. The command is selected.';
+        return;
+      }
+      button!.dataset.copied = '';
+      status!.textContent = 'Copied to clipboard.';
+      window.clearTimeout(resetTimer);
+      resetTimer = window.setTimeout(resetFeedback, COPIED_FEEDBACK_MS);
+    }
+
+    button.addEventListener('click', copyCommand);
+    root.hidden = false;
+  }
+
+  if (isDesktopLinux()) {
+    document.querySelectorAll<HTMLElement>('[data-linux-install]').forEach(setUpLinuxInstall);
+  }
+</script>

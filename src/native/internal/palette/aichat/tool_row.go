@@ -57,10 +57,11 @@ func (x *ExtensionChat) activity(c *ui.Context) {
 					ui.Text(c, fullRequestHint(x.requestNeedsReading())).FontSize(11).TextColor(k.Muted)
 				}
 			}
-			ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
+			answers := ui.Row(c).Key("question-answers").Gap(8).AlignItems(ui.Center).Children(func() {
 				x.allowButton(c)
 				ui.Text(c, awaitingCopy()).FontSize(11).TextColor(k.Muted)
 			})
+			x.answersHadKeyboard = answers.FocusWithin()
 		}
 	})
 }
