@@ -1,6 +1,7 @@
 package aichat
 
 import (
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -62,22 +63,60 @@ const followUpDraft = "read it once more"
 // A click on Allow leaves the keyboard on the composer: the button goes away with its question, and what the user types
 // while the reply runs lands in the composer instead of in a control that is gone.
 func TestAClickOnAllowKeepsTheComposersKeyboard(t *testing.T) {
-	q := newQuestionChat(chat.StatusAwaiting, "q1")
-	q.clickOnly = true
-	q.show(chat.StatusAwaiting, "q1")
-	tester := q.tester(t)
+	q, tester := clickOnlyQuestion(t)
 	expectFocused(t, tester, composerLabel, "the open chat")
 	if err := tester.Click(allowTitle); err != nil {
 		t.Fatal(err)
 	}
 	tester.Frame()
 	expectFocused(t, tester, composerLabel, "a click on Allow")
+	expectTypingReachesTheComposerAsTheReplyRuns(t, q, tester)
+}
+
+// Allow reached with Shift+Tab and pressed with Space gives the keyboard back to the composer as soon as its question is
+// answered, not when the reply ends.
+func TestAllowPressedFromTheKeyboardGivesTheComposerItsKeyboard(t *testing.T) {
+	q, tester := clickOnlyQuestion(t)
+	shiftTabUntilFocused(t, tester, allowTitle)
+	tester.Key(0, ui.KeySpace)
+	tester.Frame()
+	expectTypingReachesTheComposerAsTheReplyRuns(t, q, tester)
+}
+
+func clickOnlyQuestion(t *testing.T) (*questionChat, *ui.Tester) {
+	q := newQuestionChat(chat.StatusAwaiting, "q1")
+	q.clickOnly = true
+	q.show(chat.StatusAwaiting, "q1")
+	return q, q.tester(t)
+}
+
+// shiftTabUntilFocused moves the keyboard back from the composer until text has it: the activity row's Allow comes
+// before the composer, the footer's after it.
+func shiftTabUntilFocused(t *testing.T, tester *ui.Tester, text string) {
+	t.Helper()
+	for range 12 {
+		if tester.Focused(text) {
+			return
+		}
+		tester.Key(ui.Shift, ui.KeyTab)
+		tester.Frame()
+	}
+	t.Fatalf("Shift+Tab never reached %q", text)
+}
+
+// expectTypingReachesTheComposerAsTheReplyRuns checks that q1 was allowed, starts the reply, which takes Allow away, and
+// checks that what the user types lands in the composer.
+func expectTypingReachesTheComposerAsTheReplyRuns(t *testing.T, q *questionChat, tester *ui.Tester) {
+	t.Helper()
+	if !slices.Equal(q.allowed, []string{"q1"}) {
+		t.Fatalf("Allow allowed %q; want q1", q.allowed)
+	}
 	q.show(chat.StatusRunning, "")
 	tester.Frame()
 	expectFocused(t, tester, composerLabel, "the reply Allow started")
 	tester.Type(followUpDraft)
 	tester.Frame()
 	if q.x.draft != followUpDraft {
-		t.Fatalf("typing after a click on Allow left the draft %q; want %q", q.x.draft, followUpDraft)
+		t.Fatalf("typing after Allow left the draft %q; want %q", q.x.draft, followUpDraft)
 	}
 }
