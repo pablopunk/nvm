@@ -40,7 +40,7 @@ func planOf(t *testing.T, host *toolservers.Host, serverID string) string {
 	}
 	for _, overview := range overviews {
 		if overview.ID == serverID && overview.Plan != nil {
-			return overview.Plan.Fingerprint()
+			return overview.Token
 		}
 	}
 	t.Fatalf("no planned server %q", serverID)

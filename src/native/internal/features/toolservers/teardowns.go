@@ -38,8 +38,8 @@ func (t *teardownTracker) end() {
 	}
 }
 
-// wait returns once no teardown runs, or after timeout, reporting whether all ended.
-func (t *teardownTracker) wait(timeout time.Duration) bool {
+// waitUntil returns once no teardown runs, or when deadline fires, reporting whether all ended.
+func (t *teardownTracker) waitUntil(deadline <-chan time.Time) bool {
 	t.mu.Lock()
 	if t.running == 0 {
 		t.mu.Unlock()
@@ -47,12 +47,10 @@ func (t *teardownTracker) wait(timeout time.Duration) bool {
 	}
 	drained := t.drained
 	t.mu.Unlock()
-	timer := time.NewTimer(timeout)
-	defer timer.Stop()
 	select {
 	case <-drained:
 		return true
-	case <-timer.C:
+	case <-deadline:
 		return false
 	}
 }

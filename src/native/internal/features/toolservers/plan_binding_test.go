@@ -42,7 +42,7 @@ func TestApproveRefusesAProgramReplacedWhileTheQuestionWasOpen(t *testing.T) {
 	h := newHostHarness(t, `{"mcpServers":{"echo":{"command":"echo-mcp"}}}`)
 	h.approve("echo")
 	h.programs.Replace(echoProgram)
-	shown := h.plan("echo").Fingerprint()
+	shown := h.token("echo")
 	h.programs.Replace(echoProgram)
 	if err := h.host.Approve(context.Background(), "echo", shown); !errors.Is(err, ErrPlanChanged) {
 		t.Fatalf("err = %v; want the swap during the question refused", err)
@@ -61,7 +61,7 @@ func TestCredentialReuseAndPromptRefuseAPlanChangedSinceShown(t *testing.T) {
 	if err := h.host.ReplaceEntry(ctx, "echo", `{"command":"echo-mcp","args":["--v2"],"env":{"ECHO_TOKEN":"${secret:token}"}}`); err != nil {
 		t.Fatal(err)
 	}
-	shown := h.plan("echo").Fingerprint()
+	shown := h.token("echo")
 	if err := h.host.ReplaceEntry(ctx, "echo", `{"command":"echo-mcp","args":["--v3"],"env":{"ECHO_TOKEN":"${secret:token}"}}`); err != nil {
 		t.Fatal(err)
 	}
@@ -74,7 +74,7 @@ func TestCredentialReuseAndPromptRefuseAPlanChangedSinceShown(t *testing.T) {
 	if status := h.overview("echo").Status; status != StatusNeedsBinding {
 		t.Fatalf("status = %s; want the stored token still not lent", status)
 	}
-	if err := h.host.UseExistingCredential(ctx, "echo", h.plan("echo").Fingerprint(), tokenReference); err != nil {
+	if err := h.host.UseExistingCredential(ctx, "echo", h.token("echo"), tokenReference); err != nil {
 		t.Fatal(err)
 	}
 }

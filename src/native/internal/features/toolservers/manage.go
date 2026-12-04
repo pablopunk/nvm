@@ -3,9 +3,12 @@ package toolservers
 import (
 	"bytes"
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
+	"time"
 )
 
 // Palette refusals.
@@ -16,16 +19,24 @@ var (
 )
 
 // planMatching computes the server's current plan and refuses when it is not the plan the user was shown, named by its
-// fingerprint, so a confirmation never applies to a program or endpoint the user did not see.
+// PlanToken, so a confirmation never applies to a program, endpoint or timeout the user did not see.
 func (h *Host) planMatching(ctx context.Context, serverID, shown string) (LaunchPlan, error) {
-	_, plan, err := h.serverAndPlan(ctx, serverID)
+	server, plan, err := h.serverAndPlan(ctx, serverID)
 	if err != nil {
 		return LaunchPlan{}, err
 	}
-	if shown == "" || plan.Fingerprint() != shown {
+	if shown == "" || PlanToken(plan, server.Timeout) != shown {
 		return LaunchPlan{}, ErrPlanChanged
 	}
 	return plan, nil
+}
+
+// PlanToken names exactly what a row showed the user: the launch fingerprint and the call timeout. The launch fingerprint
+// leaves the timeout out, so a timeout edit keeps credentials and approvals; a confirmation still never applies to a
+// timeout the user did not see.
+func PlanToken(plan LaunchPlan, timeout time.Duration) string {
+	sum := sha256.Sum256([]byte(plan.Fingerprint() + "/" + timeout.String()))
+	return hex.EncodeToString(sum[:])
 }
 
 // serverAndPlan reads the server as configured now and computes its plan.

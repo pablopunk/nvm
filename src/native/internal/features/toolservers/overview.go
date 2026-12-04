@@ -55,6 +55,8 @@ type ServerOverview struct {
 	StandingGrant bool
 	Slots         []SlotState
 	Plan          *LaunchPlan
+	// Token is PlanToken of the plan and timeout shown: what Approve and credential actions take back.
+	Token string
 }
 
 // knownTools is the tool list a server's last ready generation listed, for the launch fingerprint it ran with. The list
@@ -112,6 +114,7 @@ func (h *Host) overviewOf(ctx context.Context, server ServerConfig) ServerOvervi
 		return overview
 	}
 	overview.Plan, overview.StandingGrant = &plan, plan.StandingGrant
+	overview.Token = PlanToken(plan, server.Timeout)
 	overview.Slots = h.slotStates(plan)
 	overview.ToolsKnown, overview.ToolCount = h.knownToolCount(plan)
 	overview.Status, overview.Reason = h.statusOf(server, plan, overview.Slots)

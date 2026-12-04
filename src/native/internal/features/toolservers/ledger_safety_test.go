@@ -82,7 +82,7 @@ func TestApproveRefusesAPlanWhoseTimeoutChangedSinceShown(t *testing.T) {
 	h := newHostHarness(t, `{"mcpServers":{"echo":{"command":"echo-mcp"}}}`)
 	h.overview("echo")
 	h.programs.Replace(echoProgram)
-	shown := h.plan("echo").Fingerprint()
+	shown := h.token("echo")
 	h.files.Seed(testConfigPath, []byte(`{"mcpServers":{"echo":{"command":"echo-mcp","timeout":5}}}`))
 	if err := h.host.Approve(context.Background(), "echo", shown); !errors.Is(err, ErrPlanChanged) {
 		t.Fatalf("err = %v; want a timeout change since the question refused", err)
@@ -188,7 +188,7 @@ func TestCorruptOrDeletedLedgerTurnsFirstSightOff(t *testing.T) {
 			if status := h.overview("echo").Status; status != StatusNeedsApproval {
 				t.Fatalf("status = %s; want the hand-added server waiting for approval in recovery", status)
 			}
-			if err := h.host.Approve(context.Background(), "echo", h.plan("echo").Fingerprint()); err != nil {
+			if err := h.host.Approve(context.Background(), "echo", h.token("echo")); err != nil {
 				t.Fatal(err)
 			}
 			h.overview("echo")

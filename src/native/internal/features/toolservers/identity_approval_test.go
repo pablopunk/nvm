@@ -83,7 +83,7 @@ func TestRemovedServerKeepsATombstone(t *testing.T) {
 	h.programs.Replace(echoProgram)
 	h.files.Seed(testConfigPath, []byte(config))
 	assertReplacedProgramDoesNotStart(t, h, "echo")
-	if err := h.host.Approve(ctx, "echo", h.plan("echo").Fingerprint()); err != nil {
+	if err := h.host.Approve(ctx, "echo", h.token("echo")); err != nil {
 		t.Fatal(err)
 	}
 	if err := h.host.Remove(ctx, "echo"); err != nil {

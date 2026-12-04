@@ -55,7 +55,7 @@ func TestReplacedProgramStaysChangedUntilApprovedInThePalette(t *testing.T) {
 	if status := h.overview("echo").Status; status != StatusChanged {
 		t.Fatalf("status = %s; want changed since approval", status)
 	}
-	if err := h.host.Approve(context.Background(), "echo", h.plan("echo").Fingerprint()); err != nil {
+	if err := h.host.Approve(context.Background(), "echo", h.token("echo")); err != nil {
 		t.Fatal(err)
 	}
 	if approval, _ := h.ledger.LaunchApproval("echo"); approval.Source != ApprovedInPalette {
@@ -70,7 +70,7 @@ func TestStoreSecretRefusesWhenThePlanChangedWhileTyping(t *testing.T) {
 	h := newHostHarness(t, echoConfig)
 	h.approve("echo")
 	ctx := context.Background()
-	target, err := h.host.OpenSecretEntry(ctx, "echo", h.plan("echo").Fingerprint(), tokenReference)
+	target, err := h.host.OpenSecretEntry(ctx, "echo", h.token("echo"), tokenReference)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -83,7 +83,7 @@ func TestStoreSecretRefusesWhenThePlanChangedWhileTyping(t *testing.T) {
 	if _, err := h.keychain.Get(KeychainService, keychainAccount("echo", tokenReference)); err == nil {
 		t.Fatal("a credential was stored for a plan the prompt did not show")
 	}
-	fresh, err := h.host.OpenSecretEntry(ctx, "echo", h.plan("echo").Fingerprint(), tokenReference)
+	fresh, err := h.host.OpenSecretEntry(ctx, "echo", h.token("echo"), tokenReference)
 	if err != nil {
 		t.Fatal(err)
 	}

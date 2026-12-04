@@ -43,7 +43,7 @@ func toolServerOf(overview toolservers.ServerOverview) api.ToolServer {
 	}
 	if overview.Plan != nil {
 		server.Program, server.Args = planProgram(*overview.Plan)
-		server.Plan = overview.Plan.Fingerprint()
+		server.Plan = overview.Token
 	}
 	for _, slot := range overview.Slots {
 		server.Credentials = append(server.Credentials, api.ToolServerSlot{

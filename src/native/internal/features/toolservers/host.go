@@ -146,7 +146,8 @@ func (h *Host) Retire(serverID string) {
 // request, then retires every generation, refuses every later start, and returns once every teardown still running
 // (its own, an idle sweep's, a retired startup's) has stopped its process.
 func (h *Host) RetireAll() {
-	deadline := time.Now().Add(quitWait)
+	deadline := time.NewTimer(quitWait)
+	defer deadline.Stop()
 	h.mu.Lock()
 	h.shuttingDown = true
 	teardowns := make([]func(), 0, len(h.generations))
@@ -157,7 +158,7 @@ func (h *Host) RetireAll() {
 	for _, teardown := range teardowns {
 		safego.Go("toolservers.quit-teardown", func(context.Context) { teardown() })
 	}
-	h.teardowns.wait(time.Until(deadline))
+	h.teardowns.waitUntil(deadline.C)
 }
 
 // RotateCredential publishes a new value for a credential and retires the running generation in one transition, so
