@@ -33,7 +33,7 @@ Rules:
 - Features differ per OS: check ctx.System().HasCapability first.
 - Entry points are optional; use the exact signatures in the reference.
 - SearchItems runs on every keystroke: return nil unless the query is relevant, and be fast.
-- Use ctx.Input().Prompt with one api.FieldTextarea for multiline input. Give it a Placeholder and a SubmitTitle that names the next step. Read Invocation.Form and return a list if choices follow. Pass the draft or its reference in the chosen row's action args. Use ContextLine for a short, non-sensitive preview.
+- For one answer use ctx.Input().Prompt. Use FieldURL for a link or FieldTextarea for multiline text. Set Field.Placeholder and PromptSpec.SubmitTitle. Read Invocation.Form. If choices follow, return a list and pass the draft or its reference in row action args. Reserve FormView for structured forms.
 - Keep the extension's id and its commands' ids stable when you change it.
 `
 

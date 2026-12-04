@@ -90,6 +90,20 @@ func TestProjectPromptFixtureCarriesTheDraftThroughTheChild(t *testing.T) {
 	}
 }
 
+func TestLinkPromptFixtureOpensDirectlyWithContext(t *testing.T) {
+	view := runFixtureCommand(t, "acme.form", "url-prompt").View
+	if view == nil || view.Form == nil || !view.Form.Composer {
+		t.Fatalf("view = %+v, want the direct prompt", view)
+	}
+	fields := view.Form.Fields
+	if len(fields) != 2 || fields[0].Type != api.FieldDescription || fields[1].Type != api.FieldURL {
+		t.Fatalf("fields = %+v, want description and URL", fields)
+	}
+	if err := view.Validate(); err != nil {
+		t.Fatal(err)
+	}
+}
+
 func TestEditorFixtureOpensWithADraftAndAConflictHandler(t *testing.T) {
 	result := runFixtureCommand(t, "acme.editor", "note")
 	if result.View == nil || result.View.Kind != api.ViewEditor || result.View.Editor == nil {

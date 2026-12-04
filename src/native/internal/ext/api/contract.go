@@ -178,9 +178,10 @@ type Input interface {
 	Prompt(spec PromptSpec) Action
 }
 
-// PromptSpec opens a compact multiline composer for one enabled FieldTextarea and a Run action.
-// Set SubmitTitle to the next step, such as "Choose Project", and return a list from Action to offer the choices.
-// Enter submits, Shift+Enter inserts a newline, and going back from a pushed list restores the draft.
+// PromptSpec collects command input. For one text value, pass a single field of the appropriate type, such as
+// FieldURL for a link or FieldTextarea for a multiline message. With an enabled field and a Run action the host
+// opens the input directly. Enter validates and submits to Invocation.Form. Shift+Enter adds a line in a textarea.
+// Name the next step with SubmitTitle. A pushed list of choices lets Escape return to the draft.
 type PromptSpec struct {
 	Title       string  `json:"title,omitempty"`
 	Message     string  `json:"message,omitempty"`
