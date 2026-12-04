@@ -65,6 +65,9 @@ func (h *Host) discoverSignIn(ctx context.Context, plan LaunchPlan, challenge si
 	if err != nil || meta == nil {
 		return signInService{}, fmt.Errorf("%w: its sign-in service metadata could not be read", ErrSignInUnsupported)
 	}
+	if meta.Issuer != issuer {
+		return signInService{}, fmt.Errorf("%w: its sign-in service metadata names another issuer", ErrSignInUnsupported)
+	}
 	if !slices.Contains(meta.CodeChallengeMethodsSupported, "S256") {
 		return signInService{}, fmt.Errorf("%w: its sign-in service does not offer PKCE with S256", ErrSignInUnsupported)
 	}

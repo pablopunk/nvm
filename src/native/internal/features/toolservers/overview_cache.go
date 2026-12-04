@@ -73,6 +73,16 @@ type launchRelevantEntry struct {
 	Unavailable string            `json:"unavailable,omitempty"`
 }
 
+// serverEntryHash identifies what a parsed server entry would launch, timeout included: what a credential epoch watches.
+func serverEntryHash(server ServerConfig) string {
+	normalized, _ := json.Marshal(launchRelevantEntry{
+		Transport: server.Transport, Command: server.Command, Args: server.Args, Env: server.Env, Cwd: server.Cwd,
+		URL: server.URL, Headers: server.Headers, Timeout: server.Timeout.String(), Unavailable: server.Unavailable,
+	})
+	sum := sha256.Sum256(normalized)
+	return hex.EncodeToString(sum[:])
+}
+
 // entryHash identifies what one mcp.json entry would launch. An entry the config does not accept is identified by its
 // compacted JSON.
 func entryHash(serverID string, raw json.RawMessage) string {

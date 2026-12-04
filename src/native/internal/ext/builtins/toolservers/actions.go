@@ -58,7 +58,7 @@ const (
 )
 
 // signInActions are the OAuth actions of a remote server that can sign in: sign in (again), set the client ID its
-// service needs, and sign out once signed in.
+// service needs, and sign out whenever tokens are stored, in any status, a needed sign-in included.
 func signInActions(server api.ToolServer) []api.Action {
 	if server.SignIn == "" {
 		return nil
@@ -67,7 +67,7 @@ func signInActions(server api.ToolServer) []api.Action {
 	if server.NeedsClientID {
 		actions = append(actions, clientIDAction(server))
 	}
-	if server.SignIn == signInSignedIn {
+	if server.StoredSignIn {
 		actions = append(actions, signOutAction(server))
 	}
 	return actions

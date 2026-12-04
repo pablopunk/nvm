@@ -72,37 +72,44 @@ func TestANewerSignInSupersedesOneInFlight(t *testing.T) {
 	}
 }
 
-// TestSignOutWaitsForARefreshAndRevokesItsTokens: a sign-out during a refresh waits for it, then deletes and revokes the
-// newest tokens, not the ones the refresh replaced.
-func TestSignOutWaitsForARefreshAndRevokesItsTokens(t *testing.T) {
+// TestSignOutDuringARefreshOfARunningServerRevokesTheRotatedPair: while a call of the running server refreshes its
+// token, a sign-out retires that generation through the real path, waits for the refresh, then deletes and revokes the
+// newest pair, so no refresh token the service issued is left alive.
+func TestSignOutDuringARefreshOfARunningServerRevokesTheRotatedPair(t *testing.T) {
 	h := newOAuthHarness(t, oauthmcp.Options{ExpiresIn: 120})
 	h.mustSignIn()
-	_, revision, _ := h.storedSession()
+	started, err := h.host.Start(context.Background(), "remote")
+	if err != nil {
+		t.Fatal(err)
+	}
 	h.advance(2 * time.Minute)
 	held, release := holdTokens(h.fake, "refresh_token")
-	refreshed := make(chan error, 1)
-	var newest oauthSession
+	called := make(chan error, 1)
 	go func() {
-		session, err := h.host.currentOAuthSession(context.Background(), "remote", revision, h.fake.MCPURL, false)
-		newest = session
-		refreshed <- err
+		_, err := h.call("whoami")
+		called <- err
 	}()
 	<-held
 	signedOut := make(chan error, 1)
 	go func() { signedOut <- h.host.SignOut(context.Background(), "remote") }()
 	time.Sleep(50 * time.Millisecond)
 	release()
-	if err := <-refreshed; err != nil {
-		t.Fatalf("refresh = %v", err)
-	}
 	if err := <-signedOut; err != nil {
 		t.Fatal(err)
+	}
+	<-called
+	if !h.retired(started.generation) {
+		t.Fatal("the running generation survived the sign-out")
 	}
 	if _, _, err := h.storedSession(); err == nil {
 		t.Fatal("the refreshed session survived the sign-out")
 	}
-	if revoked := h.fake.RevokedTokens(); !slices.Contains(revoked, newest.RefreshToken) {
-		t.Fatalf("revoked = %v; want the newest refresh token %q", revoked, newest.RefreshToken)
+	deadline := time.Now().Add(5 * time.Second)
+	for h.fake.LiveRefreshTokens() != 0 && time.Now().Before(deadline) {
+		time.Sleep(20 * time.Millisecond)
+	}
+	if live := h.fake.LiveRefreshTokens(); live != 0 {
+		t.Fatalf("%d refresh tokens are still alive after the sign-out", live)
 	}
 }
 

@@ -4,7 +4,10 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"sort"
 	"time"
+
+	"github.com/pablopunk/nvm/native/internal/platform"
 )
 
 // tokenRequestWait bounds a refresh made for one request.
@@ -13,17 +16,19 @@ const tokenRequestWait = 30 * time.Second
 // refreshBackoff is how long refreshes pause after each transient failure of the sign-in service in a row.
 var refreshBackoff = []time.Duration{time.Second, 4 * time.Second, 16 * time.Second, time.Minute}
 
-// oauthLease is the sign-in a prepared start lends: the binding's revision, the target the tokens are bound to, and the
-// session as it was read (and refreshed) for the start.
+// oauthLease is the sign-in a prepared start lends: the binding's revision and epoch, the target the tokens are bound
+// to, and the session as it was read (and refreshed) for the start. A request of the generation is admitted only while
+// the server's credential epoch is still the lease's.
 type oauthLease struct {
 	revision string
+	epoch    uint64
 	target   string
 	session  oauthSession
 }
 
-// leaseOAuth is the sign-in the server's plan lends under its current approval and config, refreshed when due. A
-// server that asked for a sign-in for this plan and has none, or whose sign-in is stale or was refused, starts
-// nothing: ErrNeedsSignIn. A server never seen asking starts without a token; its first 401 tells.
+// leaseOAuth is the sign-in the server's plan lends in its current credential epoch, refreshed when due. A server that
+// asked for a sign-in for this plan and has none, or whose sign-in is stale or was refused, starts nothing:
+// ErrNeedsSignIn. A server never seen asking starts without a token; its first 401 tells.
 func (h *Host) leaseOAuth(ctx context.Context, server ServerConfig, plan LaunchPlan, bindings []CredentialBinding) (*oauthLease, error) {
 	if !planTakesOAuth(plan) {
 		return nil, nil
@@ -31,36 +36,38 @@ func (h *Host) leaseOAuth(ctx context.Context, server ServerConfig, plan LaunchP
 	if state, _ := h.signInOverview(server, plan); state == SignInNeeded {
 		return nil, ErrNeedsSignIn
 	}
-	binding, bound := oauthBinding(bindings, plan, oauthConfigKey(h.deps.Ledger, plan, server.Timeout))
+	epoch := h.credentialEpoch(server)
+	binding, bound := oauthBinding(bindings, plan, epoch)
 	if !bound {
 		return nil, nil
 	}
-	session, err := h.currentOAuthSession(ctx, plan.ServerID, binding.Revision, plan.Target.URL, false)
+	lease := &oauthLease{revision: binding.Revision, epoch: epoch, target: plan.Target.URL}
+	session, err := h.currentOAuthSession(ctx, plan.ServerID, *lease, false)
 	if err != nil {
 		return nil, err
 	}
-	return &oauthLease{revision: binding.Revision, target: plan.Target.URL, session: session}, nil
+	lease.session = session
+	return lease, nil
 }
 
-// currentOAuthSession reads the server's sign-in of revision for target, refreshing it when it is due or the server
-// refused it. Refreshes of one server are serialized with each other and with sign-out. closing reads the stored
-// session without waiting on a refresh, for the request that ends a session. Every session read is remembered for
-// scrubbing.
-func (h *Host) currentOAuthSession(ctx context.Context, serverID, revision, target string, closing bool) (oauthSession, error) {
+// currentOAuthSession reads the server's sign-in of the lease, refreshing it when it is due or the server refused its
+// token. Refreshes of one server are serialized with each other and with sign-out. closing reads the stored session
+// without waiting on a refresh, for the request that ends a session. Every session read is remembered for scrubbing.
+func (h *Host) currentOAuthSession(ctx context.Context, serverID string, lease oauthLease, closing bool) (oauthSession, error) {
 	if closing {
-		return h.storedSessionFor(serverID, revision, target)
+		return h.storedSessionFor(serverID, lease)
 	}
 	h.mu.Lock()
 	state := h.signInStateLocked(serverID)
 	h.mu.Unlock()
 	state.refresh.Lock()
 	defer state.refresh.Unlock()
-	session, err := h.storedSessionFor(serverID, revision, target)
+	session, err := h.storedSessionFor(serverID, lease)
 	if err != nil {
 		return oauthSession{}, err
 	}
 	now := h.deps.Clock.Now()
-	forced := h.tokenRejected(serverID, revision)
+	forced := h.bearerRejected(serverID, session.AccessToken)
 	if !forced && session.usableAt(now) && !session.dueForRefreshAt(now) {
 		return session, nil
 	}
@@ -68,25 +75,29 @@ func (h *Host) currentOAuthSession(ctx context.Context, serverID, revision, targ
 		if !forced && session.usableAt(now) {
 			return session, nil
 		}
-		h.recordRefusedSignIn(serverID, revision)
+		h.recordRefusedSignIn(serverID, lease.revision)
 		return oauthSession{}, ErrNeedsSignIn
 	}
 	if h.refreshPaused(serverID, now) {
 		return keepOrUnavailable(session, now, forced)
 	}
-	return h.refreshOAuthSession(ctx, serverID, revision, session, forced)
+	return h.refreshOAuthSession(ctx, serverID, lease, session, forced)
 }
 
-// storedSessionFor is the stored session if it is still revision's and was issued for target.
-func (h *Host) storedSessionFor(serverID, revision, target string) (oauthSession, error) {
+// storedSessionFor is the stored session if it is still the lease's sign-in, in the server's current credential
+// epoch, issued for the lease's target.
+func (h *Host) storedSessionFor(serverID string, lease oauthLease) (oauthSession, error) {
 	session, stored, err := readOAuthSession(h.deps.Keychain, serverID)
 	if err != nil {
 		return oauthSession{}, err
 	}
-	if stored != revision {
+	if stored != lease.revision {
 		return oauthSession{}, ErrCredentialChanged
 	}
-	if !resourceServes(session.Resource, target) {
+	if current := h.deps.Ledger.CredentialEpoch(serverID).Epoch; session.Epoch != lease.epoch || current != lease.epoch {
+		return oauthSession{}, fmt.Errorf("%w: the server changed since it was signed in", ErrNeedsSignIn)
+	}
+	if !resourceServes(session.Resource, lease.target) {
 		return oauthSession{}, fmt.Errorf("%w: the tokens were issued for another resource", ErrNeedsSignIn)
 	}
 	h.rememberLent(serverID, session)
@@ -102,30 +113,49 @@ func keepOrUnavailable(session oauthSession, now time.Time, forced bool) (oauthS
 	return oauthSession{}, ErrSignInServiceUnavailable
 }
 
+// buildPolicy is a stored network policy as this build allows it: plain loopback http only where the build itself has
+// that capability, whatever a stored session says.
+func (h *Host) buildPolicy(stored platform.SignInPolicy) platform.SignInPolicy {
+	stored.PlaintextLoopback = stored.PlaintextLoopback && h.deps.PlaintextLoopbackSignIn
+	return stored
+}
+
 // refreshOAuthSession trades the refresh token and stores the new tokens under the same revision, so the generation and
 // the grants bound to this sign-in stay. Only a terminal refusal (such as invalid_grant) makes the server need a new
-// sign-in; a busy, failing or unreachable service keeps the session and pauses refreshes.
-func (h *Host) refreshOAuthSession(ctx context.Context, serverID, revision string, session oauthSession, forced bool) (oauthSession, error) {
-	refreshed, err := refreshTokens(ctx, h.signInEndpointsFor(session.Policy), session, h.deps.Clock.Now())
+// sign-in; a busy, failing or unreachable service keeps the session and pauses refreshes. Tokens the service returned
+// that cannot be stored, because the sign-in was replaced or forgotten meanwhile, are revoked at once.
+func (h *Host) refreshOAuthSession(ctx context.Context, serverID string, lease oauthLease, session oauthSession, forced bool) (oauthSession, error) {
+	endpoints := h.signInEndpointsFor(h.buildPolicy(session.Policy))
+	refreshed, err := refreshTokens(ctx, endpoints, session, h.deps.Clock.Now())
 	if errors.Is(err, ErrSignInRefused) {
-		h.recordRefusedSignIn(serverID, revision)
+		h.recordRefusedSignIn(serverID, lease.revision)
 		return oauthSession{}, ErrNeedsSignIn
 	}
 	if err != nil {
 		h.pauseRefreshes(serverID, h.deps.Clock.Now())
 		return keepOrUnavailable(session, h.deps.Clock.Now(), forced)
 	}
+	h.rememberLent(serverID, refreshed)
 	h.credentialMu.Lock()
 	defer h.credentialMu.Unlock()
-	if _, stored, err := readOAuthSession(h.deps.Keychain, serverID); err != nil || stored != revision {
+	if _, err := h.storedSessionFor(serverID, lease); err != nil {
+		revokeUnstoredTokens(endpoints, refreshed)
 		return oauthSession{}, ErrCredentialChanged
 	}
-	if err := writeOAuthSession(h.deps.Keychain, serverID, revision, refreshed); err != nil {
+	if err := writeOAuthSession(h.deps.Keychain, serverID, lease.revision, refreshed); err != nil {
 		return oauthSession{}, err
 	}
-	h.rememberLent(serverID, refreshed)
-	h.refreshSucceeded(serverID, revision, forced)
+	h.refreshSucceeded(serverID, refreshed.AccessToken, forced)
 	return refreshed, nil
+}
+
+// revokeUnstoredTokens asks the service to revoke tokens a refresh got for a sign-in that is gone, off the caller.
+func revokeUnstoredTokens(endpoints signInEndpoints, session oauthSession) {
+	go func() {
+		ctx, cancel := context.WithTimeout(context.Background(), signOutRevokeWait)
+		defer cancel()
+		revokeTokens(ctx, endpoints, session)
+	}()
 }
 
 // refreshPaused reports whether refreshes of the server wait out a backoff at now.
@@ -144,24 +174,35 @@ func (h *Host) pauseRefreshes(serverID string, now time.Time) {
 	state.backoffStep++
 }
 
-// refreshSucceeded clears the backoff; a forced refresh also clears the refusal and is remembered, so a server that
-// refuses the new token too needs a sign-in instead of another refresh.
-func (h *Host) refreshSucceeded(serverID, revision string, forced bool) {
+// refreshSucceeded clears the backoff and the refusal. A forced refresh remembers the bearer it produced, so a server
+// that refuses that new token too needs a sign-in; a scheduled refresh clears that memory.
+func (h *Host) refreshSucceeded(serverID, accessToken string, forced bool) {
 	h.mu.Lock()
 	defer h.mu.Unlock()
 	state := h.signInStateLocked(serverID)
 	state.backoffUntil, state.backoffStep = time.Time{}, 0
+	state.rejectedBearer, state.forcedBearer = "", ""
 	if forced {
-		state.rejected, state.forcedAfterRejection = "", revision
+		state.forcedBearer = bearerKey(accessToken)
 	}
 }
 
-// tokenRejected reports whether the server refused the access token of revision since it was last refreshed.
-func (h *Host) tokenRejected(serverID, revision string) bool {
+// bearerRejected reports whether the server refused this access token.
+func (h *Host) bearerRejected(serverID, accessToken string) bool {
 	h.mu.Lock()
 	defer h.mu.Unlock()
 	state := h.signIns[serverID]
-	return state != nil && revision != "" && state.rejected == revision
+	return state != nil && state.rejectedBearer != "" && state.rejectedBearer == bearerKey(accessToken)
+}
+
+// bearerAccepted is a success of a request that carried authorization: the token works, so a forced refresh's marker
+// for it is cleared.
+func (h *Host) bearerAccepted(serverID, authorization string) {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	if state := h.signIns[serverID]; state != nil && state.forcedBearer == bearerKey(authorization) {
+		state.forcedBearer = ""
+	}
 }
 
 // recordRefusedSignIn records that the sign-in of revision can no longer be used: the server needs a new sign-in for
@@ -181,18 +222,19 @@ func (h *Host) recordRefusedSignIn(serverID, revision string) {
 		challenge = state.need.challenge
 	}
 	state.need = &signInNeed{fingerprint: fingerprint, revision: revision, challenge: challenge}
-	state.rejected = ""
+	state.rejectedBearer, state.forcedBearer = "", ""
 	delete(h.overviews, serverID)
 }
 
 // oauthAuthorization is the Authorization header one admitted request of gen carries: the generation's sign-in, read
-// now and refreshed when due, so a long-lived session never sends an expired token. A refresh ends when the generation
-// is retired. The request that closes the session takes the token as stored and never waits on a refresh.
+// now and refreshed when due, so a long-lived session never sends an expired token, and refused once the server's
+// credential epoch moved on. A refresh ends when the generation is retired. The request that closes the session takes
+// the token as stored and never waits on a refresh.
 func (h *Host) oauthAuthorization(gen *generation, closing bool) (string, error) {
 	ctx, cancel := context.WithTimeout(context.Background(), tokenRequestWait)
 	defer cancel()
 	go cancelWhenAborted(ctx, cancel, gen.aborted)
-	session, err := h.currentOAuthSession(ctx, gen.serverID, gen.oauth.revision, gen.oauth.target, closing)
+	session, err := h.currentOAuthSession(ctx, gen.serverID, *gen.oauth, closing)
 	if err != nil {
 		return "", err
 	}
@@ -207,22 +249,28 @@ func cancelWhenAborted(ctx context.Context, cancel context.CancelFunc, aborted <
 	}
 }
 
-// recordUnauthorized is a 401 from gen's server. A server with no sign-in now needs one for this plan. A refused token
-// gets one forced refresh on the next request; a server that refuses the token of that refresh too needs a sign-in.
-func (h *Host) recordUnauthorized(gen *generation, challenge signInChallenge) {
+// recordUnauthorized is a 401 from gen's server for the bearer authorization carried. A server with no sign-in now
+// needs one for this plan. A refusal of a bearer that is no longer the stored one is ignored. The current bearer gets
+// one forced refresh on the next request; a refusal of the bearer that forced refresh produced needs a sign-in.
+func (h *Host) recordUnauthorized(gen *generation, challenge signInChallenge, authorization string) {
 	h.mu.Lock()
 	gen.unauthorized++
+	h.mu.Unlock()
 	if gen.oauth == nil {
-		h.mu.Unlock()
 		if gen.signInPlan != nil {
 			h.recordSignInNeed(*gen.signInPlan, "", challenge, false)
 		}
 		return
 	}
+	stored, revision, err := readOAuthSession(h.deps.Keychain, gen.serverID)
+	if err != nil || revision != gen.oauth.revision || bearerKey(stored.authorization()) != bearerKey(authorization) {
+		return
+	}
+	h.mu.Lock()
 	state := h.signInStateLocked(gen.serverID)
-	refreshedAlready := state.forcedAfterRejection == gen.oauth.revision
+	refreshedAlready := state.forcedBearer == bearerKey(authorization)
 	if !refreshedAlready {
-		state.rejected = gen.oauth.revision
+		state.rejectedBearer = bearerKey(authorization)
 	}
 	delete(h.overviews, gen.serverID)
 	h.mu.Unlock()
@@ -231,8 +279,8 @@ func (h *Host) recordUnauthorized(gen *generation, challenge signInChallenge) {
 	}
 }
 
-// outputSecrets are base plus every form of every token the server was lent in this run, so its output is scrubbed of
-// a token lent before the current one too.
+// outputSecrets are base plus every form of every token the server was lent and that has not long expired, longest
+// first, so its output is scrubbed of a token lent before the current one too.
 func (h *Host) outputSecrets(serverID string, base []string) []string {
 	h.mu.Lock()
 	defer h.mu.Unlock()
@@ -244,11 +292,16 @@ func (h *Host) outputSecretsLocked(serverID string, base []string) []string {
 	if state == nil || len(state.lent) == 0 {
 		return base
 	}
-	return append(append([]string(nil), base...), state.lent...)
+	forms := append([]string(nil), base...)
+	for form := range state.lent {
+		forms = append(forms, form)
+	}
+	sort.SliceStable(forms, func(i, j int) bool { return len(forms[i]) > len(forms[j]) })
+	return forms
 }
 
 // secretsOf is what output of a prepared start's server is scrubbed of: what the start lends and every token the
-// server was lent in this run.
+// server was lent.
 func (h *Host) secretsOf(prepared preparedStart) []string {
 	return h.outputSecrets(prepared.server.ID, prepared.secrets)
 }

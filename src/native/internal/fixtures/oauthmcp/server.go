@@ -236,3 +236,10 @@ func (s *Server) Requests() int {
 	defer s.mu.Unlock()
 	return len(s.SeenAuthorizations)
 }
+
+// LiveRefreshTokens is how many refresh tokens the fake would still honor.
+func (s *Server) LiveRefreshTokens() int {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return len(s.refresh)
+}

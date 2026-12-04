@@ -116,3 +116,13 @@ func containsAny(text string, values ...string) bool {
 	}
 	return false
 }
+
+// lease is the sign-in lease "remote" has now, as a start would take it.
+func (h *oauthHarness) lease() oauthLease {
+	h.t.Helper()
+	_, revision, err := h.storedSession()
+	if err != nil {
+		h.t.Fatal(err)
+	}
+	return oauthLease{revision: revision, epoch: h.ledger.CredentialEpoch("remote").Epoch, target: h.fake.MCPURL}
+}

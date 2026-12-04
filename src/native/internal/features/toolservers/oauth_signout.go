@@ -31,15 +31,17 @@ func (h *Host) StoreOAuthClientID(ctx context.Context, serverID, shownPlan strin
 }
 
 // SignOut forgets a server's sign-in. In one transition that excludes refreshes and commits, it retires the running
-// generation, cancels a sign-in in progress, and reads and deletes the newest stored session with its bindings; the
-// sign-in service is then asked to revoke those tokens under the network policy stored with them, so the current
-// config does not matter. The local delete stands whatever the revocation answers.
+// generation, cancels a sign-in in progress, advances the server's credential epoch, and reads and deletes the newest
+// stored session with its bindings; the sign-in service is then asked to revoke those tokens under the network policy
+// stored with them, as this build allows it, so the current config does not matter. The local delete stands whatever
+// the revocation answers.
 func (h *Host) SignOut(ctx context.Context, serverID string) error {
 	var forgotten *oauthSession
 	err := h.whileRotating(serverID, true, func() error {
 		h.mu.Lock()
 		h.cancelAttemptLocked(h.signInStateLocked(serverID))
 		h.mu.Unlock()
+		h.deps.Ledger.AdvanceCredentialEpoch(serverID, "")
 		if session, _, err := readOAuthSession(h.deps.Keychain, serverID); err == nil {
 			forgotten = &session
 		}
@@ -59,7 +61,7 @@ func (h *Host) SignOut(ctx context.Context, serverID string) error {
 	if forgotten != nil {
 		revokeCtx, cancel := context.WithTimeout(ctx, signOutRevokeWait)
 		defer cancel()
-		revokeTokens(revokeCtx, h.signInEndpointsFor(forgotten.Policy), *forgotten)
+		revokeTokens(revokeCtx, h.signInEndpointsFor(h.buildPolicy(forgotten.Policy)), *forgotten)
 	}
 	return nil
 }

@@ -52,13 +52,13 @@ func TestAnExpiredTokenIsRefreshedUnderTheSameRevision(t *testing.T) {
 func TestConcurrentRefreshesOfOneServerAreSerialized(t *testing.T) {
 	h := newOAuthHarness(t, oauthmcp.Options{ExpiresIn: 120})
 	h.mustSignIn()
-	_, revision, _ := h.storedSession()
+	lease := h.lease()
 	h.advance(2 * time.Minute)
 	var wg sync.WaitGroup
 	errs := make(chan error, 8)
 	for range 8 {
 		wg.Go(func() {
-			_, err := h.host.currentOAuthSession(context.Background(), "remote", revision, h.fake.MCPURL, false)
+			_, err := h.host.currentOAuthSession(context.Background(), "remote", lease, false)
 			errs <- err
 		})
 	}
@@ -177,8 +177,9 @@ func TestATokenIsNeverLentToAnotherTarget(t *testing.T) {
 	if h.fake.Requests() != seen {
 		t.Fatal("a request went out with the old token")
 	}
-	_, revision, _ := h.storedSession()
-	if _, err := h.host.currentOAuthSession(context.Background(), "remote", revision, "https://other.example/mcp", false); !errors.Is(err, ErrNeedsSignIn) {
+	elsewhere := h.lease()
+	elsewhere.target = "https://other.example/mcp"
+	if _, err := h.host.currentOAuthSession(context.Background(), "remote", elsewhere, false); !errors.Is(err, ErrNeedsSignIn) {
 		t.Fatalf("lending to another resource = %v", err)
 	}
 }

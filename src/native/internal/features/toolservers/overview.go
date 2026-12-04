@@ -63,6 +63,8 @@ type ServerOverview struct {
 	// client ID from the user before a sign-in can start.
 	SignIn        SignInState
 	NeedsClientID bool
+	// StoredSignIn says the keychain holds tokens of a sign-in, valid or not: Sign Out can forget and revoke them.
+	StoredSignIn bool
 }
 
 // knownTools is the tool list a server's last ready generation listed, for the launch fingerprint it ran with. The list
@@ -126,6 +128,7 @@ func (h *Host) overviewOf(ctx context.Context, server ServerConfig) ServerOvervi
 	overview.Slots = h.slotStates(plan)
 	overview.ToolsKnown, overview.ToolCount = h.knownToolCount(plan)
 	overview.SignIn, overview.NeedsClientID = h.signInOverview(server, plan)
+	overview.StoredSignIn = planTakesOAuth(plan) && h.hasStoredSignIn(server.ID)
 	overview.Status, overview.Reason = h.statusOf(server, plan, overview.Slots, overview.SignIn)
 	return overview
 }

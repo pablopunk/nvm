@@ -135,7 +135,7 @@ func (h *Host) connect(ctx context.Context, prepared preparedStart, gen *generat
 	toolsChanged := func() { safego.Go("toolservers.tools-changed", func(context.Context) { h.toolsChanged(gen) }) }
 	if prepared.plan.Transport == TransportHTTP {
 		return connectHTTP(ctx, h.deps.HTTP, prepared.plan, prepared.credentials, httpHooks{
-			admit: gen.admitRequest, unauthorized: gen.refusedAuthorization, onEnd: gen.sessionEnded, toolsChanged: toolsChanged,
+			admit: gen.admitRequest, answered: gen.serverAnswered, onEnd: gen.sessionEnded, toolsChanged: toolsChanged,
 		})
 	}
 	return connectStdio(ctx, h.deps.Programs, prepared.plan, prepared.credentials, gen, gen.sessionEnded, toolsChanged)

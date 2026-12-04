@@ -7,27 +7,29 @@ import (
 )
 
 // signInState is the host's memory of one server's sign-in, owned under the host lock. attempt is the one sign-in in
-// progress; need is what the server last said it needs; rejected and forcedAfterRejection track a refused token
-// (one forced refresh, then a sign-in); backoff paces refreshes after a transient failure; lent holds every form of
-// every token the server was ever lent in this run, so its output is scrubbed of all of them. refresh serializes the
-// server's refreshes and sign-out.
+// progress; need is what the server last said it needs. rejectedBearer and forcedBearer are keyed by access token
+// (bearerKey), never by sign-in: the token the server refused, and the token a forced refresh produced, so a refusal of
+// that new token needs a sign-in while a refusal of an older one is ignored. backoff paces refreshes after a transient
+// failure. lent holds every form of every token the server was lent, each until its token has expired, so the server's
+// output is scrubbed of all of them. refresh serializes the server's refreshes with each other and with sign-out.
 type signInState struct {
-	attempt              *signInAttempt
-	attempts             uint64
-	need                 *signInNeed
-	rejected             string
-	forcedAfterRejection string
-	backoffUntil         time.Time
-	backoffStep          int
-	lent                 []string
-	lentSeen             map[string]bool
-	refresh              sync.Mutex
+	attempt        *signInAttempt
+	attempts       uint64
+	need           *signInNeed
+	rejectedBearer string
+	forcedBearer   string
+	backoffUntil   time.Time
+	backoffStep    int
+	lent           map[string]time.Time
+	refresh        sync.Mutex
 }
 
 // signInAttempt is one sign-in in progress. A newer sign-in, a sign-out or a removal cancels it under the credential
 // lock, and its commit, under the same lock, stores nothing once it is cancelled.
 type signInAttempt struct {
 	id        uint64
+	epoch     uint64
+	ctx       context.Context
 	cancel    context.CancelFunc
 	cancelled bool
 }
@@ -41,29 +43,30 @@ type signInNeed struct {
 	needsClientID bool
 }
 
-// maxLentForms bounds the token forms remembered per server for scrubbing; the oldest go first.
-const maxLentForms = 1024
+// lentAfterExpiry is how long a token's forms are still scrubbed after the token expired; a token without an expiry,
+// and a refresh token, are scrubbed for the life of the process.
+const lentAfterExpiry = 24 * time.Hour
 
 // signInStateLocked returns the server's state, creating it. The caller holds h.mu.
 func (h *Host) signInStateLocked(serverID string) *signInState {
 	state := h.signIns[serverID]
 	if state == nil {
-		state = &signInState{lentSeen: map[string]bool{}}
+		state = &signInState{lent: map[string]time.Time{}}
 		h.signIns[serverID] = state
 	}
 	return state
 }
 
-// beginSignIn starts a new attempt and cancels the one in progress, under the credential lock that commits sign-ins,
-// so a superseded attempt can never store its tokens after this one began. done forgets the attempt.
-func (h *Host) beginSignIn(ctx context.Context, serverID string) (context.Context, uint64, func()) {
+// beginSignIn starts a new attempt in epoch and cancels the one in progress, under the credential lock that commits
+// sign-ins, so a superseded attempt can never store its tokens after this one began. done forgets the attempt.
+func (h *Host) beginSignIn(ctx context.Context, serverID string, epoch uint64) (context.Context, uint64, func()) {
 	ctx, cancel := context.WithCancel(ctx)
 	h.credentialMu.Lock()
 	h.mu.Lock()
 	state := h.signInStateLocked(serverID)
 	h.cancelAttemptLocked(state)
 	state.attempts++
-	attempt := &signInAttempt{id: state.attempts, cancel: cancel}
+	attempt := &signInAttempt{id: state.attempts, epoch: epoch, ctx: ctx, cancel: cancel}
 	state.attempt = attempt
 	delete(h.overviews, serverID)
 	h.mu.Unlock()
@@ -88,13 +91,17 @@ func (h *Host) cancelAttemptLocked(state *signInState) {
 	}
 }
 
-// attemptCurrent reports whether attempt id is the server's attempt in progress and was not cancelled. The commit asks
-// it under the credential lock.
-func (h *Host) attemptCurrent(serverID string, id uint64) bool {
+// attemptMayCommit reports whether attempt id may store its tokens in epoch: it is the server's attempt in progress, it
+// was not cancelled, its context has not ended, and it began in epoch. The commit asks it under the credential lock.
+func (h *Host) attemptMayCommit(serverID string, id, epoch uint64) bool {
 	h.mu.Lock()
 	defer h.mu.Unlock()
 	state := h.signIns[serverID]
-	return state != nil && state.attempt != nil && state.attempt.id == id && !state.attempt.cancelled
+	if state == nil || state.attempt == nil {
+		return false
+	}
+	attempt := state.attempt
+	return attempt.id == id && !attempt.cancelled && attempt.ctx.Err() == nil && attempt.epoch == epoch
 }
 
 // cancelSignIn stops the attempt in progress and forgets the server's sign-in state, as removing it does.
@@ -143,32 +150,47 @@ func (h *Host) clearNeedsClientID(serverID string) {
 }
 
 // forgetSignInState drops what the host remembered of an earlier sign-in after a new one or a sign-out: the need, the
-// refused token and the refresh pacing. The attempt in progress and the forms of lent tokens stay: the server may still
-// echo a token it was lent before.
+// refused and forced bearers and the refresh pacing. The attempt in progress and the forms of lent tokens stay: the
+// server may still echo a token it was lent before.
 func (h *Host) forgetSignInState(serverID string) {
 	h.mu.Lock()
 	defer h.mu.Unlock()
 	if state := h.signIns[serverID]; state != nil {
-		state.need, state.rejected, state.forcedAfterRejection = nil, "", ""
+		state.need, state.rejectedBearer, state.forcedBearer = nil, "", ""
 		state.backoffUntil, state.backoffStep = time.Time{}, 0
 	}
 	delete(h.overviews, serverID)
 }
 
-// rememberLent adds the forms of a session's values to what the server's output is scrubbed of.
+// rememberLent adds the forms of a session's values to what the server's output is scrubbed of: the access token until
+// a day after it expires (for the life of the process when it has none), the refresh token and client secret for the
+// life of the process. Tokens that have expired are dropped then; no token still valid is ever dropped.
 func (h *Host) rememberLent(serverID string, session oauthSession) {
 	h.mu.Lock()
 	defer h.mu.Unlock()
 	state := h.signInStateLocked(serverID)
-	for _, form := range secretForms(session.secrets()) {
-		if !state.lentSeen[form] {
-			state.lentSeen[form] = true
-			state.lent = append(state.lent, form)
+	now := h.deps.Clock.Now()
+	for form, until := range state.lent {
+		if !until.IsZero() && now.After(until) {
+			delete(state.lent, form)
 		}
 	}
-	for len(state.lent) > maxLentForms {
-		delete(state.lentSeen, state.lent[0])
-		state.lent = state.lent[1:]
+	accessUntil := time.Time{}
+	if !session.Expiry.IsZero() {
+		accessUntil = session.Expiry.Add(lentAfterExpiry)
+	}
+	keep := func(value string, until time.Time) {
+		for _, form := range secretForms([]string{value}) {
+			if current, seen := state.lent[form]; !seen || (!current.IsZero() && (until.IsZero() || until.After(current))) {
+				state.lent[form] = until
+			}
+		}
+	}
+	keep(session.AccessToken, accessUntil)
+	for _, value := range []string{session.RefreshToken, session.ClientSecret} {
+		if value != "" {
+			keep(value, time.Time{})
+		}
 	}
 }
 
@@ -211,15 +233,15 @@ const (
 	SignInSignedIn  SignInState = "signed-in"
 )
 
-// signInOverview is the sign-in state of a server's plan under its current approval and config, and whether its
-// service first needs a client ID from the user.
+// signInOverview is the sign-in state of a server's plan in its current credential epoch, and whether its service
+// first needs a client ID from the user.
 func (h *Host) signInOverview(server ServerConfig, plan LaunchPlan) (SignInState, bool) {
 	if !planTakesOAuth(plan) {
 		return SignInNone, false
 	}
+	epoch := h.credentialEpoch(server)
 	bindings := h.deps.Ledger.CredentialBindings(plan.ServerID)
-	config := oauthConfigKey(h.deps.Ledger, plan, server.Timeout)
-	binding, bound := oauthBinding(bindings, plan, config)
+	binding, bound := oauthBinding(bindings, plan, epoch)
 	h.mu.Lock()
 	defer h.mu.Unlock()
 	state := h.signIns[plan.ServerID]
@@ -232,8 +254,15 @@ func (h *Host) signInOverview(server ServerConfig, plan LaunchPlan) (SignInState
 		return SignInNeeded, state.need.needsClientID
 	case bound:
 		return SignInSignedIn, false
-	case hasStaleOAuthBinding(bindings, plan, config):
+	case hasStaleOAuthBinding(bindings, plan, epoch):
 		return SignInNeeded, false
 	}
 	return SignInNone, false
+}
+
+// hasStoredSignIn reports whether the keychain holds tokens of a sign-in of the server, valid or not: Sign Out is
+// offered while it does.
+func (h *Host) hasStoredSignIn(serverID string) bool {
+	_, err := h.deps.Keychain.Get(KeychainService, keychainAccount(serverID, oauthSessionReference))
+	return err == nil
 }

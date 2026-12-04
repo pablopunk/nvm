@@ -1,6 +1,8 @@
 package toolservers
 
 import (
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -56,6 +58,8 @@ type oauthSession struct {
 	RefreshToken       string                `json:"refreshToken,omitempty"`
 	IssuedAt           time.Time             `json:"issuedAt,omitzero"`
 	Expiry             time.Time             `json:"expiry,omitzero"`
+	// Epoch is the credential epoch the sign-in was made in; a stored session of another epoch is never lent.
+	Epoch uint64 `json:"epoch"`
 }
 
 // usableAt reports whether the access token has not expired at now. A token without an expiry is used until the
@@ -135,37 +139,36 @@ func writeOAuthSession(keychain platform.Keychain, serverID, revision string, se
 	return writeCredentialItem(keychain, keychainAccount(serverID, oauthSessionReference), credentialItem{Revision: revision, Value: string(encoded)})
 }
 
-// oauthConfigKey names the approval and config a sign-in is bound to: the approval's revision, which every explicit
-// approval and every accepted edit renews, and the plan and timeout shown. Any edit, even a timeout, and any
-// re-approval, even back to an earlier plan, makes a sign-in stale.
-func oauthConfigKey(ledger Ledger, plan LaunchPlan, timeout time.Duration) string {
-	approval, _ := ledger.LaunchApproval(plan.ServerID)
-	return approval.Revision + "/" + PlanToken(plan, timeout)
+// credentialEpoch is the server's credential epoch as of its entry now: seeing a changed entry (a timeout included, or
+// back to an earlier one once the change in between was seen) advances it first. Explicit approvals and sign-outs
+// advance it too. A sign-in counts only under the epoch it was made in.
+func (h *Host) credentialEpoch(server ServerConfig) uint64 {
+	return h.deps.Ledger.AdvanceCredentialEpoch(server.ID, serverEntryHash(server))
 }
 
-// oauthBinding is the binding that lends a server's sign-in to plan under config, if the server is signed in for
-// exactly that.
-func oauthBinding(bindings []CredentialBinding, plan LaunchPlan, config string) (CredentialBinding, bool) {
+// oauthBinding is the binding that lends a server's sign-in to plan in epoch, if the server is signed in for exactly
+// that.
+func oauthBinding(bindings []CredentialBinding, plan LaunchPlan, epoch uint64) (CredentialBinding, bool) {
 	binding, ok := findBinding(bindings, plan.ServerID, plan.Fingerprint(), oauthSink, oauthSessionReference)
-	return binding, ok && binding.Config == config
+	return binding, ok && binding.Epoch == epoch
 }
 
-// hasStaleOAuthBinding reports whether the server was signed in under another plan or config: an edit or re-approval
-// since then needs a new sign-in.
-func hasStaleOAuthBinding(bindings []CredentialBinding, plan LaunchPlan, config string) bool {
+// hasStaleOAuthBinding reports whether the server was signed in under another plan or epoch: an edit, re-approval or
+// sign-out since then needs a new sign-in.
+func hasStaleOAuthBinding(bindings []CredentialBinding, plan LaunchPlan, epoch uint64) bool {
 	for _, binding := range bindings {
-		if binding.Reference == oauthSessionReference && (binding.Fingerprint != plan.Fingerprint() || binding.Config != config) {
+		if binding.Reference == oauthSessionReference && (binding.Fingerprint != plan.Fingerprint() || binding.Epoch != epoch) {
 			return true
 		}
 	}
 	return false
 }
 
-// bindOAuth binds a new sign-in of revision to plan under config, replacing every earlier sign-in binding of the server.
-func bindOAuth(ledger Ledger, plan LaunchPlan, revision, config string) {
+// bindOAuth binds a new sign-in of revision to plan in epoch, replacing every earlier sign-in binding of the server.
+func bindOAuth(ledger Ledger, plan LaunchPlan, revision string, epoch uint64) {
 	kept := []CredentialBinding{{
 		ServerID: plan.ServerID, Fingerprint: plan.Fingerprint(), Sink: oauthSink, Reference: oauthSessionReference,
-		Revision: revision, Config: config,
+		Revision: revision, Epoch: epoch,
 	}}
 	for _, existing := range ledger.CredentialBindings(plan.ServerID) {
 		if existing.Reference != oauthSessionReference {
@@ -173,6 +176,12 @@ func bindOAuth(ledger Ledger, plan LaunchPlan, revision, config string) {
 		}
 	}
 	ledger.SetCredentialBindings(plan.ServerID, kept)
+}
+
+// bearerKey names one access token in the host's refresh memory without keeping its value.
+func bearerKey(authorization string) string {
+	sum := sha256.Sum256([]byte(strings.TrimPrefix(authorization, "Bearer ")))
+	return hex.EncodeToString(sum[:])
 }
 
 // readOAuthClientID is the client ID the user set for a server whose sign-in service does not register apps.

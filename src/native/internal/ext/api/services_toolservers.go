@@ -23,6 +23,8 @@ type ToolServer struct {
 	// first. The tokens themselves never leave the host.
 	SignIn        string `json:"signIn,omitempty"`
 	NeedsClientID bool   `json:"needsClientId,omitempty"`
+	// StoredSignIn says the keychain holds tokens of a sign-in of the server, valid or not; Sign Out forgets them.
+	StoredSignIn bool `json:"storedSignIn,omitempty"`
 }
 
 // ToolServerStatus is what a server row says about it.

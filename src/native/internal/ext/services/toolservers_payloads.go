@@ -40,7 +40,7 @@ func toolServerOf(overview toolservers.ServerOverview) api.ToolServer {
 		ID: overview.ID, Transport: string(overview.Transport), Summary: overview.Summary,
 		Status: api.ToolServerStatus(overview.Status), Reason: overview.Reason, ToolsKnown: overview.ToolsKnown,
 		ToolCount: overview.ToolCount, StandingGrant: overview.StandingGrant, SignIn: string(overview.SignIn),
-		NeedsClientID: overview.NeedsClientID,
+		NeedsClientID: overview.NeedsClientID, StoredSignIn: overview.StoredSignIn,
 	}
 	if overview.Plan != nil {
 		server.Program, server.Args = planProgram(*overview.Plan)

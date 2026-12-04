@@ -35,9 +35,17 @@ type ToolServerBinding struct {
 	Target  ToolServerTarget
 	Headers map[string]string
 	Admit   func(method string) (RequestScope, error)
-	// Unauthorized, when set, hears every 401 the server answers, with its WWW-Authenticate values, before the caller
-	// reads the response.
-	Unauthorized func(challenges []string)
+	// Answered, when set, hears every answer the server gives, before the caller reads it: the status, its
+	// WWW-Authenticate values and the Authorization header the request carried, so the host can tell which lent
+	// credential the server accepted or refused.
+	Answered func(answer ToolServerAnswer)
+}
+
+// ToolServerAnswer is what Answered hears about one response.
+type ToolServerAnswer struct {
+	Status        int
+	Challenges    []string
+	Authorization string
 }
 
 // RequestScope is what may end one admitted request and what it lends besides the binding's headers. A closed Abort
@@ -113,8 +121,10 @@ func (t boundToolServerTransport) RoundTrip(req *http.Request) (*http.Response, 
 		cancel()
 		return nil, err
 	}
-	if resp.StatusCode == http.StatusUnauthorized && t.binding.Unauthorized != nil {
-		t.binding.Unauthorized(resp.Header.Values("WWW-Authenticate"))
+	if t.binding.Answered != nil {
+		t.binding.Answered(ToolServerAnswer{
+			Status: resp.StatusCode, Challenges: resp.Header.Values("WWW-Authenticate"), Authorization: lent.Header.Get("Authorization"),
+		})
 	}
 	if !isSuccessful(resp) {
 		defer cancel()

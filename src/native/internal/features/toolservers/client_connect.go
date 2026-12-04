@@ -69,7 +69,7 @@ func connectHTTP(ctx context.Context, port platform.ToolServerHTTP, plan LaunchP
 			headers[sink.Name] = value
 		}
 	}
-	client := port.Client(platform.ToolServerBinding{Target: *plan.Target, Headers: headers, Admit: hooks.admit, Unauthorized: hooks.unauthorized})
+	client := port.Client(platform.ToolServerBinding{Target: *plan.Target, Headers: headers, Admit: hooks.admit, Answered: hooks.answered})
 	transport := &mcp.StreamableClientTransport{
 		Endpoint:             plan.Target.URL,
 		HTTPClient:           client,
@@ -79,11 +79,11 @@ func connectHTTP(ctx context.Context, port platform.ToolServerHTTP, plan LaunchP
 	return connectSession(ctx, transport, nil, hooks.onEnd, hooks.toolsChanged, false)
 }
 
-// httpHooks are what a generation hears from its HTTP session: admit runs before every request, unauthorized on every
-// 401, onEnd once the connection is gone and toolsChanged on tools/list_changed.
+// httpHooks are what a generation hears from its HTTP session: admit runs before every request, answered on every
+// response, onEnd once the connection is gone and toolsChanged on tools/list_changed.
 type httpHooks struct {
 	admit        func(method string) (platform.RequestScope, error)
-	unauthorized func(challenges []string)
+	answered     func(platform.ToolServerAnswer)
 	onEnd        func()
 	toolsChanged func()
 }

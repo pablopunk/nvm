@@ -19,6 +19,7 @@ type LedgerDocument struct {
 	Bindings  map[string][]CredentialBinding `json:"bindings,omitempty"`
 	Grants    map[string][]Grant             `json:"grants,omitempty"`
 	Journals  map[string]ImportJournal       `json:"journals,omitempty"`
+	Epochs    map[string]CredentialEpoch     `json:"epochs,omitempty"`
 	// Recovering is set while the ledger recovers from being corrupt or deleted: no id is accepted on first sight.
 	Recovering bool `json:"recovering,omitempty"`
 }
@@ -126,6 +127,22 @@ func (l *StoreLedger) ForgetServer(serverID string) {
 		delete(d.Bindings, serverID)
 		delete(d.Grants, serverID)
 	})
+}
+
+func (l *StoreLedger) CredentialEpoch(serverID string) CredentialEpoch {
+	return l.read().Epochs[serverID]
+}
+
+// AdvanceCredentialEpoch advances the epoch in one update of the document. A write the store refuses leaves the epoch
+// as it was, and the returned value is the one kept.
+func (l *StoreLedger) AdvanceCredentialEpoch(serverID, entryHash string) uint64 {
+	l.write(func(d *LedgerDocument) {
+		if d.Epochs == nil {
+			d.Epochs = map[string]CredentialEpoch{}
+		}
+		d.Epochs[serverID] = advancedEpoch(d.Epochs[serverID], entryHash)
+	})
+	return l.CredentialEpoch(serverID).Epoch
 }
 
 func (l *StoreLedger) RemoveLaunchApproval(serverID string) {

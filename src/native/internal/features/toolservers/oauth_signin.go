@@ -35,32 +35,38 @@ func (h *Host) SignIn(ctx context.Context, origin SignInOrigin, serverID, shownP
 	if h.deps.Browser == nil {
 		return fmt.Errorf("%w: no browser to open", ErrSignInUnsupported)
 	}
-	plan, err := h.signInPlan(ctx, serverID, shownPlan)
+	server, plan, err := h.signInPlan(ctx, serverID, shownPlan)
 	if err != nil {
 		return err
 	}
-	ctx, attempt, done := h.beginSignIn(ctx, serverID)
+	epoch := h.credentialEpoch(server)
+	ctx, attempt, done := h.beginSignIn(ctx, serverID, epoch)
 	defer done()
 	session, err := h.authorize(ctx, plan)
 	if err != nil {
 		return err
 	}
-	return h.storeSignIn(ctx, serverID, shownPlan, attempt, session)
+	session.Epoch = epoch
+	return h.storeSignIn(ctx, serverID, attempt, epoch, session)
 }
 
-// signInPlan is the shown plan of an approved HTTP server that does not set its own Authorization header.
-func (h *Host) signInPlan(ctx context.Context, serverID, shownPlan string) (LaunchPlan, error) {
-	plan, err := h.planMatching(ctx, serverID, shownPlan)
+// signInPlan is the server and its shown plan, of an approved HTTP server that does not set its own Authorization
+// header.
+func (h *Host) signInPlan(ctx context.Context, serverID, shownPlan string) (ServerConfig, LaunchPlan, error) {
+	server, plan, err := h.serverAndPlan(ctx, serverID)
 	if err != nil {
-		return LaunchPlan{}, err
+		return ServerConfig{}, LaunchPlan{}, err
+	}
+	if PlanToken(plan, server.Timeout) != shownPlan {
+		return ServerConfig{}, LaunchPlan{}, ErrPlanChanged
 	}
 	if !planTakesOAuth(plan) {
-		return LaunchPlan{}, fmt.Errorf("%w: only remote servers without their own Authorization header sign in", ErrSignInUnsupported)
+		return ServerConfig{}, LaunchPlan{}, fmt.Errorf("%w: only remote servers without their own Authorization header sign in", ErrSignInUnsupported)
 	}
 	if err := checkLaunchApproval(h.deps.Ledger, plan); err != nil {
-		return LaunchPlan{}, err
+		return ServerConfig{}, LaunchPlan{}, err
 	}
-	return plan, nil
+	return server, plan, nil
 }
 
 // authorize runs the browser part of a sign-in and returns the tokens it got. Every endpoint, the authorization page
@@ -136,8 +142,13 @@ func checkRegistration(registered *oauthex.ClientRegistrationResponse, redirectU
 		return fmt.Errorf("%w: the service registered another redirect address", ErrSignInRefused)
 	}
 	switch clientAuthMethod(registered) {
-	case "none", "client_secret_post", "client_secret_basic":
+	case "none":
 		return nil
+	case "client_secret_post", "client_secret_basic":
+		if registered.ClientSecret != "" {
+			return nil
+		}
+		return fmt.Errorf("%w: the service named a client secret method but issued no secret", ErrSignInRefused)
 	}
 	return fmt.Errorf("%w: the service asks for a client authentication Nevermind does not support", ErrSignInRefused)
 }
@@ -199,8 +210,8 @@ func pkceChallenge(verifier string) string {
 
 // checkSignInAnswer refuses an answer that names no code or another issuer (RFC 9207), before any token request: iss
 // must be the metadata's issuer exactly. A service that sends no iss, and does not say it would, is accepted only when
-// its authorization page and token endpoint are on its issuer's own origin, so an answer from another authorization
-// server cannot be traded at this one's token endpoint.
+// its issuer has no path and its authorization page and token endpoint, from that exactly matched metadata, are on the
+// issuer's own origin, so an answer from another authorization server cannot be traded at this one's token endpoint.
 func checkSignInAnswer(answer url.Values, meta *oauthex.AuthServerMeta) error {
 	if code := answer.Get("error"); code != "" {
 		return tokenGrantRefused{code: tokenErrorCode(code, 400)}
@@ -214,10 +225,16 @@ func checkSignInAnswer(answer url.Values, meta *oauthex.AuthServerMeta) error {
 		return fmt.Errorf("%w: the answer came from another issuer", ErrSignInStateCheck)
 	case !sent && meta.AuthorizationResponseIssParameterSupported:
 		return fmt.Errorf("%w: the answer did not name its issuer", ErrSignInStateCheck)
-	case !sent && !(sameOrigin(meta.AuthorizationEndpoint, meta.Issuer) && sameOrigin(meta.TokenEndpoint, meta.Issuer)):
+	case !sent && (issuerHasPath(meta.Issuer) || !sameOrigin(meta.AuthorizationEndpoint, meta.Issuer) || !sameOrigin(meta.TokenEndpoint, meta.Issuer)):
 		return fmt.Errorf("%w: the answer did not name its issuer and the service's endpoints are elsewhere", ErrSignInStateCheck)
 	}
 	return nil
+}
+
+// issuerHasPath reports whether an issuer names a path, as a tenant of a shared authorization server does.
+func issuerHasPath(issuer string) bool {
+	parsed, err := url.Parse(issuer)
+	return err != nil || parsed.Path != ""
 }
 
 func sameOrigin(a, b string) bool {
@@ -229,27 +246,27 @@ func sameOrigin(a, b string) bool {
 	return err == nil && left.Scheme == right.Scheme && strings.EqualFold(left.Host, right.Host)
 }
 
-// storeSignIn commits a sign-in: under the lock that serializes refreshes, sign-outs and newer attempts, it stores the
-// tokens bound to the plan the user was shown, under its current approval and config and a new credential revision,
-// only while this attempt is still the current one and the server's plan and approval are what the user signed in to.
-// It is a rotation: the running generation is retired first.
-func (h *Host) storeSignIn(ctx context.Context, serverID, shownPlan string, attempt uint64, session oauthSession) error {
+// storeSignIn commits a sign-in: under the credential lock, with refreshes excluded, it stores the tokens only while
+// attempt is the server's current one, was not cancelled, its context has not ended, and the server's credential epoch
+// is still the one the attempt began in (no edit, re-approval or sign-out since). The tokens are bound to the plan in
+// that epoch under a new credential revision. It is a rotation: the running generation is retired first.
+func (h *Host) storeSignIn(ctx context.Context, serverID string, attempt, epoch uint64, session oauthSession) error {
 	err := h.whileRotating(serverID, true, func() error {
 		server, plan, err := h.serverAndPlan(ctx, serverID)
-		if err != nil || PlanToken(plan, server.Timeout) != shownPlan || checkLaunchApproval(h.deps.Ledger, plan) != nil {
+		if err != nil || checkLaunchApproval(h.deps.Ledger, plan) != nil || h.credentialEpoch(server) != epoch {
 			return ErrChangedDuringEntry
 		}
 		if !resourceServes(session.Resource, plan.Target.URL) {
 			return fmt.Errorf("%w: the tokens were issued for another resource", ErrSignInRefused)
 		}
-		if !h.attemptCurrent(serverID, attempt) {
+		if !h.attemptMayCommit(serverID, attempt, epoch) {
 			return ErrSignInSuperseded
 		}
 		revision := randomSuffix()
 		if err := writeOAuthSession(h.deps.Keychain, serverID, revision, session); err != nil {
 			return err
 		}
-		bindOAuth(h.deps.Ledger, plan, revision, oauthConfigKey(h.deps.Ledger, plan, server.Timeout))
+		bindOAuth(h.deps.Ledger, plan, revision, epoch)
 		h.rememberLent(serverID, session)
 		return nil
 	})

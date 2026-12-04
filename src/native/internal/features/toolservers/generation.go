@@ -144,10 +144,15 @@ func (g *generation) admitRequest(method string) (platform.RequestScope, error) 
 	return g.host.admitRequest(g, method)
 }
 
-// refusedAuthorization is called when the server answers a request with 401, with its WWW-Authenticate values. It never
-// starts a sign-in: only the user does, from MCP Servers.
-func (g *generation) refusedAuthorization(challenges []string) {
-	g.host.recordUnauthorized(g, challengeOf(challenges))
+// serverAnswered hears every answer of the server: a 401 is a refusal of the bearer it carried (it never starts a
+// sign-in: only the user does, from MCP Servers), and a success shows the bearer works.
+func (g *generation) serverAnswered(answer platform.ToolServerAnswer) {
+	switch {
+	case answer.Status == statusUnauthorized:
+		g.host.recordUnauthorized(g, challengeOf(answer.Challenges), answer.Authorization)
+	case answer.Status/100 == 2 && g.oauth != nil:
+		g.host.bearerAccepted(g.serverID, answer.Authorization)
+	}
 }
 
 // sessionEnded is called once the session's connection is gone, before anyone waiting on it learns so.
@@ -233,3 +238,6 @@ func classifyCallError(ctx context.Context, err error) error {
 	}
 	return fmt.Errorf("%w: %v", ErrOutcomeUnknown, err)
 }
+
+// statusUnauthorized is HTTP 401, the server refusing the credential a request carried.
+const statusUnauthorized = 401

@@ -27,7 +27,7 @@ func TestRemoteServersThatSignInOfferTheHostOwnedSignIn(t *testing.T) {
 	view := open(t, &fakeServers{servers: []api.ToolServer{
 		{ID: "needs", Transport: "http", Status: api.ToolServerNeedsSignIn, SignIn: signInNeeded, Program: "https://mcp.example.com/mcp", Plan: "p1"},
 		{ID: "client", Transport: "http", Status: api.ToolServerNeedsSignIn, SignIn: signInNeeded, NeedsClientID: true, Plan: "p2"},
-		{ID: "in", Transport: "http", Status: api.ToolServerIdle, SignIn: signInSignedIn, Plan: "p3"},
+		{ID: "in", Transport: "http", Status: api.ToolServerIdle, SignIn: signInSignedIn, StoredSignIn: true, Plan: "p3"},
 		{ID: "local", Status: api.ToolServerIdle, Plan: "p4"},
 	}})
 	needs, client, in, local := view.Items[0], view.Items[1], view.Items[2], view.Items[3]
@@ -40,6 +40,15 @@ func TestRemoteServersThatSignInOfferTheHostOwnedSignIn(t *testing.T) {
 	}
 	if titles := actionTitles(in); !slices.Contains(titles, "Sign In Again") || !slices.Contains(titles, "Sign Out") {
 		t.Fatalf("signed-in actions = %v", titles)
+	}
+	if titles := actionTitles(needs); slices.Contains(titles, "Sign Out") {
+		t.Fatalf("a server with no stored tokens offers Sign Out: %v", titles)
+	}
+	refused := open(t, &fakeServers{servers: []api.ToolServer{
+		{ID: "refused", Transport: "http", Status: api.ToolServerNeedsSignIn, SignIn: signInNeeded, StoredSignIn: true, Plan: "p5"},
+	}}).Items[0]
+	if titles := actionTitles(refused); !slices.Contains(titles, "Sign Out") {
+		t.Fatalf("a server that needs a sign-in but still stores tokens lacks Sign Out: %v", titles)
 	}
 	for _, title := range actionTitles(local) {
 		if title == "Sign In" || title == "Sign Out" {
