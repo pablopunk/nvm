@@ -44,8 +44,8 @@ func TestAllowWaitsUntilTheWholeDetailsWereShownOnANarrowPalette(t *testing.T) {
 			t.Fatalf("the details lack %q", whole)
 		}
 	}
-	if !tt.HasText("Extension: ") {
-		t.Fatalf("the details page does not show the details; texts %q", tt.Texts())
+	if _, open := tt.Find(mcpAccessDetailsName); !open {
+		t.Fatalf("Show Details did not open the details editor; texts %q", tt.Texts())
 	}
 	pal.Pop()
 	tt.Frame()
