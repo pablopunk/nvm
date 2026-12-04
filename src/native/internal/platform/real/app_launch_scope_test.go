@@ -191,11 +191,13 @@ func TestOnlyAnAnsweringManagerIsRemembered(t *testing.T) {
 		answers = answers[1:]
 		return answer
 	}}
-	if probe.answers() || probe.answers() || asked != 1 {
+	first, second := probe.answers(), probe.answers()
+	if first || second || asked != 1 {
 		t.Fatalf("a failed probe was not kept for the retry delay: asked %d times", asked)
 	}
 	now = now.Add(appScopeProbeRetry)
-	if !probe.answers() || !probe.answers() || asked != 2 {
+	third, fourth := probe.answers(), probe.answers()
+	if !third || !fourth || asked != 2 {
 		t.Fatalf("a failed probe was kept past the retry delay, or a success was not kept: asked %d times", asked)
 	}
 }
