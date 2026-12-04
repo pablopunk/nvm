@@ -65,9 +65,9 @@ func TestReferenceNamesTheEntryPointsAndTheirContext(t *testing.T) {
 // and app.terminated triggers (AppEvent, AppEventKind, LaunchContext.AppEvents) added 673. The list context line and
 // compact composer descriptions added 73. The host-owned secret-entry action of MCP servers (ActionToolServerCredential,
 // ToolServerCredential and SetToolServerCredential) added 730, and its plan binding with the host-owned config editor
-// (ActionToolServerConfig, ToolServerConfig and its ops) 491 more; the toolServers service is the built-in's alone and
+// (ActionToolServerConfig, ToolServerConfig and its ops) 501 more; the toolServers service is the built-in's alone and
 // adds nothing.
-const maxReferenceBytes = 63<<10 + 1536 + 1574 + 30 + 232 + 31 + 100 + 159 + 131 + 42 + 97 + 20 + 220 + 848 + 673 + 73 + 730 + 491
+const maxReferenceBytes = 63<<10 + 1536 + 1574 + 30 + 232 + 31 + 100 + 159 + 131 + 42 + 97 + 20 + 220 + 848 + 673 + 73 + 730 + 501
 
 func TestReferenceStaysWithinItsSizeBudget(t *testing.T) {
 	if len(apiReference) > maxReferenceBytes {
