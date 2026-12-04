@@ -32,7 +32,7 @@ func fixtureRows() []api.SettingRow {
 	site := api.Action{Kind: api.ActionOpenURL, URL: "https://example.com"}
 	return []api.SettingRow{
 		{ID: "compact", Kind: api.SettingRowToggle, Setting: "compact", Title: "Compact", ActionTitle: "Toggle"},
-		{ID: "units", Kind: api.SettingRowChoice, Setting: "units", Title: "Units", ActionTitle: "Next", Choices: []api.SettingChoice{
+		{ID: "units", Kind: api.SettingRowChoice, Setting: "units", Title: "Units", ActionTitle: "Choose Units", Choices: []api.SettingChoice{
 			{Value: "metric", Title: "Metric"}, {Value: "imperial", Title: "Imperial"},
 		}},
 		{ID: "shortcut", Kind: api.SettingRowRecorder, Setting: "shortcut", Title: "Shortcut"},

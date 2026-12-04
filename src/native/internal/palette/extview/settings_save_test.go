@@ -6,8 +6,17 @@ import (
 	"testing"
 
 	"github.com/pablopunk/nvm/native/internal/ext/api"
+	"github.com/pablopunk/nvm/native/internal/palette"
 	"github.com/pablopunk/nvm/native/internal/platform/fake"
 )
+
+// chooseSetting opens the row's choice list and presses Enter on the choice titled choice.
+func chooseSetting(t *testing.T, page *palette.View, row, choice string, host *fakeHost) {
+	t.Helper()
+	settingsRow(t, page, "", row).Actions[0].Run(host)
+	list := host.pushed[len(host.pushed)-1]
+	settingsRow(t, list, "", choice).Actions[0].Run(host)
+}
 
 // checkedChoiceSession is a settings page with one choice row whose saves pass a value check, and whose UI thread is a
 // queue the test drains.
@@ -36,7 +45,7 @@ func TestAChoiceIsCheckedOffTheUIThreadBeforeItIsSaved(t *testing.T) {
 	for _, refused := range []bool{true, false} {
 		refuse = refused
 		host := &fakeHost{}
-		settingsRow(t, page, "", "Microphone").Actions[0].Run(host)
+		chooseSetting(t, page, "Microphone", "USB Mic", host)
 		if len(st.writes) != 0 && refused {
 			t.Fatal("the value was saved before its check answered")
 		}
@@ -69,9 +78,8 @@ func TestASlowCheckOfAnOlderChoiceIsDropped(t *testing.T) {
 	choices := []api.SettingChoice{{Value: "default", Title: "System Default"}, {Value: "usb", Title: "USB Mic"}}
 	session, ui := checkedChoiceSession(st, choices, func(json.RawMessage) error { return nil })
 	page := session.Palette()
-	next := settingsRow(t, page, "", "Microphone").Actions[0]
-	next.Run(&fakeHost{})
-	next.Run(&fakeHost{})
+	chooseSetting(t, page, "Microphone", "USB Mic", &fakeHost{})
+	chooseSetting(t, page, "Microphone", "System Default", &fakeHost{})
 	(<-ui)()
 	(<-ui)()
 	if len(st.writes) != 1 {

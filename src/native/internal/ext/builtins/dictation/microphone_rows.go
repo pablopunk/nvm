@@ -53,7 +53,7 @@ func microphoneRows(listed microphoneList, savedID string) []api.SettingRow {
 	switch {
 	case len(choices) > 1:
 		rows = append(rows, api.SettingRow{ID: SettingDeviceID, Kind: api.SettingRowChoice, Setting: SettingDeviceID,
-			Title: "Microphone", Icon: "mic", ActionTitle: "Next Microphone", Choices: choices})
+			Title: "Microphone", Icon: "mic", ActionTitle: "Choose Microphone", Choices: choices})
 	case missing:
 		rows = append(rows, useSystemMicrophoneRow(savedID))
 	}

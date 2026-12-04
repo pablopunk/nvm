@@ -5,7 +5,7 @@ import (
 	"fmt"
 )
 
-// SettingRowKind is how a settings row is drawn and edited: toggle flips a boolean, choice steps through Choices,
+// SettingRowKind is how a settings row is drawn and edited: toggle flips a boolean, choice picks one of Choices,
 // recorder opens the host's shortcut recorder, text edits a string, and action runs its Action; see SettingRowStatus.
 type SettingRowKind string
 

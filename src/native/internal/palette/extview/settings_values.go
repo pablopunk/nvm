@@ -36,9 +36,3 @@ func settingChoiceTitle(choices []api.SettingChoice, value string) string {
 	}
 	return value
 }
-
-// nextChoice is the value after the current one, wrapping to the first. A value no choice names steps to the first.
-func nextChoice(choices []api.SettingChoice, value string) string {
-	i := slices.IndexFunc(choices, func(choice api.SettingChoice) bool { return choice.Value == value })
-	return choices[(i+1)%len(choices)].Value
-}

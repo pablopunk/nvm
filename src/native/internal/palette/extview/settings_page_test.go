@@ -109,9 +109,35 @@ func TestToggleAndChoiceSaveThroughTheHostAndRefresh(t *testing.T) {
 		t.Fatalf("toggle stored %s with %d refreshes; want true and one refresh", st.values["compact"], host.refresh)
 	}
 
+}
+
+func TestChoiceRowOpensAListOfItsChoicesWithTheStoredOneChosen(t *testing.T) {
+	st := &settingStore{values: map[string]json.RawMessage{"units": json.RawMessage(`"imperial"`)}}
+	page := settingsSession(t, st).Palette()
+	host := &fakeHost{}
+
 	settingsRow(t, page, "", "Units").Actions[0].Run(host)
-	if string(st.values["units"]) != `"metric"` {
-		t.Fatalf("choice after the last stepped to %s; want the first choice", st.values["units"])
+	if len(host.pushed) != 1 || len(st.writes) != 0 {
+		t.Fatalf("pushed %d views and wrote %v; want the choice list and no write", len(host.pushed), st.writes)
+	}
+	list := host.pushed[0]
+	if list.SelectID != "choice:imperial" {
+		t.Fatalf("list chooses %q first; want the stored choice", list.SelectID)
+	}
+	rows := list.Search("")
+	if got := rowTitles(rows); len(got) != 2 || got[0] != "Metric" || got[1] != "Imperial" {
+		t.Fatalf("choice rows = %v; want Metric and Imperial", got)
+	}
+	if rows[0].Accessory != "" || rows[1].Accessory != currentChoiceAccessory {
+		t.Fatalf("accessories = %q, %q; want only Imperial marked current", rows[0].Accessory, rows[1].Accessory)
+	}
+	if got := rowTitles(list.Search("met")); len(got) != 1 || got[0] != "Metric" {
+		t.Fatalf("search for met = %v; want Metric only", got)
+	}
+
+	rows[0].Actions[0].Run(host)
+	if string(st.values["units"]) != `"metric"` || host.pops != 1 {
+		t.Fatalf("units = %s with %d pops; want metric saved and the list closed", st.values["units"], host.pops)
 	}
 }
 
