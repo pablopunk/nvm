@@ -23,6 +23,10 @@ var (
 	ErrSignInStateCheck  = errors.New("the sign-in answer did not match the request; nothing was stored")
 	ErrSignInCancelled   = errors.New("sign-in was cancelled or timed out")
 	ErrSignInRefused     = errors.New("the sign-in service refused the request")
+	ErrSignInSuperseded  = errors.New("a newer sign-in or a sign-out replaced this sign-in; nothing was stored")
+	// ErrSignInServiceUnavailable is a transient failure of the sign-in service (busy, down or unreachable): the stored
+	// sign-in is kept and refreshed later.
+	ErrSignInServiceUnavailable = errors.New("the server's sign-in service is not answering; try again in a moment")
 )
 
 var (
@@ -32,29 +36,45 @@ var (
 	oauthSink = Sink{Kind: SinkHeader, Name: "Authorization"}
 )
 
-// tokenRefreshMargin is how long before its expiry an access token is refreshed, so a request never leaves with a token
-// that expires on the way.
-const tokenRefreshMargin = time.Minute
+// maxTokenRefreshMargin is how long before its expiry an access token is refreshed at most; a short-lived token is
+// refreshed a quarter of its lifetime early instead, so it is not refreshed on every request.
+const maxTokenRefreshMargin = time.Minute
 
-// oauthSession is what one sign-in stored in the keychain: the tokens, the resource they were issued for, and where they
-// are refreshed and revoked. It is a lent credential: it never leaves the host, and server output is scrubbed of it.
+// oauthSession is what one sign-in stored in the keychain: the tokens, the resource they were issued for, where they
+// are refreshed and revoked, and the network policy those requests follow, so a sign-out can revoke without the current
+// config. It is a lent credential: it never leaves the host, and server output is scrubbed of it.
 type oauthSession struct {
-	Resource           string    `json:"resource"`
-	Issuer             string    `json:"issuer"`
-	TokenEndpoint      string    `json:"tokenEndpoint"`
-	RevocationEndpoint string    `json:"revocationEndpoint,omitempty"`
-	ClientID           string    `json:"clientId"`
-	ClientSecret       string    `json:"clientSecret,omitempty"`
-	ClientAuthBasic    bool      `json:"clientAuthBasic,omitempty"`
-	AccessToken        string    `json:"accessToken"`
-	RefreshToken       string    `json:"refreshToken,omitempty"`
-	Expiry             time.Time `json:"expiry,omitzero"`
+	Resource           string                `json:"resource"`
+	Issuer             string                `json:"issuer"`
+	TokenEndpoint      string                `json:"tokenEndpoint"`
+	RevocationEndpoint string                `json:"revocationEndpoint,omitempty"`
+	Policy             platform.SignInPolicy `json:"policy"`
+	ClientID           string                `json:"clientId"`
+	ClientSecret       string                `json:"clientSecret,omitempty"`
+	ClientAuthBasic    bool                  `json:"clientAuthBasic,omitempty"`
+	AccessToken        string                `json:"accessToken"`
+	RefreshToken       string                `json:"refreshToken,omitempty"`
+	IssuedAt           time.Time             `json:"issuedAt,omitzero"`
+	Expiry             time.Time             `json:"expiry,omitzero"`
 }
 
-// freshAt reports whether the access token can still be lent at now. A token without an expiry is used until the server
-// refuses it.
-func (s oauthSession) freshAt(now time.Time) bool {
-	return s.AccessToken != "" && (s.Expiry.IsZero() || now.Add(tokenRefreshMargin).Before(s.Expiry))
+// usableAt reports whether the access token has not expired at now. A token without an expiry is used until the
+// server refuses it.
+func (s oauthSession) usableAt(now time.Time) bool {
+	return s.AccessToken != "" && (s.Expiry.IsZero() || now.Before(s.Expiry))
+}
+
+// dueForRefreshAt reports whether a token that can be refreshed should be, at now: within the smaller of a minute and
+// a quarter of its lifetime of its expiry.
+func (s oauthSession) dueForRefreshAt(now time.Time) bool {
+	if s.RefreshToken == "" || s.Expiry.IsZero() {
+		return false
+	}
+	margin := maxTokenRefreshMargin
+	if lifetime := s.Expiry.Sub(s.IssuedAt); !s.IssuedAt.IsZero() && lifetime/4 < margin {
+		margin = lifetime / 4
+	}
+	return !now.Add(margin).Before(s.Expiry)
 }
 
 // authorization is the header value the session lends.
@@ -115,19 +135,44 @@ func writeOAuthSession(keychain platform.Keychain, serverID, revision string, se
 	return writeCredentialItem(keychain, keychainAccount(serverID, oauthSessionReference), credentialItem{Revision: revision, Value: string(encoded)})
 }
 
-// oauthBinding is the binding that lends a server's sign-in to plan, if the server is signed in for exactly that plan.
-func oauthBinding(bindings []CredentialBinding, plan LaunchPlan) (CredentialBinding, bool) {
-	return findBinding(bindings, plan.ServerID, plan.Fingerprint(), oauthSink, oauthSessionReference)
+// oauthConfigKey names the approval and config a sign-in is bound to: the approval's revision, which every explicit
+// approval and every accepted edit renews, and the plan and timeout shown. Any edit, even a timeout, and any
+// re-approval, even back to an earlier plan, makes a sign-in stale.
+func oauthConfigKey(ledger Ledger, plan LaunchPlan, timeout time.Duration) string {
+	approval, _ := ledger.LaunchApproval(plan.ServerID)
+	return approval.Revision + "/" + PlanToken(plan, timeout)
 }
 
-// hasStaleOAuthBinding reports whether the server was signed in for another plan: an edit since then needs a new sign-in.
-func hasStaleOAuthBinding(bindings []CredentialBinding, plan LaunchPlan) bool {
+// oauthBinding is the binding that lends a server's sign-in to plan under config, if the server is signed in for
+// exactly that.
+func oauthBinding(bindings []CredentialBinding, plan LaunchPlan, config string) (CredentialBinding, bool) {
+	binding, ok := findBinding(bindings, plan.ServerID, plan.Fingerprint(), oauthSink, oauthSessionReference)
+	return binding, ok && binding.Config == config
+}
+
+// hasStaleOAuthBinding reports whether the server was signed in under another plan or config: an edit or re-approval
+// since then needs a new sign-in.
+func hasStaleOAuthBinding(bindings []CredentialBinding, plan LaunchPlan, config string) bool {
 	for _, binding := range bindings {
-		if binding.Reference == oauthSessionReference && binding.Fingerprint != plan.Fingerprint() {
+		if binding.Reference == oauthSessionReference && (binding.Fingerprint != plan.Fingerprint() || binding.Config != config) {
 			return true
 		}
 	}
 	return false
+}
+
+// bindOAuth binds a new sign-in of revision to plan under config, replacing every earlier sign-in binding of the server.
+func bindOAuth(ledger Ledger, plan LaunchPlan, revision, config string) {
+	kept := []CredentialBinding{{
+		ServerID: plan.ServerID, Fingerprint: plan.Fingerprint(), Sink: oauthSink, Reference: oauthSessionReference,
+		Revision: revision, Config: config,
+	}}
+	for _, existing := range ledger.CredentialBindings(plan.ServerID) {
+		if existing.Reference != oauthSessionReference {
+			kept = append(kept, existing)
+		}
+	}
+	ledger.SetCredentialBindings(plan.ServerID, kept)
 }
 
 // readOAuthClientID is the client ID the user set for a server whose sign-in service does not register apps.

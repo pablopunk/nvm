@@ -3,21 +3,33 @@ package toolservers
 import (
 	"context"
 	"sync"
+	"time"
 )
 
-// signInState is the host's memory of one server's sign-in, owned under the host lock: the attempt in progress, what
-// the server last said it needs, a token it refused, and the forms of tokens refreshed under the current revision, so
-// output is scrubbed of them too.
+// signInState is the host's memory of one server's sign-in, owned under the host lock. attempt is the one sign-in in
+// progress; need is what the server last said it needs; rejected and forcedAfterRejection track a refused token
+// (one forced refresh, then a sign-in); backoff paces refreshes after a transient failure; lent holds every form of
+// every token the server was ever lent in this run, so its output is scrubbed of all of them. refresh serializes the
+// server's refreshes and sign-out.
 type signInState struct {
-	attempt  *signInAttempt
-	need     *signInNeed
-	rejected string
-	lent     []string
-	refresh  sync.Mutex
+	attempt              *signInAttempt
+	attempts             uint64
+	need                 *signInNeed
+	rejected             string
+	forcedAfterRejection string
+	backoffUntil         time.Time
+	backoffStep          int
+	lent                 []string
+	lentSeen             map[string]bool
+	refresh              sync.Mutex
 }
 
+// signInAttempt is one sign-in in progress. A newer sign-in, a sign-out or a removal cancels it under the credential
+// lock, and its commit, under the same lock, stores nothing once it is cancelled.
 type signInAttempt struct {
-	cancel context.CancelFunc
+	id        uint64
+	cancel    context.CancelFunc
+	cancelled bool
 }
 
 // signInNeed is a server, for one plan, asking for a sign-in: its 401 challenge, the revision of the sign-in it refused
@@ -29,30 +41,34 @@ type signInNeed struct {
 	needsClientID bool
 }
 
+// maxLentForms bounds the token forms remembered per server for scrubbing; the oldest go first.
+const maxLentForms = 1024
+
 // signInStateLocked returns the server's state, creating it. The caller holds h.mu.
 func (h *Host) signInStateLocked(serverID string) *signInState {
 	state := h.signIns[serverID]
 	if state == nil {
-		state = &signInState{}
+		state = &signInState{lentSeen: map[string]bool{}}
 		h.signIns[serverID] = state
 	}
 	return state
 }
 
-// beginSignIn records an attempt in progress and cancels an earlier one of the same server, so the latest choice of the
-// user wins. done forgets it.
-func (h *Host) beginSignIn(ctx context.Context, serverID string) (context.Context, func()) {
+// beginSignIn starts a new attempt and cancels the one in progress, under the credential lock that commits sign-ins,
+// so a superseded attempt can never store its tokens after this one began. done forgets the attempt.
+func (h *Host) beginSignIn(ctx context.Context, serverID string) (context.Context, uint64, func()) {
 	ctx, cancel := context.WithCancel(ctx)
-	attempt := &signInAttempt{cancel: cancel}
+	h.credentialMu.Lock()
 	h.mu.Lock()
 	state := h.signInStateLocked(serverID)
-	if state.attempt != nil {
-		state.attempt.cancel()
-	}
+	h.cancelAttemptLocked(state)
+	state.attempts++
+	attempt := &signInAttempt{id: state.attempts, cancel: cancel}
 	state.attempt = attempt
 	delete(h.overviews, serverID)
 	h.mu.Unlock()
-	return ctx, func() {
+	h.credentialMu.Unlock()
+	return ctx, attempt.id, func() {
 		cancel()
 		h.mu.Lock()
 		if state := h.signIns[serverID]; state != nil && state.attempt == attempt {
@@ -63,13 +79,33 @@ func (h *Host) beginSignIn(ctx context.Context, serverID string) (context.Contex
 	}
 }
 
-// cancelSignIn stops an attempt in progress and forgets the server's sign-in state, as removing it does.
-func (h *Host) cancelSignIn(serverID string) {
-	h.mu.Lock()
-	if state := h.signIns[serverID]; state != nil && state.attempt != nil {
+// cancelAttemptLocked cancels the attempt in progress. The caller holds h.mu, and the credential lock when the attempt
+// must not commit afterwards.
+func (h *Host) cancelAttemptLocked(state *signInState) {
+	if state.attempt != nil {
+		state.attempt.cancelled = true
 		state.attempt.cancel()
 	}
+}
+
+// attemptCurrent reports whether attempt id is the server's attempt in progress and was not cancelled. The commit asks
+// it under the credential lock.
+func (h *Host) attemptCurrent(serverID string, id uint64) bool {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	state := h.signIns[serverID]
+	return state != nil && state.attempt != nil && state.attempt.id == id && !state.attempt.cancelled
+}
+
+// cancelSignIn stops the attempt in progress and forgets the server's sign-in state, as removing it does.
+func (h *Host) cancelSignIn(serverID string) {
+	h.credentialMu.Lock()
+	h.mu.Lock()
+	if state := h.signIns[serverID]; state != nil {
+		h.cancelAttemptLocked(state)
+	}
 	h.mu.Unlock()
+	h.credentialMu.Unlock()
 	h.forgetSignInState(serverID)
 }
 
@@ -106,24 +142,45 @@ func (h *Host) clearNeedsClientID(serverID string) {
 	delete(h.overviews, serverID)
 }
 
-// forgetSignInState drops what the host remembered of an earlier sign-in after a new one or a sign-out. An attempt in
-// progress is kept.
+// forgetSignInState drops what the host remembered of an earlier sign-in after a new one or a sign-out: the need, the
+// refused token and the refresh pacing. The attempt in progress and the forms of lent tokens stay: the server may still
+// echo a token it was lent before.
 func (h *Host) forgetSignInState(serverID string) {
 	h.mu.Lock()
 	defer h.mu.Unlock()
 	if state := h.signIns[serverID]; state != nil {
-		state.need, state.rejected, state.lent = nil, "", nil
+		state.need, state.rejected, state.forcedAfterRejection = nil, "", ""
+		state.backoffUntil, state.backoffStep = time.Time{}, 0
 	}
 	delete(h.overviews, serverID)
 }
 
+// rememberLent adds the forms of a session's values to what the server's output is scrubbed of.
+func (h *Host) rememberLent(serverID string, session oauthSession) {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	state := h.signInStateLocked(serverID)
+	for _, form := range secretForms(session.secrets()) {
+		if !state.lentSeen[form] {
+			state.lentSeen[form] = true
+			state.lent = append(state.lent, form)
+		}
+	}
+	for len(state.lent) > maxLentForms {
+		delete(state.lentSeen, state.lent[0])
+		state.lent = state.lent[1:]
+	}
+}
+
 // whileRotating runs write, the replacement of what a server is lent, as RotateCredential does: under the host lock the
-// server is marked rotating and its generation retired, so no start, request or call uses the old value; write then
-// runs under the credential lock, and the mark is cleared afterwards whether it succeeded or not.
-func (h *Host) whileRotating(serverID string, write func() error) error {
+// server is marked rotating and its generation retired, so no start, request or call uses the old value. write then
+// runs under the credential lock, and, with excludeRefresh, under the server's refresh lock too, so a refresh in flight
+// finishes first and none starts until write is done. The mark is cleared afterwards whether write succeeded or not.
+func (h *Host) whileRotating(serverID string, excludeRefresh bool, write func() error) error {
 	h.mu.Lock()
 	h.rotating[serverID]++
 	teardown := h.retireServerLocked(serverID)
+	state := h.signInStateLocked(serverID)
 	h.mu.Unlock()
 	teardown()
 	defer func() {
@@ -134,6 +191,10 @@ func (h *Host) whileRotating(serverID string, write func() error) error {
 		}
 		h.mu.Unlock()
 	}()
+	if excludeRefresh {
+		state.refresh.Lock()
+		defer state.refresh.Unlock()
+	}
 	h.credentialMu.Lock()
 	defer h.credentialMu.Unlock()
 	return write()
@@ -150,13 +211,15 @@ const (
 	SignInSignedIn  SignInState = "signed-in"
 )
 
-// signInOverview is the sign-in state of a plan, and whether its service first needs a client ID from the user.
-func (h *Host) signInOverview(plan LaunchPlan) (SignInState, bool) {
+// signInOverview is the sign-in state of a server's plan under its current approval and config, and whether its
+// service first needs a client ID from the user.
+func (h *Host) signInOverview(server ServerConfig, plan LaunchPlan) (SignInState, bool) {
 	if !planTakesOAuth(plan) {
 		return SignInNone, false
 	}
 	bindings := h.deps.Ledger.CredentialBindings(plan.ServerID)
-	binding, bound := oauthBinding(bindings, plan)
+	config := oauthConfigKey(h.deps.Ledger, plan, server.Timeout)
+	binding, bound := oauthBinding(bindings, plan, config)
 	h.mu.Lock()
 	defer h.mu.Unlock()
 	state := h.signIns[plan.ServerID]
@@ -169,7 +232,7 @@ func (h *Host) signInOverview(plan LaunchPlan) (SignInState, bool) {
 		return SignInNeeded, state.need.needsClientID
 	case bound:
 		return SignInSignedIn, false
-	case hasStaleOAuthBinding(bindings, plan):
+	case hasStaleOAuthBinding(bindings, plan, config):
 		return SignInNeeded, false
 	}
 	return SignInNone, false

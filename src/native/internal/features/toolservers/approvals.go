@@ -52,6 +52,7 @@ func (p LaunchPlan) IdentityFingerprint() string {
 func ApproveLaunch(ledger Ledger, plan LaunchPlan, source ApprovalSource) {
 	ledger.SetLaunchApproval(LaunchApproval{
 		ServerID: plan.ServerID, Identity: plan.IdentityFingerprint(), Fingerprint: plan.Fingerprint(), Source: source,
+		Revision: randomSuffix(),
 	})
 }
 
@@ -74,6 +75,7 @@ func RecordHandEdit(ledger Ledger, plan LaunchPlan) bool {
 	}
 	if approval.Fingerprint != plan.Fingerprint() || approval.Removed {
 		approval.Fingerprint, approval.Source, approval.Removed = plan.Fingerprint(), ApprovedByHandEdit, false
+		approval.Revision = randomSuffix()
 		ledger.SetLaunchApproval(approval)
 	}
 	return true

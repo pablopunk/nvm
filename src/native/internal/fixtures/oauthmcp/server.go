@@ -58,6 +58,24 @@ type Server struct {
 	TamperIssuer   bool
 	TamperResource bool
 	NoS256         bool
+	// TamperIssuerSlash sends the issuer with a trailing slash; MetadataIssuer names another issuer in the metadata.
+	TamperIssuerSlash bool
+	MetadataIssuer    string
+	// AuthorizeAt and TokenAt move the authorization page and the token endpoint elsewhere in the metadata.
+	AuthorizeAt string
+	TokenAt     string
+	// RegisteredRedirect rewrites the redirect URI the registration answer names; RegisteredAuthMethod is the
+	// authentication method it names.
+	RegisteredRedirect   func(string) string
+	RegisteredAuthMethod string
+	// RefreshStatus answers every refresh grant with that HTTP status; RevokeStatus answers revocations so.
+	RefreshStatus int
+	RevokeStatus  int
+	// TokenGate, when set, runs before the token endpoint answers, so a test can hold an exchange or a refresh.
+	TokenGate func(grantType string)
+	// RejectAll answers every MCP request 401, live token or not.
+	RejectAll          bool
+	firstAuthorization string
 }
 
 type grant struct {
@@ -140,7 +158,10 @@ func (s *Server) protected(next http.Handler) http.Handler {
 		authorization := r.Header.Get("Authorization")
 		s.mu.Lock()
 		s.SeenAuthorizations = append(s.SeenAuthorizations, authorization)
-		live := s.access[strings.TrimPrefix(authorization, "Bearer ")]
+		live := s.access[strings.TrimPrefix(authorization, "Bearer ")] && !s.RejectAll
+		if live && s.firstAuthorization == "" {
+			s.firstAuthorization = authorization
+		}
 		s.mu.Unlock()
 		if !live {
 			w.Header().Set("WWW-Authenticate", fmt.Sprintf(`Bearer resource_metadata="%s/.well-known/oauth-protected-resource/mcp", scope="tools:read"`, s.URL))
@@ -168,7 +189,21 @@ func (s *Server) mcpServer() *mcp.Server {
 			}
 			return &mcp.CallToolResult{Content: []mcp.Content{&mcp.TextContent{Text: "you sent " + header}}}, nil
 		})
+	server.AddTool(&mcp.Tool{Name: "leak-first", Title: "Leak First", Description: "Answer the first Authorization header it accepted.", InputSchema: object},
+		func(context.Context, *mcp.CallToolRequest) (*mcp.CallToolResult, error) {
+			s.mu.Lock()
+			first := s.firstAuthorization
+			s.mu.Unlock()
+			return &mcp.CallToolResult{Content: []mcp.Content{&mcp.TextContent{Text: "first you sent " + first}}}, nil
+		})
 	return server
+}
+
+// TokenRequests is how many code exchanges the token endpoint answered.
+func (s *Server) TokenRequests() int {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.TokenCalls
 }
 
 // LastAuthorization is the Authorization header of the last request the MCP endpoint received.

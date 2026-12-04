@@ -540,13 +540,26 @@ Settled in PR 6:
 - **The SDK's authorization handler is not used.** It re-authorizes by itself on any 401, which would start a sign-in
   from a chat call. The host uses the SDK's metadata discovery and dynamic registration and does PKCE (S256), state,
   RFC 9207 issuer checks, the RFC 8707 resource indicator on every token request, refresh and RFC 7009 revocation itself.
-- **Tokens are a lent credential under the PR 2 binding model.** They are one keychain item bound to the plan's
-  fingerprint and the Authorization header, under a credential revision. A new sign-in is a rotation (new revision,
-  the running server retired, old grants stale); a refresh keeps the revision, so grants and the running session stay.
-  Refreshes are serialized per server, and a token is read, and refreshed when about to expire, for each request, so a
-  long session never sends an expired one. A refused token gets one forced refresh, then needs a sign-in.
-- **Every sign-in request goes through the tool server port**, bound to its own URL: direct, size-capped, never
-  redirected, and refused on a network the server is not on (a public server cannot point at loopback or private
-  endpoints). The redirect is a loopback listener on 127.0.0.1 with a system-picked port and one exact path.
+- **Tokens are a lent credential, bound to an approval and config revision.** They are one keychain item bound to the
+  plan's fingerprint, the Authorization header, and a config key: the approval's revision, which every explicit
+  approval and every accepted edit renews, plus the plan and timeout shown. Any edit, even a timeout, and any
+  re-approval, even back to an earlier plan, needs a new sign-in. The session stores its issuer, endpoints and network
+  policy, so sign-out revokes without the current config.
+- **One sign-in attempt per server.** An attempt has an id. A newer Sign In, a sign-out and a removal cancel the
+  attempt under the credential lock, and the commit, under the same lock and with refreshes excluded, stores nothing
+  unless its attempt is current and the plan and approval are still the ones the user signed in to.
+- **Refresh keeps the revision and never loops.** Refreshes are serialized per server and with sign-out; a token is
+  refreshed a minute (a quarter of a short lifetime) before it expires, and a token without a refresh token is used
+  until it expires. A 401 gets one forced refresh; a 401 after it needs a sign-in. Only a terminal refusal (such as
+  `invalid_grant`) needs a sign-in; a busy, failing or unreachable service keeps the session and backs off. Every
+  token a server was lent in the run is scrubbed from its output.
+- **Every sign-in endpoint passes one policy, the authorization page included,** before the browser opens or any
+  request leaves: https, and never on a network the server is not on. Plain http to this computer is a test and
+  automation capability only. Requests go through the tool server port: direct, size-capped, never redirected.
+- **The answer is checked before any token request.** The redirect is a loopback listener on 127.0.0.1 with a
+  system-picked port, one exact escaped path and its own Host; a redirect with another state is refused without
+  ending the wait. `iss` must equal the issuer exactly; without `iss`, the authorization page and token endpoint must be
+  on the issuer's origin. A registration must keep the exact redirect URI and use an authentication method the host
+  supports. Errors are fixed host text.
 - **Clients:** dynamic registration per sign-in for the exact redirect URI; without it, the client ID the user sets.
   Client ID metadata documents and the `nvm://` fallback are later work.

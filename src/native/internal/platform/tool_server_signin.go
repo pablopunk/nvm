@@ -10,37 +10,59 @@ import (
 	"strings"
 )
 
-// ErrToolServerSignInClass refuses a sign-in endpoint on a network the tool server is not on, so a remote server cannot
-// aim the host's sign-in requests at services on the user's own network or computer.
-var ErrToolServerSignInClass = errors.New("the server's sign-in service is on a network the server is not on")
+// Sign-in endpoint refusals. Neither names the URL, which is server data.
+var (
+	ErrToolServerSignInClass  = errors.New("the server's sign-in service is on a network the server is not on")
+	ErrToolServerSignInScheme = errors.New("the server's sign-in service does not use https")
+)
 
-// SignInEndpointAllowed reports whether a sign-in endpoint of class may serve a tool server of serverClass: public
-// endpoints always, private and loopback ones only for a server of the same class.
-func SignInEndpointAllowed(class, serverClass AddressClass) bool {
-	return class == AddressPublic || class == serverClass
+// SignInPolicy is where a tool server's sign-in requests, and the sign-in page the browser opens, may go.
+type SignInPolicy struct {
+	// ServerClass is the address class of the tool server itself. A public server cannot point at endpoints on the
+	// user's own network or computer.
+	ServerClass AddressClass `json:"serverClass"`
+	// PlaintextLoopback lets endpoints on this computer use http. It is a capability of tests and automation builds
+	// only, never implied by the tool server being on this computer.
+	PlaintextLoopback bool `json:"plaintextLoopback,omitempty"`
+}
+
+// Check refuses an endpoint the policy does not allow: one that is not https (plain http to this computer only with
+// PlaintextLoopback), or one on a network the server is not on (public endpoints always pass that rule).
+func (p SignInPolicy) Check(raw string) error {
+	target, err := CanonicalToolServerTarget(raw)
+	if err != nil {
+		return ErrToolServerSignInScheme
+	}
+	if !strings.HasPrefix(target.URL, "https://") && !(p.PlaintextLoopback && target.Class == AddressLoopback) {
+		return ErrToolServerSignInScheme
+	}
+	if target.Class != AddressPublic && target.Class != p.ServerClass {
+		return fmt.Errorf("%w: %s address", ErrToolServerSignInClass, target.Class)
+	}
+	return nil
 }
 
 // ToolServerSignInClient talks to a tool server's sign-in service: metadata, registration, token and revocation
-// requests. Each request goes through port bound to exactly its own URL, so it is direct (no proxy), checked at dial
-// time, size-capped and never redirected, and it lends nothing of the server's own: no credential, session or token.
-func ToolServerSignInClient(port ToolServerHTTP, serverClass AddressClass) *http.Client {
-	return &http.Client{Transport: signInTransport{port: port, serverClass: serverClass}, CheckRedirect: refuseToolServerRedirect}
+// requests. Each request must pass policy and goes through port bound to exactly its own URL, so it is direct (no
+// proxy), checked at dial time, size-capped and never redirected, and it lends nothing of the server's own.
+func ToolServerSignInClient(port ToolServerHTTP, policy SignInPolicy) *http.Client {
+	return &http.Client{Transport: signInTransport{port: port, policy: policy}, CheckRedirect: refuseToolServerRedirect}
 }
 
 type signInTransport struct {
-	port        ToolServerHTTP
-	serverClass AddressClass
+	port   ToolServerHTTP
+	policy SignInPolicy
 }
 
 func (t signInTransport) RoundTrip(req *http.Request) (*http.Response, error) {
+	if err := t.policy.Check(req.URL.String()); err != nil {
+		closeRequestBody(req)
+		return nil, err
+	}
 	target, err := CanonicalToolServerTarget(req.URL.String())
 	if err != nil {
 		closeRequestBody(req)
 		return nil, err
-	}
-	if !SignInEndpointAllowed(target.Class, t.serverClass) {
-		closeRequestBody(req)
-		return nil, fmt.Errorf("%w: %s address", ErrToolServerSignInClass, target.Class)
 	}
 	return t.port.Client(ToolServerBinding{Target: target}).Transport.RoundTrip(req)
 }

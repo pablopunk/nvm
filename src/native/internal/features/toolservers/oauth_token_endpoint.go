@@ -20,8 +20,8 @@ type tokenAnswer struct {
 	Error        string `json:"error"`
 }
 
-// tokenGrantRefused is a token endpoint's refusal of a grant, such as an expired or revoked refresh token. Only its
-// error code is kept: the description is server text.
+// tokenGrantRefused is a token endpoint's terminal refusal of a grant, such as an expired or revoked refresh token.
+// Only its error code is kept: the description is server text.
 type tokenGrantRefused struct{ code string }
 
 func (e tokenGrantRefused) Error() string {
@@ -31,14 +31,15 @@ func (e tokenGrantRefused) Error() string {
 func (e tokenGrantRefused) Unwrap() error { return ErrSignInRefused }
 
 // requestTokens posts one token request (an authorization code exchange or a refresh) with the RFC 8707 resource
-// indicator, and returns the session it yields. Values the answer leaves out (a refresh token a refresh did not rotate)
-// are kept from session. Only bearer tokens are accepted.
+// indicator, and returns the session it yields, issued at now. Values the answer leaves out (a refresh token a refresh
+// did not rotate) are kept from session. Only bearer tokens are accepted. A service that is busy (429), failing (5xx)
+// or unreachable is a transient ErrSignInServiceUnavailable; any other refusal is terminal (tokenGrantRefused).
 func requestTokens(ctx context.Context, endpoints signInEndpoints, session oauthSession, form url.Values, now time.Time) (oauthSession, error) {
 	form.Set("resource", session.Resource)
 	basic := clientCredentials(session, form)
 	answered, err := endpoints.post(ctx, session.TokenEndpoint, form, basic)
-	if err != nil {
-		return oauthSession{}, err
+	if err != nil || answered.Status == 429 || answered.Status >= 500 {
+		return oauthSession{}, ErrSignInServiceUnavailable
 	}
 	var answer tokenAnswer
 	if err := json.Unmarshal(answered.Body, &answer); err != nil && answered.Status/100 == 2 {
@@ -54,7 +55,7 @@ func requestTokens(ctx context.Context, endpoints signInEndpoints, session oauth
 	if answer.RefreshToken != "" {
 		session.RefreshToken = answer.RefreshToken
 	}
-	session.Expiry = time.Time{}
+	session.IssuedAt, session.Expiry = now, time.Time{}
 	if answer.ExpiresIn > 0 {
 		session.Expiry = now.Add(time.Duration(answer.ExpiresIn) * time.Second)
 	}

@@ -1,70 +1,126 @@
 package platform
 
 import (
+	"bufio"
 	"context"
 	"errors"
+	"fmt"
+	"net"
 	"net/http"
+	"net/http/httptest"
 	"net/url"
 	"strings"
 	"testing"
+	"time"
 )
 
-// TestLoopbackRedirectAnswersOnlyItsExactPathOnce: the receiver listens on 127.0.0.1, ignores every other path and
-// method, takes the first answer with its verdict, and refuses any later one.
-func TestLoopbackRedirectAnswersOnlyItsExactPathOnce(t *testing.T) {
-	receiver, err := ListenLoopbackRedirect("/oauth/callback", func(query url.Values) error {
-		if query.Get("state") != "expected" {
-			return errors.New("state")
-		}
-		return nil
-	})
+// rawGet sends a GET for target to the receiver's address with the given Host header, without any client rewriting.
+func rawGet(t *testing.T, addr, target, host string) int {
+	t.Helper()
+	conn, err := net.Dial("tcp", addr)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer conn.Close()
+	fmt.Fprintf(conn, "GET %s HTTP/1.1\r\nHost: %s\r\nConnection: close\r\n\r\n", target, host)
+	resp, err := http.ReadResponse(bufio.NewReader(conn), nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	_ = resp.Body.Close()
+	return resp.StatusCode
+}
+
+// TestLoopbackRedirectWaitsForItsOwnRedirectOnly: the receiver listens on 127.0.0.1 and answers only GET on its exact
+// escaped path with its own Host. A redirect with another state is refused without ending the wait; the one that
+// belongs ends it, and any later one is refused.
+func TestLoopbackRedirectWaitsForItsOwnRedirectOnly(t *testing.T) {
+	receiver, err := ListenLoopbackRedirect("/oauth/callback", func(query url.Values) bool { return query.Get("state") == "expected" })
 	if err != nil {
 		t.Fatal(err)
 	}
 	defer receiver.Close()
-	if !strings.HasPrefix(receiver.URI(), "http://127.0.0.1:") || !strings.HasSuffix(receiver.URI(), "/oauth/callback") {
+	parsed, _ := url.Parse(receiver.URI())
+	if parsed.Hostname() != "127.0.0.1" || parsed.Path != "/oauth/callback" {
 		t.Fatalf("URI = %q", receiver.URI())
 	}
-	base := strings.TrimSuffix(receiver.URI(), "/oauth/callback")
-	for _, path := range []string{"/", "/oauth", "/oauth/callback/extra", "/callback"} {
-		resp, err := http.Get(base + path + "?state=expected&code=c")
-		if err != nil {
-			t.Fatal(err)
-		}
-		_ = resp.Body.Close()
-		if resp.StatusCode != http.StatusNotFound {
-			t.Errorf("path %q answered %d", path, resp.StatusCode)
+	addr := parsed.Host
+	for _, c := range []struct{ target, host string }{
+		{"/", addr}, {"/oauth", addr}, {"/oauth/callback/extra", addr}, {"/oauth%2Fcallback", addr}, {"/oauth/%63allback", addr},
+		{"/oauth/callback", "evil.example"}, {"/oauth/callback", "localhost:1"},
+	} {
+		if status := rawGet(t, addr, c.target+"?state=expected&code=c", c.host); status != http.StatusNotFound {
+			t.Errorf("%s with Host %s answered %d", c.target, c.host, status)
 		}
 	}
-	if resp, err := http.Post(receiver.URI()+"?state=expected&code=c", "text/plain", nil); err == nil {
-		_ = resp.Body.Close()
+	if status := rawGet(t, addr, "/oauth/callback?state=forged&code=c", addr); status != http.StatusBadRequest {
+		t.Fatalf("a forged state answered %d", status)
 	}
-	first, _ := http.Get(receiver.URI() + "?state=forged&code=c")
-	_ = first.Body.Close()
-	second, _ := http.Get(receiver.URI() + "?state=expected&code=c")
-	_ = second.Body.Close()
+	if status := rawGet(t, addr, "/oauth/callback?state=expected&code=good", addr); status != http.StatusOK {
+		t.Fatalf("the right redirect answered %d", status)
+	}
+	if status := rawGet(t, addr, "/oauth/callback?state=expected&code=late", addr); status != http.StatusGone {
+		t.Fatalf("a later redirect answered %d", status)
+	}
 	query, err := receiver.Wait(context.Background())
-	if err == nil || query.Get("state") != "forged" || first.StatusCode != http.StatusBadRequest || second.StatusCode != http.StatusGone {
-		t.Fatalf("Wait = %v, %v; statuses %d then %d", query, err, first.StatusCode, second.StatusCode)
+	if err != nil || query.Get("code") != "good" {
+		t.Fatalf("Wait = %v, %v; want the redirect that belongs", query, err)
 	}
 }
 
-// TestSignInEndpointsStayOnTheServersNetwork: a public server cannot point the host's sign-in requests at the user's own
-// network or computer, and the sign-in client refuses such a request before it leaves.
-func TestSignInEndpointsStayOnTheServersNetwork(t *testing.T) {
+// TestSignInPolicyAllowsHTTPSAndKeepsEndpointsOnTheServersNetwork: endpoints must use https unless plain loopback http
+// is an explicit capability, and a server cannot point at a network it is not on; the sign-in client refuses before
+// sending.
+func TestSignInPolicyAllowsHTTPSAndKeepsEndpointsOnTheServersNetwork(t *testing.T) {
 	for _, c := range []struct {
-		endpoint, server AddressClass
-		allowed          bool
+		endpoint string
+		policy   SignInPolicy
+		want     error
 	}{
-		{AddressPublic, AddressPublic, true}, {AddressPublic, AddressLoopback, true}, {AddressLoopback, AddressLoopback, true},
-		{AddressLoopback, AddressPublic, false}, {AddressPrivate, AddressPublic, false}, {AddressPrivate, AddressLoopback, false},
+		{"https://auth.example.com/token", SignInPolicy{ServerClass: AddressPublic}, nil},
+		{"https://auth.example.com/token", SignInPolicy{ServerClass: AddressLoopback}, nil},
+		{"http://127.0.0.1:9/token", SignInPolicy{ServerClass: AddressLoopback}, ErrToolServerSignInScheme},
+		{"http://127.0.0.1:9/token", SignInPolicy{ServerClass: AddressLoopback, PlaintextLoopback: true}, nil},
+		{"http://127.0.0.1:9/token", SignInPolicy{ServerClass: AddressPublic, PlaintextLoopback: true}, ErrToolServerSignInClass},
+		{"https://10.0.0.5/token", SignInPolicy{ServerClass: AddressPublic}, ErrToolServerSignInClass},
+		{"http://auth.example.com/token", SignInPolicy{ServerClass: AddressPublic, PlaintextLoopback: true}, ErrToolServerSignInScheme},
 	} {
-		if got := SignInEndpointAllowed(c.endpoint, c.server); got != c.allowed {
-			t.Errorf("endpoint %s for server %s = %v", c.endpoint, c.server, got)
+		if err := c.policy.Check(c.endpoint); !errors.Is(err, c.want) && !(err == nil && c.want == nil) {
+			t.Errorf("%s under %+v = %v; want %v", c.endpoint, c.policy, err, c.want)
 		}
 	}
-	client := ToolServerSignInClient(nil, AddressPublic)
+	client := ToolServerSignInClient(nil, SignInPolicy{ServerClass: AddressPublic, PlaintextLoopback: true})
 	if _, err := client.Get("http://127.0.0.1:1/token"); !errors.Is(err, ErrToolServerSignInClass) {
 		t.Fatalf("a loopback endpoint for a public server = %v", err)
+	}
+}
+
+// TestLoopbackSignInFollowerEndsWithTheSignIn: the automation browser loads only pages on this computer and gives up
+// as soon as the sign-in's context ends, even while the page holds its answer open.
+func TestLoopbackSignInFollowerEndsWithTheSignIn(t *testing.T) {
+	release := make(chan struct{})
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		select {
+		case <-release:
+		case <-r.Context().Done():
+		}
+	}))
+	defer server.Close()
+	defer close(release)
+	if err := (LoopbackSignInFollower{}).OpenSignInPage(context.Background(), "https://auth.example.com/authorize"); err == nil {
+		t.Fatal("the automation browser loaded a page off this computer")
+	}
+	ctx, cancel := context.WithCancel(context.Background())
+	done := make(chan error, 1)
+	go func() { done <- (LoopbackSignInFollower{}).OpenSignInPage(ctx, server.URL+"/authorize") }()
+	time.Sleep(50 * time.Millisecond)
+	cancel()
+	select {
+	case err := <-done:
+		if err == nil || !strings.Contains(err.Error(), "could not load") {
+			t.Fatalf("cancelled follow = %v", err)
+		}
+	case <-time.After(5 * time.Second):
+		t.Fatal("the automation browser outlived the sign-in")
 	}
 }

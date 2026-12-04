@@ -6,6 +6,9 @@ import (
 	"net/url"
 	"strings"
 	"testing"
+	"time"
+
+	"github.com/modelcontextprotocol/go-sdk/oauthex"
 
 	"github.com/pablopunk/nvm/native/internal/fixtures/oauthmcp"
 )
@@ -49,7 +52,7 @@ func TestSignInDiscoversRegistersAndBindsTokensToThePlan(t *testing.T) {
 		t.Fatalf("row after sign-in = %+v", row)
 	}
 	tools, err := h.host.ListTools(context.Background(), "remote")
-	if err != nil || len(tools) != 2 {
+	if err != nil || len(tools) != 3 {
 		t.Fatalf("tools = %+v, %v", tools, err)
 	}
 	if got := h.fake.LastAuthorization(); got != "Bearer "+session.AccessToken {
@@ -83,11 +86,12 @@ func TestSignInStartsOnlyFromMCPServers(t *testing.T) {
 	}
 }
 
-// TestSignInRefusesAForgedAnswer: an answer with another state, or from another issuer, stores nothing.
-func TestSignInRefusesAForgedAnswer(t *testing.T) {
+// TestSignInRefusesAnAnswerFromAnotherIssuer: an iss that is not the metadata's issuer exactly (another one, or the
+// same with a trailing slash) is refused before any token request, and nothing is stored.
+func TestSignInRefusesAnAnswerFromAnotherIssuer(t *testing.T) {
 	for name, tamper := range map[string]func(*oauthmcp.Server){
-		"state":  func(s *oauthmcp.Server) { s.TamperState = true },
 		"issuer": func(s *oauthmcp.Server) { s.TamperIssuer = true },
+		"slash":  func(s *oauthmcp.Server) { s.TamperIssuerSlash = true },
 	} {
 		t.Run(name, func(t *testing.T) {
 			h := newOAuthHarness(t, oauthmcp.Options{SendIssuer: true})
@@ -95,10 +99,41 @@ func TestSignInRefusesAForgedAnswer(t *testing.T) {
 			if err := h.signIn(); !errors.Is(err, ErrSignInStateCheck) {
 				t.Fatalf("SignIn = %v; want ErrSignInStateCheck", err)
 			}
+			if h.fake.TokenRequests() != 0 {
+				t.Fatalf("%d token requests went out", h.fake.TokenRequests())
+			}
 			if _, _, err := h.storedSession(); err == nil || len(h.oauthBindings()) != 0 {
-				t.Fatal("a forged answer stored a sign-in")
+				t.Fatal("a refused answer stored a sign-in")
 			}
 		})
+	}
+}
+
+// TestSignInWithoutIssKeepsTheTokenEndpointOnTheIssuersOrigin: a service that sends no iss is accepted only while its
+// token endpoint is on its issuer's own origin; otherwise no token request goes out.
+func TestSignInWithoutIssKeepsTheTokenEndpointOnTheIssuersOrigin(t *testing.T) {
+	h := newOAuthHarness(t, oauthmcp.Options{})
+	h.fake.TokenAt = "http://127.0.0.2:9/token"
+	if err := h.signIn(); !errors.Is(err, ErrSignInStateCheck) || h.fake.TokenRequests() != 0 {
+		t.Fatalf("SignIn = %v with %d token requests; want a refusal before any", err, h.fake.TokenRequests())
+	}
+}
+
+// TestSignInWaitsOutARedirectWithAnotherState: a redirect that is not this sign-in's never completes it: the sign-in
+// keeps waiting until it ends, and nothing is exchanged or stored.
+func TestSignInWaitsOutARedirectWithAnotherState(t *testing.T) {
+	h := newOAuthHarness(t, oauthmcp.Options{})
+	h.fake.TamperState = true
+	ctx, cancel := context.WithTimeout(context.Background(), 500*time.Millisecond)
+	defer cancel()
+	if err := h.host.SignIn(ctx, SignInFromMCPServers, "remote", h.token("remote")); !errors.Is(err, ErrSignInCancelled) {
+		t.Fatalf("SignIn = %v; want it still waiting until cancelled", err)
+	}
+	if h.fake.TokenRequests() != 0 {
+		t.Fatal("a forged redirect was exchanged")
+	}
+	if _, _, err := h.storedSession(); err == nil {
+		t.Fatal("a forged redirect stored a sign-in")
 	}
 }
 
@@ -171,20 +206,23 @@ func TestSignInIsOnlyForRemoteServersWithoutTheirOwnAuthorization(t *testing.T) 
 	}
 }
 
-// TestTheRedirectNeedsThisSignInsStateAndACode: an answer with another state, an error or no code is refused.
-func TestTheRedirectNeedsThisSignInsStateAndACode(t *testing.T) {
-	accept := acceptSignInAnswer("expected")
-	for name, query := range map[string]url.Values{
-		"forged state": {"state": {"forged"}, "code": {"c"}},
-		"no state":     {"code": {"c"}},
-		"error":        {"state": {"expected"}, "error": {"access_denied"}},
-		"no code":      {"state": {"expected"}},
+// TestTheAnswerNeedsThisSignInsStateAndACode: only a redirect with this sign-in's state belongs to it, and an answer
+// with an error or without a code is refused.
+func TestTheAnswerNeedsThisSignInsStateAndACode(t *testing.T) {
+	belongs := belongsToSignIn("expected")
+	if belongs(url.Values{"state": {"forged"}}) || belongs(url.Values{}) || !belongs(url.Values{"state": {"expected"}}) {
+		t.Fatal("state matching is wrong")
+	}
+	meta := &oauthex.AuthServerMeta{Issuer: "https://auth.example.com", AuthorizationEndpoint: "https://auth.example.com/a", TokenEndpoint: "https://auth.example.com/t"}
+	for name, answer := range map[string]url.Values{
+		"error":   {"state": {"expected"}, "error": {"access_denied"}},
+		"no code": {"state": {"expected"}},
 	} {
-		if accept(query) == nil {
+		if checkSignInAnswer(answer, meta) == nil {
 			t.Errorf("%s was accepted", name)
 		}
 	}
-	if err := accept(url.Values{"state": {"expected"}, "code": {"c"}}); err != nil {
+	if err := checkSignInAnswer(url.Values{"code": {"c"}}, meta); err != nil {
 		t.Fatalf("a good answer = %v", err)
 	}
 }

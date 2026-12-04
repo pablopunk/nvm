@@ -56,7 +56,7 @@ func (h *Host) prepare(ctx context.Context, serverID string) (preparedStart, err
 	if err != nil {
 		return preparedStart{}, err
 	}
-	lease, err := h.leaseOAuth(ctx, plan, bindings)
+	lease, err := h.leaseOAuth(ctx, server, plan, bindings)
 	if err != nil {
 		return preparedStart{}, err
 	}

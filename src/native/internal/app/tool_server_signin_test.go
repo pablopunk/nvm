@@ -22,7 +22,7 @@ func (h *signInHost) Toast(message string) { h.toasted <- message }
 
 type browsingShell struct{ opened chan string }
 
-func (b browsingShell) OpenURL(url string) error {
+func (b browsingShell) OpenSignInPage(_ context.Context, url string) error {
 	b.opened <- url
 	return oauthmcp.Browse(url)
 }
@@ -38,7 +38,7 @@ func appWithOAuthServer(t *testing.T) (*App, *toolservers.Host, browsingShell) {
 	host := toolservers.NewHost(toolservers.HostDeps{
 		File: toolservers.OpenConfigFile(files, goldenMCPConfigPath), Programs: fake.NewLocalPrograms(),
 		HTTP: &fake.ToolServerHTTP{Transport: server.Client().Transport}, Keychain: fake.NewKeychain(),
-		Ledger: toolservers.NewMemoryLedger(), Clock: fake.NewClock(), Browser: shell,
+		Ledger: toolservers.NewMemoryLedger(), Clock: fake.NewClock(), Browser: shell, PlaintextLoopbackSignIn: true,
 	})
 	t.Cleanup(host.RetireAll)
 	p := &App{}

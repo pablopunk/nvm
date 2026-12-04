@@ -8,6 +8,7 @@ import (
 	"errors"
 	"fmt"
 	"net/url"
+	"slices"
 	"strings"
 
 	"github.com/modelcontextprotocol/go-sdk/oauthex"
@@ -21,12 +22,6 @@ type SignInOrigin string
 
 // SignInFromMCPServers is the user choosing "Sign In" on a server row of MCP Servers.
 const SignInFromMCPServers SignInOrigin = "mcp-servers"
-
-// URLOpener opens a web address in the user's default browser, the intent platform.Shell.OpenURL serves. The host only
-// opens the authorization page; it never drives the browser.
-type URLOpener interface {
-	OpenURL(url string) error
-}
 
 // SignIn signs the user in to a remote server that asks for OAuth, for the plan the row showed: it discovers the
 // server's sign-in service, registers Nevermind with it when it allows that (or uses the client ID the user set), opens
@@ -44,13 +39,13 @@ func (h *Host) SignIn(ctx context.Context, origin SignInOrigin, serverID, shownP
 	if err != nil {
 		return err
 	}
-	ctx, done := h.beginSignIn(ctx, serverID)
+	ctx, attempt, done := h.beginSignIn(ctx, serverID)
 	defer done()
 	session, err := h.authorize(ctx, plan)
 	if err != nil {
 		return err
 	}
-	return h.storeSignIn(ctx, serverID, shownPlan, session)
+	return h.storeSignIn(ctx, serverID, shownPlan, attempt, session)
 }
 
 // signInPlan is the shown plan of an approved HTTP server that does not set its own Authorization header.
@@ -68,14 +63,16 @@ func (h *Host) signInPlan(ctx context.Context, serverID, shownPlan string) (Laun
 	return plan, nil
 }
 
-// authorize runs the browser part of a sign-in and returns the tokens it got.
+// authorize runs the browser part of a sign-in and returns the tokens it got. Every endpoint, the authorization page
+// included, passed the plan's sign-in policy before the browser opens, and the answer must come from the issuer the
+// metadata named before any token request is sent.
 func (h *Host) authorize(ctx context.Context, plan LaunchPlan) (oauthSession, error) {
 	service, err := h.discoverSignIn(ctx, plan, h.challengeFor(plan))
 	if err != nil {
 		return oauthSession{}, err
 	}
 	state, verifier := randomURLToken(), randomURLToken()
-	receiver, err := platform.ListenLoopbackRedirect(loopbackCallbackPath, acceptSignInAnswer(state))
+	receiver, err := platform.ListenLoopbackRedirect(loopbackCallbackPath, belongsToSignIn(state))
 	if err != nil {
 		return oauthSession{}, err
 	}
@@ -84,26 +81,30 @@ func (h *Host) authorize(ctx context.Context, plan LaunchPlan) (oauthSession, er
 	if err != nil {
 		return oauthSession{}, err
 	}
-	if err := h.deps.Browser.OpenURL(authorizationURL(service, session.ClientID, receiver.URI(), state, verifier)); err != nil {
-		return oauthSession{}, fmt.Errorf("cannot open the browser: %w", err)
+	if err := h.deps.Browser.OpenSignInPage(ctx, authorizationURL(service, session.ClientID, receiver.URI(), state, verifier)); err != nil {
+		return oauthSession{}, errors.New("cannot open the browser for the sign-in")
 	}
 	answer, err := waitForSignInAnswer(ctx, receiver)
 	if err != nil {
 		return oauthSession{}, err
 	}
-	if err := checkAnswerIssuer(answer.Get("iss"), service.Meta); err != nil {
+	if err := checkSignInAnswer(answer, service.Meta); err != nil {
 		return oauthSession{}, err
 	}
-	endpoints := h.signInEndpoints(plan.Target.Class)
-	return exchangeCode(ctx, endpoints, session, answer.Get("code"), verifier, receiver.URI(), h.deps.Clock.Now())
+	exchanged, err := exchangeCode(ctx, h.signInEndpointsFor(service.Policy), session, answer.Get("code"), verifier, receiver.URI(), h.deps.Clock.Now())
+	if ctx.Err() != nil {
+		return oauthSession{}, ErrSignInCancelled
+	}
+	return exchanged, err
 }
 
-// signInClient is the session a sign-in starts from: the endpoints, the resource and the client Nevermind signs in as,
-// which is the client ID the user set or one the service registers now for this redirect URI.
+// signInClient is the session a sign-in starts from: the endpoints, the resource, the network policy and the client
+// Nevermind signs in as, which is the client ID the user set or one the service registers now for exactly this redirect
+// URI with an authentication method the host supports.
 func (h *Host) signInClient(ctx context.Context, plan LaunchPlan, service signInService, redirectURI string) (oauthSession, error) {
 	session := oauthSession{
 		Resource: service.Resource, Issuer: service.Meta.Issuer, TokenEndpoint: service.Meta.TokenEndpoint,
-		RevocationEndpoint: service.Meta.RevocationEndpoint,
+		RevocationEndpoint: service.Meta.RevocationEndpoint, Policy: service.Policy,
 	}
 	if clientID, ok := readOAuthClientID(h.deps.Keychain, plan.ServerID); ok {
 		session.ClientID = clientID
@@ -116,13 +117,41 @@ func (h *Host) signInClient(ctx context.Context, plan LaunchPlan, service signIn
 	registered, err := oauthex.RegisterClient(ctx, service.Meta.RegistrationEndpoint, &oauthex.ClientRegistrationMetadata{
 		RedirectURIs: []string{redirectURI}, TokenEndpointAuthMethod: "none", ApplicationType: "native",
 		GrantTypes: []string{"authorization_code", "refresh_token"}, ResponseTypes: []string{"code"}, ClientName: clientDisplayName,
-	}, platform.ToolServerSignInClient(h.deps.HTTP, plan.Target.Class))
+	}, platform.ToolServerSignInClient(h.deps.HTTP, service.Policy))
 	if err != nil {
 		return oauthSession{}, registrationRefusal(err)
 	}
+	if err := checkRegistration(registered, redirectURI); err != nil {
+		return oauthSession{}, err
+	}
 	session.ClientID, session.ClientSecret = registered.ClientID, registered.ClientSecret
-	session.ClientAuthBasic = registered.TokenEndpointAuthMethod == "client_secret_basic"
+	session.ClientAuthBasic = clientAuthMethod(registered) == "client_secret_basic"
 	return session, nil
+}
+
+// checkRegistration refuses a registration that did not keep exactly the loopback redirect URI sent, or that asks for a
+// client authentication method the host does not support.
+func checkRegistration(registered *oauthex.ClientRegistrationResponse, redirectURI string) error {
+	if !slices.Contains(registered.RedirectURIs, redirectURI) {
+		return fmt.Errorf("%w: the service registered another redirect address", ErrSignInRefused)
+	}
+	switch clientAuthMethod(registered) {
+	case "none", "client_secret_post", "client_secret_basic":
+		return nil
+	}
+	return fmt.Errorf("%w: the service asks for a client authentication Nevermind does not support", ErrSignInRefused)
+}
+
+// clientAuthMethod is the registered token endpoint authentication method. When the answer leaves it out, RFC 7591
+// makes it client_secret_basic for a client with a secret; a client without one is public.
+func clientAuthMethod(registered *oauthex.ClientRegistrationResponse) string {
+	switch {
+	case registered.TokenEndpointAuthMethod != "":
+		return registered.TokenEndpointAuthMethod
+	case registered.ClientSecret != "":
+		return "client_secret_basic"
+	}
+	return "none"
 }
 
 // clientDisplayName is the name Nevermind registers under; the sign-in page shows it.
@@ -168,34 +197,60 @@ func pkceChallenge(verifier string) string {
 	return base64.RawURLEncoding.EncodeToString(sum[:])
 }
 
-// checkAnswerIssuer applies RFC 9207: a service that says it sends iss must send its own issuer, and an iss that came
-// back must be that issuer either way, so an answer from another authorization server is refused.
-func checkAnswerIssuer(issuer string, meta *oauthex.AuthServerMeta) error {
+// checkSignInAnswer refuses an answer that names no code or another issuer (RFC 9207), before any token request: iss
+// must be the metadata's issuer exactly. A service that sends no iss, and does not say it would, is accepted only when
+// its authorization page and token endpoint are on its issuer's own origin, so an answer from another authorization
+// server cannot be traded at this one's token endpoint.
+func checkSignInAnswer(answer url.Values, meta *oauthex.AuthServerMeta) error {
+	if code := answer.Get("error"); code != "" {
+		return tokenGrantRefused{code: tokenErrorCode(code, 400)}
+	}
+	if answer.Get("code") == "" {
+		return fmt.Errorf("%w: no authorization code came back", ErrSignInRefused)
+	}
+	issuer, sent := answer.Get("iss"), answer.Has("iss")
 	switch {
-	case issuer == "" && meta.AuthorizationResponseIssParameterSupported:
-		return fmt.Errorf("%w: the answer did not name its issuer", ErrSignInStateCheck)
-	case issuer != "" && strings.TrimSuffix(issuer, "/") != strings.TrimSuffix(meta.Issuer, "/"):
+	case sent && issuer != meta.Issuer:
 		return fmt.Errorf("%w: the answer came from another issuer", ErrSignInStateCheck)
+	case !sent && meta.AuthorizationResponseIssParameterSupported:
+		return fmt.Errorf("%w: the answer did not name its issuer", ErrSignInStateCheck)
+	case !sent && !(sameOrigin(meta.AuthorizationEndpoint, meta.Issuer) && sameOrigin(meta.TokenEndpoint, meta.Issuer)):
+		return fmt.Errorf("%w: the answer did not name its issuer and the service's endpoints are elsewhere", ErrSignInStateCheck)
 	}
 	return nil
 }
 
-// storeSignIn stores the tokens bound to the plan the user was shown, under a new credential revision. It is a
-// rotation: the running generation is retired first, so nothing keeps using what the server was lent before.
-func (h *Host) storeSignIn(ctx context.Context, serverID, shownPlan string, session oauthSession) error {
-	plan, err := h.planMatching(ctx, serverID, shownPlan)
+func sameOrigin(a, b string) bool {
+	left, err := url.Parse(a)
 	if err != nil {
-		return ErrChangedDuringEntry
+		return false
 	}
-	if !resourceServes(session.Resource, plan.Target.URL) {
-		return fmt.Errorf("%w: the tokens were issued for another resource", ErrSignInRefused)
-	}
-	err = h.whileRotating(serverID, func() error {
+	right, err := url.Parse(b)
+	return err == nil && left.Scheme == right.Scheme && strings.EqualFold(left.Host, right.Host)
+}
+
+// storeSignIn commits a sign-in: under the lock that serializes refreshes, sign-outs and newer attempts, it stores the
+// tokens bound to the plan the user was shown, under its current approval and config and a new credential revision,
+// only while this attempt is still the current one and the server's plan and approval are what the user signed in to.
+// It is a rotation: the running generation is retired first.
+func (h *Host) storeSignIn(ctx context.Context, serverID, shownPlan string, attempt uint64, session oauthSession) error {
+	err := h.whileRotating(serverID, true, func() error {
+		server, plan, err := h.serverAndPlan(ctx, serverID)
+		if err != nil || PlanToken(plan, server.Timeout) != shownPlan || checkLaunchApproval(h.deps.Ledger, plan) != nil {
+			return ErrChangedDuringEntry
+		}
+		if !resourceServes(session.Resource, plan.Target.URL) {
+			return fmt.Errorf("%w: the tokens were issued for another resource", ErrSignInRefused)
+		}
+		if !h.attemptCurrent(serverID, attempt) {
+			return ErrSignInSuperseded
+		}
 		revision := randomSuffix()
 		if err := writeOAuthSession(h.deps.Keychain, serverID, revision, session); err != nil {
 			return err
 		}
-		bind(h.deps.Ledger, plan, oauthSink, oauthSessionReference, revision)
+		bindOAuth(h.deps.Ledger, plan, revision, oauthConfigKey(h.deps.Ledger, plan, server.Timeout))
+		h.rememberLent(serverID, session)
 		return nil
 	})
 	if err != nil {

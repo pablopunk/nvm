@@ -30,12 +30,20 @@ func (h *Host) StoreOAuthClientID(ctx context.Context, serverID, shownPlan strin
 	return nil
 }
 
-// SignOut forgets a server's sign-in: the running generation is retired, the tokens and their binding are deleted, and
-// the sign-in service is then asked to revoke them. The server needs a new sign-in afterwards.
+// SignOut forgets a server's sign-in. In one transition that excludes refreshes and commits, it retires the running
+// generation, cancels a sign-in in progress, and reads and deletes the newest stored session with its bindings; the
+// sign-in service is then asked to revoke those tokens under the network policy stored with them, so the current
+// config does not matter. The local delete stands whatever the revocation answers.
 func (h *Host) SignOut(ctx context.Context, serverID string) error {
-	session, _, readErr := readOAuthSession(h.deps.Keychain, serverID)
-	err := h.whileRotating(serverID, func() error {
-		if err := h.deps.Keychain.Delete(KeychainService, keychainAccount(serverID, oauthSessionReference)); err != nil && readErr == nil {
+	var forgotten *oauthSession
+	err := h.whileRotating(serverID, true, func() error {
+		h.mu.Lock()
+		h.cancelAttemptLocked(h.signInStateLocked(serverID))
+		h.mu.Unlock()
+		if session, _, err := readOAuthSession(h.deps.Keychain, serverID); err == nil {
+			forgotten = &session
+		}
+		if err := h.deps.Keychain.Delete(KeychainService, keychainAccount(serverID, oauthSessionReference)); err != nil && forgotten != nil {
 			return err
 		}
 		h.dropOAuthBindings(serverID)
@@ -45,15 +53,13 @@ func (h *Host) SignOut(ctx context.Context, serverID string) error {
 		return err
 	}
 	h.forgetSignInState(serverID)
-	_, plan, planErr := h.serverAndPlan(ctx, serverID)
-	if planErr != nil || !planTakesOAuth(plan) {
-		return nil
+	if _, plan, planErr := h.serverAndPlan(ctx, serverID); planErr == nil && planTakesOAuth(plan) {
+		h.recordSignInNeed(plan, "", signInChallenge{}, false)
 	}
-	h.recordSignInNeed(plan, "", signInChallenge{}, false)
-	if readErr == nil {
+	if forgotten != nil {
 		revokeCtx, cancel := context.WithTimeout(ctx, signOutRevokeWait)
 		defer cancel()
-		revokeTokens(revokeCtx, h.signInEndpoints(plan.Target.Class), session)
+		revokeTokens(revokeCtx, h.signInEndpointsFor(forgotten.Policy), *forgotten)
 	}
 	return nil
 }

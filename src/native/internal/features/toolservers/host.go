@@ -19,8 +19,11 @@ type HostDeps struct {
 	Ledger   Ledger
 	Asker    Asker
 	Clock    platform.Clock
-	// Browser opens a sign-in's authorization page; only SignIn uses it.
-	Browser URLOpener
+	// Browser shows a sign-in's authorization page; only SignIn uses it.
+	Browser platform.SignInBrowser
+	// PlaintextLoopbackSignIn lets sign-in endpoints on this computer use plain http: a capability of tests and
+	// automation builds only.
+	PlaintextLoopbackSignIn bool
 }
 
 // Host owns the running servers and is their one state owner: generations, their startup outcomes, admission of
@@ -181,7 +184,7 @@ func (h *Host) RetireAll() {
 // runs outside the host lock, under the credential lock, and the mark is cleared after it, whether it succeeded or
 // not. A failed write leaves the old item and its binding as they were.
 func (h *Host) RotateCredential(plan LaunchPlan, sink Sink, reference Reference, value []byte) error {
-	return h.whileRotating(plan.ServerID, func() error {
+	return h.whileRotating(plan.ServerID, false, func() error {
 		return StoreCredential(h.deps.Keychain, h.deps.Ledger, plan, sink, reference, value)
 	})
 }

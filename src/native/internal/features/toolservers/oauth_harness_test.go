@@ -26,8 +26,9 @@ func newOAuthHarness(t *testing.T, opts oauthmcp.Options) *oauthHarness {
 	h := newHostHarness(t, remoteConfig(server.MCPURL))
 	h.host.deps.HTTP = &fake.ToolServerHTTP{Transport: server.Client().Transport}
 	h.host.deps.Asker = &allowAll{}
-	opener := &browsingOpener{}
+	opener := &browsingOpener{fake: server}
 	h.host.deps.Browser = opener
+	h.host.deps.PlaintextLoopbackSignIn = true
 	h.approve("remote")
 	return &oauthHarness{hostHarness: h, fake: server, opener: opener}
 }
@@ -38,12 +39,13 @@ func remoteConfig(url string) string {
 
 // browsingOpener records each URL it is asked to open and then browses it, unless before stops it.
 type browsingOpener struct {
+	fake   *oauthmcp.Server
 	mu     sync.Mutex
 	urls   []string
 	before func(url string) error
 }
 
-func (o *browsingOpener) OpenURL(url string) error {
+func (o *browsingOpener) OpenSignInPage(_ context.Context, url string) error {
 	o.mu.Lock()
 	o.urls = append(o.urls, url)
 	before := o.before
@@ -53,7 +55,7 @@ func (o *browsingOpener) OpenURL(url string) error {
 			return err
 		}
 	}
-	return oauthmcp.Browse(url)
+	return o.fake.Browse(url)
 }
 
 func (o *browsingOpener) opened() []string {

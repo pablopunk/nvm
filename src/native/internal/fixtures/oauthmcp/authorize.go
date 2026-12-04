@@ -40,6 +40,15 @@ func (s *Server) serverMetadata(w http.ResponseWriter, _ *http.Request) {
 	if s.NoS256 {
 		meta["code_challenge_methods_supported"] = []string{"plain"}
 	}
+	if s.MetadataIssuer != "" {
+		meta["issuer"] = s.MetadataIssuer
+	}
+	if s.AuthorizeAt != "" {
+		meta["authorization_endpoint"] = s.AuthorizeAt
+	}
+	if s.TokenAt != "" {
+		meta["token_endpoint"] = s.TokenAt
+	}
 	writeJSON(w, http.StatusOK, meta)
 }
 
@@ -56,7 +65,15 @@ func (s *Server) register(w http.ResponseWriter, r *http.Request) {
 	clientID := fmt.Sprintf("client-%d", s.minted)
 	s.clients[clientID] = request.RedirectURIs
 	s.mu.Unlock()
-	writeJSON(w, http.StatusCreated, map[string]any{"client_id": clientID, "redirect_uris": request.RedirectURIs, "token_endpoint_auth_method": "none"})
+	answered := request.RedirectURIs
+	if s.RegisteredRedirect != nil {
+		answered = []string{s.RegisteredRedirect(request.RedirectURIs[0])}
+	}
+	method := "none"
+	if s.RegisteredAuthMethod != "" {
+		method = s.RegisteredAuthMethod
+	}
+	writeJSON(w, http.StatusCreated, map[string]any{"client_id": clientID, "redirect_uris": answered, "token_endpoint_auth_method": method})
 }
 
 // authorize approves at once and sends the browser back to the redirect URI, which must be exactly one the client
@@ -89,10 +106,13 @@ func (s *Server) authorize(w http.ResponseWriter, r *http.Request) {
 	if s.TamperState {
 		answer.Set("state", "forged")
 	}
-	if s.opts.SendIssuer || s.TamperIssuer {
+	if s.opts.SendIssuer || s.TamperIssuer || s.TamperIssuerSlash {
 		answer.Set("iss", s.URL)
 		if s.TamperIssuer {
 			answer.Set("iss", "https://evil.example")
+		}
+		if s.TamperIssuerSlash {
+			answer.Set("iss", s.URL+"/")
 		}
 	}
 	back.RawQuery = answer.Encode()
@@ -107,6 +127,9 @@ func (s *Server) token(w http.ResponseWriter, r *http.Request) {
 	if r.PostForm.Get("resource") != s.MCPURL {
 		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "invalid_target"})
 		return
+	}
+	if s.TokenGate != nil {
+		s.TokenGate(r.PostForm.Get("grant_type"))
 	}
 	switch r.PostForm.Get("grant_type") {
 	case "authorization_code":
@@ -136,6 +159,11 @@ func (s *Server) exchange(w http.ResponseWriter, form url.Values) {
 func (s *Server) refreshGrant(w http.ResponseWriter, form url.Values) {
 	s.mu.Lock()
 	s.RefreshCalls++
+	if s.RefreshStatus != 0 {
+		s.mu.Unlock()
+		writeJSON(w, s.RefreshStatus, map[string]string{"error": "temporarily_unavailable"})
+		return
+	}
 	live := s.refresh[form.Get("refresh_token")]
 	delete(s.refresh, form.Get("refresh_token"))
 	s.mu.Unlock()
@@ -169,10 +197,15 @@ func (s *Server) revoke(w http.ResponseWriter, r *http.Request) {
 	token := r.PostForm.Get("token")
 	s.mu.Lock()
 	s.Revoked = append(s.Revoked, token)
-	delete(s.access, token)
-	delete(s.refresh, token)
+	status := http.StatusOK
+	if s.RevokeStatus != 0 {
+		status = s.RevokeStatus
+	} else {
+		delete(s.access, token)
+		delete(s.refresh, token)
+	}
 	s.mu.Unlock()
-	w.WriteHeader(http.StatusOK)
+	w.WriteHeader(status)
 }
 
 func (s *Server) mint(kind string) string {

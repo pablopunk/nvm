@@ -125,7 +125,7 @@ func (h *Host) overviewOf(ctx context.Context, server ServerConfig) ServerOvervi
 	overview.Token = PlanToken(plan, server.Timeout)
 	overview.Slots = h.slotStates(plan)
 	overview.ToolsKnown, overview.ToolCount = h.knownToolCount(plan)
-	overview.SignIn, overview.NeedsClientID = h.signInOverview(plan)
+	overview.SignIn, overview.NeedsClientID = h.signInOverview(server, plan)
 	overview.Status, overview.Reason = h.statusOf(server, plan, overview.Slots, overview.SignIn)
 	return overview
 }

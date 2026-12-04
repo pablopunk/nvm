@@ -33,6 +33,9 @@ type LaunchApproval struct {
 	// Removed marks the tombstone of a removed server: it keeps the identity that was approved, so a re-add of the same
 	// program is accepted and any other needs approval.
 	Removed bool `json:"removed,omitempty"`
+	// Revision is new on every explicit approval and every accepted change of the plan, even back to an earlier one, so
+	// a credential bound to an approval (an OAuth sign-in) never survives an edit or a re-approval.
+	Revision string `json:"revision,omitempty"`
 }
 
 // CredentialBinding lends one reference to one server, one launch fingerprint and one exact sink. A reference from
@@ -45,6 +48,9 @@ type CredentialBinding struct {
 	Sink        Sink      `json:"sink"`
 	Reference   Reference `json:"reference"`
 	Revision    string    `json:"revision"`
+	// Config, for a sign-in, is the approval and config it was made under (oauthConfigKey): any edit or re-approval
+	// since makes the binding stale.
+	Config string `json:"config,omitempty"`
 }
 
 // Ledger keeps the host records of tool servers: launch approvals, credential bindings and grants. They live in the

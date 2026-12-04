@@ -33,7 +33,7 @@ func (servers fakeServersTransport) RoundTrip(req *http.Request) (*http.Response
 
 type fakeBrowser struct{ servers fakeServersTransport }
 
-func (b fakeBrowser) OpenURL(url string) error {
+func (b fakeBrowser) OpenSignInPage(_ context.Context, url string) error {
 	for _, server := range b.servers {
 		if server.Owns(url) {
 			return server.Browse(url)
