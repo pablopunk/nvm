@@ -22,8 +22,9 @@ const (
 
 // TestJourneyJ34ChatCallsAnMCPToolAfterOneQuestion is J34: with the fixture server in mcp.json, the built-in AI (the
 // fake backend plays the model) searches the MCP tools, which starts the server cold in the same turn, then calls "add".
-// The chat's approval row asks with host text, a click on Allow runs the call once, the model reads the sum inside an
-// untrusted block in that turn, and the next turn's request no longer holds it.
+// The turn read only the fixture's own catalog, so the chat's approval row asks with host text and offers "Allow for
+// This Chat" and "Always Allow" too; a click on Allow runs the call once, the model reads the sum inside an untrusted
+// block in that turn, and the next turn's request no longer holds it.
 // The fixture server is built by scripts/rig/run-journeys.sh from features/toolservers/testdata.
 func TestJourneyJ34ChatCallsAnMCPToolAfterOneQuestion(t *testing.T) {
 	server := os.Getenv("NVM_RIG_MCP_SERVER")
@@ -45,6 +46,8 @@ func TestJourneyJ34ChatCallsAnMCPToolAfterOneQuestion(t *testing.T) {
 
 	askFirstQuestion(t, app, "Add 2 and 3 with my MCP server")
 	waitForApproval(t, app, mcpChatQuestion)
+	waitForText(t, app, "Always Allow", elementWait)
+	waitForText(t, app, "Allow for This Chat", elementWait)
 	shoot(t, app, "j34-1-asks-before-the-call")
 	allowApproval(t, app)
 	waitForTurnEnd(t, app, mcpChatDone)

@@ -440,7 +440,12 @@ journey.
 None blocking. Measured values may change in PR 3: start fan-out of 2, the 12 KiB discovery cap, and the 10 min idle
 stop.
 
-- **Lasting answers in chat.** Discovery replies are private data (5), so every chat turn that found a tool asks the
-  one-shot disclosure question, which offers no "for this chat" or "always" option. The chat's approval row therefore
-  allows once only, and the host honors grants given elsewhere. Offering lasting answers in chat needs a decision on
-  whether a server's own tool list counts as private data for calls to that same server.
+Settled in PR 3:
+
+- **Private data is tracked per source server.** A server's own tool metadata (names, descriptions, schemas) and its
+  answers are private data of that server. They are no secret to the server itself, so a call back to it asks the
+  normal question, with "Allow for this chat" and "Always allow" stored as grants. Data from any other server, or any
+  other private read, keeps the one-shot disclosure question for that call, and the turn stays private for everything
+  else (live-only output, no extension code).
+- **Arguments are checked first.** Call arguments are validated against the tool's input schema before the user is
+  asked; invalid ones are refused with an error the model can fix.
