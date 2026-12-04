@@ -200,3 +200,28 @@ func TestActionRowRunsItsDeclaredAction(t *testing.T) {
 		t.Fatalf("opened %q; want the declared URL", opened)
 	}
 }
+
+func TestAChoiceListShowsEachChoicesOwnIconOrTheRowsIcon(t *testing.T) {
+	st := &settingStore{values: map[string]json.RawMessage{}}
+	view := api.SettingsView("Settings", api.SettingRow{ID: "style", Kind: api.SettingRowChoice, Setting: "style", Title: "Style", Icon: "zap",
+		Choices: []api.SettingChoice{{Value: "bolt", Title: "Bolt"}, {Value: "none", Title: "None", Icon: "x"}}})
+	host := &fakeHost{}
+	NewSession(st.deps(fake.NewFS()), "acme.settings", view).Palette().Search("")[0].Actions[0].Run(host)
+	rows := host.pushed[0].Search("")
+	if rows[0].Icon != "zap" || rows[1].Icon != "x" {
+		t.Fatalf("icons = %q, %q; want the row's zap, then the choice's own x", rows[0].Icon, rows[1].Icon)
+	}
+}
+
+func TestAnImageDrawsItsVariantForThePalettesAppearance(t *testing.T) {
+	image := &api.Image{Light: "light.png", Dark: "dark.png"}
+	if got := imageRefFor(image, false); got != "light.png" {
+		t.Fatalf("light palette draws %q; want the light variant", got)
+	}
+	if got := imageRefFor(image, true); got != "dark.png" {
+		t.Fatalf("dark palette draws %q; want the dark variant", got)
+	}
+	if got := imageRefFor(&api.Image{Light: "light.png"}, true); got != "light.png" {
+		t.Fatalf("dark palette with only a light variant draws %q; want the light one", got)
+	}
+}
