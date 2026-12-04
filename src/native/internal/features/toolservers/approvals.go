@@ -117,15 +117,16 @@ func restorePending(ledger Ledger, previous map[string]*LaunchApproval) {
 	_ = ledger.Persist()
 }
 
-// endRecoveryWhenApproved ends the ledger's recovery once every server of mcp.json has an approved identity again,
-// which in recovery only the user's explicit approvals give.
-func endRecoveryWhenApproved(ledger Ledger, config Config) {
-	if ledger.FirstSightAllowed() {
+// endRecoveryWhenApproved ends the ledger's recovery once mcp.json lists servers and every one of them is approved for
+// the plan it has now, which in recovery only the user's explicit approvals give. A server whose plan cannot be computed,
+// and an empty or missing config, keep the ledger in recovery.
+func endRecoveryWhenApproved(ledger Ledger, config Config, plans map[string]LaunchPlan) {
+	if ledger.FirstSightAllowed() || len(config.Servers) == 0 {
 		return
 	}
 	for _, server := range config.Servers {
-		approval, ok := ledger.LaunchApproval(server.ID)
-		if !ok || approval.Pending || approval.Identity == "" || approval.Removed {
+		plan, planned := plans[server.ID]
+		if !planned || checkLaunchApproval(ledger, plan) != nil {
 			return
 		}
 	}

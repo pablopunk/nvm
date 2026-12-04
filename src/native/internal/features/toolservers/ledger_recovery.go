@@ -4,44 +4,77 @@ import (
 	"errors"
 	"io/fs"
 	"path/filepath"
+	"runtime"
 
 	"github.com/pablopunk/nvm/native/internal/logx"
 	"github.com/pablopunk/nvm/native/internal/platform"
 )
 
-// ledgerMarkerName is written beside the ledger the first time it is created. A ledger that is missing while its
-// marker exists was deleted, not never created.
+// ledgerMarkerName is written beside the ledger once the ledger exists. A ledger that is missing while its marker exists
+// was lost (corrupt or deleted), not never created.
 const ledgerMarkerName = "tool-servers.initialized"
 
-// openLedgerState tells a true first run from a ledger that was lost. On a true first run (no ledger, no marker) first
-// sight is allowed and the marker is written. A ledger that was there and is now gone after loading (the store
-// quarantined it as corrupt), or that is missing while its marker exists (deleted), enters recovery: every id in
-// mcp.json then needs the user's explicit approval until each one has it (see endRecoveryWhenApproved). A ledger the
-// store opened read-only allows no first sight at all.
+// openLedgerState tells a true first run from a ledger that was lost.
+//
+//   - No ledger and no marker is a true first run: first sight is allowed, the empty ledger is persisted, then the
+//     marker is written.
+//   - A ledger on disk gets its marker written and synced before the store loads it, so a crash while the store
+//     quarantines a corrupt ledger can never leave "no ledger and no marker" behind.
+//   - A ledger that was there and is gone after loading (quarantined as corrupt), or that is missing while its marker
+//     exists (deleted), enters recovery: every id in mcp.json needs the user's explicit approval until each has one
+//     (see endRecoveryWhenApproved).
+//   - A marker that cannot be written, or a ledger opened read-only, keeps first sight off.
 func (l *StoreLedger) openLedgerState(files platform.FS) {
 	path := l.doc.Path()
 	marker := filepath.Join(filepath.Dir(path), ledgerMarkerName)
 	existedBefore := pathExists(files, path)
+	markerKnown := pathExists(files, marker)
+	if existedBefore && !markerKnown {
+		markerKnown = writeMarker(files, marker) == nil
+	}
 	_, loadErr := l.doc.Load()
 	if loadErr != nil || l.doc.ReadOnly() {
 		l.unwritable = true
 		return
 	}
 	quarantined := existedBefore && !pathExists(files, path)
-	deleted := !existedBefore && pathExists(files, marker)
-	if quarantined || deleted {
-		l.write(func(d *LedgerDocument) { d.Recovering = true })
+	deleted := !existedBefore && markerKnown
+	markerLost := existedBefore && !markerKnown
+	if quarantined || deleted || markerLost {
+		l.enterRecovery(quarantined, deleted)
+	}
+	if !existedBefore && !markerKnown {
 		if err := l.Persist(); err != nil {
 			l.unwritable = true
+			return
 		}
-		logx.Default().Warn("toolservers.ledger.recovering", logx.F{"corrupt": quarantined, "deleted": deleted})
-	}
-	if !pathExists(files, marker) {
-		if err := l.Persist(); err != nil {
-			l.unwritable = true
+		if err := writeMarker(files, marker); err != nil {
+			l.enterRecovery(false, false)
 		}
-		_ = files.WriteFile(marker, []byte("1\n"), 0o600)
 	}
+}
+
+func (l *StoreLedger) enterRecovery(corrupt, deleted bool) {
+	l.write(func(d *LedgerDocument) { d.Recovering = true })
+	if err := l.Persist(); err != nil {
+		l.unwritable = true
+	}
+	logx.Default().Warn("toolservers.ledger.recovering", logx.F{"corrupt": corrupt, "deleted": deleted})
+}
+
+// writeMarker writes the marker and syncs it and its folder. Windows cannot sync a folder; its file system journals the
+// new name, so there the folder sync is not required.
+func writeMarker(files platform.FS, marker string) error {
+	if err := files.WriteFile(marker, []byte("1\n"), 0o600); err != nil {
+		return err
+	}
+	if err := files.Sync(marker); err != nil {
+		return err
+	}
+	if err := files.Sync(filepath.Dir(marker)); err != nil && runtime.GOOS != "windows" {
+		return err
+	}
+	return nil
 }
 
 func pathExists(files platform.FS, path string) bool {

@@ -15,7 +15,7 @@ var credentialFlagWords = []string{"key", "token", "secret", "password", "passwd
 const minTokenLikeLength = 20
 
 // MaskedArgs is argv as the host shows it to an extension: the value of a credential flag (--api-key VALUE,
-// --token=VALUE), the value of a credential header passed with -H or --header, and any bare argument that looks like a
+// --token=VALUE), the value of a credential header passed with -H, -H=, an attached -HName: value or --header, and any bare argument that looks like a
 // generated token are masked; flags, paths, URLs and package
 // names stay readable. The plan the host runs keeps the real argv.
 func MaskedArgs(args []string) []string {
@@ -29,6 +29,10 @@ func MaskedArgs(args []string) []string {
 			masked[i], headerNext = arg, true
 		case strings.HasPrefix(arg, "--header="):
 			masked[i] = "--header=" + maskedHeader(strings.TrimPrefix(arg, "--header="))
+		case strings.HasPrefix(arg, "-H="):
+			masked[i] = "-H=" + maskedHeader(strings.TrimPrefix(arg, "-H="))
+		case strings.HasPrefix(arg, "-H") && len(arg) > 2:
+			masked[i] = "-H" + maskedHeader(strings.TrimPrefix(arg, "-H"))
 		case maskNext && !strings.HasPrefix(arg, "-"):
 			masked[i], maskNext = MaskedArgMark, false
 		case strings.HasPrefix(arg, "-"):
@@ -81,7 +85,7 @@ func isHeaderFlag(arg string) bool {
 }
 
 // credentialHeaderWords mark a header value that holds a credential.
-var credentialHeaderWords = []string{"authorization", "bearer", "token", "key", "secret", "cookie", "password"}
+var credentialHeaderWords = []string{"auth", "bearer", "token", "key", "secret", "cookie", "password"}
 
 // maskedHeader keeps a header's name and masks its value when the name or the value names a credential.
 func maskedHeader(header string) string {

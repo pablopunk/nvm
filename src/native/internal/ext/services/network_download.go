@@ -25,6 +25,9 @@ func (h *Handler) download(ctx context.Context, request api.DownloadRequest) (ap
 	if !filepath.IsAbs(request.Path) {
 		return empty, invalid("a file path must be absolute")
 	}
+	if err := h.refuseHostOwnedPath(request.Path); err != nil {
+		return empty, err
+	}
 	target, err := parseFetchURL(request.URL)
 	if err != nil {
 		return empty, err

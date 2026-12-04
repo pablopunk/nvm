@@ -5,17 +5,28 @@ import (
 	"strings"
 
 	"github.com/pablopunk/nvm/native/internal/ext/api"
+	"github.com/pablopunk/nvm/native/internal/platform"
 )
 
-// refuseHostOwnedPath refuses a file write, move or trash that would touch a file the host owns: the MCP server config
-// and the folder of its records. Both paths are compared after resolving symbolic links of the folders they are in (the
-// file itself may not exist yet), and without regard to case where the file system ignores it, so a link or another
-// spelling reaches the same refusal.
+// refuseHostOwnedPath refuses a file write, download, move or trash of an extension that would touch a file the host
+// owns (see RefuseHostOwnedPath).
 func (h *Handler) refuseHostOwnedPath(path string) error {
-	target := h.comparablePath(path)
-	for _, owned := range h.deps.HostOwnedPaths {
-		root := h.comparablePath(owned)
-		if target == root || strings.HasPrefix(target, root+string(filepath.Separator)) {
+	return RefuseHostOwnedPath(h.deps.Files, h.deps.OS, h.deps.HostOwnedPaths, path)
+}
+
+// RefuseHostOwnedPath refuses a change of path when it touches one of owned (the MCP server config and the folder of
+// its records): the path itself, anything inside an owned folder, and every folder that holds an owned path, so
+// replacing or trashing a parent cannot take it along. Paths are compared after resolving symbolic links of the folders
+// they are in, and without regard to case where goos's file systems ignore it. It is defense in depth, not a
+// guarantee: any code running as the user can still write these files (see the accepted risks of docs/mcp-plan.md).
+func RefuseHostOwnedPath(files platform.FS, goos string, owned []string, path string) error {
+	if files == nil || len(owned) == 0 {
+		return nil
+	}
+	target := comparablePath(files, goos, filepath.Clean(path))
+	for _, entry := range owned {
+		root := comparablePath(files, goos, entry)
+		if target == root || isInside(target, root) || isInside(root, target) {
 			return serviceError{
 				failure: api.Failure{Code: api.CodePermission, Message: filepath.Base(path) + " is managed by Nevermind; change MCP servers in MCP Servers"},
 				cause:   api.ErrPermission,
@@ -27,11 +38,11 @@ func (h *Handler) refuseHostOwnedPath(path string) error {
 
 // comparablePath is path with every symbolic link it goes through resolved: the whole path when it exists, else its
 // nearest existing folder with the rest appended. It is lower-cased where file names ignore case.
-func (h *Handler) comparablePath(path string) string {
+func comparablePath(files platform.FS, goos, path string) string {
 	resolved := filepath.Clean(path)
 	rest := ""
 	for {
-		if linked, err := h.deps.Files.EvalSymlinks(resolved); err == nil {
+		if linked, err := files.EvalSymlinks(resolved); err == nil {
 			resolved = filepath.Join(linked, rest)
 			break
 		}
@@ -42,8 +53,13 @@ func (h *Handler) comparablePath(path string) string {
 		rest = filepath.Join(filepath.Base(resolved), rest)
 		resolved = parent
 	}
-	if h.deps.OS == "darwin" || h.deps.OS == "windows" {
+	if goos == "darwin" || goos == "windows" {
 		return strings.ToLower(resolved)
 	}
 	return resolved
+}
+
+// isInside reports whether path is strictly inside folder.
+func isInside(path, folder string) bool {
+	return strings.HasPrefix(path, strings.TrimSuffix(folder, string(filepath.Separator))+string(filepath.Separator))
 }

@@ -115,9 +115,9 @@ func (l *StoreLedger) RemoveLaunchApproval(serverID string) {
 	l.write(func(d *LedgerDocument) { delete(d.Approvals, serverID) })
 }
 
-// Persist saves the document now: written to a synced temporary file and renamed over the old one.
+// Persist saves the document now: written to a synced temporary file, renamed over the old one, and its folder synced.
 func (l *StoreLedger) Persist() error {
-	return l.doc.Save()
+	return l.doc.SaveDurable()
 }
 
 func (l *StoreLedger) FirstSightAllowed() bool {

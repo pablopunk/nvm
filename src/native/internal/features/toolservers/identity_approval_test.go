@@ -189,3 +189,12 @@ func TestShortSecretsAreScrubbedToo(t *testing.T) {
 		t.Fatalf("forms of an empty secret = %v; want none", forms)
 	}
 }
+
+func TestMaskedArgsHideAttachedAndAuthHeaders(t *testing.T) {
+	args := []string{"-HAuthorization: Bearer abc", "-H=X-Auth: s", "-H", "Proxy-Auth-Ticket: z", "-HAccept: json"}
+	got := strings.Join(MaskedArgs(args), " | ")
+	want := "-HAuthorization: •••• | -H=X-Auth: •••• | -H | Proxy-Auth-Ticket: •••• | -HAccept: json"
+	if got != want {
+		t.Fatalf("masked = %q; want %q", got, want)
+	}
+}

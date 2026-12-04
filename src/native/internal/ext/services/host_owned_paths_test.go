@@ -7,6 +7,8 @@ import (
 
 	"github.com/pablopunk/nvm/native/internal/ext/api"
 	"github.com/pablopunk/nvm/native/internal/ext/protocol"
+	"github.com/pablopunk/nvm/native/internal/platform/fake"
+	"github.com/pablopunk/nvm/native/internal/platform/real"
 )
 
 // hostOwnedLayout is a shared folder with mcp.json, a store folder with the MCP servers' records, and a link to the
@@ -53,4 +55,32 @@ func TestExtensionFileWritesCannotTouchTheMCPConfigOrItsRecords(t *testing.T) {
 	}
 	other := filepath.Join(filepath.Dir(config), "notes.txt")
 	mustOK(t, serve(t, h, protocol.ServiceDesktopFiles, protocol.OpWriteText, protocol.WriteFileTextArgs{Path: other, Text: "ok"}))
+}
+
+// TestDownloadsCannotWriteTheMCPConfig: a download into mcp.json is refused before anything is fetched.
+func TestDownloadsCannotWriteTheMCPConfig(t *testing.T) {
+	config, _, linked, _ := hostOwnedLayout(t)
+	port := fake.NewHTTP()
+	h := desktopHandler(t, Deps{Files: real.NewPorts().FS, Network: port, HostOwnedPaths: []string{config}}, api.CapabilityNetwork, api.CapabilityDesktopFiles)
+	for _, path := range []string{config, filepath.Join(linked, "mcp.json")} {
+		reply := serve(t, h, protocol.ServiceNetwork, protocol.OpDownload, api.DownloadRequest{URL: "https://example.com/x", Path: path, Overwrite: true})
+		requireCode(t, reply, api.CodePermission, "managed by Nevermind")
+	}
+	if len(port.Requests()) != 0 {
+		t.Fatal("a refused download was fetched")
+	}
+}
+
+// TestFoldersHoldingTheMCPConfigCannotBeReplacedOrTrashed: a parent folder of mcp.json or of the records cannot be
+// moved, trashed or written over, so it cannot take them along.
+func TestFoldersHoldingTheMCPConfigCannotBeReplacedOrTrashed(t *testing.T) {
+	config, records, _, h := hostOwnedLayout(t)
+	for _, parent := range []string{filepath.Dir(config), filepath.Dir(filepath.Dir(records))} {
+		requireCode(t, serveProgram(t, h, protocol.ServiceDesktopFiles, protocol.OpMove,
+			protocol.MoveFileArgs{From: parent, To: parent + "-moved"}), api.CodePermission, "managed by Nevermind")
+		requireCode(t, serveProgram(t, h, protocol.ServiceDesktopFiles, protocol.OpTrash,
+			protocol.TrashFileArgs{Path: parent}), api.CodePermission, "managed by Nevermind")
+		requireCode(t, serve(t, h, protocol.ServiceDesktopFiles, protocol.OpWriteText,
+			protocol.WriteFileTextArgs{Path: parent, Text: "x", Overwrite: true}), api.CodePermission, "managed by Nevermind")
+	}
 }

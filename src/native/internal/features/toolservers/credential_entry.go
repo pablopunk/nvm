@@ -5,12 +5,13 @@ import (
 	"fmt"
 )
 
-// SecretTarget is what the secret-entry prompt was opened for: one reference of one server and the plan fingerprint
-// shown then. The prompt holds it host-side; it never crosses a process boundary with a value.
+// SecretTarget is what the secret-entry prompt was opened for: one reference of one server and the row's plan token
+// (PlanToken: the plan and timeout shown). The prompt holds it host-side; it never crosses a process boundary with a
+// value.
 type SecretTarget struct {
 	ServerID    string
 	Reference   Reference
-	Fingerprint string
+	Token       string
 	Destination string
 }
 
@@ -24,7 +25,7 @@ func (h *Host) OpenSecretEntry(ctx context.Context, serverID, shownPlan string, 
 	if len(sinksUsing(plan, reference)) == 0 {
 		return SecretTarget{}, fmt.Errorf("%w: %s", ErrNoSuchCredentialSlot, reference)
 	}
-	return SecretTarget{ServerID: serverID, Reference: reference, Fingerprint: plan.Fingerprint(), Destination: PlanDestination(plan)}, nil
+	return SecretTarget{ServerID: serverID, Reference: reference, Token: shownPlan, Destination: PlanDestination(plan)}, nil
 }
 
 // PlanDestination is where a plan sends its credentials: the resolved program or the exact endpoint.
@@ -39,14 +40,14 @@ func PlanDestination(plan LaunchPlan) string {
 }
 
 // StoreSecret stores the value the user typed for target and binds it to every sink of the plan that uses it. When the
-// server's plan is no longer the one the prompt was opened for, it stores nothing. The running generation is retired
+// server's plan or timeout is no longer the one the prompt was opened for, it stores nothing. The running generation is retired
 // in the same transition, so nothing uses the old value afterwards.
 func (h *Host) StoreSecret(ctx context.Context, target SecretTarget, value []byte) error {
-	_, plan, err := h.serverAndPlan(ctx, target.ServerID)
+	server, plan, err := h.serverAndPlan(ctx, target.ServerID)
 	if err != nil {
 		return err
 	}
-	if plan.Fingerprint() != target.Fingerprint {
+	if PlanToken(plan, server.Timeout) != target.Token {
 		return ErrChangedDuringEntry
 	}
 	sinks := sinksUsing(plan, target.Reference)

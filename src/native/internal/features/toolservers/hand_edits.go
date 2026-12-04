@@ -13,6 +13,7 @@ func (h *Host) RecordHandEdits(ctx context.Context) {
 	if err != nil {
 		return
 	}
+	plans := map[string]LaunchPlan{}
 	for _, server := range config.Servers {
 		if server.Unavailable != "" {
 			continue
@@ -21,7 +22,8 @@ func (h *Host) RecordHandEdits(ctx context.Context) {
 		if err != nil {
 			continue
 		}
+		plans[server.ID] = plan
 		RecordHandEdit(h.deps.Ledger, plan)
 	}
-	endRecoveryWhenApproved(h.deps.Ledger, config)
+	endRecoveryWhenApproved(h.deps.Ledger, config, plans)
 }

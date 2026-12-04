@@ -78,3 +78,12 @@ func (p *App) stopIdleToolServers() int {
 	}
 	return 0
 }
+
+// trashUnlessHostOwned is the declarative Trash action of extensions: it refuses mcp.json, the MCP servers' records and
+// the folders that hold them, as the extension file service does.
+func (p *App) trashUnlessHostOwned(path string) error {
+	if err := services.RefuseHostOwnedPath(p.ports.FS, p.goos, toolServerOwnedPaths(), path); err != nil {
+		return err
+	}
+	return p.ports.Shell.Trash(path)
+}

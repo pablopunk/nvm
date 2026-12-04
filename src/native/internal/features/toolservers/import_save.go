@@ -178,24 +178,17 @@ func (h *Host) promoteImportSecrets(nonce string, server ImportedServer, journal
 			continue
 		}
 		staged := stagedAccount(nonce, server.ID, secret.reference())
-		current, err := h.destinationRevision(server.ID, secret)
+		revision, superseded, err := h.promoteStagedItem(server.ID, secret, staged, journal.Expected[key])
 		if err != nil {
 			return err
 		}
-		if current != journal.Expected[key] {
+		if superseded {
 			journal.Promoted[key] = supersededPromotion
 			h.deps.Ledger.SetImportJournal(journal)
 			_ = h.deps.Keychain.Delete(KeychainService, staged)
 			continue
 		}
-		item, err := readCredentialItem(h.deps.Keychain, staged)
-		if err != nil {
-			return err
-		}
-		if err := writeCredentialItem(h.deps.Keychain, keychainAccount(server.ID, secret.reference()), item); err != nil {
-			return err
-		}
-		journal.Promoted[key] = item.Revision
+		journal.Promoted[key] = revision
 		h.deps.Ledger.SetImportJournal(journal)
 		if err := h.deps.Keychain.Delete(KeychainService, staged); err != nil {
 			return err
@@ -243,4 +236,26 @@ func validateServerSinks(server ImportedServer) error {
 		}
 	}
 	return nil
+}
+
+// promoteStagedItem moves a staged secret to its server's item unless that item changed since the import recorded it,
+// as one compare-and-swap under the credential lock, so a credential the user typed meanwhile is never overwritten.
+func (h *Host) promoteStagedItem(serverID string, secret MovedSecret, staged, expected string) (revision string, superseded bool, err error) {
+	h.credentialMu.Lock()
+	defer h.credentialMu.Unlock()
+	current, err := h.destinationRevision(serverID, secret)
+	if err != nil {
+		return "", false, err
+	}
+	if current != expected {
+		return "", true, nil
+	}
+	item, err := readCredentialItem(h.deps.Keychain, staged)
+	if err != nil {
+		return "", false, err
+	}
+	if err := writeCredentialItem(h.deps.Keychain, keychainAccount(serverID, secret.reference()), item); err != nil {
+		return "", false, err
+	}
+	return item.Revision, false, nil
 }

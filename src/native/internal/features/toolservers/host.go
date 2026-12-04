@@ -33,7 +33,9 @@ type Host struct {
 	// It is taken before mu, never after.
 	approvalMu sync.Mutex
 	// importMu serializes import saves, which do file and keychain work and so never hold mu.
-	importMu     sync.Mutex
+	importMu sync.Mutex
+	// credentialMu orders writes of credential items: rotations and import promotions.
+	credentialMu sync.Mutex
 	mu           sync.Mutex
 	shuttingDown bool
 	generations  map[string]*generation
@@ -161,17 +163,18 @@ func (h *Host) RetireAll() {
 	h.teardowns.waitUntil(deadline.C)
 }
 
-// RotateCredential publishes a new value for a credential and retires the running generation in one transition, so
-// no launch, request or call after the rotation uses the old value, its session or its grants.
+// RotateCredential publishes a new value for a credential under the credential lock, without holding the host lock
+// across the keychain, then retires the running generation. A launch, request or call admitted in between is refused
+// by admission, which checks the binding revision, so nothing after the rotation uses the old value, its session or its
+// grants.
 func (h *Host) RotateCredential(plan LaunchPlan, sink Sink, reference Reference, value []byte) error {
-	h.mu.Lock()
-	if err := StoreCredential(h.deps.Keychain, h.deps.Ledger, plan, sink, reference, value); err != nil {
-		h.mu.Unlock()
+	h.credentialMu.Lock()
+	err := StoreCredential(h.deps.Keychain, h.deps.Ledger, plan, sink, reference, value)
+	h.credentialMu.Unlock()
+	if err != nil {
 		return err
 	}
-	teardown := h.retireServerLocked(plan.ServerID)
-	h.mu.Unlock()
-	teardown()
+	h.Retire(plan.ServerID)
 	return nil
 }
 

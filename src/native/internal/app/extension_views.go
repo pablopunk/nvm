@@ -148,7 +148,7 @@ func (p *App) extensionViewDeps(m *manager.Manager) extview.Deps {
 		OperationsSupported:  m.OperationsSupported,
 		PreviewFile:          p.extensionFilePreview(m),
 		OpenWith:             func(path, appPath string) error { return ports.Shell.OpenWith(path, appDescriptor(appPath)) },
-		Trash:                func(path string) error { return ports.Shell.Trash(path) },
+		Trash:                p.trashUnlessHostOwned,
 		RunSystem:            p.runSystemOp,
 		SystemCommand:        p.extensionSystemCommand(m),
 		ShellAction:          p.extensionShellAction(m),
