@@ -1,7 +1,6 @@
 package extview
 
 import (
-	"strconv"
 	"strings"
 
 	"github.com/pablopunk/nvm/native/internal/ext/api"
@@ -9,9 +8,13 @@ import (
 	"github.com/pablopunk/nvm/native/internal/search"
 )
 
-// handle names an ActionRun the palette may run. Extension code never sees it, and the palette resolves it only
-// through the session that issued it, so a row cannot run an action the view did not offer.
-type handle string
+// handle is an ActionRun the palette may run: the route it was issued with, which no later batch of rows can change,
+// and the session's revocation epoch at issue. Extension code never sees it. It runs only through the session that
+// issued it, and only until that session revokes its handles, as a permission failure does.
+type handle struct {
+	route route
+	epoch uint64
+}
 
 // route is what a handle stands for: the extension that answers and the action it declared.
 type route struct {
@@ -30,7 +33,7 @@ type route struct {
 func ActionFor(deps Deps, extID string, action api.Action) search.Action {
 	s := NewSession(deps, extID, api.View{})
 	s.viewIntent = false
-	return s.action(action, "")
+	return s.action(action)
 }
 
 // CommandActionFor maps the primary action of a root command to an action that invokes through InvokeCommand.
@@ -45,12 +48,13 @@ func CommandActionFor(deps Deps, extID string, action api.Action, initial ...*ap
 }
 
 func (s *Session) commandAction(action api.Action, initial *api.View, launch commandLaunch) search.Action {
-	mapped := s.withShortcut(s.actionBody(action, ""), action.Shortcut)
+	mapped := s.withShortcut(s.actionBody(action), action.Shortcut)
 	mapped.MenuOnly = action.Preview
 	mapped.Subtitle = action.Subtitle
+	mapped.Payload = s.commandDescriptor(action, launch)
 	if action.Kind == api.ActionRun && action.Ref != nil {
 		mapped.Dismiss = runDismissal(action)
-		token := s.issue("", route{extID: s.extID, action: action, command: true, initialView: initial, launch: launch.context, listener: launch.listener})
+		token := s.issue(route{extID: s.extID, action: action, command: true, initialView: initial, launch: launch.context, listener: launch.listener})
 		mapped.Run = func(h search.Host) { s.runHandle(h, token) }
 	}
 	if len(launch.context.Arguments) != 0 {
@@ -59,18 +63,12 @@ func (s *Session) commandAction(action api.Action, initial *api.View, launch com
 	return s.withOperationGuard(mapped, action)
 }
 
-// actionAt maps the index-th action of an item to a palette action, keyed by the item so handles stay stable across
-// searches.
-func (s *Session) actionAt(itemID string, index int, action api.Action) search.Action {
-	return s.action(action, itemID+"/"+strconv.Itoa(index))
-}
-
-// action maps one wire action to a palette action, with the accelerator the action names. key names the row that owns
-// the action, for run handles.
-func (s *Session) action(action api.Action, key string) search.Action {
-	mapped := s.withShortcut(s.actionBody(action, key), action.Shortcut)
+// action maps one wire action to a palette action, with the accelerator the action names.
+func (s *Session) action(action api.Action) search.Action {
+	mapped := s.withShortcut(s.actionBody(action), action.Shortcut)
 	mapped.MenuOnly = action.Preview
 	mapped.Subtitle = action.Subtitle
+	mapped.Payload = s.actionDescriptor(action)
 	return s.withOperationGuard(mapped, action)
 }
 
@@ -83,14 +81,14 @@ func (s *Session) withShortcut(action search.Action, accelerator string) search.
 	return action
 }
 
-func (s *Session) actionBody(action api.Action, key string) search.Action {
+func (s *Session) actionBody(action api.Action) search.Action {
 	title := orDefault(action.Title, defaultTitle(action.Kind))
 	switch action.Kind {
 	case api.ActionRun:
 		if action.Ref == nil {
 			return search.Action{Title: title, Run: func(h search.Host) { h.Toast(unavailableMessage) }}
 		}
-		token := s.issue(key, route{extID: s.extID, action: action, viewIntent: s.viewIntent})
+		token := s.issue(route{extID: s.extID, action: action, viewIntent: s.viewIntent})
 		return search.Action{Title: title, Dismiss: runDismissal(action), Run: func(h search.Host) { s.runHandle(h, token) }}
 	case api.ActionOpenURL:
 		url := action.URL
@@ -123,7 +121,7 @@ func (s *Session) actionBody(action api.Action, key string) search.Action {
 		if s.deps.ToggleSetting == nil || strings.TrimSpace(action.Setting) == "" {
 			break
 		}
-		token := s.issue(key, route{extID: s.extID, action: action, identity: s.installationIdentity})
+		token := s.issue(route{extID: s.extID, action: action, identity: s.installationIdentity})
 		return search.Action{Title: title, Dismiss: search.DismissNever, Run: func(h search.Host) { s.runHandle(h, token) }}
 	case api.ActionReplaceView, api.ActionRootView:
 		return s.hostOperation(action, title)
@@ -227,24 +225,28 @@ func (s *Session) hostOperation(action api.Action, title string) search.Action {
 
 const unavailableMessage = "This action is not available yet"
 
-func (s *Session) issue(key string, r route) handle {
+// issue makes the handle of route under the current revocation epoch.
+func (s *Session) issue(r route) handle {
 	s.guard.Lock()
 	defer s.guard.Unlock()
-	token := handle(s.extID + "#" + key)
-	s.handles[token] = r
-	return token
+	return handle{route: r, epoch: s.handleEpoch}
 }
 
-// runHandle runs the action behind token, after its confirmation if it has one.
+// revokeHandlesLocked expires every handle issued so far, so no row on screen can run its action. Callers hold guard.
+func (s *Session) revokeHandlesLocked() {
+	s.handleEpoch++
+}
+
+// runHandle runs the route of token, after its confirmation if it has one, unless the session revoked it.
 func (s *Session) runHandle(h search.Host, token handle) {
 	s.guard.Lock()
-	r, ok := s.handles[token]
+	live := token.epoch == s.handleEpoch
 	s.guard.Unlock()
-	if !ok {
+	if !live {
 		h.Toast("This action expired; reopen the view")
 		return
 	}
-	s.runRoute(h, r)
+	s.runRoute(h, token.route)
 }
 
 // maxFollowUps bounds the chain of follow-up actions one run may start, so a handler that answers with itself stops.
@@ -381,7 +383,7 @@ func (s *Session) runFollowUp(h search.Host, extID string, action api.Action, de
 		return
 	}
 	if action.Kind != api.ActionRun {
-		s.action(action, "").Run(h)
+		s.action(action).Run(h)
 		return
 	}
 	if action.Ref == nil || s.deps.Invoke == nil {

@@ -123,7 +123,7 @@ func (s *Session) clearPrivateSnapshot(failure *api.Failure) {
 	s.guard.Lock()
 	s.images = map[string]*ui.Bitmap{}
 	s.requested = map[string]bool{}
-	s.handles = map[handle]route{}
+	s.revokeHandlesLocked()
 	s.filePreviews = nil
 	s.guard.Unlock()
 	s.loading, s.failure = false, failure

@@ -112,14 +112,17 @@ func (p *Palette) runActionShortcut(c *ui.Context) {
 	actions := p.shortcutActions()
 	rowActions := 0
 	if it := p.actionableItem(); it != nil {
-		rowActions = len(it.Actions)
+		row := it.Actions
 		if p.usesPresentedActions() {
-			key = p.presented.learnKey
-			rowActions = len(p.presented.actions)
-			actions = append([]search.Action(nil), p.presented.actions...)
-			if v := p.cur(); v.Actions != nil {
-				actions = append(actions, v.Actions()...)
-			}
+			key, row = p.presented.learnKey, p.presented.actions
+		}
+		if p.actionsOpen && p.menuSource != nil {
+			row = p.menuSource
+		}
+		rowActions = len(row)
+		actions = append([]search.Action(nil), row...)
+		if v := p.cur(); v.Actions != nil {
+			actions = append(actions, v.Actions()...)
 		}
 	}
 	for i, a := range actions {

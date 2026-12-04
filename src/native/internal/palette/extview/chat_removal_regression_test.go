@@ -82,7 +82,7 @@ func TestChatRemovalRefreshesOpenHistory(t *testing.T) {
 			host := &fakeHost{}
 			s.Open(host)
 			action := s.items[1].Actions[1]
-			s.actionBody(action, "").Run(host)
+			s.actionBody(action).Run(host)
 			if fail {
 				if len(chats.rows) != 2 || len(s.items) != 3 || calls != 0 || len(host.toasts) != 1 || host.toasts[0] != "Could not remove chat" {
 					t.Fatalf("failure: rows=%v items=%v calls=%d toast=%v", chats.rows, s.items, calls, host.toasts)
@@ -148,7 +148,7 @@ func TestChatRemovalDuringHistoryRefresh(t *testing.T) {
 	host := &removalHost{query: "two"}
 	s.Open(host)
 	s.refreshNow()
-	s.actionBody(s.items[1].Actions[1], "").Run(host)
+	s.actionBody(s.items[1].Actions[1]).Run(host)
 	if calls != 1 {
 		t.Fatalf("refresh started while busy: %d", calls)
 	}
@@ -200,7 +200,7 @@ func TestChatRemovalRefreshDismissed(t *testing.T) {
 	s := NewSession(deps, aichats.ID, *initial.View)
 	host := &removalHost{}
 	page := s.Open(host)
-	s.actionBody(s.items[1].Actions[1], "").Run(host)
+	s.actionBody(s.items[1].Actions[1]).Run(host)
 	if callback == nil {
 		t.Fatal("refresh callback was not held")
 	}
@@ -247,7 +247,7 @@ func TestRemovalInvalidatesHeldSource(t *testing.T) {
 			host := &removalHost{}
 			s.Open(host)
 			old := append([]api.Item(nil), initial.View.Items...)
-			s.actionBody(s.items[1].Actions[1], "").Run(host)
+			s.actionBody(s.items[1].Actions[1]).Run(host)
 			if !declared {
 				if len(loads) != 2 {
 					t.Fatalf("loads=%d", len(loads))

@@ -64,7 +64,7 @@ type Session struct {
 	cancelImages          context.CancelFunc
 	workContext           context.Context
 	cancelWork            context.CancelFunc
-	handles               map[handle]route
+	handleEpoch           uint64
 	markdown              *markdown.Options
 	started               bool
 	immediate             bool
@@ -106,7 +106,7 @@ func NewSession(deps Deps, extID string, view api.View, evidence ...*api.Snapsho
 		deps: deps, extID: extID, view: view, loading: view.IsLoading, viewIntent: true,
 		items: view.Items, sections: view.Sections, selectID: view.SelectedItemID,
 		images: map[string]*ui.Bitmap{}, requested: map[string]bool{},
-		handles: map[handle]route{}, markdown: &markdown.Options{},
+		markdown: &markdown.Options{},
 	}
 	if deps.CommandSnapshotIdentity != nil {
 		s.installationIdentity = deps.CommandSnapshotIdentity(extID)

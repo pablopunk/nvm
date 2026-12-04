@@ -53,7 +53,7 @@ func TestPermissionFailureErasesSnapshotAndVisibleContent(t *testing.T) {
 	s.snapshotIdentity = id
 	h := &fakeHost{}
 	page := s.Open(h)
-	token := s.issue("secret", route{extID: "x", action: api.Action{Kind: api.ActionRun, Ref: &ref}})
+	token := s.issue(route{extID: "x", action: api.Action{Kind: api.ActionRun, Ref: &ref}})
 	done(api.Result{SnapshotEvidence: &api.SnapshotEvidence{FilesAuthorityDenied: true}}, &api.Failure{Code: api.CodePermission, Message: "denied"})
 	if _, ok := cache.Get(id, ref); ok {
 		t.Fatal("denied cache remained")
