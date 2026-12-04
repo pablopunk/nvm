@@ -124,7 +124,7 @@ type Invocation struct {
 	EditorContent string `json:"editorContent,omitempty"`
 	// Images are the pictures a chat submit carries, in the order the user attached them.
 	Images []ChatImage `json:"images,omitempty"`
-	// Files are the files a chat submit carries by path, in the order the user attached them.
+	// Files are the files a chat submit carries by path.
 	Files []ChatFile `json:"files,omitempty"`
 	// Value is the search accessory selection for its onChange action, or the trimmed search text for onSearchChange.
 	Value string `json:"value,omitempty"`
