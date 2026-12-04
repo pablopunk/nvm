@@ -184,8 +184,11 @@ func TestDisableRetiresAndRemoveForgetsEverything(t *testing.T) {
 	if _, err := h.keychain.Get(KeychainService, keychainAccount("echo", tokenReference)); err == nil {
 		t.Fatal("the credential outlived its server")
 	}
-	if _, ok := h.ledger.LaunchApproval("echo"); ok {
-		t.Fatal("the approval outlived its server")
+	if approval, ok := h.ledger.LaunchApproval("echo"); !ok || !approval.Removed || approval.Fingerprint != "" || approval.Identity == "" {
+		t.Fatalf("approval = %+v, %v; want only a tombstone of the identity left", approval, ok)
+	}
+	if len(h.ledger.CredentialBindings("echo")) != 0 || len(h.ledger.Grants("echo")) != 0 {
+		t.Fatal("bindings or grants outlived their server")
 	}
 	if config, _ := h.file.Read(); len(config.Servers) != 0 {
 		t.Fatalf("servers = %+v; want none", config.Servers)
