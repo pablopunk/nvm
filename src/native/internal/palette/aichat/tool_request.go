@@ -69,7 +69,26 @@ func (x *ExtensionChat) openRequestReader(h search.Host, shown requestReader) {
 		h.Toast(errRequestNoLongerWaits)
 		return
 	}
+	x.readRequestToken = current.token
 	h.Push(current.view())
+}
+
+// openWaitingRequest opens the whole request of the question that waits now.
+func (x *ExtensionChat) openWaitingRequest(h search.Host) {
+	if reader, ok := x.waitingRequest(); ok {
+		x.openRequestReader(h, reader)
+	}
+}
+
+// requestNeedsReading reports whether the waiting question's request is cut on its row and the user has not opened it
+// whole yet. Until they do, the chat offers Show Full Request instead of Allow.
+func (x *ExtensionChat) requestNeedsReading() bool {
+	reader, ok := x.waitingRequest()
+	if !ok {
+		return false
+	}
+	_, cut := compactRequest(reader.text)
+	return cut && x.readRequestToken != reader.token
 }
 
 // storeStillWaitsOn reports whether the chat store still waits on the question of token. A view whose host keeps no
@@ -98,7 +117,10 @@ func compactRequest(request string) (string, bool) {
 	return string([]rune(joined)[:compactRequestRunes]) + "…", true
 }
 
-// fullRequestHint tells the user how to read a request the activity row cut.
-func fullRequestHint() string {
-	return "Part of it is hidden. " + palette.KeyLabel("⌃I") + " shows all of it before you answer."
+// fullRequestHint tells the user how to read a request the activity row cut, and that Allow waits until they have.
+func fullRequestHint(unread bool) string {
+	if unread {
+		return "Part of it is hidden. " + palette.KeyLabel("⌃I") + " shows all of it; Allow waits until you read it."
+	}
+	return "Part of it is hidden. " + palette.KeyLabel("⌃I") + " shows all of it again."
 }

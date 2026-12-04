@@ -119,6 +119,7 @@ func assertCtrlEnterDoesNotAllow(t *testing.T, app *App, fake *FakeBackend) {
 // clickAllow clicks the Allow button of the waiting question with the pointer, as a user does.
 func clickAllow(t *testing.T, app *App) {
 	t.Helper()
+	readHiddenRequest(t, app)
 	button, err := waitForAllowButton(app, elementWait)
 	must(t, err)
 	must(t, app.ClickNode(button))
@@ -142,4 +143,20 @@ func waitForAllowButton(app *App, timeout time.Duration) (Node, error) {
 		}
 		time.Sleep(pollInterval)
 	}
+}
+
+// requestHiddenHint is what the row says while part of a request is cut and Allow waits until the user reads it.
+const requestHiddenHint = "Allow waits until you read it"
+
+// readHiddenRequest opens the whole request with Ctrl+I and comes back, as a user must before Allow appears for a
+// request the row cut.
+func readHiddenRequest(t *testing.T, app *App) {
+	t.Helper()
+	if !paletteShows(t, app, requestHiddenHint) {
+		return
+	}
+	must(t, app.Key("ctrl+i"))
+	_, err := app.WaitFor(fullRequestReader, elementWait)
+	must(t, err)
+	must(t, app.Key("Escape"))
 }

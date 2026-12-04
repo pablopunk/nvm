@@ -3,7 +3,6 @@ package tools
 import (
 	"context"
 	"fmt"
-	"sort"
 	"strings"
 
 	"github.com/pablopunk/nvm/native/internal/ai/agent"
@@ -35,9 +34,9 @@ func proposalQuestion(server toolservers.ImportedServer, edit bool) string {
 	if edit {
 		verb = "Change"
 	}
-	lines := append([]string{verb + " the MCP server " + server.ID}, planLines(*server.Plan)...)
+	lines := append([]string{verb + " the MCP server " + server.ID}, planLines(*server.Plan, withValues)...)
 	for _, reference := range server.NeedsValues {
-		lines = append(lines, "Needs a value the user sets in MCP Servers: "+agent.VisiblePayload(reference.String()))
+		lines = append(lines, "Needs a value the user sets in MCP Servers: "+quotedText(reference.String()))
 	}
 	return strings.Join(lines, "\n")
 }
@@ -50,46 +49,9 @@ func changeQuestion(change toolservers.PreparedChange) string {
 	}
 	first := verbs[change.Kind] + " the MCP server " + change.ServerID
 	if change.Plan == nil {
-		return first + "\nConfigured as " + agent.VisiblePayload(change.Summary)
+		return first + "\nConfigured as " + quotedText(change.Summary)
 	}
-	return strings.Join(append([]string{first}, planLines(*change.Plan)...), "\n")
-}
-
-// planLines are what a plan runs or reaches: the resolved program, its arguments with credential-looking values
-// masked, folder, literal env and credential sinks, or the exact endpoint and its headers.
-func planLines(plan toolservers.LaunchPlan) []string {
-	var lines []string
-	switch {
-	case plan.Target != nil:
-		lines = append(lines, "Connects to "+agent.VisiblePayload(plan.Target.URL))
-	case plan.Program != nil:
-		lines = append(lines, "Runs "+agent.VisiblePayload(strings.TrimSpace(plan.Program.Path+" "+strings.Join(toolservers.MaskedArgs(plan.Args), " "))))
-	}
-	if plan.Dir != "" {
-		lines = append(lines, "In "+agent.VisiblePayload(plan.Dir))
-	}
-	for _, name := range sortedNames(plan.Env) {
-		lines = append(lines, "Sets env "+agent.VisiblePayload(name+"="+plan.Env[name]))
-	}
-	for _, name := range sortedNames(plan.Headers) {
-		lines = append(lines, "Sends header "+agent.VisiblePayload(name+": "+plan.Headers[name]))
-	}
-	for _, slot := range plan.Credentials {
-		lines = append(lines, "Sends "+agent.VisiblePayload(slot.Template)+" as "+string(slot.Sink.Kind)+" "+agent.VisiblePayload(slot.Sink.Name))
-	}
-	if plan.StandingGrant {
-		lines = append(lines, standingGrantNote)
-	}
-	return lines
-}
-
-func sortedNames(values map[string]string) []string {
-	names := make([]string, 0, len(values))
-	for name := range values {
-		names = append(names, name)
-	}
-	sort.Strings(names)
-	return names
+	return strings.Join(append([]string{first}, planLines(*change.Plan, withoutValues)...), "\n")
 }
 
 // savedProposalResult tells the model what the save did, from the host's list after it: the status, and the
@@ -120,14 +82,19 @@ func missingCredentials(server toolservers.ServerOverview) []string {
 	var missing []string
 	for _, slot := range server.Slots {
 		if slot.State != toolservers.SlotSet {
-			missing = append(missing, agent.VisiblePayload(slot.Reference.String()+" ("+string(slot.Sink.Kind)+" "+slot.Sink.Name+")"))
+			missing = append(missing, slot.Reference.String()+" ("+string(slot.Sink.Kind)+" "+quotedText(slot.Sink.Name)+")")
 		}
 	}
 	return missing
 }
 
-// serverListText is one line per server: id, status, what it runs or reaches, tools and missing credentials. The
-// failure text of a server is its own output and is left out.
+// mcpServerListHeading opens the list's untrusted block: ids, commands and URLs come from mcp.json, which anything
+// that writes the user's files can fill.
+const mcpServerListHeading = "The user's MCP servers"
+
+// serverListText is one line per server: id, status, what it runs or reaches (arguments masked, URLs without their
+// query), tools and missing credentials, never an env or header value. The failure text of a server is its own output
+// and is left out.
 func serverListText(servers []toolservers.ServerOverview) string {
 	if len(servers) == 0 {
 		return "The user has no MCP servers."
@@ -144,11 +111,11 @@ func serverListText(servers []toolservers.ServerOverview) string {
 }
 
 func serverLine(server toolservers.ServerOverview) string {
-	parts := []string{server.ID, statusWords[server.Status]}
+	parts := []string{quotedText(server.ID), statusWords[server.Status]}
 	if lines := planOf(server); len(lines) > 0 {
 		parts = append(parts, lines[0])
 	} else {
-		parts = append(parts, "configured as "+agent.VisiblePayload(server.Summary))
+		parts = append(parts, "configured as "+summaryText(server))
 	}
 	if server.ToolsKnown {
 		parts = append(parts, fmt.Sprintf("%d %s", server.ToolCount, plural(server.ToolCount, "tool", "tools")))
@@ -163,7 +130,16 @@ func planOf(server toolservers.ServerOverview) []string {
 	if server.Plan == nil {
 		return nil
 	}
-	return planLines(*server.Plan)
+	return planLines(*server.Plan, withoutValues)
+}
+
+// summaryText is a server's configured executable, its arguments' masking applied, or its host, which the host
+// already reduced to a placeholder when the URL cannot be parsed.
+func summaryText(server toolservers.ServerOverview) string {
+	if server.Transport == toolservers.TransportHTTP {
+		return quotedText(server.Summary)
+	}
+	return quotedText(toolservers.MaskedArgs([]string{server.Summary})[0])
 }
 
 func countServers(n int) string {

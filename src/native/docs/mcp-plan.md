@@ -451,8 +451,9 @@ Settled in PR 3:
 - **Turn references are opaque host ids** (`t1`, `t2`), each bound to that identity and the tool definition's hash.
   A call is refused when any part changed, including after the server's `tools/list_changed`, which retires its
   catalog; a grant is bound to the definition hash, so a changed tool asks again.
-- **Only a turn the user typed is interactive.** A turn any other path starts (an extension's prompt, a regenerate, a
-  retry) calls as that chat's background run: no question, no lasting answer, refused without a background grant.
+- **Only user-initiated turns (typed, or the built-in chat page's Ask Again/Retry) are interactive.** A turn any other
+  path starts (an extension's prompt, or a regenerate or retry an extension asks for) calls as that chat's background
+  run: no question, no lasting answer, refused without a background grant.
 - **One payload, checked for the user's sake.** Arguments are parsed once, refused when an object repeats a key or
   they nest too deep, and encoded again: the approval row shows exactly what the server receives. A best-effort
   pre-check against the tool's schema runs only on schemas inside a safe subset (no references or identifiers, no
@@ -475,4 +476,14 @@ Settled in PR 4:
 - **Credential values never pass through the model.** A literal credential in a proposal is refused; the AI writes
   `${secret:<slot>}` or `${env:NAME}`, and the result tells the user to set the value in MCP Servers, whose masked
   prompt is the server's next step.
-- **Only a turn the user typed can propose.** Any other turn fails before a preview is held or a question is asked.
+- **Only user-initiated turns can propose** (typed, or the built-in chat page's Ask Again/Retry). Any other turn fails
+  before a preview is held or a question is asked.
+- **Questions show the whole plan.** Each argument is quoted on its own with hidden characters written out; change
+  questions and the server list never show env or header values, and the list leaves URL queries out. A request the
+  chat row cuts can be allowed only after Show Full Request opened it.
+- **AI proposals carry no credential at all**: credential-looking arguments, a sensitive header that mixes a literal
+  with a placeholder (other than an auth scheme before one placeholder), token-like values and query values other than
+  placeholders are refused.
+- **Changes and saves are bound to what was shown.** Enable, disable and remove compare the entry their question
+  showed inside the config transaction; a held preview's 128-bit token saves once, and only the preview whose
+  fingerprint the question showed. Remove runs under the approval lock.

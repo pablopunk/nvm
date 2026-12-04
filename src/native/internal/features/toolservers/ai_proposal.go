@@ -39,11 +39,15 @@ type ProposedServer struct {
 var proposalFieldNames = []string{"type", "transport", "command", "args", "cwd", "env", "url", "headers", "timeout"}
 
 // PreviewProposal computes what saving the AI's proposal would do and holds it like an import preview, under a token
-// that only the user's Save presents back. An add needs a free id; an edit names an existing server and records the
+// that only the user's Save presents back. A proposal that carries anything credential-like is refused (see
+// checkProposalCredentials). An add needs a free id; an edit names an existing server and records the
 // entry it replaces, so a save refuses when someone changed that entry since. Nothing is written.
 func (h *Host) PreviewProposal(ctx context.Context, proposal ProposedServer, edit bool) (string, ImportPreview, error) {
 	if proposal.ID == "" || SlugServerID(proposal.ID) != proposal.ID {
 		return "", ImportPreview{}, ErrProposalInvalidID
+	}
+	if err := checkProposalCredentials(proposal); err != nil {
+		return "", ImportPreview{}, err
 	}
 	entries, err := h.deps.File.serverEntries()
 	if err != nil {
@@ -65,8 +69,11 @@ func (h *Host) PreviewProposal(ctx context.Context, proposal ProposedServer, edi
 		return "", ImportPreview{}, err
 	}
 	preview := ImportPreview{Source: ImportAIProposal, Servers: []ImportedServer{server}, nonce: randomSuffix()[:6]}
-	h.holdPreview(preview)
-	return preview.nonce, preview, nil
+	token, err := h.holdPreview(preview)
+	if err != nil {
+		return "", ImportPreview{}, err
+	}
+	return token, preview, nil
 }
 
 // previewProposedServer is the proposal's one preview row. Unlike an import, a literal credential is refused rather

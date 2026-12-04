@@ -217,13 +217,17 @@ func (h *Host) KnownTools(serverID string) ([]ToolDefinition, bool) {
 	return append([]ToolDefinition(nil), known.tools...), ok
 }
 
-// configSummary is the executable of a local server or the host of a remote one, as configured.
+// unreadableURLSummary stands for a configured URL that cannot be parsed, which may hold anything, credentials included.
+const unreadableURLSummary = "(a URL that cannot be read)"
+
+// configSummary is the executable of a local server or the host of a remote one, as configured. A URL that cannot be
+// parsed is never shown.
 func configSummary(server ServerConfig) string {
 	if server.Transport == TransportHTTP {
 		if parsed, err := url.Parse(server.URL); err == nil && parsed.Host != "" {
 			return parsed.Host
 		}
-		return server.URL
+		return unreadableURLSummary
 	}
 	return server.Command
 }

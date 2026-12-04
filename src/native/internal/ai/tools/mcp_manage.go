@@ -16,7 +16,7 @@ import (
 type ToolServerManager interface {
 	Overview(ctx context.Context) ([]toolservers.ServerOverview, error)
 	PreviewProposal(ctx context.Context, proposal toolservers.ProposedServer, edit bool) (string, toolservers.ImportPreview, error)
-	SaveHeldImport(ctx context.Context, token string) (toolservers.ImportPreview, error)
+	SaveShownImport(ctx context.Context, token, shown string) (toolservers.ImportPreview, error)
 	PrepareChange(ctx context.Context, serverID string, kind toolservers.ServerChangeKind) (toolservers.PreparedChange, error)
 	ApplyChange(ctx context.Context, change toolservers.PreparedChange) error
 }
@@ -143,17 +143,17 @@ func (m mcpManageTools) prepareProposal(ctx context.Context, args json.RawMessag
 	return agent.Prepared{
 		Input:  proposalQuestion(server, edit),
 		Target: "mcp-server|" + server.ID + "|" + server.Plan.Fingerprint(),
-		Run:    m.saveProposal(token),
+		Run:    m.saveProposal(token, preview.Fingerprint()),
 	}, nil
 }
 
-// saveProposal is the user's Save of the held preview.
-func (m mcpManageTools) saveProposal(token string) agent.RunFunc {
+// saveProposal is the user's Save of the held preview, refused unless it is still the preview the question showed.
+func (m mcpManageTools) saveProposal(token, shown string) agent.RunFunc {
 	return func(ctx context.Context, _ json.RawMessage) (agent.Result, error) {
 		if !effects.MarkedAsUsers(ctx) {
 			return agent.Result{}, errMCPChangeNotTyped
 		}
-		preview, err := m.host.SaveHeldImport(ctx, token)
+		preview, err := m.host.SaveShownImport(ctx, token, shown)
 		if err != nil {
 			return agent.Result{Text: "Nothing was saved: " + err.Error(), Outcome: "Not saved", Failed: true}, nil
 		}
@@ -197,10 +197,15 @@ var changeOutcomes = map[toolservers.ServerChangeKind]string{
 	toolservers.ChangeEnable: "Enabled", toolservers.ChangeDisable: "Disabled", toolservers.ChangeRemove: "Removed",
 }
 
+// runList answers with the host's sanitized list, wrapped as untrusted and marked private, as PR 3 treats what the
+// servers say: ids, commands and URLs come from mcp.json, which code other than the user's can write.
 func (m mcpManageTools) runList(ctx context.Context, _ json.RawMessage) (agent.Result, error) {
 	servers, err := m.host.Overview(ctx)
 	if err != nil {
 		return agent.Result{}, err
 	}
-	return agent.Result{Text: serverListText(servers), Outcome: countServers(len(servers))}, nil
+	return agent.Result{
+		Text: agent.UntrustedContent(mcpServerListHeading, serverListText(servers)), Outcome: countServers(len(servers)),
+		Private: true,
+	}, nil
 }

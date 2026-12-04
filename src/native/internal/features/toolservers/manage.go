@@ -152,9 +152,23 @@ func validatedEntry(serverID string, text []byte) (json.RawMessage, error) {
 
 // Remove deletes a server: its generation, its mcp.json entry, its keychain items, bindings, grants and approval.
 func (h *Host) Remove(ctx context.Context, serverID string) error {
+	return h.removeServer(ctx, serverID, nil)
+}
+
+// removeServer is Remove, refused when expected is set and the entry is no longer that one. The whole transition runs
+// under the approval lock that import saves and approvals of the same id take, so a re-add cannot interleave with the
+// entry's deletion, the keychain cleanup and the tombstone.
+func (h *Host) removeServer(ctx context.Context, serverID string, expected json.RawMessage) error {
+	h.approvalMu.Lock()
+	defer h.approvalMu.Unlock()
 	h.Retire(serverID)
 	references := h.referencesOf(ctx, serverID)
 	err := h.deps.File.Update(func(editor *ConfigEditor) error {
+		if expected != nil {
+			if err := editor.requireEntry(serverID, expected); err != nil {
+				return err
+			}
+		}
 		editor.RemoveServer(serverID)
 		return nil
 	})

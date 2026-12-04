@@ -4,7 +4,6 @@ import (
 	"context"
 	"errors"
 	"path/filepath"
-	"sort"
 )
 
 // ErrPreviewExpired means the import preview the user saves is no longer held; preview the source again.
@@ -65,76 +64,9 @@ func (h *Host) PreviewImportData(ctx context.Context, source ImportSource, data 
 	if err != nil {
 		return "", ImportPreview{}, err
 	}
-	h.holdPreview(preview)
-	return preview.nonce, preview, nil
-}
-
-// holdPreview keeps a preview under its nonce until the user saves it or newer previews push it out.
-func (h *Host) holdPreview(preview ImportPreview) {
-	h.mu.Lock()
-	defer h.mu.Unlock()
-	h.previews[preview.nonce] = preview
-	h.forgetOldPreviewsLocked(preview.nonce)
-}
-
-// forgetOldPreviewsLocked keeps the newest previews only. Nonces are random, so the order kept is arbitrary but bounded;
-// a dropped preview is simply opened again.
-func (h *Host) forgetOldPreviewsLocked(keep string) {
-	if len(h.previews) <= maxHeldPreviews {
-		return
-	}
-	nonces := make([]string, 0, len(h.previews))
-	for nonce := range h.previews {
-		if nonce != keep {
-			nonces = append(nonces, nonce)
-		}
-	}
-	sort.Strings(nonces)
-	for _, nonce := range nonces[:len(h.previews)-maxHeldPreviews] {
-		delete(h.previews, nonce)
-	}
-}
-
-// HeldImport returns the preview held under token.
-func (h *Host) HeldImport(token string) (ImportPreview, error) {
-	h.mu.Lock()
-	defer h.mu.Unlock()
-	preview, ok := h.previews[token]
-	if !ok {
-		return ImportPreview{}, ErrPreviewExpired
-	}
-	return preview, nil
-}
-
-// SaveHeldImport saves the preview held under token under the approval lock. Each imported server is approved only when
-// its plan is still the one the preview showed; otherwise it waits for the user's explicit approval.
-func (h *Host) SaveHeldImport(ctx context.Context, token string) (ImportPreview, error) {
-	h.mu.Lock()
-	preview, ok := h.previews[token]
-	h.mu.Unlock()
-	if !ok {
-		return ImportPreview{}, ErrPreviewExpired
-	}
-	h.approvalMu.Lock()
-	err := h.SaveImport(ctx, preview)
-	h.approvalMu.Unlock()
+	token, err := h.holdPreview(preview)
 	if err != nil {
-		return ImportPreview{}, err
+		return "", ImportPreview{}, err
 	}
-	h.mu.Lock()
-	delete(h.previews, token)
-	h.mu.Unlock()
-	h.retireReplacedServers(preview)
-	return preview, nil
-}
-
-// retireReplacedServers stops what ran under the entries a saved preview replaced, so the next call starts the saved
-// plan.
-func (h *Host) retireReplacedServers(preview ImportPreview) {
-	for _, server := range preview.Servers {
-		if server.replaces != nil {
-			h.Retire(server.ID)
-			h.ResetFailures(server.ID)
-		}
-	}
+	return token, preview, nil
 }

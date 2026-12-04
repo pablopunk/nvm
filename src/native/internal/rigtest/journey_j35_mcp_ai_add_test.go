@@ -36,7 +36,7 @@ func TestJourneyJ35ChatAddsAnMCPServerThroughTheHostPreview(t *testing.T) {
 
 	askFirstQuestion(t, app, "Add my fixture MCP server")
 	waitForApproval(t, app, mcpAddQuestion)
-	waitForText(t, app, "Runs "+server, elementWait)
+	waitForText(t, app, `Runs "`+server+`"`, elementWait)
 	shoot(t, app, "j35-1-preview-asks-before-saving")
 
 	allowApproval(t, app)
