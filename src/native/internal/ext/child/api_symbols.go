@@ -56,6 +56,7 @@ func init() {
 		"ActionShortcut":                reflect.ValueOf(api.ActionShortcut),
 		"ActionSystem":                  reflect.ValueOf(api.ActionSystem),
 		"ActionToggleSetting":           reflect.ValueOf(api.ActionToggleSetting),
+		"ActionToolServerConfig":        reflect.ValueOf(api.ActionToolServerConfig),
 		"ActionToolServerCredential":    reflect.ValueOf(api.ActionToolServerCredential),
 		"ActionTrash":                   reflect.ValueOf(api.ActionTrash),
 		"ActionTypeText":                reflect.ValueOf(api.ActionTypeText),
@@ -399,6 +400,11 @@ func init() {
 		"ToneSuccess":                   reflect.ValueOf(api.ToneSuccess),
 		"ToneWarning":                   reflect.ValueOf(api.ToneWarning),
 		"ToolServerChanged":             reflect.ValueOf(api.ToolServerChanged),
+		"ToolServerChecking":            reflect.ValueOf(api.ToolServerChecking),
+		"ToolServerConfig":              reflect.ValueOf(api.ToolServerConfig),
+		"ToolServerConfigAdd":           reflect.ValueOf(constant.MakeFromLiteral("\"add\"", token.STRING, 0)),
+		"ToolServerConfigEdit":          reflect.ValueOf(constant.MakeFromLiteral("\"edit\"", token.STRING, 0)),
+		"ToolServerConfigPaste":         reflect.ValueOf(constant.MakeFromLiteral("\"paste\"", token.STRING, 0)),
 		"ToolServerCredentialEnv":       reflect.ValueOf(constant.MakeFromLiteral("\"env\"", token.STRING, 0)),
 		"ToolServerCredentialSecret":    reflect.ValueOf(constant.MakeFromLiteral("\"secret\"", token.STRING, 0)),
 		"ToolServerDisabled":            reflect.ValueOf(api.ToolServerDisabled),
@@ -408,8 +414,6 @@ func init() {
 		"ToolServerNeedsBinding":        reflect.ValueOf(api.ToolServerNeedsBinding),
 		"ToolServerNeedsCredential":     reflect.ValueOf(api.ToolServerNeedsCredential),
 		"ToolServerReady":               reflect.ValueOf(api.ToolServerReady),
-		"ToolServerSourcePasted":        reflect.ValueOf(constant.MakeFromLiteral("\"pasted\"", token.STRING, 0)),
-		"ToolServerSourceTyped":         reflect.ValueOf(constant.MakeFromLiteral("\"typed\"", token.STRING, 0)),
 		"ToolServerStarting":            reflect.ValueOf(api.ToolServerStarting),
 		"ToolServerUnavailable":         reflect.ValueOf(api.ToolServerUnavailable),
 		"Trash":                         reflect.ValueOf(api.Trash),
@@ -2256,29 +2260,30 @@ func (W _github_com_pablopunk_nvm_native_internal_ext_api_Text) Template(input s
 // _github_com_pablopunk_nvm_native_internal_ext_api_ToolServers is an interface wrapper for ToolServers type
 type _github_com_pablopunk_nvm_native_internal_ext_api_ToolServers struct {
 	IValue                 interface{}
-	WApprove               func(serverID string) error
-	WEntry                 func(serverID string) (string, error)
+	WApprove               func(serverID string, plan string) error
 	WGrants                func(serverID string) ([]api.ToolServerGrant, error)
+	WHeldImport            func(token string) (api.ToolServerImportPreview, error)
 	WImportSources         func() ([]api.ToolServerImportSource, error)
 	WList                  func() ([]api.ToolServer, error)
-	WPreviewImport         func(source string, text string) (api.ToolServerImportPreview, error)
+	WPreviewImport         func(source string) (api.ToolServerImportPreview, error)
+	WRefresh               func() ([]api.ToolServer, error)
 	WRemove                func(serverID string) error
-	WReplaceEntry          func(serverID string, entry string) error
 	WRevokeGrant           func(serverID string, grant api.ToolServerGrant) error
 	WSaveImport            func(token string) ([]string, error)
 	WSetEnabled            func(serverID string, enabled bool) error
+	WTest                  func(serverID string) (int, error)
 	WTools                 func(serverID string) ([]api.ToolServerTool, error)
-	WUseExistingCredential func(serverID string, kind string, name string) error
+	WUseExistingCredential func(serverID string, plan string, kind string, name string) error
 }
 
-func (W _github_com_pablopunk_nvm_native_internal_ext_api_ToolServers) Approve(serverID string) error {
-	return W.WApprove(serverID)
-}
-func (W _github_com_pablopunk_nvm_native_internal_ext_api_ToolServers) Entry(serverID string) (string, error) {
-	return W.WEntry(serverID)
+func (W _github_com_pablopunk_nvm_native_internal_ext_api_ToolServers) Approve(serverID string, plan string) error {
+	return W.WApprove(serverID, plan)
 }
 func (W _github_com_pablopunk_nvm_native_internal_ext_api_ToolServers) Grants(serverID string) ([]api.ToolServerGrant, error) {
 	return W.WGrants(serverID)
+}
+func (W _github_com_pablopunk_nvm_native_internal_ext_api_ToolServers) HeldImport(token string) (api.ToolServerImportPreview, error) {
+	return W.WHeldImport(token)
 }
 func (W _github_com_pablopunk_nvm_native_internal_ext_api_ToolServers) ImportSources() ([]api.ToolServerImportSource, error) {
 	return W.WImportSources()
@@ -2286,14 +2291,14 @@ func (W _github_com_pablopunk_nvm_native_internal_ext_api_ToolServers) ImportSou
 func (W _github_com_pablopunk_nvm_native_internal_ext_api_ToolServers) List() ([]api.ToolServer, error) {
 	return W.WList()
 }
-func (W _github_com_pablopunk_nvm_native_internal_ext_api_ToolServers) PreviewImport(source string, text string) (api.ToolServerImportPreview, error) {
-	return W.WPreviewImport(source, text)
+func (W _github_com_pablopunk_nvm_native_internal_ext_api_ToolServers) PreviewImport(source string) (api.ToolServerImportPreview, error) {
+	return W.WPreviewImport(source)
+}
+func (W _github_com_pablopunk_nvm_native_internal_ext_api_ToolServers) Refresh() ([]api.ToolServer, error) {
+	return W.WRefresh()
 }
 func (W _github_com_pablopunk_nvm_native_internal_ext_api_ToolServers) Remove(serverID string) error {
 	return W.WRemove(serverID)
-}
-func (W _github_com_pablopunk_nvm_native_internal_ext_api_ToolServers) ReplaceEntry(serverID string, entry string) error {
-	return W.WReplaceEntry(serverID, entry)
 }
 func (W _github_com_pablopunk_nvm_native_internal_ext_api_ToolServers) RevokeGrant(serverID string, grant api.ToolServerGrant) error {
 	return W.WRevokeGrant(serverID, grant)
@@ -2304,11 +2309,14 @@ func (W _github_com_pablopunk_nvm_native_internal_ext_api_ToolServers) SaveImpor
 func (W _github_com_pablopunk_nvm_native_internal_ext_api_ToolServers) SetEnabled(serverID string, enabled bool) error {
 	return W.WSetEnabled(serverID, enabled)
 }
+func (W _github_com_pablopunk_nvm_native_internal_ext_api_ToolServers) Test(serverID string) (int, error) {
+	return W.WTest(serverID)
+}
 func (W _github_com_pablopunk_nvm_native_internal_ext_api_ToolServers) Tools(serverID string) ([]api.ToolServerTool, error) {
 	return W.WTools(serverID)
 }
-func (W _github_com_pablopunk_nvm_native_internal_ext_api_ToolServers) UseExistingCredential(serverID string, kind string, name string) error {
-	return W.WUseExistingCredential(serverID, kind, name)
+func (W _github_com_pablopunk_nvm_native_internal_ext_api_ToolServers) UseExistingCredential(serverID string, plan string, kind string, name string) error {
+	return W.WUseExistingCredential(serverID, plan, kind, name)
 }
 
 // _github_com_pablopunk_nvm_native_internal_ext_api_Tools is an interface wrapper for Tools type

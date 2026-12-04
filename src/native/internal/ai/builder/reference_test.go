@@ -64,9 +64,10 @@ func TestReferenceNamesTheEntryPointsAndTheirContext(t *testing.T) {
 // and LaunchContext.Arguments, the typed input of `nvm run <action-id> --arg name=value`, added 848. The app.launched
 // and app.terminated triggers (AppEvent, AppEventKind, LaunchContext.AppEvents) added 673. The list context line and
 // compact composer descriptions added 73. The host-owned secret-entry action of MCP servers (ActionToolServerCredential,
-// ToolServerCredential and SetToolServerCredential) added 730; the toolServers service it fills is the built-in's
-// alone and adds nothing.
-const maxReferenceBytes = 63<<10 + 1536 + 1574 + 30 + 232 + 31 + 100 + 159 + 131 + 42 + 97 + 20 + 220 + 848 + 673 + 73 + 730
+// ToolServerCredential and SetToolServerCredential) added 730, and its plan binding with the host-owned config editor
+// (ActionToolServerConfig, ToolServerConfig and its ops) 491 more; the toolServers service is the built-in's alone and
+// adds nothing.
+const maxReferenceBytes = 63<<10 + 1536 + 1574 + 30 + 232 + 31 + 100 + 159 + 131 + 42 + 97 + 20 + 220 + 848 + 673 + 73 + 730 + 491
 
 func TestReferenceStaysWithinItsSizeBudget(t *testing.T) {
 	if len(apiReference) > maxReferenceBytes {
@@ -83,8 +84,8 @@ func TestReferenceStaysWithinItsSizeBudget(t *testing.T) {
 // actions grew it to about 39 KB. The shell, notify and apps.control capabilities grew it by about 100 bytes. Command
 // arguments for `nvm run` (CommandArgument and its types) added 96, and Job.AlwaysOn 14 more on top of them. The app
 // launch and quit triggers (AppEvent, AppEventKind, LaunchContext.AppEvents) added 294. View.ContextLine added 19. The
-// MCP server secret-entry action added 218.
-const maxCompactReferenceBytes = 39<<10 + 100 + 96 + 14 + 294 + 19 + 218
+// MCP server secret-entry action added 218, and the MCP server config action 138.
+const maxCompactReferenceBytes = 39<<10 + 100 + 96 + 14 + 294 + 19 + 218 + 138
 
 func TestCompactReferenceStaysWithinItsSizeBudget(t *testing.T) {
 	if len(apiReferenceCompact) > maxCompactReferenceBytes {

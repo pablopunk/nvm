@@ -574,16 +574,17 @@
     "implementation": "remoteToolServers",
     "methods": [
       "Approve",
-      "Entry",
       "Grants",
+      "HeldImport",
       "ImportSources",
       "List",
       "PreviewImport",
+      "Refresh",
       "Remove",
-      "ReplaceEntry",
       "RevokeGrant",
       "SaveImport",
       "SetEnabled",
+      "Test",
       "Tools",
       "UseExistingCredential"
     ]
