@@ -127,7 +127,9 @@ func TestQuitAllLeavesAnAppItCannotAttributeRunning(t *testing.T) {
 	if err := services.ports.FS.WriteFile(builder, []byte("[Desktop Entry]\nType=Application\nName=Builder\nExec=builder\n"), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	outcome, err := services.quitAttributedApps([]App{{Name: "Editor", Path: editorEntry}, {Name: "Builder", Path: builder}})
+	installed := []App{{Name: "Editor", Path: editorEntry}, {Name: "Builder", Path: builder}}
+	withRunningState(t, services, procs, installed)
+	outcome, err := services.QuitAllApps()
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -136,5 +138,23 @@ func TestQuitAllLeavesAnAppItCannotAttributeRunning(t *testing.T) {
 	}
 	if want := []fake.SignalCall{{PID: 60, Signal: platform.SignalTerminate}}; !reflect.DeepEqual(procs.Signals(), want) {
 		t.Fatalf("signals = %+v, want only the editor's process", procs.Signals())
+	}
+}
+
+// withRunningState gives the services an index of the installed apps and a running state read from the process table,
+// as the palette's own refresh leaves them.
+func withRunningState(t *testing.T, services *Services, procs platform.Processes, installed []App) {
+	t.Helper()
+	clock := fake.NewClock()
+	services.Index = NewIndex(IndexOptions{Clock: clock, Scan: func() (ScanResult, error) {
+		return ScanResult{Apps: installed, Complete: true}, nil
+	}})
+	if err := services.Index.Scan(); err != nil {
+		t.Fatal(err)
+	}
+	services.Running = NewRunning(RunningOptions{Candidates: services.Index.Apps, Clock: clock, Processes: procs,
+		Files: services.ports.FS, Platform: "linux"})
+	if _, err := services.Running.Refresh("test"); err != nil {
+		t.Fatal(err)
 	}
 }

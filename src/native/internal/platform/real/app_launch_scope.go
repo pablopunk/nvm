@@ -26,12 +26,15 @@ const (
 	appScopeProbeTimeout  = 3 * time.Second
 	appScopeWaitDelay     = 2 * time.Second
 	appScopeErrorBytes    = 4 << 10
+	// appScopeProbeRetry is how long a manager that did not answer stays unavailable before it is asked again.
+	appScopeProbeRetry = 30 * time.Second
 )
 
 // scopedAppLauncher starts a Linux app's desktop entry in its own systemd scope, named as GNOME Shell names its own
 // (app-nevermind-<escaped desktop ID>-<n>.scope), so the app's processes can be told from every other process of the
 // user, as Quit needs. GIO's launch through GTK leaves the app in Nevermind's own control group, so the scope is made
 // around the launch: systemd-run creates it and runs gio launch inside it, and every process gio starts stays in it.
+// systemd-cat gives gio, and the app after it, the journal as its output, so the app keeps no file of Nevermind's.
 // An entry with DBusActivatable=true may be started by the bus instead, in the bus's own unit; Quit then cannot tell
 // its processes apart and refuses it.
 type scopedAppLauncher struct {
@@ -47,14 +50,15 @@ type scopedAppLauncher struct {
 
 // appScopes is the scoped launcher LaunchApp uses, and plainLaunch the launch it falls back on where it stands aside.
 var (
-	appScopes   = scopedAppLauncher{goos: runtime.GOOS, available: sync.OnceValue(userSystemdAnswers), run: runWithoutPipes, instance: randomScopeInstance}
+	appScopes   = scopedAppLauncher{goos: runtime.GOOS, available: (&managerProbe{probe: userSystemdAnswers, now: time.Now}).answers, run: runWithoutPipes, instance: randomScopeInstance}
 	plainLaunch = func(app platform.App) error {
 		return mygo.Shell.LaunchApp(mygo.InstalledApp{Name: app.Name, ID: app.ID, Path: app.Path})
 	}
 )
 
-// errUnitExists is how systemd-run says a unit of that name is already loaded.
-const errUnitExists = "already exists"
+// unitTakenMessage ends how systemd-run (v255 and later) says a scope name is taken: "Unit <name> was already loaded or
+// has a fragment file."
+const unitTakenMessage = " was already loaded or has a fragment file"
 
 // launch starts app in its own scope and reports whether it handled the launch. It stands aside, before anything runs,
 // for a system other than Linux, an entry path that is not absolute and clean or that holds a "$" (which some
@@ -67,18 +71,47 @@ func (l scopedAppLauncher) launch(app platform.App) (bool, error) {
 	if l.goos != "linux" || id == "" || strings.Contains(app.Path, "$") || !l.available() {
 		return false, nil
 	}
-	err := l.launchInScope(app.Path, id)
-	if err != nil && strings.Contains(err.Error(), errUnitExists) {
-		err = l.launchInScope(app.Path, id)
+	unit, err := l.launchInScope(app.Path, id)
+	if err != nil && strings.Contains(err.Error(), unit+unitTakenMessage) {
+		_, err = l.launchInScope(app.Path, id)
 	}
 	return true, err
 }
 
-func (l scopedAppLauncher) launchInScope(entry, id string) error {
+// launchInScope runs the launch in a scope of a fresh name, and returns the name.
+func (l scopedAppLauncher) launchInScope(entry, id string) (string, error) {
 	ctx, cancel := context.WithTimeout(context.Background(), appScopeLaunchTimeout)
 	defer cancel()
 	unit := platform.AppLaunchScope(platform.NevermindLaunchUnitLauncher, id, l.instance())
-	return l.run(ctx, "systemd-run", "--user", "--scope", "--quiet", "--collect", "--unit="+unit, "--", "gio", "launch", "--", entry)
+	return unit, l.run(ctx, "systemd-run", "--user", "--scope", "--quiet", "--collect", "--unit="+unit, "--",
+		"systemd-cat", "--identifier=nevermind-launch", "--", "gio", "launch", "--", entry)
+}
+
+// managerProbe remembers that the user's systemd manager answered for the rest of the run, and that it did not for
+// appScopeProbeRetry only, so a manager that starts late is used once it answers.
+type managerProbe struct {
+	probe func() bool
+	now   func() time.Time
+
+	mu       sync.Mutex
+	answered bool
+	failedAt time.Time
+}
+
+func (p *managerProbe) answers() bool {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	if p.answered {
+		return true
+	}
+	if !p.failedAt.IsZero() && p.now().Sub(p.failedAt) < appScopeProbeRetry {
+		return false
+	}
+	p.answered = p.probe()
+	if !p.answered {
+		p.failedAt = p.now()
+	}
+	return p.answered
 }
 
 // userSystemdAnswers reports whether systemd-run and gio are installed and the user's systemd manager answers a
@@ -88,7 +121,7 @@ func userSystemdAnswers() bool {
 }
 
 func systemdManagerAnswers(lookPath func(string) (string, error), run func(ctx context.Context, name string, args ...string) error) bool {
-	for _, command := range []string{"systemd-run", "gio", "systemctl"} {
+	for _, command := range []string{"systemd-run", "systemd-cat", "gio", "systemctl"} {
 		if _, err := lookPath(command); err != nil {
 			return false
 		}

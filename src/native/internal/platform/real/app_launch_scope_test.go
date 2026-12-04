@@ -40,7 +40,8 @@ const editorEntry = "/usr/share/applications/org.example.editor-app.desktop"
 
 func scopedLaunchCommand(instance string) []string {
 	unit := `app-nevermind-org.example.editor\x2dapp-` + instance + ".scope"
-	return []string{"systemd-run", "--user", "--scope", "--quiet", "--collect", "--unit=" + unit, "--", "gio", "launch", "--", editorEntry}
+	return []string{"systemd-run", "--user", "--scope", "--quiet", "--collect", "--unit=" + unit, "--",
+		"systemd-cat", "--identifier=nevermind-launch", "--", "gio", "launch", "--", editorEntry}
 }
 
 // Nevermind starts a Linux app in a scope named for its desktop ID, and that scope is the one Quit attributes to the
@@ -83,10 +84,11 @@ func TestTheScopedLaunchStandsAsideWhereItCannotScope(t *testing.T) {
 	}
 }
 
-// A scope name already taken is refused before anything runs, so the launch tries once more under another name; any
-// other failure is reported at once.
+// A scope name already taken is refused before anything runs, so the launch tries once more under another name. Only
+// systemd's message about that exact name counts; any other failure, a generic "already exists" included, is reported
+// at once.
 func TestAScopeNameAlreadyTakenIsRetriedOnce(t *testing.T) {
-	taken := errors.New("systemd-run: exit status 1: Failed to start transient scope unit: Unit app.scope already exists.")
+	taken := errors.New(`systemd-run: exit status 1: Failed to start transient scope unit: Unit app-nevermind-org.example.editor\x2dapp-1f2e3d4c.scope was already loaded or has a fragment file.`)
 	launcher, commands := recordingLauncher("linux", true, taken)
 	if handled, err := launcher.launch(platform.App{Path: editorEntry}); !handled || err != nil {
 		t.Fatalf("handled = %v, err = %v", handled, err)
@@ -94,9 +96,15 @@ func TestAScopeNameAlreadyTakenIsRetriedOnce(t *testing.T) {
 	if want := [][]string{scopedLaunchCommand("1f2e3d4c"), scopedLaunchCommand("5a6b7c8d")}; !reflect.DeepEqual(*commands, want) {
 		t.Fatalf("commands = %q, want %q", *commands, want)
 	}
-	launcher, commands = recordingLauncher("linux", true, errors.New("gio: exit status 2"))
-	if handled, err := launcher.launch(platform.App{Path: editorEntry}); !handled || err == nil || len(*commands) != 1 {
-		t.Fatalf("handled = %v, err = %v, commands = %q", handled, err, *commands)
+	for _, other := range []error{
+		errors.New("gio: exit status 2"),
+		errors.New("systemd-run: exit status 1: Failed to start transient scope unit: Unit app.scope already exists."),
+		errors.New("systemd-run: exit status 1: Unit app-other-1.scope was already loaded or has a fragment file."),
+	} {
+		launcher, commands = recordingLauncher("linux", true, other)
+		if handled, err := launcher.launch(platform.App{Path: editorEntry}); !handled || err == nil || len(*commands) != 1 {
+			t.Fatalf("%v: handled = %v, err = %v, commands = %q", other, handled, err, *commands)
+		}
 	}
 }
 
@@ -169,5 +177,25 @@ func TestAFailedLaunchCommandSaysWhy(t *testing.T) {
 	err := runWithoutPipes(context.Background(), "sh", "-c", "echo 'Unit app.scope already exists.' >&2; exit 1")
 	if err == nil || !strings.Contains(err.Error(), "already exists") {
 		t.Fatalf("err = %v", err)
+	}
+}
+
+// A manager that answered stays available for the run; one that did not is asked again once the retry delay passed.
+func TestOnlyAnAnsweringManagerIsRemembered(t *testing.T) {
+	now := time.Unix(1000, 0)
+	answers := []bool{false, true}
+	asked := 0
+	probe := &managerProbe{now: func() time.Time { return now }, probe: func() bool {
+		asked++
+		answer := answers[0]
+		answers = answers[1:]
+		return answer
+	}}
+	if probe.answers() || probe.answers() || asked != 1 {
+		t.Fatalf("a failed probe was not kept for the retry delay: asked %d times", asked)
+	}
+	now = now.Add(appScopeProbeRetry)
+	if !probe.answers() || !probe.answers() || asked != 2 {
+		t.Fatalf("a failed probe was kept past the retry delay, or a success was not kept: asked %d times", asked)
 	}
 }
