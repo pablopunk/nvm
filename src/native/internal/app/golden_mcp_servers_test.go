@@ -6,6 +6,7 @@ import (
 	"testing"
 
 	"github.com/pablopunk/nvm/native/internal/design/golden"
+	"github.com/pablopunk/nvm/native/internal/ext/api"
 	toolserversbuiltin "github.com/pablopunk/nvm/native/internal/ext/builtins/toolservers"
 	"github.com/pablopunk/nvm/native/internal/ext/services"
 	"github.com/pablopunk/nvm/native/internal/features/toolservers"
@@ -62,6 +63,7 @@ func openMCPServers(t *testing.T, config string) *App {
 	if !ok || result.View == nil {
 		t.Fatalf("MCP Servers did not open: %+v", result)
 	}
+	firstPaintOnly(result.View)
 	goldenOpen(p, p.openBuiltInSession(extview.NewSession(p.extensionViewDeps(p.extensionManager()), toolserversbuiltin.ID, *result.View, nil)))
 	return p
 }
@@ -79,4 +81,10 @@ func TestMCPServersPageGoldens(t *testing.T) {
 
 	p = openMCPServers(t, `{"mcpServers":{}}`)
 	golden.AssertMatrix(t, "mcp-servers-empty", p.View, paletteGoldens)
+}
+
+// firstPaintOnly drops the view's after-paint refresh. A golden renders the first paint, the cached rows; the refresh
+// patches them on the UI thread, which a golden render does not have, so it would race the frame.
+func firstPaintOnly(view *api.View) {
+	view.Refresh = nil
 }
