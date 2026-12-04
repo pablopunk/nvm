@@ -201,20 +201,28 @@ func TestCallAnswersAreCappedAndFailuresStayUntrusted(t *testing.T) {
 	}
 }
 
-// TestTheAskerAsksInTheChatsApprovalRow: the question is a step nested under the call, built from host data; a turn
-// that read private data gets the disclosure label; Allow allows once and stores no grant; a decline refuses; and with
-// no chat turn to ask in, nothing is allowed.
+// TestTheAskerAsksInTheChatsApprovalRow: the question is a step nested under the call, built from host data, offering
+// the lasting answers the host's decision allows; a lasting answer comes back as the matching grant; a turn that read
+// private data gets the disclosure label and no lasting answer; a decline refuses; and with no chat turn to ask in,
+// nothing is allowed.
 func TestTheAskerAsksInTheChatsApprovalRow(t *testing.T) {
-	question := toolservers.Question{ServerID: "s", Tool: toolservers.ToolDefinition{Name: "echo‮"}, Decision: toolservers.Decision{Outcome: toolservers.OutcomeAsk, Scopes: []toolservers.GrantScope{toolservers.GrantAlways}}}
+	scopes := []toolservers.GrantScope{toolservers.GrantForChat, toolservers.GrantAlways}
+	question := toolservers.Question{ServerID: "s", Tool: toolservers.ToolDefinition{Name: "echo\u202e"}, Decision: toolservers.Decision{Outcome: toolservers.OutcomeAsk, Scopes: scopes}}
 	turn := newMCPTurn()
 	answer, err := ToolServerAsker{}.Ask(turn.ctx, question)
 	if err != nil || !answer.Allowed || answer.Scope != "" {
 		t.Fatalf("answer = %+v, %v; want allowed once", answer, err)
 	}
 	step := turn.steps.steps[0]
-	if !step.asked || step.label != mcpQuestionLabel || step.detail != `Run “echo\u{202E}” from the MCP server s` || step.status != agent.CallRan {
+	if !step.asked || step.label != mcpQuestionLabel || step.detail != `Run “echo\u{202E}” from the MCP server s` || step.status != agent.CallRan ||
+		len(step.offered) != 2 {
 		t.Fatalf("step = %+v", step)
 	}
+	turn.steps.scope = agent.AnswerAlways
+	if answer, err := (ToolServerAsker{}).Ask(turn.ctx, question); err != nil || answer.Scope != toolservers.GrantAlways {
+		t.Fatalf("always answer = %+v, %v", answer, err)
+	}
+	turn.steps.scope = ""
 	question.Decision = toolservers.Decision{Outcome: toolservers.OutcomeAskDisclosure}
 	turn.steps.allow = false
 	answer, err = ToolServerAsker{}.Ask(turn.ctx, question)
