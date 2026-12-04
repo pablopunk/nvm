@@ -133,7 +133,8 @@ type Deps struct {
 	Builder BuilderPort
 	// Learnings serves ctx.Learnings to built-in extensions. Nil answers unavailable.
 	Learnings LearningsPort
-	// ToolServers serves ctx.ToolServers to built-in extensions. Nil answers unavailable.
+	// ToolServers serves ctx.ToolServers to built-in extensions and ctx.MCPTools to extensions that declare mcp. Nil
+	// answers unavailable.
 	ToolServers *ToolServersPort
 	// HostOwnedPaths are files and folders no extension file operation may write, move or trash, such as mcp.json and
 	// the MCP servers' records.
@@ -326,6 +327,8 @@ func (h *Handler) dispatch(ctx context.Context, call protocol.ServiceCall) (any,
 		return h.serveLearnings(call)
 	case protocol.ServiceToolServers:
 		return h.serveToolServers(ctx, call)
+	case protocol.ServiceMCPTools:
+		return h.serveMCPTools(ctx, call)
 	case protocol.ServiceExtension:
 		return h.serveExtension(call)
 	case protocol.ServiceDictation:

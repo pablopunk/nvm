@@ -16,9 +16,15 @@ var servicesThatReadPrivateData = map[string]bool{
 
 // markWhatTheCallRead marks the private-read record ctx carries when call is to a service that reads private data.
 func markWhatTheCallRead(ctx context.Context, call protocol.ServiceCall) {
-	if servicesThatReadPrivateData[call.Service] {
+	if servicesThatReadPrivateData[call.Service] || readsMCPServerText(call) {
 		protocol.MarkPrivateRead(ctx)
 	}
+}
+
+// readsMCPServerText reports an MCP call whose answer holds a server's own text: its tool list or a tool's answer.
+// The server list is host data (ids, statuses, grants) and reads nothing private.
+func readsMCPServerText(call protocol.ServiceCall) bool {
+	return call.Service == protocol.ServiceMCPTools && call.Op != protocol.OpMCPToolsList
 }
 
 // operationsRefusedAfterAPrivateRead are the nested operations that run or start extension code, or deliver data to

@@ -136,6 +136,7 @@ type Context interface {
 	// leaves it out.
 	//apiref:hidden
 	ToolServers() ToolServers
+	MCPTools() MCPTools
 	Ownership() Ownership
 	Windows() Windows
 	Navigation() Navigation

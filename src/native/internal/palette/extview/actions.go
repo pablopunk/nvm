@@ -182,6 +182,12 @@ func (s *Session) actionBody(action api.Action) search.Action {
 		return search.Action{Title: title, Dismiss: search.DismissNever, Run: func(h search.Host) { s.deps.ShortcutAction(h, s.extID, op, target) }}
 	case api.ActionToolServerCredential, api.ActionToolServerConfig:
 		return s.toolServerOperation(action, title)
+	case api.ActionMCPToolAccess:
+		if action.MCPTool == nil || s.deps.MCPToolAccess == nil {
+			break
+		}
+		tool := *action.MCPTool
+		return search.Action{Title: title, Dismiss: search.DismissNever, Run: func(h search.Host) { s.deps.MCPToolAccess(h, s.extID, tool) }}
 	case api.ActionChat:
 		if action.Chat == nil || s.deps.Chats == nil {
 			break

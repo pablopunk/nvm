@@ -36,6 +36,7 @@ func init() {
 		"ActionCopyImage":               reflect.ValueOf(api.ActionCopyImage),
 		"ActionCopyText":                reflect.ValueOf(api.ActionCopyText),
 		"ActionHost":                    reflect.ValueOf(api.ActionHost),
+		"ActionMCPToolAccess":           reflect.ValueOf(api.ActionMCPToolAccess),
 		"ActionOpenPalette":             reflect.ValueOf(api.ActionOpenPalette),
 		"ActionOpenPath":                reflect.ValueOf(api.ActionOpenPath),
 		"ActionOpenURL":                 reflect.ValueOf(api.ActionOpenURL),
@@ -96,6 +97,7 @@ func init() {
 		"CapabilityExtensionsOwnership": reflect.ValueOf(api.CapabilityExtensionsOwnership),
 		"CapabilityExtensionsWrite":     reflect.ValueOf(api.CapabilityExtensionsWrite),
 		"CapabilityJobs":                reflect.ValueOf(api.CapabilityJobs),
+		"CapabilityMCP":                 reflect.ValueOf(api.CapabilityMCP),
 		"CapabilityNetwork":             reflect.ValueOf(api.CapabilityNetwork),
 		"CapabilityNotes":               reflect.ValueOf(api.CapabilityNotes),
 		"CapabilityNotify":              reflect.ValueOf(api.CapabilityNotify),
@@ -354,6 +356,7 @@ func init() {
 		"ProminencePrimary":             reflect.ValueOf(constant.MakeFromLiteral("\"primary\"", token.STRING, 0)),
 		"PushView":                      reflect.ValueOf(api.PushView),
 		"QuickLook":                     reflect.ValueOf(api.QuickLook),
+		"RequestMCPToolAccess":          reflect.ValueOf(api.RequestMCPToolAccess),
 		"RevealPath":                    reflect.ValueOf(api.RevealPath),
 		"RootView":                      reflect.ValueOf(api.RootView),
 		"RowFromArgs":                   reflect.ValueOf(api.RowFromArgs),
@@ -615,6 +618,11 @@ func init() {
 		"LogLevel":                reflect.ValueOf((*api.LogLevel)(nil)),
 		"LogQuery":                reflect.ValueOf((*api.LogQuery)(nil)),
 		"Logs":                    reflect.ValueOf((*api.Logs)(nil)),
+		"MCPServer":               reflect.ValueOf((*api.MCPServer)(nil)),
+		"MCPTool":                 reflect.ValueOf((*api.MCPTool)(nil)),
+		"MCPToolRef":              reflect.ValueOf((*api.MCPToolRef)(nil)),
+		"MCPToolResult":           reflect.ValueOf((*api.MCPToolResult)(nil)),
+		"MCPTools":                reflect.ValueOf((*api.MCPTools)(nil)),
 		"Manifest":                reflect.ValueOf((*api.Manifest)(nil)),
 		"MenuBar":                 reflect.ValueOf((*api.MenuBar)(nil)),
 		"MenuBarIcon":             reflect.ValueOf((*api.MenuBarIcon)(nil)),
@@ -780,6 +788,7 @@ func init() {
 		"_Keyboard":          reflect.ValueOf((*_github_com_pablopunk_nvm_native_internal_ext_api_Keyboard)(nil)),
 		"_Learnings":         reflect.ValueOf((*_github_com_pablopunk_nvm_native_internal_ext_api_Learnings)(nil)),
 		"_Logs":              reflect.ValueOf((*_github_com_pablopunk_nvm_native_internal_ext_api_Logs)(nil)),
+		"_MCPTools":          reflect.ValueOf((*_github_com_pablopunk_nvm_native_internal_ext_api_MCPTools)(nil)),
 		"_MenuBarProvider":   reflect.ValueOf((*_github_com_pablopunk_nvm_native_internal_ext_api_MenuBarProvider)(nil)),
 		"_Menus":             reflect.ValueOf((*_github_com_pablopunk_nvm_native_internal_ext_api_Menus)(nil)),
 		"_Navigation":        reflect.ValueOf((*_github_com_pablopunk_nvm_native_internal_ext_api_Navigation)(nil)),
@@ -1218,6 +1227,7 @@ type _github_com_pablopunk_nvm_native_internal_ext_api_Context struct {
 	WLaunch      func() api.LaunchContext
 	WLearnings   func() api.Learnings
 	WLogs        func() api.Logs
+	WMCPTools    func() api.MCPTools
 	WNavigation  func() api.Navigation
 	WNetwork     func() api.Network
 	WNotes       func() api.Notes
@@ -1300,6 +1310,9 @@ func (W _github_com_pablopunk_nvm_native_internal_ext_api_Context) Learnings() a
 }
 func (W _github_com_pablopunk_nvm_native_internal_ext_api_Context) Logs() api.Logs {
 	return W.WLogs()
+}
+func (W _github_com_pablopunk_nvm_native_internal_ext_api_Context) MCPTools() api.MCPTools {
+	return W.WMCPTools()
 }
 func (W _github_com_pablopunk_nvm_native_internal_ext_api_Context) Navigation() api.Navigation {
 	return W.WNavigation()
@@ -1745,6 +1758,24 @@ func (W _github_com_pablopunk_nvm_native_internal_ext_api_Logs) Log(level api.Lo
 }
 func (W _github_com_pablopunk_nvm_native_internal_ext_api_Logs) Recent(query api.LogQuery) ([]api.LogEntry, error) {
 	return W.WRecent(query)
+}
+
+// _github_com_pablopunk_nvm_native_internal_ext_api_MCPTools is an interface wrapper for MCPTools type
+type _github_com_pablopunk_nvm_native_internal_ext_api_MCPTools struct {
+	IValue interface{}
+	WCall  func(serverID string, tool string, arguments map[string]any) (api.MCPToolResult, error)
+	WList  func() ([]api.MCPServer, error)
+	WTools func(serverID string) ([]api.MCPTool, error)
+}
+
+func (W _github_com_pablopunk_nvm_native_internal_ext_api_MCPTools) Call(serverID string, tool string, arguments map[string]any) (api.MCPToolResult, error) {
+	return W.WCall(serverID, tool, arguments)
+}
+func (W _github_com_pablopunk_nvm_native_internal_ext_api_MCPTools) List() ([]api.MCPServer, error) {
+	return W.WList()
+}
+func (W _github_com_pablopunk_nvm_native_internal_ext_api_MCPTools) Tools(serverID string) ([]api.MCPTool, error) {
+	return W.WTools(serverID)
 }
 
 // _github_com_pablopunk_nvm_native_internal_ext_api_MenuBarProvider is an interface wrapper for MenuBarProvider type
