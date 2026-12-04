@@ -239,7 +239,7 @@ func (h *Host) signInOverview(server ServerConfig, plan LaunchPlan) (SignInState
 	if !planTakesOAuth(plan) {
 		return SignInNone, false
 	}
-	epoch := h.credentialEpoch(server)
+	epoch := h.credentialEpochOf(plan.ServerID)
 	bindings := h.deps.Ledger.CredentialBindings(plan.ServerID)
 	binding, bound := oauthBinding(bindings, plan, epoch)
 	h.mu.Lock()

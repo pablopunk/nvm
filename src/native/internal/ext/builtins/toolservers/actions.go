@@ -20,6 +20,9 @@ func serverActions(server api.ToolServer) []api.Action {
 	}
 	actions = append(actions, credentialActions(server)...)
 	actions = append(actions, signInActions(server)...)
+	if server.StoredSignIn {
+		actions = append(actions, signOutAction(server))
+	}
 	actions = append(actions,
 		withIcon(api.ToolServerConfig("Edit JSON", api.ToolServerConfigEdit, server.ID, nil), "file-json"),
 		withIcon(api.Run(refGrants, "Grants", args), "shield-check"),
@@ -57,8 +60,8 @@ const (
 	signInSignedIn  = "signed-in"
 )
 
-// signInActions are the OAuth actions of a remote server that can sign in: sign in (again), set the client ID its
-// service needs, and sign out whenever tokens are stored, in any status, a needed sign-in included.
+// signInActions are the OAuth actions of a remote server that can sign in: sign in (again) and set the client ID its
+// service needs. Sign Out is offered apart, whenever the keychain holds tokens for the id, whatever the row's state.
 func signInActions(server api.ToolServer) []api.Action {
 	if server.SignIn == "" {
 		return nil
@@ -66,9 +69,6 @@ func signInActions(server api.ToolServer) []api.Action {
 	actions := []api.Action{signInAction(server)}
 	if server.NeedsClientID {
 		actions = append(actions, clientIDAction(server))
-	}
-	if server.StoredSignIn {
-		actions = append(actions, signOutAction(server))
 	}
 	return actions
 }

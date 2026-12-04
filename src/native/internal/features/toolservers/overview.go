@@ -114,6 +114,7 @@ func (h *Host) Overview(ctx context.Context) ([]ServerOverview, error) {
 
 func (h *Host) overviewOf(ctx context.Context, server ServerConfig) ServerOverview {
 	overview := ServerOverview{ID: server.ID, Transport: server.Transport, Summary: configSummary(server)}
+	overview.StoredSignIn = h.hasStoredSignIn(server.ID)
 	if server.Unavailable != "" {
 		overview.Status, overview.Reason = StatusUnavailable, server.Unavailable
 		return overview
@@ -128,7 +129,6 @@ func (h *Host) overviewOf(ctx context.Context, server ServerConfig) ServerOvervi
 	overview.Slots = h.slotStates(plan)
 	overview.ToolsKnown, overview.ToolCount = h.knownToolCount(plan)
 	overview.SignIn, overview.NeedsClientID = h.signInOverview(server, plan)
-	overview.StoredSignIn = planTakesOAuth(plan) && h.hasStoredSignIn(server.ID)
 	overview.Status, overview.Reason = h.statusOf(server, plan, overview.Slots, overview.SignIn)
 	return overview
 }

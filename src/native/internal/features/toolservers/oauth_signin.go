@@ -39,7 +39,8 @@ func (h *Host) SignIn(ctx context.Context, origin SignInOrigin, serverID, shownP
 	if err != nil {
 		return err
 	}
-	epoch := h.credentialEpoch(server)
+	h.syncCredentialEpochs()
+	epoch := h.credentialEpochOf(server.ID)
 	ctx, attempt, done := h.beginSignIn(ctx, serverID, epoch)
 	defer done()
 	session, err := h.authorize(ctx, plan)
@@ -252,8 +253,9 @@ func sameOrigin(a, b string) bool {
 // that epoch under a new credential revision. It is a rotation: the running generation is retired first.
 func (h *Host) storeSignIn(ctx context.Context, serverID string, attempt, epoch uint64, session oauthSession) error {
 	err := h.whileRotating(serverID, true, func() error {
-		server, plan, err := h.serverAndPlan(ctx, serverID)
-		if err != nil || checkLaunchApproval(h.deps.Ledger, plan) != nil || h.credentialEpoch(server) != epoch {
+		h.syncCredentialEpochsLocked()
+		_, plan, err := h.serverAndPlan(ctx, serverID)
+		if err != nil || checkLaunchApproval(h.deps.Ledger, plan) != nil || h.credentialEpochOf(serverID) != epoch {
 			return ErrChangedDuringEntry
 		}
 		if !resourceServes(session.Resource, plan.Target.URL) {

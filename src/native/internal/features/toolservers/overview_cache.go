@@ -73,12 +73,16 @@ type launchRelevantEntry struct {
 	Unavailable string            `json:"unavailable,omitempty"`
 }
 
-// serverEntryHash identifies what a parsed server entry would launch, timeout included: what a credential epoch watches.
-func serverEntryHash(server ServerConfig) string {
-	normalized, _ := json.Marshal(launchRelevantEntry{
+// epochEntryHash identifies a parsed server entry as a credential epoch watches it: what it would launch, its timeout and
+// whether it is disabled.
+func epochEntryHash(server ServerConfig) string {
+	normalized, _ := json.Marshal(struct {
+		launchRelevantEntry
+		Disabled bool `json:"disabled"`
+	}{launchRelevantEntry{
 		Transport: server.Transport, Command: server.Command, Args: server.Args, Env: server.Env, Cwd: server.Cwd,
 		URL: server.URL, Headers: server.Headers, Timeout: server.Timeout.String(), Unavailable: server.Unavailable,
-	})
+	}, server.Disabled})
 	sum := sha256.Sum256(normalized)
 	return hex.EncodeToString(sum[:])
 }

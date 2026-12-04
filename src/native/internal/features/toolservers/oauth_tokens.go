@@ -33,10 +33,11 @@ func (h *Host) leaseOAuth(ctx context.Context, server ServerConfig, plan LaunchP
 	if !planTakesOAuth(plan) {
 		return nil, nil
 	}
+	h.syncCredentialEpochs()
 	if state, _ := h.signInOverview(server, plan); state == SignInNeeded {
 		return nil, ErrNeedsSignIn
 	}
-	epoch := h.credentialEpoch(server)
+	epoch := h.credentialEpochOf(server.ID)
 	binding, bound := oauthBinding(bindings, plan, epoch)
 	if !bound {
 		return nil, nil
@@ -250,8 +251,10 @@ func cancelWhenAborted(ctx context.Context, cancel context.CancelFunc, aborted <
 }
 
 // recordUnauthorized is a 401 from gen's server for the bearer authorization carried. A server with no sign-in now
-// needs one for this plan. A refusal of a bearer that is no longer the stored one is ignored. The current bearer gets
-// one forced refresh on the next request; a refusal of the bearer that forced refresh produced needs a sign-in.
+// needs one for this plan. Otherwise it is one compare-and-set under the credential lock, which every write of a
+// bearer also takes: when authorization is not the stored bearer of the generation's sign-in, nothing changes; the
+// current bearer gets one forced refresh on the next request, and a refusal of the bearer that forced refresh produced
+// needs a sign-in.
 func (h *Host) recordUnauthorized(gen *generation, challenge signInChallenge, authorization string) {
 	h.mu.Lock()
 	gen.unauthorized++
@@ -262,6 +265,8 @@ func (h *Host) recordUnauthorized(gen *generation, challenge signInChallenge, au
 		}
 		return
 	}
+	h.credentialMu.Lock()
+	defer h.credentialMu.Unlock()
 	stored, revision, err := readOAuthSession(h.deps.Keychain, gen.serverID)
 	if err != nil || revision != gen.oauth.revision || bearerKey(stored.authorization()) != bearerKey(authorization) {
 		return

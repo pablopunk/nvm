@@ -35,7 +35,7 @@ func (h *Host) SaveImport(ctx context.Context, preview ImportPreview) error {
 		if err != nil {
 			return fmt.Errorf("the import could not record its servers durably, so nothing was written: %w", err)
 		}
-		if err := h.deps.File.Update(func(editor *ConfigEditor) error { return writeImportedServers(editor, preview) }); err != nil {
+		if err := h.updateConfig(func(editor *ConfigEditor) error { return writeImportedServers(editor, preview) }); err != nil {
 			restorePending(h.deps.Ledger, previous)
 			return err
 		}
@@ -230,7 +230,7 @@ func (h *Host) activateImportedServer(ctx context.Context, server ImportedServer
 	}
 	current, err := BuildLaunchPlan(ctx, h.deps.Programs, server.Config)
 	if err == nil && current.Fingerprint() == server.Plan.Fingerprint() {
-		ApproveLaunch(h.deps.Ledger, current, source)
+		h.approveLaunch(current, source)
 		for _, secret := range server.MovedSecrets {
 			if !planUsesReference(current, secret.Sink, secret.reference()) {
 				continue

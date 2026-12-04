@@ -53,7 +53,6 @@ func ApproveLaunch(ledger Ledger, plan LaunchPlan, source ApprovalSource) {
 	ledger.SetLaunchApproval(LaunchApproval{
 		ServerID: plan.ServerID, Identity: plan.IdentityFingerprint(), Fingerprint: plan.Fingerprint(), Source: source,
 	})
-	ledger.AdvanceCredentialEpoch(plan.ServerID, "")
 }
 
 // RecordHandEdit accepts a plan the user wrote by hand or in the palette. While the ledger recovers it accepts nothing:

@@ -72,21 +72,17 @@ func TestANewerSignInSupersedesOneInFlight(t *testing.T) {
 	}
 }
 
-// TestSignOutDuringARefreshOfARunningServerRevokesTheRotatedPair: while a call of the running server refreshes its
-// token, a sign-out retires that generation through the real path, waits for the refresh, then deletes and revokes the
-// newest pair, so no refresh token the service issued is left alive.
-func TestSignOutDuringARefreshOfARunningServerRevokesTheRotatedPair(t *testing.T) {
+// TestSignOutWaitsForARefreshItCannotCancel: a refresh a start makes before any generation runs is not the
+// generation's to cancel; sign-out waits for it, then deletes and revokes the newest pair, so no refresh token the
+// service issued is left alive.
+func TestSignOutWaitsForARefreshItCannotCancel(t *testing.T) {
 	h := newOAuthHarness(t, oauthmcp.Options{ExpiresIn: 120})
 	h.mustSignIn()
-	started, err := h.host.Start(context.Background(), "remote")
-	if err != nil {
-		t.Fatal(err)
-	}
 	h.advance(2 * time.Minute)
 	held, release := holdTokens(h.fake, "refresh_token")
 	called := make(chan error, 1)
 	go func() {
-		_, err := h.call("whoami")
+		_, err := h.host.Start(context.Background(), "remote")
 		called <- err
 	}()
 	<-held
@@ -98,9 +94,6 @@ func TestSignOutDuringARefreshOfARunningServerRevokesTheRotatedPair(t *testing.T
 		t.Fatal(err)
 	}
 	<-called
-	if !h.retired(started.generation) {
-		t.Fatal("the running generation survived the sign-out")
-	}
 	if _, _, err := h.storedSession(); err == nil {
 		t.Fatal("the refreshed session survived the sign-out")
 	}

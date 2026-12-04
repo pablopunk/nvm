@@ -50,6 +50,15 @@ func TestRemoteServersThatSignInOfferTheHostOwnedSignIn(t *testing.T) {
 	if titles := actionTitles(refused); !slices.Contains(titles, "Sign Out") {
 		t.Fatalf("a server that needs a sign-in but still stores tokens lacks Sign Out: %v", titles)
 	}
+	for _, row := range []api.ToolServer{
+		{ID: "unavailable", Transport: "http", Status: api.ToolServerUnavailable, StoredSignIn: true},
+		{ID: "own-header", Transport: "http", Status: api.ToolServerIdle, StoredSignIn: true, Plan: "p6"},
+	} {
+		item := open(t, &fakeServers{servers: []api.ToolServer{row}}).Items[0]
+		if titles := actionTitles(item); !slices.Contains(titles, "Sign Out") {
+			t.Fatalf("%s stores tokens but lacks Sign Out: %v", row.ID, titles)
+		}
+	}
 	for _, title := range actionTitles(local) {
 		if title == "Sign In" || title == "Sign Out" {
 			t.Fatalf("a local server offers %q", title)

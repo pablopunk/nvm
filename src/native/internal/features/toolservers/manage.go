@@ -57,7 +57,7 @@ func (h *Host) serverAndPlan(ctx context.Context, serverID string) (ServerConfig
 // server that changed since approval stays so.
 func (h *Host) SetEnabled(ctx context.Context, serverID string, enabled bool) error {
 	h.RecordHandEdits(ctx)
-	err := h.deps.File.Update(func(editor *ConfigEditor) error {
+	err := h.updateConfig(func(editor *ConfigEditor) error {
 		if !editor.HasServer(serverID) {
 			return fmt.Errorf("%w: %q", ErrUnknownServer, serverID)
 		}
@@ -85,7 +85,7 @@ func (h *Host) Approve(ctx context.Context, serverID, shownPlan string) error {
 	if err != nil {
 		return err
 	}
-	ApproveLaunch(h.deps.Ledger, plan, ApprovedInPalette)
+	h.approveLaunch(plan, ApprovedInPalette)
 	h.ResetFailures(serverID)
 	return nil
 }
@@ -115,7 +115,7 @@ func (h *Host) ReplaceEntry(ctx context.Context, serverID, text string) error {
 	if err != nil {
 		return err
 	}
-	err = h.deps.File.Update(func(editor *ConfigEditor) error {
+	err = h.updateConfig(func(editor *ConfigEditor) error {
 		if !editor.HasServer(serverID) {
 			return fmt.Errorf("%w: %q", ErrUnknownServer, serverID)
 		}
@@ -163,7 +163,7 @@ func (h *Host) removeServer(ctx context.Context, serverID string, expected json.
 	h.approvalMu.Lock()
 	defer h.approvalMu.Unlock()
 	references := h.referencesOf(ctx, serverID)
-	err := h.deps.File.Update(func(editor *ConfigEditor) error {
+	err := h.updateConfig(func(editor *ConfigEditor) error {
 		if expected != nil {
 			if err := editor.requireEntry(serverID, expected); err != nil {
 				return err

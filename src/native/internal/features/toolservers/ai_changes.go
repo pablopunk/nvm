@@ -82,7 +82,7 @@ func (h *Host) ApplyChange(ctx context.Context, change PreparedChange) error {
 }
 
 func (h *Host) setEnabledIfUnchanged(change PreparedChange, enabled bool) error {
-	err := h.deps.File.Update(func(editor *ConfigEditor) error {
+	err := h.updateConfig(func(editor *ConfigEditor) error {
 		if err := editor.requireEntry(change.ServerID, change.entry); err != nil {
 			return err
 		}

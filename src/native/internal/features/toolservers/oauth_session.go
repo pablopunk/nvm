@@ -139,11 +139,51 @@ func writeOAuthSession(keychain platform.Keychain, serverID, revision string, se
 	return writeCredentialItem(keychain, keychainAccount(serverID, oauthSessionReference), credentialItem{Revision: revision, Value: string(encoded)})
 }
 
-// credentialEpoch is the server's credential epoch as of its entry now: seeing a changed entry (a timeout included, or
-// back to an earlier one once the change in between was seen) advances it first. Explicit approvals and sign-outs
-// advance it too. A sign-in counts only under the epoch it was made in.
-func (h *Host) credentialEpoch(server ServerConfig) uint64 {
-	return h.deps.Ledger.AdvanceCredentialEpoch(server.ID, serverEntryHash(server))
+// syncCredentialEpochs is the one path that notices edits of mcp.json: under the credential lock it reads the file
+// afresh and advances the credential epoch of every server whose entry (its disabled flag and timeout included)
+// differs from the one its epoch last saw. Because the read happens inside the lock, a reader holding an older copy of
+// the file can never move an epoch, forward or back; epochs only ever advance.
+func (h *Host) syncCredentialEpochs() {
+	h.credentialMu.Lock()
+	defer h.credentialMu.Unlock()
+	h.syncCredentialEpochsLocked()
+}
+
+// syncCredentialEpochsLocked is syncCredentialEpochs for a caller that holds the credential lock.
+func (h *Host) syncCredentialEpochsLocked() {
+	config, err := h.deps.File.Read()
+	if err != nil {
+		return
+	}
+	for _, server := range config.Servers {
+		h.deps.Ledger.AdvanceCredentialEpoch(server.ID, epochEntryHash(server))
+	}
+}
+
+// credentialEpochOf is the server's credential epoch as recorded; reading it never advances it.
+func (h *Host) credentialEpochOf(serverID string) uint64 {
+	return h.deps.Ledger.CredentialEpoch(serverID).Epoch
+}
+
+// updateConfig writes mcp.json and advances the epochs of the entries it changed in the same step, under the
+// credential lock.
+func (h *Host) updateConfig(change func(*ConfigEditor) error) error {
+	h.credentialMu.Lock()
+	defer h.credentialMu.Unlock()
+	if err := h.deps.File.Update(change); err != nil {
+		return err
+	}
+	h.syncCredentialEpochsLocked()
+	return nil
+}
+
+// approveLaunch is the explicit approval of plan, with the server's credential epoch advanced in the same step under
+// the credential lock, so a sign-in made before a re-approval never counts after it.
+func (h *Host) approveLaunch(plan LaunchPlan, source ApprovalSource) {
+	h.credentialMu.Lock()
+	defer h.credentialMu.Unlock()
+	ApproveLaunch(h.deps.Ledger, plan, source)
+	h.deps.Ledger.AdvanceCredentialEpoch(plan.ServerID, "")
 }
 
 // oauthBinding is the binding that lends a server's sign-in to plan in epoch, if the server is signed in for exactly

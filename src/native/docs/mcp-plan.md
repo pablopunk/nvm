@@ -399,6 +399,10 @@ sampling, and Nevermind as an MCP server are later plans.
   policy before it hands it to the browser; what the browser then does (its own redirects, and DNS answers that change
   between the check and the load, such as DNS rebinding) is outside the host's control. The browser runs as the same
   user, and the answer still has to come back to the exact loopback redirect with this sign-in's state and issuer.
+- **A refresh cancelled by retirement.** When retiring a server (a sign-out, an edit) cancels a refresh in flight after
+  the service already rotated the pair, the host never sees the new pair and can revoke only the old one. A service
+  that applies RFC 9700 refresh-token reuse detection revokes the whole family when the old token is presented again;
+  one that does not leaves the new pair alive until it expires.
 - **A request admitted just before retirement.** A request admitted in the instant before its server is retired may
   still reach the transport; it carries the credential only to that server's own approved URL, so nothing leaks.
 
