@@ -2,6 +2,7 @@ package agent
 
 import (
 	"context"
+	"slices"
 	"sync"
 	"sync/atomic"
 )
@@ -78,6 +79,20 @@ func (p *PrivateData) ReadOnlyFrom(source string) bool {
 		}
 	}
 	return true
+}
+
+// Sources returns the named sources the turn read private data from, sorted, and whether it also read from none.
+func (p *PrivateData) Sources() (sources []string, unsourced bool) {
+	if !p.WasRead() {
+		return nil, false
+	}
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	for source := range p.sources {
+		sources = append(sources, source)
+	}
+	slices.Sort(sources)
+	return sources, p.unsourced
 }
 
 type privateDataKey struct{}

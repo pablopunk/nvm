@@ -3,6 +3,8 @@ package toolservers
 import (
 	"context"
 	"fmt"
+	"strconv"
+	"strings"
 )
 
 // Catalog is a server's tools as a chat turn may see them, scrubbed of the credentials the server is lent, with the
@@ -24,6 +26,20 @@ func (c Catalog) Source() string {
 // SourceOf names the source of data a server returned under launch and bindings.
 func SourceOf(serverID, launch, bindings string) string {
 	return fmt.Sprintf("mcp:%q:%s:%s", serverID, launch, bindings)
+}
+
+// ServerOfSource is the server id a SourceOf name holds, or false for a name SourceOf did not write.
+func ServerOfSource(source string) (string, bool) {
+	rest, isMCP := strings.CutPrefix(source, "mcp:")
+	if !isMCP {
+		return "", false
+	}
+	quoted, err := strconv.QuotedPrefix(rest)
+	if err != nil {
+		return "", false
+	}
+	serverID, err := strconv.Unquote(quoted)
+	return serverID, err == nil
 }
 
 // CatalogTools returns a server's tools for a chat's turn catalog. It checks the approval and the bindings first, as

@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"reflect"
+	"strings"
 	"testing"
 
 	"github.com/pablopunk/nvm/native/internal/platform/fake"
@@ -73,5 +74,22 @@ func TestPrivateReadsRememberTheirSource(t *testing.T) {
 	unsourced.MarkReadFrom()
 	if unsourced.ReadOnlyFrom("x") {
 		t.Fatal("a read with no source is private to every source")
+	}
+}
+
+// TestPrivateReadsListTheirSources: the named sources come back once each and sorted, with whether a read had none.
+func TestPrivateReadsListTheirSources(t *testing.T) {
+	var private PrivateData
+	if sources, unsourced := private.Sources(); sources != nil || unsourced {
+		t.Fatalf("a turn that read nothing lists %v, %v", sources, unsourced)
+	}
+	private.MarkReadFrom("y", "x")
+	private.MarkReadFrom("x")
+	if sources, unsourced := private.Sources(); strings.Join(sources, ",") != "x,y" || unsourced {
+		t.Fatalf("sources = %v, %v; want x,y and every read named", sources, unsourced)
+	}
+	private.MarkRead()
+	if _, unsourced := private.Sources(); !unsourced {
+		t.Fatal("a read with no source is not reported")
 	}
 }
