@@ -300,3 +300,33 @@ func TestARequestScopeEndsAdmittedRequests(t *testing.T) {
 	_ = resp.Body.Close()
 	<-abortRead
 }
+
+// TestAdmissionLendsHeadersToOneRequestAtTheTargetOnly: headers the admission returns reach the exact target with that
+// request and override a binding header of the same name; a request to another target is refused before admission, so
+// it never asks for them.
+func TestAdmissionLendsHeadersToOneRequestAtTheTargetOnly(t *testing.T) {
+	recorder := &recordingToolServer{}
+	server := httptest.NewServer(recorder)
+	t.Cleanup(server.Close)
+	target, err := CanonicalToolServerTarget(server.URL + "/mcp")
+	if err != nil {
+		t.Fatal(err)
+	}
+	admissions := 0
+	client := BindToolServerClient(server.Client().Transport, ToolServerBinding{
+		Target: target, Headers: map[string]string{"Authorization": "Bearer static"},
+		Admit: func(string) (RequestScope, error) {
+			admissions++
+			return RequestScope{Headers: map[string]string{"Authorization": "Bearer lent-" + strings.Repeat("x", admissions)}}, nil
+		},
+	})
+	if err := sendToolServerRequest(client, http.MethodPost, server.URL+"/mcp", nil); err != nil {
+		t.Fatal(err)
+	}
+	if err := sendToolServerRequest(client, http.MethodPost, server.URL+"/other", nil); !errors.Is(err, ErrToolServerTargetMismatch) {
+		t.Fatalf("another target = %v", err)
+	}
+	if seen := recorder.seen(); len(seen) != 1 || seen[0].authorization != "Bearer lent-x" || admissions != 1 {
+		t.Fatalf("seen = %+v after %d admissions; want one request with the lent header", seen, admissions)
+	}
+}

@@ -106,9 +106,9 @@ func (h *Host) ListTools(ctx context.Context, serverID string) ([]ToolDefinition
 	}
 	started, err := h.launch(ctx, prepared)
 	if err != nil {
-		return nil, scrubError(err, prepared.secrets)
+		return nil, scrubError(err, h.secretsOf(prepared))
 	}
-	return scrubTools(started.Tools, prepared.secrets), nil
+	return scrubTools(started.Tools, h.secretsOf(prepared)), nil
 }
 
 // scrubResult returns a tool's answer with every credential form removed from each string in its content and structured

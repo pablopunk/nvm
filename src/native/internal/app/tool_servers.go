@@ -13,6 +13,7 @@ import (
 	"github.com/pablopunk/nvm/native/internal/ext/services"
 	"github.com/pablopunk/nvm/native/internal/features/toolservers"
 	"github.com/pablopunk/nvm/native/internal/jobs/hostjobs"
+	"github.com/pablopunk/nvm/native/internal/platform/real"
 	"github.com/pablopunk/nvm/native/internal/store"
 )
 
@@ -46,6 +47,7 @@ func (p *App) toolServerHost() *toolservers.Host {
 			File:     toolservers.OpenConfigFile(p.ports.FS, filepath.Join(sharedDir(), toolservers.ConfigFileName)),
 			Programs: p.ports.LocalPrograms, HTTP: p.ports.ToolServerHTTP, Keychain: p.ports.Keychain,
 			Ledger: toolservers.OpenStoreLedger(st, p.ports.FS), Clock: p.ports.Clock, Asker: tools.ToolServerAsker{},
+			Browser: real.SignInBrowser(p.ports.Shell), PlaintextLoopbackSignIn: real.PlaintextLoopbackSignIn,
 		})
 		mygo.App.OnQuit(func() {
 			host.RetireAll()

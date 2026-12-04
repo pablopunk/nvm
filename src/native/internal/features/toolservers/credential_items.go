@@ -9,7 +9,8 @@ import (
 )
 
 // KeychainService names every keychain item of a tool server credential. The account is "<server-id>/<slot>" for a
-// secret and "<server-id>/env:<NAME>" for a bound environment variable.
+// secret, "<server-id>/env:<NAME>" for a bound environment variable, and "<server-id>/oauth:session" and
+// "<server-id>/oauth:client" for a sign-in and the client ID the user set for it.
 const KeychainService = "Nevermind MCP"
 
 // credentialItem is one keychain item: a credential value and the revision it was published under, written and read
@@ -19,9 +20,14 @@ type credentialItem struct {
 	Value    string `json:"value"`
 }
 
+// keychainAccount names the item of one reference. Slot names never hold a colon, so an env binding or a sign-in never
+// shares an item with a secret slot.
 func keychainAccount(serverID string, reference Reference) string {
-	if reference.Kind == ReferenceEnv {
+	switch reference.Kind {
+	case ReferenceEnv:
 		return serverID + "/env:" + reference.Name
+	case ReferenceOAuth:
+		return serverID + "/oauth:" + reference.Name
 	}
 	return serverID + "/" + reference.Name
 }

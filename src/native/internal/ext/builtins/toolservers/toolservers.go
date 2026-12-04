@@ -1,9 +1,10 @@
 // Package toolservers is the "MCP Servers" built-in: the palette surface of the user's MCP servers. The list shows one
 // row per server with its status and tool count; Enter does what the server needs next (approve its program, set a
-// credential, enable it) or shows its tools. The action menu enables, disables, tests, approves, edits, removes and
+// credential, sign in, enable it) or shows its tools. The action menu enables, disables, tests, approves, edits, removes and
 // manages credentials and grants. Add, paste and import go through one preview that shows exactly what will run before
-// anything is saved. Credentials are typed into the host's own masked prompt (api.ActionToolServerCredential); this
-// extension never sees them. The host keeps the servers, approvals and credentials behind ctx.ToolServers.
+// anything is saved. Credentials are typed into the host's own masked prompt (api.ActionToolServerCredential), and a
+// remote server that asks for OAuth signs in through the host's browser sign-in (api.SignInToolServer); this extension
+// never sees a credential or a token. The host keeps the servers, approvals and credentials behind ctx.ToolServers.
 //
 // Layer: ext. The package imports api, search and the standard library.
 package toolservers
@@ -32,6 +33,7 @@ const (
 	refTest        = "test"
 	refRemove      = "remove"
 	refUseExisting = "use-existing"
+	refSignOut     = "sign-out"
 	refGrants      = "grants"
 	refRevoke      = "revoke"
 	refPreview     = "preview"
@@ -139,6 +141,8 @@ func runServerChange(ctx api.Context, ref string, args map[string]string) (api.R
 		message = "Credential bound to " + serverID
 	case refRemove:
 		err, message = servers.Remove(serverID), "Removed "+serverID
+	case refSignOut:
+		err, message = servers.SignOut(serverID), "Signed out of "+serverID
 	case refTest:
 		message, err = testServer(servers, serverID)
 	default:

@@ -17,7 +17,11 @@ func (h *Host) refreshUnnotifiedTools(ctx context.Context, started Started) (Sta
 	if session == nil || session.notifiesToolChanges() {
 		return started, nil
 	}
+	refusalsBefore := h.unauthorizedCount(gen)
 	tools, err := session.listTools(ctx)
+	if err != nil && h.unauthorizedCount(gen) > refusalsBefore {
+		return Started{}, ErrNeedsSignIn
+	}
 	if err != nil {
 		return Started{}, err
 	}

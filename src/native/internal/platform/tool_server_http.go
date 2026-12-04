@@ -35,14 +35,27 @@ type ToolServerBinding struct {
 	Target  ToolServerTarget
 	Headers map[string]string
 	Admit   func(method string) (RequestScope, error)
+	// Answered, when set, hears every answer the server gives, before the caller reads it: the status, its
+	// WWW-Authenticate values and the Authorization header the request carried, so the host can tell which lent
+	// credential the server accepted or refused.
+	Answered func(answer ToolServerAnswer)
 }
 
-// RequestScope is what may end one admitted request. A closed Abort cancels it, even mid-body; a closed UntilHeaders
-// cancels it only while it waits for the response headers, such as a startup that was cancelled. Nil channels never
-// close.
+// ToolServerAnswer is what Answered hears about one response.
+type ToolServerAnswer struct {
+	Status        int
+	Challenges    []string
+	Authorization string
+}
+
+// RequestScope is what may end one admitted request and what it lends besides the binding's headers. A closed Abort
+// cancels it, even mid-body; a closed UntilHeaders cancels it only while it waits for the response headers, such as a
+// startup that was cancelled. Nil channels never close. Headers are lent to this one request only, after the target
+// check, such as an access token that refreshes while the binding lives.
 type RequestScope struct {
 	Abort        <-chan struct{}
 	UntilHeaders <-chan struct{}
+	Headers      map[string]string
 }
 
 // ToolServerHTTP is the intent "talk to one approved tool server over HTTP". It is separate from HTTP (the backend)
@@ -97,6 +110,9 @@ func (t boundToolServerTransport) RoundTrip(req *http.Request) (*http.Response, 
 	for name, value := range t.binding.Headers {
 		lent.Header.Set(name, value)
 	}
+	for name, value := range scope.Headers {
+		lent.Header.Set(name, value)
+	}
 	headersArrived := make(chan struct{})
 	go endRequestWithScope(ctx, cancel, scope, headersArrived)
 	resp, err := t.base.RoundTrip(lent)
@@ -104,6 +120,11 @@ func (t boundToolServerTransport) RoundTrip(req *http.Request) (*http.Response, 
 	if err != nil {
 		cancel()
 		return nil, err
+	}
+	if t.binding.Answered != nil {
+		t.binding.Answered(ToolServerAnswer{
+			Status: resp.StatusCode, Challenges: resp.Header.Values("WWW-Authenticate"), Authorization: lent.Header.Get("Authorization"),
+		})
 	}
 	if !isSuccessful(resp) {
 		defer cancel()

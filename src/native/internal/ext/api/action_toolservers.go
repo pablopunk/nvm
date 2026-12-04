@@ -5,15 +5,17 @@ import (
 	"fmt"
 )
 
-// validateToolServerCredential checks that a credential action names a server and a secret or env reference.
+// validateToolServerCredential checks that a credential action names a server and a secret or env reference, a
+// sign-in, or the client ID of one.
 func validateToolServerCredential(credential *ToolServerCredential) error {
 	if credential == nil || credential.Server == "" || credential.Name == "" {
 		return errors.New("a tool server credential action needs a server and a reference name")
 	}
-	if credential.Kind != ToolServerCredentialSecret && credential.Kind != ToolServerCredentialEnv {
-		return fmt.Errorf("tool server credential kind %q must be secret or env", credential.Kind)
+	switch credential.Kind {
+	case ToolServerCredentialSecret, ToolServerCredentialEnv, ToolServerCredentialOAuth, ToolServerCredentialOAuthClient:
+		return nil
 	}
-	return nil
+	return fmt.Errorf("tool server credential kind %q must be secret, env, oauth or oauth-client", credential.Kind)
 }
 
 // validateToolServerConfig checks that an edit names its server and that add and paste name the preview to run.

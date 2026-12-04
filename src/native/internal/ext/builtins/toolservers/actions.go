@@ -19,6 +19,10 @@ func serverActions(server api.ToolServer) []api.Action {
 		actions = append(actions, approveAction(server))
 	}
 	actions = append(actions, credentialActions(server)...)
+	actions = append(actions, signInActions(server)...)
+	if server.StoredSignIn {
+		actions = append(actions, signOutAction(server))
+	}
 	actions = append(actions,
 		withIcon(api.ToolServerConfig("Edit JSON", api.ToolServerConfigEdit, server.ID, nil), "file-json"),
 		withIcon(api.Run(refGrants, "Grants", args), "shield-check"),
@@ -40,8 +44,59 @@ func nextStep(server api.ToolServer) (api.Action, bool) {
 				return credentialAction(server, slot), true
 			}
 		}
+	case api.ToolServerNeedsSignIn:
+		if server.NeedsClientID {
+			return clientIDAction(server), true
+		}
+		return signInAction(server), true
 	}
 	return api.Action{}, false
+}
+
+// Sign-in states of api.ToolServer.SignIn.
+const (
+	signInNeeded    = "needs-sign-in"
+	signInSigningIn = "signing-in"
+	signInSignedIn  = "signed-in"
+)
+
+// signInActions are the OAuth actions of a remote server that can sign in: sign in (again) and set the client ID its
+// service needs. Sign Out is offered apart, whenever the keychain holds tokens for the id, whatever the row's state.
+func signInActions(server api.ToolServer) []api.Action {
+	if server.SignIn == "" {
+		return nil
+	}
+	actions := []api.Action{signInAction(server)}
+	if server.NeedsClientID {
+		actions = append(actions, clientIDAction(server))
+	}
+	return actions
+}
+
+// signInAction is the host's browser sign-in, for the plan the row showed. Only the user choosing it starts one.
+func signInAction(server api.ToolServer) api.Action {
+	title := "Sign In"
+	if server.SignIn == signInSignedIn {
+		title = "Sign In Again"
+	}
+	action := api.SignInToolServer(title, server.ID, server.Plan)
+	action.Subtitle = "Opens the sign-in page of " + server.Program + " in your browser"
+	return action
+}
+
+func clientIDAction(server api.ToolServer) api.Action {
+	action := api.SetToolServerClientID("Set OAuth Client ID", server.ID, server.Plan)
+	action.Subtitle = "Its sign-in service does not register apps"
+	return action
+}
+
+// signOutAction asks first: it forgets the tokens and asks the service to revoke them.
+func signOutAction(server api.ToolServer) api.Action {
+	action := api.Run(refSignOut, "Sign Out", map[string]string{argServer: server.ID})
+	return withIcon(api.WithConfirmation(action, api.Confirmation{
+		Title: "Sign out of " + server.ID + "?", Message: "Its tokens are deleted and the sign-in service is asked to revoke them.",
+		ConfirmLabel: "Sign Out",
+	}), "log-out")
 }
 
 func needsApproval(server api.ToolServer) bool {

@@ -46,7 +46,7 @@ func (h *Host) ExtensionServers(ctx context.Context, caller Caller) ([]Extension
 	for _, overview := range overviews {
 		server := ExtensionServer{ID: overview.ID, Status: overview.Status, ToolsKnown: overview.ToolsKnown, ToolCount: overview.ToolCount}
 		if prepared, err := h.prepare(ctx, overview.ID); err == nil {
-			server.Granted = scrubbedNames(h.grantedToolNames(overview.ID, prepared.launch, prepared.bindings, caller), prepared.secrets)
+			server.Granted = scrubbedNames(h.grantedToolNames(overview.ID, prepared.launch, prepared.bindings, caller), h.secretsOf(prepared))
 		}
 		servers = append(servers, server)
 	}
@@ -96,11 +96,11 @@ func (h *Host) ExtensionTools(ctx context.Context, serverID string, caller Calle
 	if !known && len(h.grantedToolNames(serverID, prepared.launch, prepared.bindings, caller)) > 0 {
 		started, err := h.launch(ctx, prepared)
 		if err != nil {
-			return ExtensionToolList{}, scrubError(err, prepared.secrets)
+			return ExtensionToolList{}, scrubError(err, h.secretsOf(prepared))
 		}
 		tools, known = started.Tools, true
 	}
-	list := ExtensionToolList{Known: known, Granted: map[string]bool{}, Tools: scrubTools(tools, prepared.secrets)}
+	list := ExtensionToolList{Known: known, Granted: map[string]bool{}, Tools: scrubTools(tools, h.secretsOf(prepared))}
 	for i, tool := range tools {
 		if hasGrant(h.deps.Ledger, grantContext{serverID, tool, prepared.launch, prepared.bindings}, caller) {
 			list.Granted[list.Tools[i].Name] = true

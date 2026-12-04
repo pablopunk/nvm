@@ -35,6 +35,15 @@ type LaunchApproval struct {
 	Removed bool `json:"removed,omitempty"`
 }
 
+// CredentialEpoch is a server's credential-validity counter (see Host.credentialEpoch): it advances on every change of
+// its mcp.json entry that the host sees (a timeout included, and back to an earlier entry too), every explicit
+// approval and every sign-out. A sign-in is valid only under the epoch it was made in. EntryHash is the entry the
+// epoch last saw.
+type CredentialEpoch struct {
+	Epoch     uint64 `json:"epoch"`
+	EntryHash string `json:"entryHash,omitempty"`
+}
+
 // CredentialBinding lends one reference to one server, one launch fingerprint and one exact sink. A reference from
 // another server, sink or fingerprint does not resolve. Revision changes every time the binding or its value is
 // replaced; it is part of the generation and grant identity, so a rotated credential gets a fresh session and asks
@@ -45,6 +54,9 @@ type CredentialBinding struct {
 	Sink        Sink      `json:"sink"`
 	Reference   Reference `json:"reference"`
 	Revision    string    `json:"revision"`
+	// Epoch, for a sign-in, is the credential epoch it was made in: any edit, re-approval or sign-out since makes the
+	// binding stale.
+	Epoch uint64 `json:"epoch,omitempty"`
 }
 
 // Ledger keeps the host records of tool servers: launch approvals, credential bindings and grants. They live in the
@@ -72,6 +84,23 @@ type Ledger interface {
 	// ForgetServer drops the bindings and grants of a removed server and leaves a tombstone of its approval (see
 	// LaunchApproval.Removed), so the id is never accepted on first sight again.
 	ForgetServer(serverID string)
+	// CredentialEpoch is the server's credential epoch. AdvanceCredentialEpoch advances it in one step and returns the
+	// new value: unconditionally when entryHash is empty, otherwise only when the entry differs from the one it last saw.
+	CredentialEpoch(serverID string) CredentialEpoch
+	AdvanceCredentialEpoch(serverID, entryHash string) uint64
+}
+
+// advancedEpoch is epoch after seeing entryHash (empty: an unconditional advance).
+func advancedEpoch(epoch CredentialEpoch, entryHash string) CredentialEpoch {
+	if entryHash == "" {
+		epoch.Epoch++
+		return epoch
+	}
+	if epoch.EntryHash != entryHash {
+		epoch.Epoch++
+		epoch.EntryHash = entryHash
+	}
+	return epoch
 }
 
 // ImportJournal is the progress of one import save, so a retry resumes where an attempt stopped: the revision each
@@ -92,6 +121,7 @@ type MemoryLedger struct {
 	bindings  map[string][]CredentialBinding
 	grants    map[string][]Grant
 	journals  map[string]ImportJournal
+	epochs    map[string]CredentialEpoch
 	// recovering and persistErr let tests put the ledger in recovery and make Persist fail.
 	recovering bool
 	persistErr error
@@ -104,7 +134,21 @@ func NewMemoryLedger() *MemoryLedger {
 		bindings:  map[string][]CredentialBinding{},
 		grants:    map[string][]Grant{},
 		journals:  map[string]ImportJournal{},
+		epochs:    map[string]CredentialEpoch{},
 	}
+}
+
+func (l *MemoryLedger) CredentialEpoch(serverID string) CredentialEpoch {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	return l.epochs[serverID]
+}
+
+func (l *MemoryLedger) AdvanceCredentialEpoch(serverID, entryHash string) uint64 {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	l.epochs[serverID] = advancedEpoch(l.epochs[serverID], entryHash)
+	return l.epochs[serverID].Epoch
 }
 
 func (l *MemoryLedger) LaunchApproval(serverID string) (LaunchApproval, bool) {

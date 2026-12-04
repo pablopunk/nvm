@@ -20,6 +20,8 @@ const (
 	StatusNeedsBinding    Status = "needs-binding"
 	StatusNeedsApproval   Status = "needs-approval"
 	StatusChanged         Status = "changed-since-approval"
+	StatusNeedsSignIn     Status = "needs-sign-in"
+	StatusSigningIn       Status = "signing-in"
 	StatusDisabled        Status = "disabled"
 	StatusUnavailable     Status = "unavailable"
 	// StatusChecking is a server the host has not looked at since it changed: the cached list shows it while the
@@ -57,6 +59,12 @@ type ServerOverview struct {
 	Plan          *LaunchPlan
 	// Token is PlanToken of the plan and timeout shown: what Approve and credential actions take back.
 	Token string
+	// SignIn is the OAuth sign-in state of a remote server that can sign in; NeedsClientID says its service needs a
+	// client ID from the user before a sign-in can start.
+	SignIn        SignInState
+	NeedsClientID bool
+	// StoredSignIn says the keychain holds tokens of a sign-in, valid or not: Sign Out can forget and revoke them.
+	StoredSignIn bool
 }
 
 // knownTools is the tool list a server's last ready generation listed, for the launch fingerprint it ran with. The list
@@ -106,6 +114,7 @@ func (h *Host) Overview(ctx context.Context) ([]ServerOverview, error) {
 
 func (h *Host) overviewOf(ctx context.Context, server ServerConfig) ServerOverview {
 	overview := ServerOverview{ID: server.ID, Transport: server.Transport, Summary: configSummary(server)}
+	overview.StoredSignIn = h.hasStoredSignIn(server.ID)
 	if server.Unavailable != "" {
 		overview.Status, overview.Reason = StatusUnavailable, server.Unavailable
 		return overview
@@ -119,11 +128,12 @@ func (h *Host) overviewOf(ctx context.Context, server ServerConfig) ServerOvervi
 	overview.Token = PlanToken(plan, server.Timeout)
 	overview.Slots = h.slotStates(plan)
 	overview.ToolsKnown, overview.ToolCount = h.knownToolCount(plan)
-	overview.Status, overview.Reason = h.statusOf(server, plan, overview.Slots)
+	overview.SignIn, overview.NeedsClientID = h.signInOverview(server, plan)
+	overview.Status, overview.Reason = h.statusOf(server, plan, overview.Slots, overview.SignIn)
 	return overview
 }
 
-func (h *Host) statusOf(server ServerConfig, plan LaunchPlan, slots []SlotState) (Status, string) {
+func (h *Host) statusOf(server ServerConfig, plan LaunchPlan, slots []SlotState, signIn SignInState) (Status, string) {
 	if server.Disabled {
 		return StatusDisabled, ""
 	}
@@ -134,6 +144,12 @@ func (h *Host) statusOf(server ServerConfig, plan LaunchPlan, slots []SlotState)
 	}
 	if status := slotsStatus(slots); status != "" {
 		return status, ""
+	}
+	switch signIn {
+	case SignInSigningIn:
+		return StatusSigningIn, ""
+	case SignInNeeded:
+		return StatusNeedsSignIn, ""
 	}
 	return h.runtimeStatus(server, plan)
 }

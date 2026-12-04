@@ -79,9 +79,9 @@ func (h *Host) Invoke(ctx context.Context, caller Caller, ref ToolRef, arguments
 	}
 	result, err := h.invokePrepared(ctx, caller, ref, normalized, prepared)
 	if err != nil {
-		return ToolResult{}, scrubError(err, prepared.secrets)
+		return ToolResult{}, scrubError(err, h.secretsOf(prepared))
 	}
-	return scrubResult(result, prepared.secrets), nil
+	return scrubResult(result, h.secretsOf(prepared)), nil
 }
 
 func (h *Host) invokePrepared(ctx context.Context, caller Caller, ref ToolRef, arguments json.RawMessage, prepared preparedStart) (ToolResult, error) {
@@ -114,7 +114,7 @@ func (h *Host) invokePrepared(ctx context.Context, caller Caller, ref ToolRef, a
 		return ToolResult{}, fmt.Errorf("%w: %s", ErrCallRefused, decision.Reason)
 	case OutcomeAsk, OutcomeAskDisclosure:
 		question := Question{
-			Caller: caller, ServerID: grant.serverID, Tool: scrubbedDefinition(grant.tool, prepared.secrets), Decision: decision,
+			Caller: caller, ServerID: grant.serverID, Tool: scrubbedDefinition(grant.tool, h.secretsOf(prepared)), Decision: decision,
 			Arguments: arguments,
 		}
 		if started, needsGrant, err = h.askThenRecheck(ctx, question, started, grant); err != nil {

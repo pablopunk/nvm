@@ -56,6 +56,10 @@ func (t remoteToolServers) UseExistingCredential(serverID, plan, kind, name stri
 	return t.call(protocol.OpToolServersUseExisting, args, nil)
 }
 
+func (t remoteToolServers) SignOut(serverID string) error {
+	return t.call(protocol.OpToolServersSignOut, protocol.ToolServerArgs{Server: serverID}, nil)
+}
+
 func (t remoteToolServers) Grants(serverID string) ([]api.ToolServerGrant, error) {
 	var grants []api.ToolServerGrant
 	err := t.call(protocol.OpToolServersGrants, protocol.ToolServerArgs{Server: serverID}, &grants)

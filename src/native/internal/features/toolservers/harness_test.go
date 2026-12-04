@@ -78,11 +78,11 @@ func (h *hostHarness) token(serverID string) string {
 	return PlanToken(h.plan(serverID), server.Timeout)
 }
 
-// approve records the current plan of a server as approved in the palette.
+// approve records the current plan of a server as approved in the palette, as Approve does.
 func (h *hostHarness) approve(serverID string) LaunchPlan {
 	h.t.Helper()
 	plan := h.plan(serverID)
-	ApproveLaunch(h.ledger, plan, ApprovedInPalette)
+	h.host.approveLaunch(plan, ApprovedInPalette)
 	return plan
 }
 

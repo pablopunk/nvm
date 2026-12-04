@@ -64,6 +64,8 @@ func serveToolServer(ctx context.Context, host *toolservers.Host, op string, arg
 	case protocol.OpToolServersUseExisting:
 		reference := toolservers.Reference{Kind: toolservers.ReferenceKind(args.Kind), Name: args.Name}
 		return nil, host.UseExistingCredential(ctx, args.Server, args.Plan, reference)
+	case protocol.OpToolServersSignOut:
+		return nil, host.SignOut(ctx, args.Server)
 	case protocol.OpToolServersGrants:
 		return grantsOf(host.Grants(args.Server)), nil
 	case protocol.OpToolServersRevokeGrant:

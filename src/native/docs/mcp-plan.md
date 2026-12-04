@@ -395,6 +395,14 @@ sampling, and Nevermind as an MCP server are later plans.
   and the clipboard: the user's disk and clipboard are theirs, and many flows need them. A file written into a synced
   folder (iCloud Drive, Dropbox, a network share) can still leave the computer that way. Only the network, model calls,
   MCP servers and processes are refused.
+- **The browser after the sign-in page opens.** The host checks the authorization page's URL against the sign-in
+  policy before it hands it to the browser; what the browser then does (its own redirects, and DNS answers that change
+  between the check and the load, such as DNS rebinding) is outside the host's control. The browser runs as the same
+  user, and the answer still has to come back to the exact loopback redirect with this sign-in's state and issuer.
+- **A refresh cancelled by retirement.** When retiring a server (a sign-out, an edit) cancels a refresh in flight after
+  the service already rotated the pair, the host never sees the new pair and can revoke only the old one. A service
+  that applies RFC 9700 refresh-token reuse detection revokes the whole family when the old token is presented again;
+  one that does not leaves the new pair alive until it expires.
 - **A request admitted just before retirement.** A request admitted in the instant before its server is retired may
   still reach the transport; it carries the credential only to that server's own approved URL, so nothing leaks.
 
@@ -434,9 +442,8 @@ journey.
    run twice, literal secrets in arguments are refused.
 5. **Extension host point.** `List`, `Tools`, `Call`, request-access action, per-extension grants, fixture updates.
    Acceptance: no call without a grant, background never prompts, payload round-trip tests.
-6. **OAuth for remote servers.** Authorization code with PKCE and `state`, a loopback redirect (fallback `nvm://`),
-   issuer and resource binding of tokens to the approved endpoint, refresh serialized per server, tokens in the
-   keychain, sign-out.
+6. **OAuth for remote servers.** Authorization code with PKCE and `state`, a loopback redirect, issuer and resource
+   binding of tokens to the approved endpoint, refresh serialized per server, tokens in the keychain, sign-out.
    Acceptance: tests against an `httptest` authorization server for mismatched state, wrong issuer, wrong resource,
    concurrent refresh, and revocation.
 
@@ -526,3 +533,45 @@ Settled in PR 5:
   changed code loads as a new installation with none of the old one's grants.
 - **`Tools` lends a server to an extension only after a grant on it**; before that it answers from the list the server
   last gave the user, and starts nothing.
+
+Settled in PR 6:
+
+- **Sign-in starts only from the user's choice in MCP Servers.** It is the host-owned credential action with the kinds
+  `oauth` (sign in in the browser) and `oauth-client` (the masked prompt for a client ID), so only a built-in row can
+  offer it and only the user's selection runs it. There is no service operation to start one: a chat, the AI's
+  management tools, an extension, a follow-up and a background run can only report "Needs sign-in". Sign-out is an
+  operation, because it only takes access away.
+- **A server learns it needs a sign-in from its own 401.** A remote server without its own Authorization header that
+  answers 401 needs a sign-in for that plan; until the user signs in, no start sends another request. The challenge's
+  protected resource metadata hint is used, but the metadata must name the exact target (or its origin) as its resource;
+  otherwise the server is taken as its own authorization server (the 2025-03-26 fallback).
+- **The SDK's authorization handler is not used.** It re-authorizes by itself on any 401, which would start a sign-in
+  from a chat call. The host uses the SDK's metadata discovery and dynamic registration and does PKCE (S256), state,
+  RFC 9207 issuer checks, the RFC 8707 resource indicator on every token request, refresh and RFC 7009 revocation itself.
+- **Tokens are a lent credential, valid in one credential epoch.** A server's epoch is a counter in the ledger that
+  advances on every change of its entry the host sees (a timeout included, and back to an earlier entry too), every
+  explicit approval and every sign-out. A sign-in captures the epoch at start; its tokens are one keychain item bound
+  to the plan's fingerprint, the Authorization header and that epoch. The commit, the lease, every refresh and every
+  admitted request check the same epoch, so a running server loses its token the moment the epoch moves. The session
+  stores its issuer, endpoints and network policy, so sign-out revokes without the current config; the build decides
+  plain http, never stored data.
+- **One sign-in attempt per server.** An attempt has an id. A newer Sign In, a sign-out and a removal cancel the
+  attempt under the credential lock, and the commit, under the same lock and with refreshes excluded, stores nothing
+  unless its attempt is current and the plan and approval are still the ones the user signed in to.
+- **Refresh keeps the revision and never loops.** Refreshes are serialized per server and with sign-out; a token is
+  refreshed a minute (a quarter of a short lifetime) before it expires, and a token without a refresh token is used
+  until it expires. Refusals are keyed by the bearer: a 401 for a token that is no longer current is ignored, the
+  current one gets one forced refresh, and a 401 for the token that refresh produced needs a sign-in; a success or a
+  scheduled refresh clears that. Only a terminal refusal (such as `invalid_grant`) needs a sign-in; a busy, failing or
+  unreachable service keeps the session and backs off. Every token a server was lent is scrubbed from its output until
+  a day after it expires, with no count limit.
+- **Every sign-in endpoint passes one policy, the authorization page included,** before the browser opens or any
+  request leaves: https, and never on a network the server is not on. Plain http to this computer is a test and
+  automation capability only. Requests go through the tool server port: direct, size-capped, never redirected.
+- **The answer is checked before any token request.** The redirect is a loopback listener on 127.0.0.1 with a
+  system-picked port, one exact escaped path and its own Host; a redirect with another state is refused without
+  ending the wait. `iss` must equal the issuer exactly; without `iss`, the authorization page and token endpoint must be
+  on the issuer's origin. A registration must keep the exact redirect URI and use an authentication method the host
+  supports. Errors are fixed host text.
+- **Clients:** dynamic registration per sign-in for the exact redirect URI; without it, the client ID the user sets.
+  Client ID metadata documents and the `nvm://` fallback are later work.
