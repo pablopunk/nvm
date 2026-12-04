@@ -309,8 +309,8 @@ func TestTheQuestionShowsTheEndpointWithoutItsQueryAndEscapesHiddenCharacters(t 
 	}
 	h := newHostHarness(t, echoConfig)
 	plan := h.plan("echo")
-	plan.Args = []string{"a‮b"}
-	if got := planReach(plan); !strings.Contains(got, `"a‮b"`) {
+	plan.Args = []string{"a\u202eb"}
+	if got := planReach(plan); !strings.Contains(got, `"a\u202eb"`) {
 		t.Fatalf("reach = %s, want the bidirectional mark written out", got)
 	}
 }
