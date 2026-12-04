@@ -201,6 +201,48 @@ func TestEnterRunsTheDrawnRowAcrossTwoReordersBeforeTheFrame(t *testing.T) {
 	}
 }
 
+func TestEnterRefusesADrawnRowWhoseActionWasWithdrawn(t *testing.T) {
+	for _, tc := range []struct {
+		name     string
+		withdraw func(*search.Item)
+	}{
+		{"row disabled", func(row *search.Item) { row.Disabled = true }},
+		{"action withdrawn", func(row *search.Item) { row.Actions = nil }},
+		{"action disabled", func(row *search.Item) { row.Actions[0].Disabled = "Busy" }},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			var ran string
+			view := &View{Title: "Emoji"}
+			p := New(Options{Root: view})
+			p.query.setByHost("fire")
+			p.showRows(view, "fire", []search.Item{emojiRow("fire", 1, "paste:🔥", &ran, "drawn")}, true, false)
+			p.recordPresentedChoice()
+			resent := emojiRow("fire", 2, "paste:🔥", &ran, "resent")
+			tc.withdraw(&resent)
+			p.showRows(view, "fire", []search.Item{resent}, true, false)
+			p.onEnter()
+			if ran != "" {
+				t.Fatalf("Enter ran %q on a row that no longer offers its action", ran)
+			}
+		})
+	}
+}
+
+func TestEnterRunsTheDrawnRowTheUserMovedToAcrossAResend(t *testing.T) {
+	var ran string
+	view := &View{Title: "Emoji"}
+	p := New(Options{Root: view})
+	p.query.setByHost("fire")
+	p.showRows(view, "fire", []search.Item{emojiRow("A", 1, "paste:A", &ran, "A1"), emojiRow("B", 1, "paste:B", &ran, "B1")}, true, false)
+	p.Choose(1)
+	p.recordPresentedChoice()
+	p.showRows(view, "fire", []search.Item{emojiRow("A", 2, "paste:A", &ran, "A2"), emojiRow("B", 2, "paste:B", &ran, "B2")}, true, false)
+	p.onEnter()
+	if ran != "B1" {
+		t.Fatalf("Enter ran %q, want the drawn action of the row the user moved to", ran)
+	}
+}
+
 func TestActionMenuOwnerIncludesKind(t *testing.T) {
 	view := &View{Title: "Root"}
 	p := New(Options{Root: view})
@@ -227,11 +269,12 @@ func TestReplacementCannotInheritPresentedOrPinnedAction(t *testing.T) {
 	for _, tc := range []struct {
 		name             string
 		old, replacement search.Item
+		beforeDraw       string
 	}{
-		{"same ID new publication", search.Item{Provider: "extensions", Source: "one", ID: "same", Kind: "command", Publication: 1}, search.Item{Provider: "extensions", Source: "one", ID: "same", Kind: "command", Publication: 2}},
-		{"different extension", search.Item{Provider: "extensions", Source: "one", ID: "same", Kind: "command", Publication: 1}, search.Item{Provider: "extensions", Source: "two", ID: "same", Kind: "command", Publication: 2}},
-		{"different provider", search.Item{Provider: "one", ID: "same", Kind: "command", Publication: 1}, search.Item{Provider: "two", ID: "same", Kind: "command", Publication: 2}},
-		{"missing ID and same title", search.Item{Provider: "one", Title: "same", Publication: 1}, search.Item{Provider: "one", Title: "same", Publication: 2}},
+		{"same ID new publication", search.Item{Provider: "extensions", Source: "one", ID: "same", Kind: "command", Publication: 1}, search.Item{Provider: "extensions", Source: "one", ID: "same", Kind: "command", Publication: 2}, "old"},
+		{"different extension", search.Item{Provider: "extensions", Source: "one", ID: "same", Kind: "command", Publication: 1}, search.Item{Provider: "extensions", Source: "two", ID: "same", Kind: "command", Publication: 2}, ""},
+		{"different provider", search.Item{Provider: "one", ID: "same", Kind: "command", Publication: 1}, search.Item{Provider: "two", ID: "same", Kind: "command", Publication: 2}, ""},
+		{"missing ID and same title", search.Item{Provider: "one", Title: "same", Publication: 1}, search.Item{Provider: "one", Title: "same", Publication: 2}, ""},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			var ran string
@@ -245,8 +288,8 @@ func TestReplacementCannotInheritPresentedOrPinnedAction(t *testing.T) {
 			p.recordPresentedChoice()
 			p.showRows(v, "q", []search.Item{tc.replacement}, true, false)
 			p.onEnter()
-			if ran != "" {
-				t.Fatalf("before draw ran %q", ran)
+			if ran != tc.beforeDraw {
+				t.Fatalf("before draw ran %q, want %q: only the drawn row itself runs its drawn action", ran, tc.beforeDraw)
 			}
 			p.recordPresentedChoice()
 			p.onEnter()

@@ -159,7 +159,7 @@ func (p *Palette) showRows(v *View, q string, rows []search.Item, settled, pendi
 func (p *Palette) presentedRowSurvives(rows []search.Item) bool {
 	shown := p.presented
 	if shown.id != "" {
-		return uniqueRowIndex(rows, shown.identity()) >= 0
+		return liveRowIndex(rows, shown) >= 0
 	}
 	if shown.publication == 0 {
 		return false

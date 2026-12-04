@@ -164,3 +164,24 @@ func TestMenuSearchAndEnterInOneFrameUseTheLatestQuery(t *testing.T) {
 		t.Fatalf("rapid search/Enter ran %v", ran)
 	}
 }
+
+// Command-K after a resend that changed "Copy A" to "Copy B" before it was drawn lists the drawn "Copy A", and the
+// shortcut the menu shows runs that same action.
+func TestCommandKListsAndRunsTheDrawnActionsAfterAResend(t *testing.T) {
+	var ran []string
+	row := func(text string, publication uint64) search.Item {
+		copyText := search.Action{Title: "Copy " + text, Payload: "copy:" + text, Mods: Mod, Key: ui.KeyE, Label: "⌘E",
+			Dismiss: search.DismissNever, Run: func(search.Host) { ran = append(ran, text) }}
+		return search.Item{ID: "note", Provider: "extensions", Source: "notes", Publication: publication, Title: "Note", Actions: []search.Action{copyText}}
+	}
+	h := newHarness(t, &View{Title: "Notes", Search: func(string) []search.Item { return []search.Item{row("A", 1)} }}, true)
+	h.p.showRows(h.p.cur(), h.p.Query(), []search.Item{row("B", 2)}, true, false)
+	h.key(Mod, ui.KeyK)
+	if !h.p.actionsOpen || len(h.p.menuSnapshot) != 1 || h.p.menuSnapshot[0].Title != "Copy A" {
+		t.Fatalf("menu open=%v lists %+v, want the drawn Copy A", h.p.actionsOpen, h.p.menuSnapshot)
+	}
+	h.key(Mod, ui.KeyE)
+	if !slices.Equal(ran, []string{"A"}) {
+		t.Fatalf("the menu's shortcut ran %v, want the Copy A it lists", ran)
+	}
+}

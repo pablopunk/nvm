@@ -91,7 +91,27 @@ func (p *Palette) recordPresentedChoice() {
 func (p *Palette) usesPresentedActions() bool {
 	shown := p.presented
 	return shown.row && shown.view == p.cur() && shown.query == strings.TrimSpace(p.queryText()) && shown.shows == p.shows &&
-		(!p.choicePinned || shown.version == p.rowsVersion && shown.chosen == p.chosen)
+		(!p.choicePinned || shown.version == p.rowsVersion && shown.chosen == p.chosen || p.pinnedChoiceIsTheDrawnRow())
+}
+
+// pinnedChoiceIsTheDrawnRow reports whether the row the user chose is the row last drawn chosen, still live and
+// actionable, so a key runs what was drawn across a resend, as it does for a row the user did not move to.
+func (p *Palette) pinnedChoiceIsTheDrawnRow() bool {
+	return p.presented.id != "" && p.chosen >= 0 && liveRowIndex(p.results, p.presented) == p.chosen
+}
+
+// liveRowIndex finds the row drawn as shown among rows by its stable identity. It is -1 when the row is gone or
+// ambiguous, or when it no longer offers an action where one was drawn: a disabled row, or one whose action was
+// withdrawn or disabled since.
+func liveRowIndex(rows []search.Item, shown presentedChoice) int {
+	i := uniqueRowIndex(rows, shown.identity())
+	if i < 0 || rows[i].Disabled {
+		return -1
+	}
+	if action, ok := rows[i].DefaultAction(); shown.hasAction && (!ok || action.Disabled != "") {
+		return -1
+	}
+	return i
 }
 
 // admitPresentedChoice binds a key to the row last drawn unless the user explicitly moved the choice.
@@ -108,13 +128,13 @@ func (p *Palette) admitPresentedChoice() bool {
 		return false
 	}
 	if p.choicePinned {
-		return p.choiceVersion == p.rowsVersion
+		return p.choiceVersion == p.rowsVersion || p.pinnedChoiceIsTheDrawnRow()
 	}
 	if shown.version == p.rowsVersion {
 		return true
 	}
 	if shown.id != "" {
-		i := uniqueRowIndex(p.results, shown.identity())
+		i := liveRowIndex(p.results, shown)
 		if i >= 0 {
 			p.chosen = i
 		}

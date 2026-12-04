@@ -44,8 +44,8 @@ func TestADrawnSettingsActionEditsTheKeyItWasDrawnWith(t *testing.T) {
 	s := NewSession(st.deps(fake.NewFS()), "acme.settings", api.SettingsView("Settings", row("units")))
 	drawn := s.settingAction(row("units"))
 	resent := s.settingAction(row("units-v2"))
-	if drawn.Payload != resent.Payload {
-		t.Fatal("the test needs a refresh that keeps the action's payload")
+	if drawn.Payload == resent.Payload {
+		t.Fatal("a choice aimed at another setting key kept its payload, so an open action menu would not rebuild")
 	}
 	drawn.Run(&fakeHost{})
 	if len(st.writes) != 1 || st.writes[0] != "units" {
