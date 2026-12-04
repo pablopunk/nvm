@@ -26,6 +26,7 @@ func (p *App) chatToolset() chat.Toolset {
 		Host:         p.chatHostOperations(),
 		Selection:    p.aiSelection(),
 		Screen:       p.aiScreen(),
+		ToolServers:  p.chatToolServers(),
 		Canonicalize: filepath.EvalSymlinks,
 		Extra:        p.conversationProgramTools(),
 	})
@@ -34,6 +35,18 @@ func (p *App) chatToolset() chat.Toolset {
 		return chat.Toolset{}
 	}
 	return chat.Toolset{Registry: set.Tools, Policy: set.Policy}
+}
+
+// chatToolServers is the MCP servers host the chat's MCP tools reach, or nil where this computer cannot run tool
+// servers or the host's store cannot open.
+func (p *App) chatToolServers() tools.ToolServerHost {
+	if p.ports.LocalPrograms == nil || p.ports.ToolServerHTTP == nil {
+		return nil
+	}
+	if host := p.toolServerHost(); host != nil {
+		return host
+	}
+	return nil
 }
 
 // chatHostOperations answers the conversation tools' host operations through the same extension services, app index and

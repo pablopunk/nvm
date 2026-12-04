@@ -1,8 +1,10 @@
 package toolservers
 
 import (
+	"bytes"
 	"context"
 	"encoding/base64"
+	"encoding/json"
 	"net/url"
 	"sort"
 	"strings"
@@ -105,4 +107,54 @@ func (h *Host) ListTools(ctx context.Context, serverID string) ([]ToolDefinition
 		return nil, scrubError(err, prepared.secrets)
 	}
 	return scrubTools(started.Tools, prepared.secrets), nil
+}
+
+// scrubResult returns a tool's answer with every credential form removed from each string in its content and structured
+// content, keys included. The JSON is decoded and encoded again, so a short credential never breaks its structure.
+func scrubResult(result ToolResult, secrets []string) ToolResult {
+	result.Content = scrubJSON(result.Content, secrets)
+	result.StructuredContent = scrubJSON(result.StructuredContent, secrets)
+	return result
+}
+
+// scrubJSON scrubs every string of a JSON document. A document that cannot be read is dropped, never passed on unscrubbed.
+func scrubJSON(raw json.RawMessage, secrets []string) json.RawMessage {
+	if len(raw) == 0 || len(secrets) == 0 {
+		return raw
+	}
+	decoder := json.NewDecoder(bytes.NewReader(raw))
+	decoder.UseNumber()
+	var value any
+	if err := decoder.Decode(&value); err != nil {
+		return nil
+	}
+	encoded, err := json.Marshal(scrubValue(value, secrets))
+	if err != nil {
+		return nil
+	}
+	return encoded
+}
+
+func scrubValue(value any, secrets []string) any {
+	switch typed := value.(type) {
+	case string:
+		return scrubText(typed, secrets)
+	case []any:
+		for i, item := range typed {
+			typed[i] = scrubValue(item, secrets)
+		}
+		return typed
+	case map[string]any:
+		scrubbed := make(map[string]any, len(typed))
+		for key, item := range typed {
+			scrubbed[scrubText(key, secrets)] = scrubValue(item, secrets)
+		}
+		return scrubbed
+	}
+	return value
+}
+
+// scrubbedDefinition is one tool's definition as the user and the model may see it.
+func scrubbedDefinition(tool ToolDefinition, secrets []string) ToolDefinition {
+	return scrubTools([]ToolDefinition{tool}, secrets)[0]
 }

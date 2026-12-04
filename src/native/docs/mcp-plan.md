@@ -439,3 +439,8 @@ journey.
 
 None blocking. Measured values may change in PR 3: start fan-out of 2, the 12 KiB discovery cap, and the 10 min idle
 stop.
+
+- **Lasting answers in chat.** Discovery replies are private data (5), so every chat turn that found a tool asks the
+  one-shot disclosure question, which offers no "for this chat" or "always" option. The chat's approval row therefore
+  allows once only, and the host honors grants given elsewhere. Offering lasting answers in chat needs a decision on
+  whether a server's own tool list counts as private data for calls to that same server.
