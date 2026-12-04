@@ -29,7 +29,6 @@ var rigSystemCapabilities = []platform.Capability{
 // performed.
 func rigPorts(ports platform.Ports) platform.Ports {
 	ports.System = rigSystem{System: ports.System, logPath: os.Getenv(rigCallLogEnv)}
-	ports.Shell = rigShell{Shell: ports.Shell, recorder: rigSystem{logPath: os.Getenv(rigCallLogEnv)}}
 	if os.Getenv(rigMemoryKeychainEnv) == "1" {
 		ports.Keychain = newRigKeychain()
 	}

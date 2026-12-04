@@ -36,15 +36,26 @@ func TestJourneyJ37SignInToARemoteMCPServer(t *testing.T) {
 	waitForText(t, app, "Needs sign-in", streamWait)
 	shoot(t, app, "j37-2-list-needs-sign-in")
 	must(t, app.Key("Return"))
-	waitForText(t, app, "Signed in to linear", mcpStartWait)
+	waitUntilSignedIn(t, app)
 	shoot(t, app, "j37-3-signed-in")
-	hidePalette(t, app)
-
-	openMCPServers(t, app)
-	waitForText(t, app, "Idle", streamWait)
 	must(t, app.Key("Return"))
 	waitForText(t, app, "Who Am I", mcpStartWait)
 	shoot(t, app, "j37-4-tools-after-sign-in")
+}
+
+// waitUntilSignedIn reopens MCP Servers until its row says the sign-in finished: the sign-in runs off the UI thread,
+// and the list refreshes its rows once each time it opens.
+func waitUntilSignedIn(t *testing.T, app *App) {
+	t.Helper()
+	for attempt := 1; ; attempt++ {
+		hidePalette(t, app)
+		openMCPServers(t, app)
+		if _, err := app.WaitFor("Sign-in: signed in", elementWait); err == nil {
+			return
+		} else if attempt == 6 {
+			t.Fatalf("the row never said the sign-in finished: %v", err)
+		}
+	}
 }
 
 // startOAuthFixture runs the fake OAuth MCP server and returns its MCP URL.

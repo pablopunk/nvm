@@ -7,19 +7,24 @@ import (
 	"io"
 	"net/http"
 	"net/url"
+	"os"
 
-	"github.com/pablopunk/nvm/native/internal/platform"
+	"github.com/pablopunk/nvm/native/internal/features/toolservers"
 )
 
-// rigShell is the rig's URL opener. The rig cannot drive a real browser, so an address on this computer (a sign-in page
-// of the rig's fake OAuth server) is fetched the way a browser that approves at once would follow it, redirects
-// included, back to the app's loopback receiver. Every other address is only recorded, never opened.
-type rigShell struct {
-	platform.Shell
+// signInBrowser is the rig's opener of MCP sign-in pages. The rig cannot drive a real browser, so an address on this
+// computer (a sign-in page of the rig's fake OAuth server) is fetched the way a browser that approves at once would
+// follow it, redirects included, back to the app's loopback receiver. Every other address is only recorded, never
+// opened. The Shell port itself stays as it is, so its optional capabilities keep working.
+func (p *App) signInBrowser() toolservers.URLOpener {
+	return rigBrowser{recorder: rigSystem{logPath: os.Getenv(rigCallLogEnv)}}
+}
+
+type rigBrowser struct {
 	recorder rigSystem
 }
 
-func (r rigShell) OpenURL(raw string) error {
+func (r rigBrowser) OpenURL(raw string) error {
 	parsed, err := url.Parse(raw)
 	if err != nil {
 		return err

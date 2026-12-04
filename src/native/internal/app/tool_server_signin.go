@@ -2,6 +2,7 @@ package app
 
 import (
 	"context"
+	"log"
 	"strings"
 	"time"
 
@@ -23,6 +24,9 @@ func (p *App) signInToolServer(h search.Host, host *toolservers.Host, credential
 		ctx, cancel := context.WithTimeout(context.Background(), toolServerSignInTimeout)
 		defer cancel()
 		err := host.SignIn(ctx, toolservers.SignInFromMCPServers, credential.Server, credential.Plan)
+		if err != nil {
+			log.Println("tool servers: sign-in to", credential.Server, "failed:", err)
+		}
 		p.onUI(func() {
 			if err != nil {
 				h.Toast(err.Error())
