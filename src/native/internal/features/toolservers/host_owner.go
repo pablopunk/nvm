@@ -18,6 +18,9 @@ func (h *Host) installGeneration(ctx context.Context, prepared preparedStart) (g
 	if h.shuttingDown || h.epochs[serverID] != prepared.epoch {
 		return nil, false, teardown, ErrRetired
 	}
+	if h.rotating[serverID] > 0 {
+		return nil, false, teardown, ErrCredentialRotating
+	}
 	existing := h.generations[serverID]
 	if existing != nil && existing.key == prepared.key() && (existing.state == generationStarting || existing.state == generationReady) {
 		return existing, false, teardown, nil

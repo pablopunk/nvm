@@ -23,15 +23,20 @@ const ledgerMarkerName = "tool-servers.initialized"
 //   - A ledger that was there and is gone after loading (quarantined as corrupt), or that is missing while its marker
 //     exists (deleted), enters recovery: every id in mcp.json needs the user's explicit approval until each has one
 //     (see endRecoveryWhenApproved).
-//   - A marker that cannot be written, or a ledger opened read-only, keeps first sight off.
+//   - When an existing ledger's marker cannot be written, the ledger is sealed: it is never loaded (so the store cannot
+//     quarantine or move it) and fails closed in memory, with no records and no first sight. A ledger opened
+//     read-only also keeps first sight off.
 func (l *StoreLedger) openLedgerState(files platform.FS) {
 	path := l.doc.Path()
 	marker := filepath.Join(filepath.Dir(path), ledgerMarkerName)
 	existedBefore := pathExists(files, path)
 	markerKnown := pathExists(files, marker)
-	if existedBefore && !markerKnown {
-		markerKnown = writeMarker(files, marker) == nil
+	if existedBefore && !markerKnown && writeMarker(files, marker) != nil {
+		l.sealed = true
+		logx.Default().Warn("toolservers.ledger.sealed", logx.F{"reason": "marker not written"})
+		return
 	}
+	markerKnown = markerKnown || existedBefore
 	_, loadErr := l.doc.Load()
 	if loadErr != nil || l.doc.ReadOnly() {
 		l.unwritable = true
@@ -39,8 +44,7 @@ func (l *StoreLedger) openLedgerState(files platform.FS) {
 	}
 	quarantined := existedBefore && !pathExists(files, path)
 	deleted := !existedBefore && markerKnown
-	markerLost := existedBefore && !markerKnown
-	if quarantined || deleted || markerLost {
+	if quarantined || deleted {
 		l.enterRecovery(quarantined, deleted)
 	}
 	if !existedBefore && !markerKnown {
@@ -81,3 +85,6 @@ func pathExists(files platform.FS, path string) bool {
 	_, err := files.Lstat(path)
 	return err == nil || !errors.Is(err, fs.ErrNotExist)
 }
+
+// errLedgerSealed is the refusal of a sealed ledger's writes.
+var errLedgerSealed = errors.New("the MCP server records are sealed because their marker could not be written")

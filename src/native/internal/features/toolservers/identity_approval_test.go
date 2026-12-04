@@ -198,3 +198,12 @@ func TestMaskedArgsHideAttachedAndAuthHeaders(t *testing.T) {
 		t.Fatalf("masked = %q; want %q", got, want)
 	}
 }
+
+func TestMaskedArgsKeepCredentialFlagsThatStartWithH(t *testing.T) {
+	args := []string{"-HTTP-PASSWD=hunter2", "-HAuthorization: Bearer abc", "plain", "-H=X-Passwd: p"}
+	got := strings.Join(MaskedArgs(args), " | ")
+	want := "-HTTP-PASSWD=•••• | -HAuthorization: •••• | plain | -H=X-Passwd: ••••"
+	if got != want {
+		t.Fatalf("masked = %q; want %q", got, want)
+	}
+}

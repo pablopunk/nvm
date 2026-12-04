@@ -27,6 +27,9 @@ type StoreLedger struct {
 	doc *store.Collection[LedgerDocument]
 	// unwritable is set when the document opened read-only: no first sight, since nothing it accepted would be kept.
 	unwritable bool
+	// sealed is set when an existing ledger's marker could not be written: the ledger file is never loaded, so the store
+	// cannot quarantine or move it, and the ledger fails closed in memory with no records, no writes and no first sight.
+	sealed bool
 }
 
 // OpenStoreLedger registers the ledger document in st and decides whether first sight is allowed (see openLedgerState).
@@ -37,11 +40,18 @@ func OpenStoreLedger(st *store.Store, files platform.FS) *StoreLedger {
 }
 
 func (l *StoreLedger) read() LedgerDocument {
+	if l.sealed {
+		return LedgerDocument{Recovering: true}
+	}
 	document, _ := l.doc.Load()
 	return document
 }
 
 func (l *StoreLedger) write(change func(*LedgerDocument)) {
+	if l.sealed {
+		logx.Default().Warn("toolservers.ledger.sealed", nil)
+		return
+	}
 	if err := l.doc.Update(change); err != nil {
 		logx.Default().Warn("toolservers.ledger.write_refused", logx.F{"error": err.Error()})
 	}
@@ -117,11 +127,14 @@ func (l *StoreLedger) RemoveLaunchApproval(serverID string) {
 
 // Persist saves the document now: written to a synced temporary file, renamed over the old one, and its folder synced.
 func (l *StoreLedger) Persist() error {
+	if l.sealed {
+		return errLedgerSealed
+	}
 	return l.doc.SaveDurable()
 }
 
 func (l *StoreLedger) FirstSightAllowed() bool {
-	return !l.unwritable && !l.read().Recovering
+	return !l.sealed && !l.unwritable && !l.read().Recovering
 }
 
 func (l *StoreLedger) EndRecovery() {

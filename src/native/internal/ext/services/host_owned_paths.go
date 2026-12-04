@@ -15,7 +15,8 @@ func (h *Handler) refuseHostOwnedPath(path string) error {
 }
 
 // RefuseHostOwnedPath refuses a change of path when it touches one of owned (the MCP server config and the folder of
-// its records): the path itself, anything inside an owned folder, and every folder that holds an owned path, so
+// its records), as configured or as resolved through a link: the path itself, anything inside an owned folder, and
+// every folder that holds an owned path, so
 // replacing or trashing a parent cannot take it along. Paths are compared after resolving symbolic links of the folders
 // they are in, and without regard to case where goos's file systems ignore it. It is defense in depth, not a
 // guarantee: any code running as the user can still write these files (see the accepted risks of docs/mcp-plan.md).
@@ -24,8 +25,7 @@ func RefuseHostOwnedPath(files platform.FS, goos string, owned []string, path st
 		return nil
 	}
 	target := comparablePath(files, goos, filepath.Clean(path))
-	for _, entry := range owned {
-		root := comparablePath(files, goos, entry)
+	for _, root := range ownedRoots(files, goos, owned) {
 		if target == root || isInside(target, root) || isInside(root, target) {
 			return serviceError{
 				failure: api.Failure{Code: api.CodePermission, Message: filepath.Base(path) + " is managed by Nevermind; change MCP servers in MCP Servers"},
@@ -34,6 +34,21 @@ func RefuseHostOwnedPath(files platform.FS, goos string, owned []string, path st
 		}
 	}
 	return nil
+}
+
+// ownedRoots are the owned paths as both the configured path (its folders resolved, the last name kept) and the file
+// it resolves to, so a link at the configured place protects the folders around the link and around its target.
+func ownedRoots(files platform.FS, goos string, owned []string) []string {
+	roots := make([]string, 0, 2*len(owned))
+	for _, entry := range owned {
+		entry = filepath.Clean(entry)
+		configured := filepath.Join(comparablePath(files, goos, filepath.Dir(entry)), filepath.Base(entry))
+		if goos == "darwin" || goos == "windows" {
+			configured = strings.ToLower(configured)
+		}
+		roots = append(roots, configured, comparablePath(files, goos, entry))
+	}
+	return roots
 }
 
 // comparablePath is path with every symbolic link it goes through resolved: the whole path when it exists, else its

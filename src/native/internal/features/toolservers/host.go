@@ -46,6 +46,8 @@ type Host struct {
 	previews     map[string]ImportPreview
 	teardowns    teardownTracker
 	overviews    map[string]cachedOverview
+	// rotating counts the credential rotations in progress per server; no generation starts while one runs.
+	rotating map[string]int
 }
 
 // NewHost returns a host with no running servers.
@@ -53,6 +55,7 @@ func NewHost(deps HostDeps) *Host {
 	return &Host{
 		deps: deps, generations: map[string]*generation{}, restarts: map[string]*restartRecord{}, epochs: map[string]uint64{},
 		known: map[string]knownTools{}, failures: map[string]string{}, previews: map[string]ImportPreview{},
+		rotating: map[string]int{},
 	}
 }
 
@@ -163,19 +166,27 @@ func (h *Host) RetireAll() {
 	h.teardowns.waitUntil(deadline.C)
 }
 
-// RotateCredential publishes a new value for a credential under the credential lock, without holding the host lock
-// across the keychain, then retires the running generation. A launch, request or call admitted in between is refused
-// by admission, which checks the binding revision, so nothing after the rotation uses the old value, its session or its
-// grants.
+// RotateCredential publishes a new value for a credential. Under the host lock it first marks the server as rotating and
+// retires its generation, so from then on no start, request or call can use the old value; the keychain write then
+// runs outside the host lock, under the credential lock, and the mark is cleared after it, whether it succeeded or
+// not. A failed write leaves the old item and its binding as they were.
 func (h *Host) RotateCredential(plan LaunchPlan, sink Sink, reference Reference, value []byte) error {
+	h.mu.Lock()
+	h.rotating[plan.ServerID]++
+	teardown := h.retireServerLocked(plan.ServerID)
+	h.mu.Unlock()
+	teardown()
+	defer func() {
+		h.mu.Lock()
+		h.rotating[plan.ServerID]--
+		if h.rotating[plan.ServerID] == 0 {
+			delete(h.rotating, plan.ServerID)
+		}
+		h.mu.Unlock()
+	}()
 	h.credentialMu.Lock()
-	err := StoreCredential(h.deps.Keychain, h.deps.Ledger, plan, sink, reference, value)
-	h.credentialMu.Unlock()
-	if err != nil {
-		return err
-	}
-	h.Retire(plan.ServerID)
-	return nil
+	defer h.credentialMu.Unlock()
+	return StoreCredential(h.deps.Keychain, h.deps.Ledger, plan, sink, reference, value)
 }
 
 func (h *Host) retireServerLocked(serverID string) func() {

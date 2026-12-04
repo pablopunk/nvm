@@ -1,6 +1,7 @@
 package toolservers
 
 import (
+	"regexp"
 	"strings"
 	"unicode"
 )
@@ -29,17 +30,16 @@ func MaskedArgs(args []string) []string {
 			masked[i], headerNext = arg, true
 		case strings.HasPrefix(arg, "--header="):
 			masked[i] = "--header=" + maskedHeader(strings.TrimPrefix(arg, "--header="))
-		case strings.HasPrefix(arg, "-H="):
-			masked[i] = "-H=" + maskedHeader(strings.TrimPrefix(arg, "-H="))
-		case strings.HasPrefix(arg, "-H") && len(arg) > 2:
-			masked[i] = "-H" + maskedHeader(strings.TrimPrefix(arg, "-H"))
 		case maskNext && !strings.HasPrefix(arg, "-"):
 			masked[i], maskNext = MaskedArgMark, false
 		case strings.HasPrefix(arg, "-"):
 			name, _, hasValue := strings.Cut(arg, "=")
 			masked[i], maskNext = arg, isCredentialFlag(name) && !hasValue
-			if hasValue && isCredentialFlag(name) {
+			switch {
+			case hasValue && isCredentialFlag(name):
 				masked[i] = name + "=" + MaskedArgMark
+			case isAttachedHeader(arg):
+				masked[i], maskNext = maskedAttachedHeader(arg), false
 			}
 		case looksLikeToken(arg):
 			masked[i], maskNext = MaskedArgMark, false
@@ -85,7 +85,7 @@ func isHeaderFlag(arg string) bool {
 }
 
 // credentialHeaderWords mark a header value that holds a credential.
-var credentialHeaderWords = []string{"auth", "bearer", "token", "key", "secret", "cookie", "password"}
+var credentialHeaderWords = []string{"auth", "bearer", "token", "key", "secret", "cookie", "password", "passwd"}
 
 // maskedHeader keeps a header's name and masks its value when the name or the value names a credential.
 func maskedHeader(header string) string {
@@ -100,4 +100,21 @@ func maskedHeader(header string) string {
 		}
 	}
 	return header
+}
+
+// attachedHeaderPattern is a -H with the header attached: -HName: value or -H=Name: value.
+var attachedHeaderPattern = regexp.MustCompile(`^-H=?[A-Za-z0-9-]+:`)
+
+// isAttachedHeader reports an attached header. A flag such as -HTTP-PASSWD=value is not one; the credential-flag
+// matcher handles it first.
+func isAttachedHeader(arg string) bool {
+	return attachedHeaderPattern.MatchString(arg)
+}
+
+func maskedAttachedHeader(arg string) string {
+	prefix := "-H"
+	if strings.HasPrefix(arg, "-H=") {
+		prefix = "-H="
+	}
+	return prefix + maskedHeader(strings.TrimPrefix(arg, prefix))
 }

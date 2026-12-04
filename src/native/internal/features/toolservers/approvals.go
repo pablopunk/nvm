@@ -17,6 +17,7 @@ var (
 	ErrNeedsCredential      = errors.New("the server needs a credential")
 	ErrNoSuchCredentialSlot = errors.New("the server has no such credential slot")
 	ErrCredentialChanged    = errors.New("the credential changed since it was bound")
+	ErrCredentialRotating   = errors.New("a credential of the server is being replaced; try again in a moment")
 )
 
 // A launch approval has two parts.
@@ -54,16 +55,17 @@ func ApproveLaunch(ledger Ledger, plan LaunchPlan, source ApprovalSource) {
 	})
 }
 
-// RecordHandEdit accepts a plan the user wrote by hand or in the palette. An id with no record is accepted on first
-// sight, identity included. Otherwise its config is accepted only while the plan keeps the approved identity: a pending
+// RecordHandEdit accepts a plan the user wrote by hand or in the palette. While the ledger recovers it accepts nothing:
+// every server then needs the user's explicit approval. Otherwise an id with no record is accepted on first sight,
+// identity included. Otherwise its config is accepted only while the plan keeps the approved identity: a pending
 // import, a tombstone of another program or a replaced executable records nothing and stays waiting for approval. It
 // reports whether it accepted. No stored credential is lent to a changed plan until the user binds it again.
 func RecordHandEdit(ledger Ledger, plan LaunchPlan) bool {
+	if !ledger.FirstSightAllowed() {
+		return false
+	}
 	approval, ok := ledger.LaunchApproval(plan.ServerID)
 	if !ok {
-		if !ledger.FirstSightAllowed() {
-			return false
-		}
 		ApproveLaunch(ledger, plan, ApprovedByHandEdit)
 		return true
 	}

@@ -3,6 +3,7 @@ package toolservers
 import (
 	"context"
 	"errors"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"sync"
@@ -161,5 +162,112 @@ func TestOpenCredentialPromptRefusesATimeoutChangedBeforeSubmit(t *testing.T) {
 	h.files.Seed(testConfigPath, []byte(`{"mcpServers":{"echo":{"command":"echo-mcp","args":["--stdio"],"env":{"MODE":"test","ECHO_TOKEN":"${secret:token}"},"timeout":5}}}`))
 	if err := h.host.StoreSecret(ctx, target, []byte("typed")); !errors.Is(err, ErrChangedDuringEntry) {
 		t.Fatalf("err = %v; want the timeout change refused", err)
+	}
+}
+
+// markerFailing is a file system where the ledger's marker cannot be written.
+type markerFailing struct {
+	*fake.FS
+}
+
+func (m markerFailing) WriteFile(name string, data []byte, perm fs.FileMode) error {
+	if filepath.Base(name) == ledgerMarkerName {
+		return errors.New("read-only folder")
+	}
+	return m.FS.WriteFile(name, data, perm)
+}
+
+// TestLedgerIsSealedWhenItsMarkerCannotBeWritten: an existing ledger whose marker cannot be written is never loaded, so
+// a corrupt one is not moved aside, and it fails closed with no first sight.
+func TestLedgerIsSealedWhenItsMarkerCannotBeWritten(t *testing.T) {
+	const dir = "/data/tool-servers"
+	files := markerFailing{FS: fake.NewFS()}
+	ledgerPath := filepath.Join(dir, LedgerDocumentName)
+	files.Seed(ledgerPath, []byte("{not json"))
+	st, err := store.Open(files, fake.NewClock(), dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = st.Close() })
+	ledger := OpenStoreLedger(st, files)
+	if ledger.FirstSightAllowed() {
+		t.Fatal("a sealed ledger allowed first sight")
+	}
+	if data, err := files.ReadFile(ledgerPath); err != nil || string(data) != "{not json" {
+		t.Fatalf("ledger = %q, %v; want it left exactly where it was", data, err)
+	}
+	ledger.SetLaunchApproval(LaunchApproval{ServerID: "x", Identity: "i", Fingerprint: "f"})
+	if _, ok := ledger.LaunchApproval("x"); ok || ledger.Persist() == nil {
+		t.Fatal("a sealed ledger kept a record")
+	}
+}
+
+// TestHandEditDuringRecoveryIsNotAccepted: in recovery a hand edit of an approved server is not accepted; it needs the
+// user's explicit approval like every other server.
+func TestHandEditDuringRecoveryIsNotAccepted(t *testing.T) {
+	h := newHostHarness(t, `{"mcpServers":{"echo":{"command":"echo-mcp"}}}`)
+	h.approve("echo")
+	h.ledger.recovering = true
+	h.files.Seed(testConfigPath, []byte(`{"mcpServers":{"echo":{"command":"echo-mcp","args":["--other"]}}}`))
+	if status := h.overview("echo").Status; status != StatusChanged {
+		t.Fatalf("status = %s; want the edit waiting for explicit approval", status)
+	}
+	if _, err := h.host.Start(context.Background(), "echo"); !errors.Is(err, ErrChangedSinceApproval) {
+		t.Fatalf("start = %v; want the unaccepted edit refused", err)
+	}
+}
+
+// blockingKeychain holds every write until released, or fails it.
+type blockingKeychain struct {
+	*fake.Keychain
+	entered chan struct{}
+	release chan error
+}
+
+func (k *blockingKeychain) Set(service, account string, value []byte) error {
+	k.entered <- struct{}{}
+	if err := <-k.release; err != nil {
+		return err
+	}
+	return k.Keychain.Set(service, account, value)
+}
+
+// TestRotationBlocksStartsWithoutHoldingTheHostLock: while a rotation writes the keychain, the host lock is free (a
+// start answers at once) and no start can use the old value; after the write the new value is used, and a failed write
+// leaves the old one working.
+func TestRotationBlocksStartsWithoutHoldingTheHostLock(t *testing.T) {
+	h := newHostHarness(t, echoConfig)
+	h.readyEcho()
+	ctx := context.Background()
+	keychain := &blockingKeychain{Keychain: h.keychain, entered: make(chan struct{}), release: make(chan error)}
+	h.host.deps.Keychain = keychain
+	plan := h.plan("echo")
+	for _, outcome := range []error{nil, errors.New("keychain locked")} {
+		rotated := make(chan error, 1)
+		go func() { rotated <- h.host.RotateCredential(plan, tokenSink, tokenReference, []byte("t2")) }()
+		<-keychain.entered
+		started := make(chan error, 1)
+		go func() { _, err := h.host.Start(ctx, "echo"); started <- err }()
+		select {
+		case err := <-started:
+			if !errors.Is(err, ErrCredentialRotating) {
+				t.Fatalf("start during rotation = %v; want it refused", err)
+			}
+		case <-time.After(5 * time.Second):
+			t.Fatal("a start waited for the keychain write: the host lock was held")
+		}
+		keychain.release <- outcome
+		if err := <-rotated; (err != nil) != (outcome != nil) {
+			t.Fatalf("rotate = %v; want %v", err, outcome)
+		}
+		h.host.deps.Keychain = h.keychain
+		if _, err := h.host.Start(ctx, "echo"); err != nil {
+			t.Fatalf("start after the rotation = %v", err)
+		}
+		h.host.deps.Keychain = keychain
+	}
+	starts := h.programs.Starts()
+	if last := starts[len(starts)-1]; last.Env["ECHO_TOKEN"] != "t2" {
+		t.Fatalf("last start used %q; want the rotated value kept after the failed rotation", last.Env["ECHO_TOKEN"])
 	}
 }

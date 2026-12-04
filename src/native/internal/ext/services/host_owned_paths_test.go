@@ -84,3 +84,28 @@ func TestFoldersHoldingTheMCPConfigCannotBeReplacedOrTrashed(t *testing.T) {
 			protocol.WriteFileTextArgs{Path: parent, Text: "x", Overwrite: true}), api.CodePermission, "managed by Nevermind")
 	}
 }
+
+// TestFoldersAroundALinkedConfigAreProtected: when mcp.json is a link to a file elsewhere, the folders holding the link
+// and those holding its target are both refused.
+func TestFoldersAroundALinkedConfigAreProtected(t *testing.T) {
+	home := t.TempDir()
+	shared, elsewhere := filepath.Join(home, "shared"), filepath.Join(home, "dotfiles", "nvm")
+	for _, dir := range []string{shared, elsewhere} {
+		if err := os.MkdirAll(dir, 0o755); err != nil {
+			t.Fatal(err)
+		}
+	}
+	target := filepath.Join(elsewhere, "mcp.json")
+	if err := os.WriteFile(target, []byte("{}"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	config := filepath.Join(shared, "mcp.json")
+	if err := os.Symlink(target, config); err != nil {
+		t.Fatal(err)
+	}
+	h := realFilesHandler(t, Deps{HostProgram: true, Home: home, HostOwnedPaths: []string{config}})
+	for _, folder := range []string{shared, elsewhere, filepath.Dir(elsewhere)} {
+		requireCode(t, serveProgram(t, h, protocol.ServiceDesktopFiles, protocol.OpTrash,
+			protocol.TrashFileArgs{Path: folder}), api.CodePermission, "managed by Nevermind")
+	}
+}
