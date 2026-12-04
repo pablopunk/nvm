@@ -3,9 +3,9 @@ package tools
 import (
 	"context"
 	"encoding/json"
-	"fmt"
 
 	"github.com/pablopunk/nvm/native/internal/ai/agent"
+	"github.com/pablopunk/nvm/native/internal/ext/effects"
 	"github.com/pablopunk/nvm/native/internal/features/toolservers"
 )
 
@@ -14,7 +14,7 @@ import (
 // and bound, and it scrubs what it returns of the credentials it lends.
 type ToolServerHost interface {
 	Overview(ctx context.Context) ([]toolservers.ServerOverview, error)
-	CatalogTools(ctx context.Context, serverID string) ([]toolservers.ToolDefinition, error)
+	CatalogTools(ctx context.Context, serverID string) (toolservers.Catalog, error)
 	Invoke(ctx context.Context, caller toolservers.Caller, ref toolservers.ToolRef, arguments json.RawMessage) (toolservers.ToolResult, error)
 }
 
@@ -132,7 +132,7 @@ func (m mcpTools) runSchema(ctx context.Context, args json.RawMessage) (agent.Re
 	}
 	return agent.Result{
 		Text: agent.UntrustedContent(mcpSchemaHeading, string(inputSchemaOf(tool.definition))), Outcome: "Read the arguments",
-		Private: true, PrivateSources: []string{tool.serverID},
+		Private: true, PrivateSources: []string{tool.source()},
 	}, nil
 }
 
@@ -156,31 +156,39 @@ func (m mcpTools) runCall(ctx context.Context, args json.RawMessage) (agent.Resu
 	if len(arguments) == 0 {
 		arguments = json.RawMessage(`{}`)
 	}
-	result, err := m.host.Invoke(ctx, chatCaller(ctx, tool.serverID), toolRefOf(tool), arguments)
+	result, err := m.host.Invoke(ctx, chatCaller(ctx, tool), toolRefOf(tool), arguments)
 	if ctx.Err() != nil {
 		return agent.Result{}, ctx.Err()
 	}
 	if err != nil {
-		return mcpCallFailure(err, tool.serverID), nil
+		return mcpCallFailure(err, tool.source()), nil
 	}
-	return mcpCallResult(result, tool.serverID), nil
+	return mcpCallResult(result, tool.source()), nil
 }
 
-// chatCaller is the host-derived caller of a chat's MCP call to serverID: an interactive chat whose user is present,
-// private when the turn has read private data from anything but that server. The model's arguments never name it.
-func chatCaller(ctx context.Context, serverID string) toolservers.Caller {
-	return toolservers.Caller{
-		Kind: toolservers.CallerChat, ChatID: agent.ConversationFrom(ctx), UserPresent: true,
-		PrivateData: !agent.PrivateDataFrom(ctx).ReadOnlyFrom(serverID),
+// chatCaller is the host-derived caller of a chat's MCP call to tool, from the trusted entry point that started the
+// turn: a turn the user typed is an interactive chat whose user is present; any other turn (an extension's prompt, a
+// regenerate, a retry) is a background run of that chat, which never prompts and needs a background grant. The call
+// is private when the turn read private data from anything but the tool's own source. The model never names it.
+func chatCaller(ctx context.Context, tool mcpCatalogTool) toolservers.Caller {
+	chatID := agent.ConversationFrom(ctx)
+	private := !agent.PrivateDataFrom(ctx).ReadOnlyFrom(tool.source())
+	if !effects.MarkedAsUsers(ctx) {
+		return toolservers.Caller{Kind: toolservers.CallerBackground, ID: backgroundChatCallerID(chatID), ChatID: chatID, PrivateData: private}
 	}
+	return toolservers.Caller{Kind: toolservers.CallerChat, ChatID: chatID, UserPresent: true, PrivateData: private}
 }
 
-// toolRefOf names the tool and the definition the turn found, so the host refuses a call to one that changed since.
+// backgroundChatCallerID names a chat's background turns as a caller of the background policy.
+func backgroundChatCallerID(chatID string) string {
+	return "chat:" + chatID
+}
+
+// toolRefOf names the identity the turn found the tool under, so the host refuses a call when the server's launch,
+// its credentials or the tool's definition changed since.
 func toolRefOf(tool mcpCatalogTool) toolservers.ToolRef {
-	return toolservers.ToolRef{ServerID: tool.serverID, Tool: tool.definition.Name, Fingerprint: tool.definition.Fingerprint()}
-}
-
-// mcpIDOf is the id of one tool in a turn's catalog: the server's id and the tool's name.
-func mcpIDOf(serverID, toolName string) string {
-	return fmt.Sprintf("%s/%s", serverID, toolName)
+	return toolservers.ToolRef{
+		ServerID: tool.serverID, Tool: tool.definition.Name, Fingerprint: tool.definition.Fingerprint(),
+		LaunchFingerprint: tool.launch, BindingsFingerprint: tool.bindings,
+	}
 }

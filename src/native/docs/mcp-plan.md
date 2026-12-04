@@ -446,6 +446,12 @@ Settled in PR 3:
   answers are private data of that server. They are no secret to the server itself, so a call back to it asks the
   normal question, with "Allow for this chat" and "Always allow" stored as grants. Data from any other server, or any
   other private read, keeps the one-shot disclosure question for that call, and the turn stays private for everything
-  else (live-only output, no extension code).
+  else (live-only output, no extension code). A source is the server's verified identity: its id, launch fingerprint
+  and credential revision. A replaced program or endpoint under the same id, or a rotated credential, is another source.
+- **Turn references are opaque host ids** (`t1`, `t2`), each bound to that identity and the tool definition's hash.
+  A call is refused when any part changed, including after the server's `tools/list_changed`, which retires its
+  catalog; a grant is bound to the definition hash, so a changed tool asks again.
+- **Only a turn the user typed is interactive.** A turn any other path starts (an extension's prompt, a regenerate, a
+  retry) calls as that chat's background run: no question, no lasting answer, refused without a background grant.
 - **Arguments are checked first.** Call arguments are validated against the tool's input schema before the user is
   asked; invalid ones are refused with an error the model can fix.

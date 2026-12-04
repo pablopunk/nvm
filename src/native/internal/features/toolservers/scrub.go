@@ -79,8 +79,8 @@ func scrubError(err error, secrets []string) error {
 	return scrubbedError{message: message, cause: err}
 }
 
-// scrubTools returns the tool list with every server-written string scrubbed. The input schemas stay as listed: they
-// are validated, not shown.
+// scrubTools returns the tool list with every server-written string scrubbed, input schemas included: these copies are
+// what the user and the model see. Arguments are validated against the original schema the live generation listed.
 func scrubTools(tools []ToolDefinition, secrets []string) []ToolDefinition {
 	scrubbed := make([]ToolDefinition, 0, len(tools))
 	for _, tool := range tools {
@@ -90,6 +90,7 @@ func scrubTools(tools []ToolDefinition, secrets []string) []ToolDefinition {
 		if len(tool.Annotations) > 0 {
 			tool.Annotations = []byte(scrubText(string(tool.Annotations), secrets))
 		}
+		tool.InputSchema = scrubJSON(tool.InputSchema, secrets)
 		scrubbed = append(scrubbed, tool)
 	}
 	return scrubbed

@@ -17,6 +17,9 @@ func validateArguments(tool ToolDefinition, arguments json.RawMessage) error {
 	if len(tool.InputSchema) == 0 {
 		return nil
 	}
+	if reason := inputSchemaUnavailableReason(tool.InputSchema); reason != "" {
+		return fmt.Errorf("%w: %s", ErrToolUnavailable, reason)
+	}
 	var schema jsonschema.Schema
 	if err := json.Unmarshal(tool.InputSchema, &schema); err != nil {
 		return fmt.Errorf("%w: its input schema cannot be read", ErrToolUnavailable)

@@ -71,10 +71,15 @@ func askWithScopes(ctx context.Context, step agent.SubCall, scopes []agent.Answe
 	return agent.Answer{Allowed: allowed}, err
 }
 
-// mcpQuestionDetail is the question, from host data: the server's id and the tool's name as the host listed and
-// scrubbed it, every hidden character written out. In a turn that read private data it opens with the disclosure label.
+// mcpQuestionDetail is the question: its first line from host data (the server's id and the tool's name as the host
+// listed and scrubbed it), then exactly the arguments the call sends, as validated, every hidden character written out,
+// so Show Full Request on the row shows the whole payload. In a turn that read private data it opens with the
+// disclosure label.
 func mcpQuestionDetail(question toolservers.Question) string {
-	detail := fmt.Sprintf("Run “%s” from the MCP server %s", agent.VisiblePayload(clip(question.Tool.Name, maxMCPToolNameRunes)), question.ServerID)
+	detail := fmt.Sprintf("Run “%s” from the MCP server %s", agent.VisiblePayload(clip(question.Tool.Name, maxMCPToolNameRunes)), agent.VisiblePayload(question.ServerID))
+	if len(question.Arguments) > 0 {
+		detail += "\n" + agent.VisiblePayload(agent.CanonicalArguments(question.Arguments))
+	}
 	if question.Decision.Outcome == toolservers.OutcomeAskDisclosure {
 		return agent.PrivateTurnDisclosure + detail
 	}

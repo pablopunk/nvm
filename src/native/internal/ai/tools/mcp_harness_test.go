@@ -8,6 +8,7 @@ import (
 	"testing"
 
 	"github.com/pablopunk/nvm/native/internal/ai/agent"
+	"github.com/pablopunk/nvm/native/internal/ext/effects"
 	"github.com/pablopunk/nvm/native/internal/features/toolservers"
 )
 
@@ -17,10 +18,12 @@ type fakeToolServerHost struct {
 	mu        sync.Mutex
 	overviews []toolservers.ServerOverview
 	tools     map[string][]toolservers.ToolDefinition
-	listed    []string
-	invoked   []fakeInvocation
-	result    toolservers.ToolResult
-	err       error
+	// launches overrides a server's launch fingerprint, as a replaced program or endpoint under one id has another.
+	launches map[string]string
+	listed   []string
+	invoked  []fakeInvocation
+	result   toolservers.ToolResult
+	err      error
 }
 
 type fakeInvocation struct {
@@ -33,11 +36,20 @@ func (f *fakeToolServerHost) Overview(context.Context) ([]toolservers.ServerOver
 	return f.overviews, nil
 }
 
-func (f *fakeToolServerHost) CatalogTools(_ context.Context, serverID string) ([]toolservers.ToolDefinition, error) {
+func (f *fakeToolServerHost) CatalogTools(_ context.Context, serverID string) (toolservers.Catalog, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	f.listed = append(f.listed, serverID)
-	return f.tools[serverID], nil
+	return f.catalogOf(serverID), nil
+}
+
+// catalogOf is the catalog of serverID under its current launch: "launch-<id>" unless launches overrides it.
+func (f *fakeToolServerHost) catalogOf(serverID string) toolservers.Catalog {
+	launch := "launch-" + serverID
+	if override, ok := f.launches[serverID]; ok {
+		launch = override
+	}
+	return toolservers.Catalog{ServerID: serverID, LaunchFingerprint: launch, BindingsFingerprint: "bindings", Tools: f.tools[serverID]}
 }
 
 func (f *fakeToolServerHost) Invoke(_ context.Context, caller toolservers.Caller, ref toolservers.ToolRef, arguments json.RawMessage) (toolservers.ToolResult, error) {
@@ -54,9 +66,20 @@ type mcpTurn struct {
 	steps   *recordingSteps
 }
 
+// newMCPTurn is a turn of chat c1 the user typed.
 func newMCPTurn() mcpTurn {
+	return mcpTurnOver(effects.WithUserPresence(context.Background()))
+}
+
+// newBackgroundMCPTurn is a turn of chat c1 nobody typed, such as an extension's prompt.
+func newBackgroundMCPTurn() mcpTurn {
+	return mcpTurnOver(context.Background())
+}
+
+func mcpTurnOver(parent context.Context) mcpTurn {
 	private, steps := &agent.PrivateData{}, &recordingSteps{allow: true}
-	ctx := agent.WithSubCalls(agent.WithPrivateData(agent.WithHandles(context.Background(), &agent.Handles{}), private), steps)
+	ctx := agent.WithConversation(agent.WithHandles(parent, &agent.Handles{}), "c1")
+	ctx = agent.WithSubCalls(agent.WithPrivateData(ctx, private), steps)
 	return mcpTurn{ctx: ctx, private: private, steps: steps}
 }
 

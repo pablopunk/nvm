@@ -42,9 +42,9 @@ func inputSchemaOf(tool toolservers.ToolDefinition) json.RawMessage {
 
 // mcpCallResult is what the model reads of a call's answer: its content as text inside an untrusted block, capped. A
 // call the server marked as an error fails with the server's text.
-func mcpCallResult(result toolservers.ToolResult, serverID string) agent.Result {
+func mcpCallResult(result toolservers.ToolResult, source string) agent.Result {
 	body := capMCPResult(mcpContentText(result))
-	sources := []string{serverID}
+	sources := []string{source}
 	if result.IsError {
 		return agent.Result{Text: agent.UntrustedContent(mcpErrorHeading, body), Outcome: "The tool reported an error", Failed: true, Private: true, PrivateSources: sources}
 	}
@@ -54,8 +54,8 @@ func mcpCallResult(result toolservers.ToolResult, serverID string) agent.Result 
 // mcpCallFailure is what the model reads of a call that did not return: the host's refusal, arguments the schema
 // refused, or the failure, whose text may quote the server and so stays untrusted and private to it. The transcript's
 // line is host text only.
-func mcpCallFailure(err error, serverID string) agent.Result {
-	sources := []string{serverID}
+func mcpCallFailure(err error, source string) agent.Result {
+	sources := []string{source}
 	switch {
 	case errors.Is(err, toolservers.ErrCallRefused):
 		return agent.Result{Text: "The MCP tool call did not run: " + err.Error(), Outcome: "Not allowed", Failed: true}

@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"runtime"
+	"strconv"
 	"sync"
 	"weak"
 
@@ -20,27 +21,49 @@ var (
 	errMCPUnknownID      = errors.New("no tool has this id in this turn: find it with find_mcp_tools in this turn first")
 )
 
-// mcpServerSnapshot is one server's tools as the turn first listed them, or why they could not be listed. A turn never
-// replaces it, so every id it minted names one definition until the turn ends.
+// mcpServerSnapshot is one server's catalog as the turn first listed it, or why it could not be listed. A turn never
+// replaces it, so every id it minted names one identity until the turn ends.
 type mcpServerSnapshot struct {
-	tools   []toolservers.ToolDefinition
+	catalog toolservers.Catalog
 	failure string
 }
 
-// mcpCatalogTool is what one id stands for: the server, the tool and the definition the turn found.
+// mcpCatalogTool is what one id stands for: the verified identity the turn found a tool under (server id, launch
+// fingerprint, credential bindings) and the tool's scrubbed definition.
 type mcpCatalogTool struct {
-	id         string
 	serverID   string
+	launch     string
+	bindings   string
 	definition toolservers.ToolDefinition
 }
 
-// mcpTurnCatalog is one turn's MCP catalog: the snapshot of each server it listed, the ids it minted, and the calls it
-// attempted.
+func catalogToolOf(catalog toolservers.Catalog, definition toolservers.ToolDefinition) mcpCatalogTool {
+	return mcpCatalogTool{serverID: catalog.ServerID, launch: catalog.LaunchFingerprint, bindings: catalog.BindingsFingerprint, definition: definition}
+}
+
+// source names where the tool's text came from: its server under that launch plan and those credentials.
+func (t mcpCatalogTool) source() string {
+	return toolservers.SourceOf(t.serverID, t.launch, t.bindings)
+}
+
+// identity is the source and the definition's hash: the same identity found twice in a turn keeps its id.
+func (t mcpCatalogTool) identity() string {
+	return t.source() + ":" + t.definition.Fingerprint()
+}
+
+// mcpTurnCatalog is one turn's MCP catalog: the snapshot of each server it listed, the opaque ids it issued, and the
+// calls it attempted.
 type mcpTurnCatalog struct {
 	mu         sync.Mutex
 	snapshots  map[string]mcpServerSnapshot
 	ids        map[string]mcpCatalogTool
+	byIdentity map[string]string
+	issued     int
 	dispatches int
+}
+
+func newMCPTurnCatalog() *mcpTurnCatalog {
+	return &mcpTurnCatalog{snapshots: map[string]mcpServerSnapshot{}, ids: map[string]mcpCatalogTool{}, byIdentity: map[string]string{}}
 }
 
 // snapshot returns the server's snapshot, taking it with list the first time the turn asks.
@@ -61,11 +84,18 @@ func (c *mcpTurnCatalog) snapshot(serverID string, list func() mcpServerSnapshot
 	return taken
 }
 
-// mint records id for a tool of the turn's snapshots, so a later call in this turn can name it.
-func (c *mcpTurnCatalog) mint(tool mcpCatalogTool) {
+// mint issues the opaque id of a tool the turn showed, "t1", "t2" and so on: the host's own handle, never built from
+// server text. One identity keeps one id for the rest of the turn.
+func (c *mcpTurnCatalog) mint(tool mcpCatalogTool) string {
 	c.mu.Lock()
 	defer c.mu.Unlock()
-	c.ids[tool.id] = tool
+	if id, issued := c.byIdentity[tool.identity()]; issued {
+		return id
+	}
+	c.issued++
+	id := "t" + strconv.Itoa(c.issued)
+	c.ids[id], c.byIdentity[tool.identity()] = tool, id
+	return id
 }
 
 // lookup returns the tool id names, when this turn minted it.
@@ -113,7 +143,7 @@ func (c *mcpTurnCatalogs) of(ctx context.Context) (*mcpTurnCatalog, error) {
 	if catalog, ok := c.byTurn[key]; ok {
 		return catalog, nil
 	}
-	catalog := &mcpTurnCatalog{snapshots: map[string]mcpServerSnapshot{}, ids: map[string]mcpCatalogTool{}}
+	catalog := newMCPTurnCatalog()
 	c.byTurn[key] = catalog
 	runtime.AddCleanup(handles, c.forget, key)
 	return catalog, nil

@@ -32,7 +32,7 @@ func TestFindMCPToolsListsUsableToolsAndNamesServersItCannotUse(t *testing.T) {
 	tools, turn := newMCPTools(host), newMCPTurn()
 	reply := findReplyOf(t, runMCP(t, tools, turn, "find_mcp_tools", `{"query":"add numbers"}`))
 	ids := foundIDs(reply)
-	if strings.Join(ids, ",") != "alpha/add,idle/sum" {
+	if strings.Join(ids, ",") != "t1,t2" {
 		t.Fatalf("ids = %v, want the two matching tools of the usable servers", ids)
 	}
 	notes := map[string]string{}
@@ -96,7 +96,7 @@ func TestUnusableToolsAreListedWithoutAnID(t *testing.T) {
 			t.Fatalf("entry %+v has an id or no reason", entry)
 		}
 	}
-	if result := runMCP(t, tools, turn, "call_mcp_tool", `{"id":"s/huge"}`); !result.Failed || len(host.invoked) != 0 {
+	if result := runMCP(t, tools, turn, "call_mcp_tool", `{"id":"t1"}`); !result.Failed || len(host.invoked) != 0 {
 		t.Fatalf("a tool without an id was called: %+v", result)
 	}
 }
@@ -110,7 +110,7 @@ func TestIDsWorkOnlyInTheTurnThatFoundThem(t *testing.T) {
 	runMCP(t, tools, earlier, "find_mcp_tools", `{"query":""}`)
 	later := newMCPTurn()
 	for _, name := range []string{"get_mcp_tool_schema", "call_mcp_tool"} {
-		result := runMCP(t, tools, later, name, `{"id":"s/echo"}`)
+		result := runMCP(t, tools, later, name, `{"id":"t1"}`)
 		if !result.Failed || result.Outcome != "Unknown id" {
 			t.Fatalf("%s with a stale id = %+v", name, result)
 		}
@@ -127,7 +127,7 @@ func TestGetMCPToolSchemaReturnsTheOriginalSchemaAsUntrustedData(t *testing.T) {
 	host := &fakeToolServerHost{overviews: []toolservers.ServerOverview{readyServer("s")}, tools: map[string][]toolservers.ToolDefinition{"s": {add}}}
 	tools, turn := newMCPTools(host), newMCPTurn()
 	runMCP(t, tools, turn, "find_mcp_tools", `{"query":"add"}`)
-	result := runMCP(t, tools, turn, "get_mcp_tool_schema", `{"id":"s/add"}`)
+	result := runMCP(t, tools, turn, "get_mcp_tool_schema", `{"id":"t1"}`)
 	if result.Failed || !strings.Contains(result.Text, string(add.InputSchema)) || !strings.Contains(result.Text, "<untrusted-content>") {
 		t.Fatalf("schema = %+v", result)
 	}
@@ -144,19 +144,19 @@ func TestCallMCPToolInvokesTheFoundDefinitionAsThisChat(t *testing.T) {
 	}
 	tools, turn := newMCPTools(host), newMCPTurn()
 	runMCP(t, tools, turn, "find_mcp_tools", `{"query":"echo"}`)
-	result := runMCP(t, tools, turn, "call_mcp_tool", `{"id":"s/echo","arguments":{"n":1}}`)
+	result := runMCP(t, tools, turn, "call_mcp_tool", `{"id":"t1","arguments":{"n":1}}`)
 	if result.Failed || !strings.Contains(result.Text, "hello") || !strings.Contains(result.Text, "image content of type image/png") ||
 		strings.Contains(result.Text, "AAAA") || !strings.Contains(result.Text, "<untrusted-content>") {
 		t.Fatalf("result = %+v", result)
 	}
-	turn.private.MarkReadFrom("other")
-	runMCP(t, tools, turn, "call_mcp_tool", `{"id":"s/echo"}`)
+	turn.private.MarkReadFrom(toolservers.SourceOf("other", "launch-other", "bindings"))
+	runMCP(t, tools, turn, "call_mcp_tool", `{"id":"t1"}`)
 	first, second := host.invoked[0], host.invoked[1]
-	want := toolservers.ToolRef{ServerID: "s", Tool: "echo", Fingerprint: echo.Fingerprint()}
+	want := toolservers.ToolRef{ServerID: "s", Tool: "echo", Fingerprint: echo.Fingerprint(), LaunchFingerprint: "launch-s", BindingsFingerprint: "bindings"}
 	if first.ref != want || first.arguments != `{"n":1}` || second.arguments != `{}` {
 		t.Fatalf("invocations = %+v", host.invoked)
 	}
-	if first.caller.Kind != toolservers.CallerChat || !first.caller.UserPresent || first.caller.PrivateData || !second.caller.PrivateData {
+	if first.caller.Kind != toolservers.CallerChat || first.caller.ChatID != "c1" || !first.caller.UserPresent || first.caller.PrivateData || !second.caller.PrivateData {
 		t.Fatalf("callers = %+v, %+v", first.caller, second.caller)
 	}
 }
@@ -168,9 +168,9 @@ func TestATurnMakesAtMostTwentyMCPCallAttempts(t *testing.T) {
 	runMCP(t, tools, turn, "find_mcp_tools", `{"query":"echo"}`)
 	runMCP(t, tools, turn, "call_mcp_tool", `{"id":"made/up"}`)
 	for range maxMCPDispatchesPerTurn - 1 {
-		runMCP(t, tools, turn, "call_mcp_tool", `{"id":"s/echo"}`)
+		runMCP(t, tools, turn, "call_mcp_tool", `{"id":"t1"}`)
 	}
-	result := runMCP(t, tools, turn, "call_mcp_tool", `{"id":"s/echo"}`)
+	result := runMCP(t, tools, turn, "call_mcp_tool", `{"id":"t1"}`)
 	if !result.Failed || result.Outcome != "Too many MCP calls" || len(host.invoked) != maxMCPDispatchesPerTurn-1 {
 		t.Fatalf("21st attempt = %+v after %d calls", result, len(host.invoked))
 	}
@@ -218,6 +218,14 @@ func TestTheAskerAsksInTheChatsApprovalRow(t *testing.T) {
 		len(step.offered) != 2 {
 		t.Fatalf("step = %+v", step)
 	}
+	question.Arguments = json.RawMessage(`{"b":1,"a":"x"}`)
+	if _, err := (ToolServerAsker{}).Ask(turn.ctx, question); err != nil {
+		t.Fatal(err)
+	}
+	if detail := turn.steps.steps[1].detail; !strings.HasSuffix(detail, "\n"+`{"a":"x","b":1}`) {
+		t.Fatalf("the question %q does not carry the exact arguments for Show Full Request", detail)
+	}
+	turn.steps.steps = turn.steps.steps[:1]
 	turn.steps.scope = agent.AnswerAlways
 	if answer, err := (ToolServerAsker{}).Ask(turn.ctx, question); err != nil || answer.Scope != toolservers.GrantAlways {
 		t.Fatalf("always answer = %+v, %v", answer, err)
@@ -234,6 +242,22 @@ func TestTheAskerAsksInTheChatsApprovalRow(t *testing.T) {
 	}
 	if _, err := (ToolServerAsker{}).Ask(context.Background(), question); err == nil {
 		t.Fatal("a question with no chat turn was answered")
+	}
+}
+
+// TestServerNotesCountInsideTheDiscoveryBudget: notes about servers the chat cannot use are whole entries inside the
+// 12 KiB reply too, and the reply says how many were left out.
+func TestServerNotesCountInsideTheDiscoveryBudget(t *testing.T) {
+	host := &fakeToolServerHost{}
+	for i := range 20 {
+		host.overviews = append(host.overviews, toolservers.ServerOverview{
+			ID: fmt.Sprintf("failed-%02d", i), Status: toolservers.StatusFailed, Reason: strings.Repeat("𝄞", 300),
+		})
+	}
+	reply := findReplyOf(t, runMCP(t, newMCPTools(host), newMCPTurn(), "find_mcp_tools", `{"query":"x"}`))
+	encoded, _ := json.Marshal(reply)
+	if len(encoded) > maxMCPFindReplyBytes || reply.MoreServers == 0 || len(reply.Servers)+reply.MoreServers != 20 {
+		t.Fatalf("%d notes and %d more in %d bytes", len(reply.Servers), reply.MoreServers, len(encoded))
 	}
 }
 

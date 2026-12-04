@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"slices"
 	"sort"
 	"strings"
 	"time"
@@ -23,6 +24,8 @@ const (
 	// reservedMoreMatchedCount stands in for the count of matches left out while entries are measured, so the count
 	// still fits once it is known.
 	reservedMoreMatchedCount = 1 << 20
+	// reservedID stands in for the id an entry gets once it fits.
+	reservedID = "t1048576"
 )
 
 const (
@@ -47,10 +50,14 @@ type mcpServerNote struct {
 	Status string `json:"status"`
 }
 
+// mcpFindReply is the search's answer. sources are the servers its text came from, in order, for the turn's private
+// data; they are not part of the reply.
 type mcpFindReply struct {
 	Tools       []mcpFoundTool  `json:"tools"`
 	MoreMatched int             `json:"moreMatched,omitempty"`
 	Servers     []mcpServerNote `json:"servers,omitempty"`
+	MoreServers int             `json:"moreServers,omitempty"`
+	sources     []string
 }
 
 func (m mcpTools) runFind(ctx context.Context, args json.RawMessage) (agent.Result, error) {
@@ -69,21 +76,22 @@ func (m mcpTools) runFind(ctx context.Context, args json.RawMessage) (agent.Resu
 	var reply mcpFindReply
 	var candidates []mcpCatalogTool
 	for _, server := range serversToSearch(overviews, in.Server) {
+		unverified := toolservers.SourceOf(server.ID, "", "")
 		if status := mcpServerRefusal(server); status != "" {
-			reply.addServerNote(server.ID, status)
+			reply.addServerNote(server.ID, status, unverified)
 			continue
 		}
 		snapshot := catalog.snapshot(server.ID, func() mcpServerSnapshot { return m.listServer(ctx, server.ID) })
 		if snapshot.failure != "" {
-			reply.addServerNote(server.ID, snapshot.failure)
+			reply.addServerNote(server.ID, snapshot.failure, unverified)
 			continue
 		}
-		for _, tool := range snapshot.tools {
-			candidates = append(candidates, mcpCatalogTool{id: mcpIDOf(server.ID, tool.Name), serverID: server.ID, definition: tool})
+		for _, tool := range snapshot.catalog.Tools {
+			candidates = append(candidates, catalogToolOf(snapshot.catalog, tool))
 		}
 	}
 	if in.Server != "" && len(serversToSearch(overviews, in.Server)) == 0 {
-		reply.addServerNote(in.Server, "No MCP server has this id")
+		reply.addServerNote(in.Server, "No MCP server has this id", "")
 	}
 	if err := ctx.Err(); err != nil {
 		return agent.Result{}, err
@@ -93,7 +101,7 @@ func (m mcpTools) runFind(ctx context.Context, args json.RawMessage) (agent.Resu
 	if err != nil {
 		return agent.Result{}, err
 	}
-	sources := reply.sources()
+	sources := reply.sources
 	return agent.Result{
 		Text:    mcpFindGuide + agent.UntrustedContent(mcpFoundHeading, string(encoded)),
 		Outcome: fmt.Sprintf("Found %d tools", len(reply.Tools)),
@@ -105,11 +113,11 @@ func (m mcpTools) runFind(ctx context.Context, args json.RawMessage) (agent.Resu
 func (m mcpTools) listServer(ctx context.Context, serverID string) mcpServerSnapshot {
 	startCtx, cancel := context.WithTimeout(ctx, mcpServerStartTimeout)
 	defer cancel()
-	tools, err := m.host.CatalogTools(startCtx, serverID)
+	catalog, err := m.host.CatalogTools(startCtx, serverID)
 	if err != nil {
 		return mcpServerSnapshot{failure: clip("Its tools could not be listed: "+err.Error(), maxMCPStatusRunes)}
 	}
-	return mcpServerSnapshot{tools: tools}
+	return mcpServerSnapshot{catalog: catalog}
 }
 
 func serversToSearch(overviews []toolservers.ServerOverview, serverID string) []toolservers.ServerOverview {
@@ -177,34 +185,50 @@ func rankMCPTools(tools []mcpCatalogTool, query string) []mcpCatalogTool {
 	return ranked
 }
 
-func (r *mcpFindReply) addServerNote(serverID, status string) {
-	if len(r.Servers) < maxMCPServerNotes {
-		r.Servers = append(r.Servers, mcpServerNote{Server: serverID, Status: status})
+// addServerNote adds a whole note while it fits the count and the reply's byte cap, and counts the rest.
+func (r *mcpFindReply) addServerNote(serverID, status, source string) {
+	note := mcpServerNote{Server: serverID, Status: status}
+	trial := *r
+	trial.Servers = append(append([]mcpServerNote(nil), r.Servers...), note)
+	if len(r.Servers) == maxMCPServerNotes || !trial.fits() {
+		r.MoreServers++
+		return
 	}
+	r.Servers = trial.Servers
+	r.addSource(source)
 }
 
-// addTools adds whole entries while they fit the count and the byte cap, mints the id of each usable one it shows, and
-// counts the rest as more matches.
+// addTools adds whole entries while they fit the count and the byte cap, issues the id of each usable one it shows,
+// and counts the rest as more matches.
 func (r *mcpFindReply) addTools(catalog *mcpTurnCatalog, ranked []mcpCatalogTool) {
 	for index, tool := range ranked {
 		entry := foundToolOf(tool)
-		if len(r.Tools) == maxMCPFoundTools || !r.fitsWith(entry) {
+		trial := *r
+		trial.Tools = append(append([]mcpFoundTool(nil), r.Tools...), entry)
+		if len(r.Tools) == maxMCPFoundTools || !trial.fits() {
 			r.MoreMatched = len(ranked) - index
 			return
 		}
-		r.Tools = append(r.Tools, entry)
-		if entry.ID != "" {
-			catalog.mint(tool)
+		if entry.Unavailable == "" {
+			entry.ID = catalog.mint(tool)
 		}
+		r.Tools = append(r.Tools, entry)
+		r.addSource(tool.source())
 	}
 }
 
-func (r *mcpFindReply) fitsWith(entry mcpFoundTool) bool {
-	trial := *r
-	trial.Tools = append(append([]mcpFoundTool(nil), r.Tools...), entry)
-	trial.MoreMatched = reservedMoreMatchedCount
-	encoded, err := json.Marshal(trial)
+// fits reports whether the reply stays within its byte cap, with room for any count of what was left out.
+func (r mcpFindReply) fits() bool {
+	r.MoreMatched, r.MoreServers = reservedMoreMatchedCount, reservedMoreMatchedCount
+	r.Tools = append(append([]mcpFoundTool(nil), r.Tools...), mcpFoundTool{ID: reservedID})
+	encoded, err := json.Marshal(r)
 	return err == nil && len(encoded) <= maxMCPFindReplyBytes
+}
+
+func (r *mcpFindReply) addSource(source string) {
+	if source != "" && !slices.Contains(r.sources, source) {
+		r.sources = append(r.sources, source)
+	}
 }
 
 func foundToolOf(tool mcpCatalogTool) mcpFoundTool {
@@ -212,29 +236,6 @@ func foundToolOf(tool mcpCatalogTool) mcpFoundTool {
 		Server: tool.serverID, Name: tool.definition.Name, Title: tool.definition.Title,
 		Description: clipUTF8Bytes(tool.definition.Description, maxMCPDescriptionBytes),
 	}
-	if reason := mcpToolUnavailableReason(tool.definition); reason != "" {
-		entry.Unavailable = reason
-		return entry
-	}
-	entry.ID = tool.id
+	entry.Unavailable = mcpToolUnavailableReason(tool.definition)
 	return entry
-}
-
-// sources are the servers whose text or status the reply holds, in the order they appear.
-func (r mcpFindReply) sources() []string {
-	seen := map[string]bool{}
-	var sources []string
-	add := func(serverID string) {
-		if !seen[serverID] {
-			seen[serverID] = true
-			sources = append(sources, serverID)
-		}
-	}
-	for _, note := range r.Servers {
-		add(note.Server)
-	}
-	for _, tool := range r.Tools {
-		add(tool.Server)
-	}
-	return sources
 }

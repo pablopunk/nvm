@@ -14,16 +14,27 @@ var (
 	ErrToolUnavailable         = errors.New("the tool is unavailable")
 	ErrCallRefused             = errors.New("the tool call was refused")
 	ErrChangedDuringApproval   = errors.New("the server changed while the question was open")
-	ErrToolChanged             = errors.New("the tool changed since it was found")
+	ErrToolChanged             = errors.New("the server or the tool changed since it was found")
 	errNoAskerForInteractiveUI = errors.New("no one can answer the question")
 )
 
-// ToolRef names one tool of one server. Fingerprint, when set, is the Fingerprint of the scrubbed definition the caller
-// found, as CatalogTools listed it: a call to a tool whose definition changed since is refused.
+// ToolRef names one tool of one server. When the caller found it in a Catalog, the ref also names that identity: the
+// launch fingerprint, the credential bindings and the Fingerprint of the scrubbed definition. A call is refused when any
+// of them has changed since.
 type ToolRef struct {
-	ServerID    string
-	Tool        string
-	Fingerprint string
+	ServerID            string
+	Tool                string
+	Fingerprint         string
+	LaunchFingerprint   string
+	BindingsFingerprint string
+}
+
+// changedSince reports whether started or tool is no longer what the ref found.
+func (ref ToolRef) changedSince(started Started, tool ToolDefinition, secrets []string) bool {
+	if ref.LaunchFingerprint != "" && (ref.LaunchFingerprint != started.LaunchFingerprint || ref.BindingsFingerprint != started.BindingsFingerprint) {
+		return true
+	}
+	return ref.Fingerprint != "" && scrubbedDefinition(tool, secrets).Fingerprint() != ref.Fingerprint
 }
 
 // Question is what the host asks the user before a call: host data only, never server text as wording. Tool is the
@@ -33,6 +44,16 @@ type Question struct {
 	ServerID string
 	Tool     ToolDefinition
 	Decision Decision
+	// Arguments are exactly the arguments the call sends, already validated against the tool's schema.
+	Arguments json.RawMessage
+}
+
+// argumentsShown are the arguments a question shows: what the call sends, the empty object when it sends none.
+func argumentsShown(arguments json.RawMessage) json.RawMessage {
+	if len(arguments) == 0 {
+		return json.RawMessage(`{}`)
+	}
+	return append(json.RawMessage(nil), arguments...)
 }
 
 // Answer is the user's reply. Scope is empty for "Allow once" and for a one-shot disclosure approval.
@@ -76,7 +97,7 @@ func (h *Host) invokePrepared(ctx context.Context, caller Caller, ref ToolRef, a
 	if err != nil {
 		return ToolResult{}, err
 	}
-	if ref.Fingerprint != "" && scrubbedDefinition(tool, prepared.secrets).Fingerprint() != ref.Fingerprint {
+	if ref.changedSince(started, tool, prepared.secrets) {
 		return ToolResult{}, ErrToolChanged
 	}
 	if err := validateArguments(tool, arguments); err != nil {
@@ -89,7 +110,10 @@ func (h *Host) invokePrepared(ctx context.Context, caller Caller, ref ToolRef, a
 	case OutcomeRefuse:
 		return ToolResult{}, fmt.Errorf("%w: %s", ErrCallRefused, decision.Reason)
 	case OutcomeAsk, OutcomeAskDisclosure:
-		question := Question{Caller: caller, ServerID: grant.serverID, Tool: scrubbedDefinition(grant.tool, prepared.secrets), Decision: decision}
+		question := Question{
+			Caller: caller, ServerID: grant.serverID, Tool: scrubbedDefinition(grant.tool, prepared.secrets), Decision: decision,
+			Arguments: argumentsShown(arguments),
+		}
 		if started, needsGrant, err = h.askThenRecheck(ctx, question, started, grant); err != nil {
 			return ToolResult{}, err
 		}

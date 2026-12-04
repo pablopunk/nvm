@@ -25,11 +25,11 @@ func TestInvokeScrubsTheAnswerAndTheQuestionOfTheLentCredential(t *testing.T) {
 	if asker.asked() != 1 || asker.questions[0].Tool.Description != "Echo the "+redactedMark {
 		t.Fatalf("questions = %+v, want one with the scrubbed description", asker.questions)
 	}
-	tools, err := h.host.CatalogTools(context.Background(), "echo")
+	catalog, err := h.host.CatalogTools(context.Background(), "echo")
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, tool := range tools {
+	for _, tool := range catalog.Tools {
 		if strings.Contains(tool.Description, "arguments") {
 			t.Fatalf("the catalog carries the credential: %+v", tool)
 		}
@@ -61,9 +61,9 @@ func TestCatalogToolsStartsOnlyApprovedServersAndThenReusesTheList(t *testing.T)
 		t.Fatal("discovery started a server that is not approved")
 	}
 	h.readyEcho()
-	tools, err := h.host.CatalogTools(ctx, "echo")
-	if err != nil || len(tools) == 0 {
-		t.Fatalf("CatalogTools = %v, %v", tools, err)
+	catalog, err := h.host.CatalogTools(ctx, "echo")
+	if err != nil || len(catalog.Tools) == 0 {
+		t.Fatalf("CatalogTools = %v, %v", catalog, err)
 	}
 	h.host.Retire("echo")
 	if _, err := h.host.CatalogTools(ctx, "echo"); err != nil {
@@ -89,11 +89,11 @@ func TestACallOnADefinitionThatChangedSinceItWasFoundIsRefused(t *testing.T) {
 	if asker.asked() != 0 {
 		t.Fatal("a stale call was asked")
 	}
-	tools, err := h.host.CatalogTools(context.Background(), "echo")
+	catalog, err := h.host.CatalogTools(context.Background(), "echo")
 	if err != nil {
 		t.Fatal(err)
 	}
-	current := ToolRef{ServerID: "echo", Tool: "echo", Fingerprint: definitionNamed(tools, "echo").Fingerprint()}
+	current := refFound(catalog, "echo")
 	if _, err := h.host.Invoke(context.Background(), chat, current, nil); err != nil {
 		t.Fatalf("Invoke with the found definition = %v", err)
 	}
@@ -142,6 +142,14 @@ func TestArgumentsThatBreakTheSchemaAreRefusedBeforeTheQuestion(t *testing.T) {
 	}
 	if _, err := h.host.Invoke(context.Background(), chat, ToolRef{ServerID: "echo", Tool: "echo"}, []byte(`{"n":1}`)); err != nil {
 		t.Fatalf("Invoke with valid arguments = %v", err)
+	}
+}
+
+// refFound is the ref a chat turn makes of the tool name it found in catalog.
+func refFound(catalog Catalog, name string) ToolRef {
+	return ToolRef{
+		ServerID: catalog.ServerID, Tool: name, Fingerprint: definitionNamed(catalog.Tools, name).Fingerprint(),
+		LaunchFingerprint: catalog.LaunchFingerprint, BindingsFingerprint: catalog.BindingsFingerprint,
 	}
 }
 

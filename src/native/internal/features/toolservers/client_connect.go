@@ -21,15 +21,23 @@ var hostControlledProtocolVersions = []string{"2025-11-25", "2025-06-18", "2025-
 // ErrProtocolVersion means the server settled on a protocol version the host does not drive itself.
 var ErrProtocolVersion = errors.New("the server chose a protocol version the host does not support")
 
-// newMCPClient returns an SDK client that advertises no capabilities: no sampling, roots or elicitation.
-func newMCPClient() *mcp.Client {
-	return mcp.NewClient(&mcp.Implementation{Name: clientName, Version: "1"}, &mcp.ClientOptions{Capabilities: &mcp.ClientCapabilities{}})
+// newMCPClient returns an SDK client that advertises no capabilities: no sampling, roots or elicitation. It listens
+// for tools/list_changed, which toolsChanged answers.
+func newMCPClient(toolsChanged func()) *mcp.Client {
+	return mcp.NewClient(&mcp.Implementation{Name: clientName, Version: "1"}, &mcp.ClientOptions{
+		Capabilities: &mcp.ClientCapabilities{},
+		ToolListChangedHandler: func(context.Context, *mcp.ToolListChangedRequest) {
+			if toolsChanged != nil {
+				toolsChanged()
+			}
+		},
+	})
 }
 
 // connectStdio starts the approved program with the plan's env plus its resolved env credentials, and talks to it
 // over its standard streams. The generation's gate admits the process creation. The port's stdout is already line-framed; the SDK's own frame cap is set to the
 // same bound as a second guard.
-func connectStdio(ctx context.Context, programs platform.LocalPrograms, plan LaunchPlan, credentials map[Sink]string, gate platform.LaunchGate, onEnd func()) (toolSession, error) {
+func connectStdio(ctx context.Context, programs platform.LocalPrograms, plan LaunchPlan, credentials map[Sink]string, gate platform.LaunchGate, onEnd, toolsChanged func()) (toolSession, error) {
 	env := map[string]string{}
 	for name, value := range plan.Env {
 		env[name] = value
@@ -44,14 +52,14 @@ func connectStdio(ctx context.Context, programs platform.LocalPrograms, plan Lau
 		return nil, err
 	}
 	transport := &mcp.IOTransport{Reader: program.Stdout(), Writer: program.Stdin(), MaxLineLength: platform.MaxLocalProgramFrameBytes}
-	return connectSession(ctx, transport, program, onEnd)
+	return connectSession(ctx, transport, program, onEnd, toolsChanged)
 }
 
 // connectHTTP talks Streamable HTTP to the plan's exact target through a client bound to it. admit runs before every
 // request, so a retired generation sends no credential-bearing request. The standalone GET stream is off: v1 takes no
 // server-initiated messages, and the SDK opens and retries that stream inside Connect on a context nothing can
 // cancel until Connect returns, so a server that never answers it could hold a start past its retirement.
-func connectHTTP(ctx context.Context, port platform.ToolServerHTTP, plan LaunchPlan, credentials map[Sink]string, admit func(method string) (platform.RequestScope, error), onEnd func()) (toolSession, error) {
+func connectHTTP(ctx context.Context, port platform.ToolServerHTTP, plan LaunchPlan, credentials map[Sink]string, admit func(method string) (platform.RequestScope, error), onEnd, toolsChanged func()) (toolSession, error) {
 	headers := map[string]string{}
 	for name, value := range plan.Headers {
 		headers[name] = value
@@ -68,17 +76,18 @@ func connectHTTP(ctx context.Context, port platform.ToolServerHTTP, plan LaunchP
 		MaxEventSize:         platform.MaxToolServerEventBytes,
 		DisableStandaloneSSE: true,
 	}
-	return connectSession(ctx, transport, nil, onEnd)
+	return connectSession(ctx, transport, nil, onEnd, toolsChanged)
 }
 
 // sessionCloseMethod is the HTTP method that ends a Streamable HTTP session.
 const sessionCloseMethod = "DELETE"
 
-// connectSession initializes the session. onEnd runs once its connection is gone, before the session reports its end.
-func connectSession(ctx context.Context, transport mcp.Transport, program platform.LocalProgram, onEnd func()) (toolSession, error) {
+// connectSession initializes the session. onEnd runs once its connection is gone, before the session reports its end;
+// toolsChanged runs when the server says its tool list changed.
+func connectSession(ctx context.Context, transport mcp.Transport, program platform.LocalProgram, onEnd, toolsChanged func()) (toolSession, error) {
 	initCtx, cancel := context.WithTimeout(ctx, InitializeTimeout)
 	defer cancel()
-	session, err := newMCPClient().Connect(initCtx, transport, &mcp.ClientSessionOptions{ProtocolVersion: pinnedProtocolVersion})
+	session, err := newMCPClient(toolsChanged).Connect(initCtx, transport, &mcp.ClientSessionOptions{ProtocolVersion: pinnedProtocolVersion})
 	if err == nil {
 		err = checkNegotiatedProtocol(session)
 		if err != nil {

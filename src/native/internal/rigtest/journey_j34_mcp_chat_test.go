@@ -37,7 +37,7 @@ func TestJourneyJ34ChatCallsAnMCPToolAfterOneQuestion(t *testing.T) {
 		[]fixtures.ScriptedReply{
 			fixtures.ToolCallReply("", mcpToolCall(t, "call_find", "find_mcp_tools", map[string]any{"query": "add numbers"})),
 			fixtures.ToolCallReply("", mcpToolCall(t, "call_add", "call_mcp_tool", map[string]any{
-				"id": mcpChatServerID + "/add", "arguments": map[string]any{"a": 2, "b": 3},
+				"id": "t1", "arguments": map[string]any{"a": 2, "b": 3},
 			})),
 			fixtures.TextReply(mcpChatDone),
 		},
@@ -51,7 +51,7 @@ func TestJourneyJ34ChatCallsAnMCPToolAfterOneQuestion(t *testing.T) {
 	shoot(t, app, "j34-1-asks-before-the-call")
 	allowApproval(t, app)
 	waitForTurnEnd(t, app, mcpChatDone)
-	modelReceived(t, fake, "Result of the MCP tool", mcpChatServerID+"/add")
+	modelReceived(t, fake, "Result of the MCP tool")
 	if !strings.Contains(lastProgramResult(t, fake), `5`) {
 		t.Fatal("the model did not receive the sum")
 	}
