@@ -15,10 +15,11 @@ const attachmentSize = 48
 // attachLabel names the attach control.
 const attachLabel = "Attach files"
 
-// attachButton is the + before the input that opens the chooser for what the next message attaches.
+// attachButton is the + before the input that opens the chooser for what the next message attaches. A click leaves the
+// keyboard on the input, so what the user types after attaching reaches the message.
 func attachButton(c *ui.Context, pick func()) {
 	k := design.Tokens(c)
-	button := ui.ButtonBase(c).Padding(5).Radius(design.ControlRadius).Label(attachLabel)
+	button := ui.ButtonBase(c).Padding(5).Radius(design.ControlRadius).Label(attachLabel).KeepFocus()
 	if button.Hovered() {
 		button.Background(k.Interactive)
 	}

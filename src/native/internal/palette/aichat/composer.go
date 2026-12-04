@@ -24,12 +24,9 @@ func (x *ExtensionChat) composer(c *ui.Context, k *design.TokenSet) {
 		if !x.attached.Empty() {
 			attachmentsRow(c, x.attached, x.removeAttachment)
 		}
-		ui.Row(c).AlignItems(ui.End).Children(func() {
-			if x.attaches() {
-				ui.Row(c).Height(design.ControlHeight).Padding(0, 0, 0, 6).AlignItems(ui.Center).Children(func() {
-					attachButton(c, x.pickAttachments)
-				})
-			}
+		// The input comes first so it is the composer's first focusable, the one the page's keyboard lands on; the row
+		// is reversed to show the attach control before it.
+		ui.Row(c).Reverse().AlignItems(ui.End).Children(func() {
 			left := float32(design.ControlPad)
 			if x.attaches() {
 				left = 4
@@ -41,6 +38,11 @@ func (x *ExtensionChat) composer(c *ui.Context, k *design.TokenSet) {
 				input.OnPaste(x.pasteImages)
 			}
 			x.composing = input.Composing()
+			if x.attaches() {
+				ui.Row(c).Height(design.ControlHeight).Padding(0, 0, 0, 6).AlignItems(ui.Center).Children(func() {
+					attachButton(c, x.pickAttachments)
+				})
+			}
 		})
 	})
 }
