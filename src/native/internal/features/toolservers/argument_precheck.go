@@ -3,7 +3,6 @@ package toolservers
 import (
 	"encoding/json"
 	"fmt"
-	"sort"
 	"strings"
 )
 
@@ -119,16 +118,6 @@ func firstObjectMismatch(schema map[string]any, object map[string]any, path stri
 		}
 	}
 	return "", false
-}
-
-// sortedKeys makes the first failure the same on every run.
-func sortedKeys(object map[string]any) []string {
-	keys := make([]string, 0, len(object))
-	for key := range object {
-		keys = append(keys, key)
-	}
-	sort.Strings(keys)
-	return keys
 }
 
 // expectedType reports whether instance has one of the types schema names, and those types for the message.
