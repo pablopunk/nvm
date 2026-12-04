@@ -27,7 +27,8 @@ var exemptTrees = map[string]string{
 // allowedImports are forbidden imports that a top-level directory may still use, with the reason.
 var allowedImports = map[string]map[string]string{
 	"fixtures": {
-		"net/http": "the fake backend is an http.Handler; fixtures are test and dev data, never production code",
+		"net/http":          "the fake backend is an http.Handler; fixtures are test and dev data, never production code",
+		"net/http/httptest": "the fake OAuth MCP server listens on a local test listener; fixtures are test and dev data, never production code",
 	},
 	"design": {
 		"github.com/egoist/mygo/ui":            "the golden harness renders views with ui.NewTester; it is test tooling that no production code imports",

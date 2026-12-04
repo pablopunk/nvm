@@ -53,14 +53,14 @@ func (h *Host) CatalogTools(ctx context.Context, serverID string) (Catalog, erro
 	}
 	catalog := Catalog{ServerID: serverID, LaunchFingerprint: prepared.launch, BindingsFingerprint: prepared.bindings}
 	if tools, known := h.knownToolsOfKey(serverID, prepared.key()); known {
-		catalog.Tools = scrubTools(tools, prepared.secrets)
+		catalog.Tools = scrubTools(tools, h.secretsOf(prepared))
 		return catalog, nil
 	}
 	started, err := h.launch(ctx, prepared)
 	if err != nil {
-		return Catalog{}, scrubError(err, prepared.secrets)
+		return Catalog{}, scrubError(err, h.secretsOf(prepared))
 	}
-	catalog.Tools = scrubTools(started.Tools, prepared.secrets)
+	catalog.Tools = scrubTools(started.Tools, h.secretsOf(prepared))
 	return catalog, nil
 }
 

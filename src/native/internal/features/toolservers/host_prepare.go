@@ -19,6 +19,7 @@ type preparedStart struct {
 	plan        LaunchPlan
 	credentials map[Sink]string
 	secrets     []string
+	oauth       *oauthLease
 	launch      string
 	bindings    string
 	epoch       uint64
@@ -55,9 +56,16 @@ func (h *Host) prepare(ctx context.Context, serverID string) (preparedStart, err
 	if err != nil {
 		return preparedStart{}, err
 	}
+	lease, err := h.leaseOAuth(ctx, plan, bindings)
+	if err != nil {
+		return preparedStart{}, err
+	}
+	if lease != nil {
+		secrets = append(secrets, lease.session.secrets()...)
+	}
 	return preparedStart{
-		server: server, plan: plan, credentials: credentials, secrets: secretForms(secrets), launch: launch, epoch: epoch,
-		bindings: bindingsFingerprint(bindings, launch),
+		server: server, plan: plan, credentials: credentials, secrets: secretForms(secrets), oauth: lease, launch: launch,
+		epoch: epoch, bindings: bindingsFingerprint(bindings, launch),
 	}, nil
 }
 

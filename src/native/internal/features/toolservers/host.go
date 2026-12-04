@@ -19,6 +19,8 @@ type HostDeps struct {
 	Ledger   Ledger
 	Asker    Asker
 	Clock    platform.Clock
+	// Browser opens a sign-in's authorization page; only SignIn uses it.
+	Browser URLOpener
 }
 
 // Host owns the running servers and is their one state owner: generations, their startup outcomes, admission of
@@ -51,6 +53,8 @@ type Host struct {
 	overviews    map[string]cachedOverview
 	// rotating counts the credential rotations in progress per server; no generation starts while one runs.
 	rotating map[string]int
+	// signIns is each server's OAuth sign-in state (oauth_state.go).
+	signIns map[string]*signInState
 }
 
 // NewHost returns a host with no running servers.
@@ -58,7 +62,7 @@ func NewHost(deps HostDeps) *Host {
 	return &Host{
 		deps: deps, generations: map[string]*generation{}, restarts: map[string]*restartRecord{}, epochs: map[string]uint64{},
 		known: map[string]knownTools{}, failures: map[string]string{}, previews: map[string]ImportPreview{},
-		rotating: map[string]int{},
+		rotating: map[string]int{}, signIns: map[string]*signInState{},
 	}
 }
 
@@ -127,7 +131,9 @@ func (h *Host) liveGeneration(ctx context.Context, prepared preparedStart) (*gen
 func (h *Host) connect(ctx context.Context, prepared preparedStart, gen *generation) (toolSession, error) {
 	toolsChanged := func() { safego.Go("toolservers.tools-changed", func(context.Context) { h.toolsChanged(gen) }) }
 	if prepared.plan.Transport == TransportHTTP {
-		return connectHTTP(ctx, h.deps.HTTP, prepared.plan, prepared.credentials, gen.admitRequest, gen.sessionEnded, toolsChanged)
+		return connectHTTP(ctx, h.deps.HTTP, prepared.plan, prepared.credentials, httpHooks{
+			admit: gen.admitRequest, unauthorized: gen.refusedAuthorization, onEnd: gen.sessionEnded, toolsChanged: toolsChanged,
+		})
 	}
 	return connectStdio(ctx, h.deps.Programs, prepared.plan, prepared.credentials, gen, gen.sessionEnded, toolsChanged)
 }
@@ -175,22 +181,9 @@ func (h *Host) RetireAll() {
 // runs outside the host lock, under the credential lock, and the mark is cleared after it, whether it succeeded or
 // not. A failed write leaves the old item and its binding as they were.
 func (h *Host) RotateCredential(plan LaunchPlan, sink Sink, reference Reference, value []byte) error {
-	h.mu.Lock()
-	h.rotating[plan.ServerID]++
-	teardown := h.retireServerLocked(plan.ServerID)
-	h.mu.Unlock()
-	teardown()
-	defer func() {
-		h.mu.Lock()
-		h.rotating[plan.ServerID]--
-		if h.rotating[plan.ServerID] == 0 {
-			delete(h.rotating, plan.ServerID)
-		}
-		h.mu.Unlock()
-	}()
-	h.credentialMu.Lock()
-	defer h.credentialMu.Unlock()
-	return StoreCredential(h.deps.Keychain, h.deps.Ledger, plan, sink, reference, value)
+	return h.whileRotating(plan.ServerID, func() error {
+		return StoreCredential(h.deps.Keychain, h.deps.Ledger, plan, sink, reference, value)
+	})
 }
 
 func (h *Host) retireServerLocked(serverID string) func() {

@@ -59,7 +59,7 @@ func connectStdio(ctx context.Context, programs platform.LocalPrograms, plan Lau
 // request, so a retired generation sends no credential-bearing request. The standalone GET stream is off: v1 takes no
 // server-initiated messages, and the SDK opens and retries that stream inside Connect on a context nothing can
 // cancel until Connect returns, so a server that never answers it could hold a start past its retirement.
-func connectHTTP(ctx context.Context, port platform.ToolServerHTTP, plan LaunchPlan, credentials map[Sink]string, admit func(method string) (platform.RequestScope, error), onEnd, toolsChanged func()) (toolSession, error) {
+func connectHTTP(ctx context.Context, port platform.ToolServerHTTP, plan LaunchPlan, credentials map[Sink]string, hooks httpHooks) (toolSession, error) {
 	headers := map[string]string{}
 	for name, value := range plan.Headers {
 		headers[name] = value
@@ -69,14 +69,23 @@ func connectHTTP(ctx context.Context, port platform.ToolServerHTTP, plan LaunchP
 			headers[sink.Name] = value
 		}
 	}
-	client := port.Client(platform.ToolServerBinding{Target: *plan.Target, Headers: headers, Admit: admit})
+	client := port.Client(platform.ToolServerBinding{Target: *plan.Target, Headers: headers, Admit: hooks.admit, Unauthorized: hooks.unauthorized})
 	transport := &mcp.StreamableClientTransport{
 		Endpoint:             plan.Target.URL,
 		HTTPClient:           client,
 		MaxEventSize:         platform.MaxToolServerEventBytes,
 		DisableStandaloneSSE: true,
 	}
-	return connectSession(ctx, transport, nil, onEnd, toolsChanged, false)
+	return connectSession(ctx, transport, nil, hooks.onEnd, hooks.toolsChanged, false)
+}
+
+// httpHooks are what a generation hears from its HTTP session: admit runs before every request, unauthorized on every
+// 401, onEnd once the connection is gone and toolsChanged on tools/list_changed.
+type httpHooks struct {
+	admit        func(method string) (platform.RequestScope, error)
+	unauthorized func(challenges []string)
+	onEnd        func()
+	toolsChanged func()
 }
 
 // sessionCloseMethod is the HTTP method that ends a Streamable HTTP session.

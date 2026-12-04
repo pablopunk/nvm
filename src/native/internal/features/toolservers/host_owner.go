@@ -49,7 +49,10 @@ func (h *Host) recordStartup(gen *generation, session toolSession, tools []ToolD
 	case !current:
 		gen.state, gen.startErr = generationRetired, ErrRetired
 	case err != nil:
-		scrubbed := scrubError(err, gen.secrets)
+		scrubbed := scrubError(err, h.outputSecretsLocked(gen.serverID, gen.secrets))
+		if gen.unauthorized > 0 {
+			scrubbed = ErrNeedsSignIn
+		}
 		gen.state, gen.startErr = generationFailed, scrubbed
 		delete(h.generations, gen.serverID)
 		h.restartRecordLocked(gen.serverID, gen.key).recordFailure(h.deps.Clock.Now())
@@ -103,6 +106,20 @@ func (h *Host) admitLaunch(gen *generation) (func(), error) {
 // request of a starting generation also ends if the startup is cancelled before its headers arrive, such as the
 // standalone stream the SDK opens on a detached context.
 func (h *Host) admitRequest(gen *generation, method string) (platform.RequestScope, error) {
+	scope, err := h.admitRequestState(gen, method)
+	if err != nil || gen.oauth == nil {
+		return scope, err
+	}
+	authorization, err := h.oauthAuthorization(gen, method == sessionCloseMethod)
+	if err != nil {
+		return platform.RequestScope{}, err
+	}
+	scope.Headers = map[string]string{oauthSink.Name: authorization}
+	return scope, nil
+}
+
+// admitRequestState is the admission of one request against the live state, under the host lock.
+func (h *Host) admitRequestState(gen *generation, method string) (platform.RequestScope, error) {
 	if method == sessionCloseMethod {
 		return platform.RequestScope{}, nil
 	}
@@ -152,6 +169,13 @@ func (h *Host) registerCall(gen *generation, cancel context.CancelFunc) (int, to
 	gen.nextCall++
 	gen.inflight[gen.nextCall] = cancel
 	return gen.nextCall, gen.session, nil
+}
+
+// unauthorizedCount is how many 401s gen's server answered so far.
+func (h *Host) unauthorizedCount(gen *generation) int {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	return gen.unauthorized
 }
 
 // unregisterCall forgets a finished call and reports whether its generation was retired meanwhile, so its late

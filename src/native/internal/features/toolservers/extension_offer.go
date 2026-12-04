@@ -35,7 +35,7 @@ func (h *Host) OfferExtensionAccess(ctx context.Context, serverID, tool string) 
 		return AccessOffer{}, err
 	}
 	return AccessOffer{
-		ServerID: serverID, Reaches: planReach(prepared.plan), Tool: scrubbedDefinition(definition, prepared.secrets),
+		ServerID: serverID, Reaches: planReach(prepared.plan), Tool: scrubbedDefinition(definition, h.secretsOf(prepared)),
 		identity: grantContext{serverID, definition, prepared.launch, prepared.bindings},
 	}, nil
 }
@@ -90,7 +90,7 @@ func (h *Host) listedDefinition(ctx context.Context, serverID, tool string) (pre
 			continue
 		}
 		if definition.Unavailable != "" {
-			return preparedStart{}, ToolDefinition{}, fmt.Errorf("%w: %s", ErrToolUnavailable, scrubText(definition.Unavailable, prepared.secrets))
+			return preparedStart{}, ToolDefinition{}, fmt.Errorf("%w: %s", ErrToolUnavailable, scrubText(definition.Unavailable, h.secretsOf(prepared)))
 		}
 		return prepared, definition, nil
 	}

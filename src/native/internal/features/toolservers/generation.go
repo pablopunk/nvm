@@ -60,6 +60,11 @@ type generation struct {
 	secrets []string
 	// startupTracked marks a generation retired while starting: quit waits until its startup has cleaned up.
 	startupTracked bool
+	// oauth is the sign-in each request lends, read and refreshed per request; signInPlan is the plan of a server that
+	// can sign in, so a 401 records that it needs one. unauthorized counts the 401s the server answered.
+	oauth        *oauthLease
+	signInPlan   *LaunchPlan
+	unauthorized int
 }
 
 func newGeneration(host *Host, prepared preparedStart) *generation {
@@ -69,7 +74,16 @@ func newGeneration(host *Host, prepared preparedStart) *generation {
 		aborted:  make(chan struct{}),
 		inflight: map[int]context.CancelFunc{},
 		secrets:  prepared.secrets,
+		oauth:    prepared.oauth, signInPlan: signInPlanOf(prepared.plan),
 	}
+}
+
+// signInPlanOf is plan when it can carry a sign-in.
+func signInPlanOf(plan LaunchPlan) *LaunchPlan {
+	if !planTakesOAuth(plan) {
+		return nil
+	}
+	return &plan
 }
 
 func connectAndList(ctx context.Context, connect func(context.Context) (toolSession, error)) (toolSession, []ToolDefinition, error) {
@@ -130,6 +144,12 @@ func (g *generation) admitRequest(method string) (platform.RequestScope, error) 
 	return g.host.admitRequest(g, method)
 }
 
+// refusedAuthorization is called when the server answers a request with 401, with its WWW-Authenticate values. It never
+// starts a sign-in: only the user does, from MCP Servers.
+func (g *generation) refusedAuthorization(challenges []string) {
+	g.host.recordUnauthorized(g, challengeOf(challenges))
+}
+
 // sessionEnded is called once the session's connection is gone, before anyone waiting on it learns so.
 func (g *generation) sessionEnded() {
 	g.host.recordSessionEnd(g)
@@ -159,7 +179,12 @@ func (g *generation) call(ctx context.Context, name string, arguments json.RawMe
 	if err != nil {
 		return ToolResult{}, err
 	}
+	refusalsBefore := g.host.unauthorizedCount(g)
 	result, err := session.callTool(callCtx, name, arguments)
+	if err != nil && g.host.unauthorizedCount(g) > refusalsBefore {
+		g.host.unregisterCall(g, id)
+		return ToolResult{}, ErrNeedsSignIn
+	}
 	if g.host.unregisterCall(g, id) {
 		return ToolResult{}, ErrRetired
 	}

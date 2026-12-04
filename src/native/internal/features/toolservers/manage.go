@@ -176,10 +176,11 @@ func (h *Host) removeServer(ctx context.Context, serverID string, expected json.
 		return err
 	}
 	h.Retire(serverID)
-	for _, reference := range references {
+	for _, reference := range append(references, oauthSessionReference, oauthClientReference) {
 		_ = h.deps.Keychain.Delete(KeychainService, keychainAccount(serverID, reference))
 	}
 	h.deps.Ledger.ForgetServer(serverID)
+	h.cancelSignIn(serverID)
 	h.mu.Lock()
 	delete(h.known, serverID)
 	delete(h.failures, serverID)

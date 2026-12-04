@@ -35,14 +35,19 @@ type ToolServerBinding struct {
 	Target  ToolServerTarget
 	Headers map[string]string
 	Admit   func(method string) (RequestScope, error)
+	// Unauthorized, when set, hears every 401 the server answers, with its WWW-Authenticate values, before the caller
+	// reads the response.
+	Unauthorized func(challenges []string)
 }
 
-// RequestScope is what may end one admitted request. A closed Abort cancels it, even mid-body; a closed UntilHeaders
-// cancels it only while it waits for the response headers, such as a startup that was cancelled. Nil channels never
-// close.
+// RequestScope is what may end one admitted request and what it lends besides the binding's headers. A closed Abort
+// cancels it, even mid-body; a closed UntilHeaders cancels it only while it waits for the response headers, such as a
+// startup that was cancelled. Nil channels never close. Headers are lent to this one request only, after the target
+// check, such as an access token that refreshes while the binding lives.
 type RequestScope struct {
 	Abort        <-chan struct{}
 	UntilHeaders <-chan struct{}
+	Headers      map[string]string
 }
 
 // ToolServerHTTP is the intent "talk to one approved tool server over HTTP". It is separate from HTTP (the backend)
@@ -97,6 +102,9 @@ func (t boundToolServerTransport) RoundTrip(req *http.Request) (*http.Response, 
 	for name, value := range t.binding.Headers {
 		lent.Header.Set(name, value)
 	}
+	for name, value := range scope.Headers {
+		lent.Header.Set(name, value)
+	}
 	headersArrived := make(chan struct{})
 	go endRequestWithScope(ctx, cancel, scope, headersArrived)
 	resp, err := t.base.RoundTrip(lent)
@@ -104,6 +112,9 @@ func (t boundToolServerTransport) RoundTrip(req *http.Request) (*http.Response, 
 	if err != nil {
 		cancel()
 		return nil, err
+	}
+	if resp.StatusCode == http.StatusUnauthorized && t.binding.Unauthorized != nil {
+		t.binding.Unauthorized(resp.Header.Values("WWW-Authenticate"))
 	}
 	if !isSuccessful(resp) {
 		defer cancel()
