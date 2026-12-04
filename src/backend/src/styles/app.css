@@ -397,6 +397,47 @@ main:has(.landing-shell) { --main-padding-top: 0px; display: flex; flex-directio
   line-height: 1.4;
   letter-spacing: 0.02em;
 }
+.linux-install { display: flex; flex-direction: column; align-items: center; gap: 8px; max-width: 100%; }
+.linux-install[hidden] { display: none; }
+.linux-install__label { color: var(--muted); font-size: 12px; }
+.linux-install__box {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  max-width: 100%;
+  padding: 6px 6px 6px 14px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--surface);
+  font-family: var(--mono);
+  font-size: 12px;
+  text-align: left;
+}
+.linux-install__prompt { color: var(--muted); user-select: none; }
+.linux-install__command {
+  min-width: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--text);
+  font: inherit;
+  overflow-wrap: anywhere;
+}
+.linux-install__copy {
+  display: inline-flex;
+  flex: none;
+  padding: 7px;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--muted);
+  cursor: pointer;
+}
+.linux-install__copy:hover { color: var(--text); background: rgba(255, 255, 255, 0.08); }
+.linux-install__copy .linux-install__done-icon,
+.linux-install__copy[data-copied] .linux-install__copy-icon { display: none; }
+.linux-install__copy[data-copied] .linux-install__done-icon { display: block; }
+.linux-install__status { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 .landing-wordmark { mix-blend-mode: screen; display: block; width: min(360px, 100%); height: auto; margin-inline: auto; }
 .landing-hero__title { line-height: 1.1; }
 .landing-hero__lede { color: #a8a29e; }
