@@ -51,6 +51,7 @@ func SerializableTypes() []reflect.Type {
 		reflect.TypeFor[ChatSpec](),
 		reflect.TypeFor[ChatMessage](),
 		reflect.TypeFor[ChatImage](),
+		reflect.TypeFor[ChatFile](),
 		reflect.TypeFor[ChatTool](),
 		reflect.TypeFor[ItemSection](),
 		reflect.TypeFor[DetailPane](),

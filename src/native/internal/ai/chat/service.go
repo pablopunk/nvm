@@ -239,20 +239,20 @@ func (s *Service) Send(id, text string) error {
 // SendWithImages is Send with pictures the message carries. A message may be pictures alone. The turn it starts is
 // background work: see SendTypedByUser.
 func (s *Service) SendWithImages(id, text string, images []Image) error {
-	return s.send(id, text, images, false)
+	return s.send(id, text, Attachments{Images: images}, false)
 }
 
-func (s *Service) send(id, text string, images []Image, typedByUser bool) error {
+func (s *Service) send(id, text string, attached Attachments, typedByUser bool) error {
 	text = strings.TrimSpace(text)
 	switch {
-	case text == "" && len(images) == 0:
+	case text == "" && attached.Empty():
 		return ErrEmpty
 	case s.Busy(id):
 		return ErrBusy
 	}
 	err := s.mutate(id, func(c *Chat) {
 		message := s.message(AuthorUser, text, StatusComplete)
-		message.Images = images
+		message.Images, message.Files = attached.Images, attached.Files
 		message.TypedByUser = typedByUser
 		c.Messages = append(c.Messages, message)
 		if c.Title == "" {

@@ -193,9 +193,9 @@ func builderLearningEvents(source []chat.Message) ([]learning.Message, []string)
 	attached := false
 	for _, msg := range source {
 		if msg.Author == chat.AuthorUser {
-			attached = len(msg.Images) > 0
+			attached = len(msg.Images) > 0 || len(msg.Files) > 0
 		}
-		if (msg.Author == chat.AuthorUser || msg.Author == chat.AuthorAssistant) && !attached && len(msg.Images) == 0 && len(msg.Text) <= 1000 {
+		if (msg.Author == chat.AuthorUser || msg.Author == chat.AuthorAssistant) && !attached && len(msg.Text) <= 1000 {
 			messages = append(messages, learning.Message{Role: string(msg.Author), Text: msg.Text})
 			if len(messages) > 20 {
 				messages = messages[1:]
