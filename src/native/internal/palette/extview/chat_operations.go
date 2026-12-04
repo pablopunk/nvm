@@ -1,6 +1,7 @@
 package extview
 
 import (
+	"github.com/pablopunk/nvm/native/internal/ai/chat"
 	"github.com/pablopunk/nvm/native/internal/ext/api"
 	"github.com/pablopunk/nvm/native/internal/ext/builtins/aichats"
 	"github.com/pablopunk/nvm/native/internal/search"
@@ -25,11 +26,12 @@ func (s *Session) chatOperation(action api.Action, title string, byUser bool) se
 	case api.ChatNew:
 		return s.startChat(title, kindConversation, payload.Prompt, "", payload.Replace, payload.TypedByUser)
 	case api.ChatContinue:
-		if payload.Message == "" && len(payload.Images) == 0 {
+		if payload.Message == "" && len(payload.Images) == 0 && len(payload.Files) == 0 {
 			return search.Action{Title: title, Dismiss: search.DismissNever, Run: func(search.Host) {}}
 		}
 		return s.chatStep(title, payload.ChatID, func() error {
-			err := s.deps.Chats.Send(payload.ChatID, payload.Message, chatImages(payload.Images), payload.TypedByUser)
+			attached := chat.Attachments{Images: chatImages(payload.Images), Files: chat.FilesFromAPI(payload.Files)}
+			err := s.deps.Chats.Send(payload.ChatID, payload.Message, attached, payload.TypedByUser)
 			s.settleSend(err != nil)
 			return err
 		})

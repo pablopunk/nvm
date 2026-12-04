@@ -25,7 +25,7 @@ func extensionChatFixture(t *testing.T) (ExtensionChatSpec, *palette.View) {
 		Placeholder: "Message AI",
 		Tier:        chat.TierSmart,
 		Attach:      true,
-		PickImages:  func(func([]chat.Image)) {},
+		PickFiles:   func(bool, func(chat.Attachments)) {},
 		Messages: []chat.Message{
 			user("What changed in the palette this week?"),
 			{Author: chat.AuthorAssistant, Reasoning: "Checking the release notes.", Text: "Search ranks apps first, and Escape stops a reply.", At: goldenNow, Status: chat.StatusComplete},
@@ -36,13 +36,14 @@ func extensionChatFixture(t *testing.T) (ExtensionChatSpec, *palette.View) {
 	return spec, side
 }
 
-// TestExtensionChatGoldens renders the extension chat view with a picture on the composer and the side page open.
+// TestExtensionChatGoldens renders the extension chat view with a picture and a file on the composer and the side page open.
 func TestExtensionChatGoldens(t *testing.T) {
 	r := newRig(t, nil)
 	spec, _ := extensionChatFixture(t)
 	x := NewExtensionChat(func(c *ui.Context, src string, _ bool) { ui.Text(c, src).FontSize(13) }, func() time.Time { return goldenNow })
 	x.SetSpec(spec)
-	x.images = []chat.Image{testPicture(t, "shot.png", 64, 48, 200)}
+	x.attached.Images = []chat.Image{testPicture(t, "shot.png", 64, 48, 200)}
+	x.attached.Files = []chat.File{chat.NewFile("/home/u/report.pdf")}
 	r.open(x.View())
 	golden.AssertMatrix(t, "extension-chat", r.palette.View, pageGoldens)
 }
@@ -75,15 +76,17 @@ func TestExtensionChatSendCarriesTextAndPictures(t *testing.T) {
 	var gotText string
 	var gotImages []chat.Image
 	spec, _ := extensionChatFixture(t)
-	spec.Send = func(_ search.Host, text string, images []chat.Image, _ func()) { gotText, gotImages = text, images }
+	spec.Send = func(_ search.Host, text string, attached chat.Attachments, _ func()) {
+		gotText, gotImages = text, attached.Images
+	}
 	x := NewExtensionChat(nil, func() time.Time { return goldenNow })
 	x.SetSpec(spec)
-	x.images = []chat.Image{testPicture(t, "shot.png", 8, 8, 10)}
+	x.attached.Images = []chat.Image{testPicture(t, "shot.png", 8, 8, 10)}
 	x.draft = "  describe it  "
 	if !x.send(x.draft) || gotText != "describe it" || len(gotImages) != 1 {
 		t.Fatalf("send gave text %q and %d pictures", gotText, len(gotImages))
 	}
-	if len(x.images) != 0 || x.draft != "" {
+	if len(x.attached.Images) != 0 || x.draft != "" {
 		t.Fatalf("composer kept its text or pictures after send")
 	}
 }

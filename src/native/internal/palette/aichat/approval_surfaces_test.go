@@ -72,7 +72,7 @@ func TestTheAllowShortcutDoesNothingWithADraft(t *testing.T) {
 	for name, fill := range map[string]func(*ExtensionChat, *ui.Tester){
 		"typed": func(_ *ExtensionChat, tester *ui.Tester) { tester.Type("not yet") },
 		"attached": func(x *ExtensionChat, _ *ui.Tester) {
-			x.images = []chat.Image{{Name: "a.png", MimeType: "image/png", Data: "AA=="}}
+			x.attached.Images = []chat.Image{{Name: "a.png", MimeType: "image/png", Data: "AA=="}}
 		},
 	} {
 		t.Run(name, func(t *testing.T) {

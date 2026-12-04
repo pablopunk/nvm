@@ -43,7 +43,7 @@ func TestChatFooterStopCancelsTheReply(t *testing.T) {
 
 func TestChatInputClearsFloatingFooterAfterResize(t *testing.T) {
 	x := NewExtensionChat(func(c *ui.Context, text string, _ bool) { ui.Text(c, text) }, func() time.Time { return goldenNow })
-	x.SetSpec(ExtensionChatSpec{Title: "Chat", Attach: true, PickImages: func(func([]chat.Image)) {}})
+	x.SetSpec(ExtensionChatSpec{Title: "Chat", Attach: true, PickFiles: func(bool, func(chat.Attachments)) {}})
 	x.draft = "a message, so the footer offers Send"
 	r := newRig(t, nil)
 	r.open(x.View())
@@ -51,7 +51,7 @@ func TestChatInputClearsFloatingFooterAfterResize(t *testing.T) {
 	for _, height := range []int{goldenHeight, 250} {
 		tester.SetSize(goldenWidth, height)
 		tester.Frame()
-		input, ok := tester.Find("Attach images")
+		input, ok := tester.Find("Attach files")
 		footer, footerOK := tester.Find("Send")
 		if !ok || !footerOK || input.Y+input.H > footer.Y {
 			t.Fatalf("composer control overlaps footer at height %d: input=%v found=%t footer=%v found=%t", height, input, ok, footer, footerOK)

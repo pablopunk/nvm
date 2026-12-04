@@ -17,7 +17,7 @@ func answeringGapSpec(sent *[]string, stopped *bool) ExtensionChatSpec {
 			{Author: chat.AuthorAssistant, Status: chat.StatusComplete},
 		},
 		Answering: true,
-		Send:      func(_ search.Host, text string, _ []chat.Image, _ func()) { *sent = append(*sent, text) },
+		Send:      func(_ search.Host, text string, _ chat.Attachments, _ func()) { *sent = append(*sent, text) },
 		Stop:      func(search.Host) { *stopped = true },
 	}
 }
@@ -74,11 +74,11 @@ func TestADraftTypedWhileTheCallPreparesStaysWhenTheQuestionAppears(t *testing.T
 // A message the owner could not send comes back to the composer with its pictures.
 func TestAMessageTheOwnerCouldNotSendComesBack(t *testing.T) {
 	x := NewExtensionChat(nil, func() time.Time { return goldenNow })
-	x.SetSpec(ExtensionChatSpec{Send: func(_ search.Host, _ string, _ []chat.Image, failed func()) { failed() }})
+	x.SetSpec(ExtensionChatSpec{Send: func(_ search.Host, _ string, _ chat.Attachments, failed func()) { failed() }})
 	picture := chat.Image{Name: "shot.png", MimeType: "image/png", Data: "AA=="}
-	x.draft, x.images = "describe it", []chat.Image{picture}
+	x.draft, x.attached.Images = "describe it", []chat.Image{picture}
 	x.send(x.draft)
-	if x.draft != "describe it" || len(x.images) != 1 {
-		t.Fatalf("draft %q, %d pictures after a failed send; want both kept", x.draft, len(x.images))
+	if x.draft != "describe it" || len(x.attached.Images) != 1 {
+		t.Fatalf("draft %q, %d pictures after a failed send; want both kept", x.draft, len(x.attached.Images))
 	}
 }

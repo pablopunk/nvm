@@ -60,6 +60,7 @@ func snapshotChatMessages(messages []api.ChatMessage) []api.ChatMessage {
 	snapshot := slices.Clone(messages)
 	for i, message := range snapshot {
 		snapshot[i].Images = slices.Clone(message.Images)
+		snapshot[i].Files = slices.Clone(message.Files)
 		if message.Tool != nil {
 			tool := *message.Tool
 			snapshot[i].Tool = &tool

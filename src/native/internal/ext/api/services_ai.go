@@ -157,7 +157,7 @@ type AI interface {
 	Chats() AIChats
 }
 
-// ChatAction is the payload of an ActionChat. ChatID names the chat; Message and Images are what a Continue sends; Prompt
+// ChatAction is the payload of an ActionChat. ChatID names the chat; Message, Images and Files are what a Continue sends; Prompt
 // is the first message of a New chat; Tier is the tier a Tier change selects; Index is the position in the chat's messages of
 // the answer a Retry runs again, which needs a request before it, so it is at least 1.
 type ChatAction struct {
@@ -165,6 +165,7 @@ type ChatAction struct {
 	CallID  string      `json:"callId,omitempty"` // the call an Allow or Refuse answers
 	Message string      `json:"message,omitempty"`
 	Images  []ChatImage `json:"images,omitempty"`
+	Files   []ChatFile  `json:"files,omitempty"`
 	Prompt  string      `json:"prompt,omitempty"`
 	Tier    ModelTier   `json:"tier,omitempty"`
 	Index   int         `json:"index,omitempty"`

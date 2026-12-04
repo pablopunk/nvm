@@ -170,12 +170,14 @@ type WebviewSpec struct {
 type ChatMessage struct {
 	Role string `json:"role"`
 	// Title names a system row, such as a refusal's notice; empty shows it as Note.
-	Title     string      `json:"title,omitempty"`
-	Content   string      `json:"content"`
-	Thinking  string      `json:"thinking,omitempty"`
-	Images    []ChatImage `json:"images,omitempty"`
-	Tool      *ChatTool   `json:"tool,omitempty"`
-	Streaming bool        `json:"streaming,omitempty"`
+	Title    string      `json:"title,omitempty"`
+	Content  string      `json:"content"`
+	Thinking string      `json:"thinking,omitempty"`
+	Images   []ChatImage `json:"images,omitempty"`
+	// Files are files attached to a user turn by path.
+	Files     []ChatFile `json:"files,omitempty"`
+	Tool      *ChatTool  `json:"tool,omitempty"`
+	Streaming bool       `json:"streaming,omitempty"`
 	// Private marks a turn a private chat turn produced after it read private data. The host's open chat shows it whole
 	// until the chat's next turn; every other reader, a copy and an export take PrivateChatContentStub in its place.
 	Private bool `json:"private,omitempty"`
@@ -192,6 +194,13 @@ const PrivateChatContentStub = "[private turn: content hidden]"
 type ChatImage struct {
 	Title   string `json:"title,omitempty"`
 	DataURL string `json:"dataUrl"`
+}
+
+// ChatFile is a file a chat turn attached by its absolute path. The host's chat hands the path to the model, which reads
+// the file itself, so a file of any kind may be attached.
+type ChatFile struct {
+	Title string `json:"title,omitempty"`
+	Path  string `json:"path"`
 }
 
 // ChatTool is transient activity: running or waiting tools share one live status slot; done and failed tools stay
@@ -232,8 +241,12 @@ type ChatSpec struct {
 	OnTier      *ActionRef    `json:"onTier,omitempty"`
 	Submit      *ActionRef    `json:"submit,omitempty"`
 	Stop        *ActionRef    `json:"stop,omitempty"`
-	// Attach shows the composer's picture control. A submit then carries the pictures in Invocation.Images.
+	// Attach lets the composer attach pictures, by its attach control or by pasting one. A submit then carries the
+	// pictures in Invocation.Images.
 	Attach bool `json:"attach,omitempty"`
+	// AttachFiles lets the composer's attach control attach files of any kind; a submit carries them by path in
+	// Invocation.Files. With Attach too, a picture chosen there is attached as a picture.
+	AttachFiles bool `json:"attachFiles,omitempty"`
 	// Draft fills the composer once, when the view first shows; the user still sends it.
 	Draft string `json:"draft,omitempty"`
 

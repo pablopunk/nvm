@@ -90,6 +90,8 @@ type Message struct {
 	Calls  []backend.ToolCall `json:"calls,omitempty"`
 	Tool   *ToolRun           `json:"tool,omitempty"`
 	Images []Image            `json:"images,omitempty"`
+	// Files are files a user message attached by path; the model reads them with its file tools.
+	Files []File `json:"files,omitempty"`
 	// Reasoning is the model's reasoning for this reply, kept up to MaxReasoningBytes. The palette shows it collapsed.
 	Reasoning string `json:"reasoning,omitempty"`
 	// Private marks a message a private turn added or changed after it read private data. The open chat shows it whole
