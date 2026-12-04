@@ -17,9 +17,9 @@ const (
 var errMCPNoApprovalRow = errors.New("this MCP call cannot be asked about here")
 
 // ToolServerAsker answers the MCP servers host's questions in the chat's approval row: each question is a step nested
-// under the call_mcp_tool call whose Invoke asked it, so the chat shows one kind of question. It offers "Allow once"
-// only; a turn that read private data gets the one-shot disclosure question. Outside a chat turn nothing can answer,
-// and the call is refused.
+// under the call_mcp_tool call whose Invoke asked it, so the chat shows one kind of question. Besides Allow it offers the
+// lasting answers the host's decision allows ("Allow for This Chat", "Always Allow"); a disclosure question offers
+// none. Outside a chat turn nothing can answer, and the call is refused.
 type ToolServerAsker struct{}
 
 // Ask shows the question and waits for the user.
@@ -29,17 +29,46 @@ func (ToolServerAsker) Ask(ctx context.Context, question toolservers.Question) (
 		return toolservers.Answer{}, errMCPNoApprovalRow
 	}
 	step := steps.Begin(mcpQuestionLabel, mcpQuestionDetail(question))
-	allowed, err := step.Ask(ctx)
+	answer, err := askWithScopes(ctx, step, answerScopesOf(question.Decision))
 	switch {
 	case err != nil:
 		step.End(agent.CallCancelled, "Stopped before it ran", "The question ended before the user answered.")
 		return toolservers.Answer{}, err
-	case !allowed:
+	case !answer.Allowed:
 		step.End(agent.CallRefused, "Refused by you", "The user did not allow this MCP tool call.")
 		return toolservers.Answer{}, nil
 	}
-	step.End(agent.CallRan, "Allowed once", "The user allowed this MCP tool call once.")
-	return toolservers.Answer{Allowed: true}, nil
+	outcome := allowedOutcomes[answer.Scope]
+	step.End(agent.CallRan, outcome, "The user allowed this MCP tool call: "+outcome+".")
+	return toolservers.Answer{Allowed: true, Scope: grantScopes[answer.Scope]}, nil
+}
+
+// allowedOutcomes are the transcript lines of each answer that allows.
+var allowedOutcomes = map[agent.AnswerScope]string{"": "Allowed once", agent.AnswerForChat: "Allowed for this chat", agent.AnswerAlways: "Always allowed"}
+
+// grantScopes are the host grants each lasting answer stores.
+var grantScopes = map[agent.AnswerScope]toolservers.GrantScope{agent.AnswerForChat: toolservers.GrantForChat, agent.AnswerAlways: toolservers.GrantAlways}
+
+// answerScopesOf are the lasting answers the host's decision lets the question offer.
+func answerScopesOf(decision toolservers.Decision) []agent.AnswerScope {
+	var scopes []agent.AnswerScope
+	for _, scope := range decision.Scopes {
+		for answer, grant := range grantScopes {
+			if grant == scope {
+				scopes = append(scopes, answer)
+			}
+		}
+	}
+	return scopes
+}
+
+// askWithScopes asks with the lasting answers when the step can offer them, and allows once otherwise.
+func askWithScopes(ctx context.Context, step agent.SubCall, scopes []agent.AnswerScope) (agent.Answer, error) {
+	if scoped, ok := step.(agent.ScopedSubCall); ok && len(scopes) > 0 {
+		return scoped.AskScoped(ctx, scopes)
+	}
+	allowed, err := step.Ask(ctx)
+	return agent.Answer{Allowed: allowed}, err
 }
 
 // mcpQuestionDetail is the question, from host data: the server's id and the tool's name as the host listed and

@@ -49,6 +49,8 @@ type CallInfo struct {
 	Input    string
 	// PrivateInput marks Input as live-only from the call's first write on (see Prepared.PrivateInput).
 	PrivateInput bool
+	// Scopes are the lasting answers the question of EventApproval offers besides allowing once.
+	Scopes []AnswerScope
 }
 
 // Event is one item of a turn's stream. Only the fields of its Kind are set.

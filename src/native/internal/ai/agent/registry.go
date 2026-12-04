@@ -21,6 +21,9 @@ type Result struct {
 	// Private marks a result that holds private data the call read, such as a program's read of the clipboard history.
 	// It is ReadsPrivateData for one call.
 	Private bool
+	// PrivateSources name where the private data of this result came from, such as one MCP server (see
+	// PrivateData.ReadOnlyFrom). Empty records a read with no named source.
+	PrivateSources []string
 }
 
 // Tool is one capability the model may call. Its name is what the model sees, so it names an intent, not a mechanism.

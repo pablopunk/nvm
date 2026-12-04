@@ -126,6 +126,25 @@ func TestAnAlwaysGrantRunsLaterChatCallsUnaskedButNeverAPrivateTurns(t *testing.
 	}
 }
 
+// TestArgumentsThatBreakTheSchemaAreRefusedBeforeTheQuestion: the host checks the arguments against the tool's input
+// schema first, so the user is never asked about a call the server would refuse.
+func TestArgumentsThatBreakTheSchemaAreRefusedBeforeTheQuestion(t *testing.T) {
+	h := newHostHarness(t, echoConfig)
+	h.readyEcho()
+	asker := &allowAll{}
+	h.host.deps.Asker = asker
+	chat := Caller{Kind: CallerChat, ChatID: "c1", UserPresent: true}
+	if _, err := h.host.Invoke(context.Background(), chat, ToolRef{ServerID: "echo", Tool: "echo"}, []byte(`[1]`)); !errors.Is(err, ErrInvalidArguments) {
+		t.Fatalf("Invoke = %v, want ErrInvalidArguments", err)
+	}
+	if asker.asked() != 0 || h.echo.calls.Load() != 0 {
+		t.Fatal("a call with invalid arguments was asked or ran")
+	}
+	if _, err := h.host.Invoke(context.Background(), chat, ToolRef{ServerID: "echo", Tool: "echo"}, []byte(`{"n":1}`)); err != nil {
+		t.Fatalf("Invoke with valid arguments = %v", err)
+	}
+}
+
 func definitionNamed(tools []ToolDefinition, name string) ToolDefinition {
 	for _, tool := range tools {
 		if tool.Name == name {

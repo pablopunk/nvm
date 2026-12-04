@@ -37,11 +37,16 @@ func (c *approvalChats) PendingApproval(string) (chat.Approval, bool) { return c
 func (c *approvalChats) Answering(string) bool { return c.answering }
 
 func (c *approvalChats) Approve(approval chat.Approval) error {
-	if !c.waiting || approval != c.pending {
+	if !c.waiting || !sameApproval(approval, c.pending) {
 		return chat.ErrNothingToDecide
 	}
 	c.approved = append(c.approved, approval)
 	return nil
+}
+
+// sameApproval reports whether two approvals name one question with one answer.
+func sameApproval(a, b chat.Approval) bool {
+	return a.ChatID == b.ChatID && a.Turn == b.Turn && a.CallID == b.CallID && a.Token == b.Token && a.Scope == b.Scope
 }
 
 // waitingChatView is the built-in's transcript of chat c1 with call d1 waiting for the user.
@@ -76,7 +81,7 @@ func TestTheChatPageAllowsTheCallItShows(t *testing.T) {
 	s := builtInChatSession(chats)
 	spec := s.chatSpec()
 	spec.Allow(&fakeHost{}, "q1")
-	if len(chats.approved) != 1 || chats.approved[0] != chats.pending {
+	if len(chats.approved) != 1 || !sameApproval(chats.approved[0], chats.pending) {
 		t.Fatalf("approved %+v; want the shown call", chats.approved)
 	}
 }

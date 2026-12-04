@@ -93,9 +93,11 @@ func (m mcpTools) runFind(ctx context.Context, args json.RawMessage) (agent.Resu
 	if err != nil {
 		return agent.Result{}, err
 	}
+	sources := reply.sources()
 	return agent.Result{
 		Text:    mcpFindGuide + agent.UntrustedContent(mcpFoundHeading, string(encoded)),
 		Outcome: fmt.Sprintf("Found %d tools", len(reply.Tools)),
+		Private: len(sources) > 0, PrivateSources: sources,
 	}, nil
 }
 
@@ -216,4 +218,23 @@ func foundToolOf(tool mcpCatalogTool) mcpFoundTool {
 	}
 	entry.ID = tool.id
 	return entry
+}
+
+// sources are the servers whose text or status the reply holds, in the order they appear.
+func (r mcpFindReply) sources() []string {
+	seen := map[string]bool{}
+	var sources []string
+	add := func(serverID string) {
+		if !seen[serverID] {
+			seen[serverID] = true
+			sources = append(sources, serverID)
+		}
+	}
+	for _, note := range r.Servers {
+		add(note.Server)
+	}
+	for _, tool := range r.Tools {
+		add(tool.Server)
+	}
+	return sources
 }

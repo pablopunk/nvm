@@ -67,7 +67,10 @@ func (s *callScope) Begin(label, detail string) SubCall {
 type sealedStep struct{}
 
 func (sealedStep) Ask(context.Context) (bool, error) { return false, context.Canceled }
-func (sealedStep) End(CallStatus, string, string)    {}
+func (sealedStep) AskScoped(context.Context, []AnswerScope) (Answer, error) {
+	return Answer{}, context.Canceled
+}
+func (sealedStep) End(CallStatus, string, string) {}
 
 type subCall struct {
 	run     *turnRun
@@ -77,13 +80,20 @@ type subCall struct {
 }
 
 func (c *subCall) Ask(ctx context.Context) (bool, error) {
+	answer, err := c.AskScoped(ctx, nil)
+	return answer.Allowed, err
+}
+
+func (c *subCall) AskScoped(ctx context.Context, scopes []AnswerScope) (Answer, error) {
 	asked := c.run.setup.Clock.Now()
-	allowed, cancelled := c.run.await(ctx, c.info.ID, c.info)
+	info := c.info
+	info.Scopes = append([]AnswerScope(nil), scopes...)
+	answer, cancelled := c.run.await(ctx, c.info.ID, info)
 	c.run.waited.Add(int64(c.run.setup.Clock.Now().Sub(asked)))
 	if cancelled {
-		return false, context.Cause(ctx)
+		return Answer{}, context.Cause(ctx)
 	}
-	return allowed, nil
+	return answer, nil
 }
 
 func (c *subCall) End(status CallStatus, outcome, result string) {

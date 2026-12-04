@@ -33,6 +33,8 @@ type ExtensionChatSpec struct {
 	// Send hands a message to the owner, which calls failed when the message could not be sent.
 	Send  func(h search.Host, text string, images []chat.Image, failed func())
 	Allow func(h search.Host, token string)
+	// AllowLasting allows the question of token with a lasting answer its row offers, such as "always".
+	AllowLasting func(h search.Host, token, scope string)
 	// KeyboardAllow offers Allow on its own shortcut too. Without it Allow is a click, and its button shows no key.
 	KeyboardAllow bool
 	QuestionWaits func(token string) bool

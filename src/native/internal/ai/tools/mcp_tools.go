@@ -19,8 +19,9 @@ type ToolServerHost interface {
 }
 
 // mcpTools are the three fixed chat tools over the user's MCP servers. Their names and schemas never change; the
-// servers' tools are reached through a per-turn catalog of ids. Every reply holds server text, which is private data
-// and untrusted: it reaches the model in this turn only, inside an untrusted block.
+// servers' tools are reached through a per-turn catalog of ids. Every reply that holds server text is untrusted and
+// private data of the servers it came from (agent.Result.PrivateSources): it reaches the model in this turn only, and
+// it makes a later call to any other server a one-shot disclosure question. A server's own text is no secret to it.
 type mcpTools struct {
 	host  ToolServerHost
 	turns *mcpTurnCatalogs
@@ -44,22 +45,20 @@ func (m mcpTools) find() agent.Tool {
 			`"query":{"type":"string","maxLength":200},"server":{"type":"string","maxLength":64}},` +
 			`"required":["query"],"additionalProperties":false}`),
 		// Starting a server is bounded per server; the search as a whole waits for each of them.
-		Timeout:          -1,
-		ReadsPrivateData: true,
-		Summarize:        summarizeMCPQuery,
-		Run:              m.runFind,
+		Timeout:   -1,
+		Summarize: summarizeMCPQuery,
+		Run:       m.runFind,
 	}
 }
 
 func (m mcpTools) schema() agent.Tool {
 	return agent.Tool{
-		Name:             "get_mcp_tool_schema",
-		Description:      "Read the JSON Schema of the arguments of one MCP tool, by the id find_mcp_tools gave in this turn.",
-		Label:            "Reading an MCP tool's arguments",
-		Schema:           json.RawMessage(schemaRequiredString("id", 1, 300)),
-		ReadsPrivateData: true,
-		Summarize:        summarizeMCPID,
-		Run:              m.runSchema,
+		Name:        "get_mcp_tool_schema",
+		Description: "Read the JSON Schema of the arguments of one MCP tool, by the id find_mcp_tools gave in this turn.",
+		Label:       "Reading an MCP tool's arguments",
+		Schema:      json.RawMessage(schemaRequiredString("id", 1, 300)),
+		Summarize:   summarizeMCPID,
+		Run:         m.runSchema,
 	}
 }
 
@@ -73,10 +72,9 @@ func (m mcpTools) call() agent.Tool {
 			`"id":{"type":"string","minLength":1,"maxLength":300},"arguments":{"type":"object"}},` +
 			`"required":["id"],"additionalProperties":false}`),
 		// The host asks the user inside the call, which must not count, and bounds the call's own active time.
-		Timeout:          -1,
-		ReadsPrivateData: true,
-		Summarize:        summarizeMCPCall,
-		Run:              m.runCall,
+		Timeout:   -1,
+		Summarize: summarizeMCPCall,
+		Run:       m.runCall,
 	}
 }
 
@@ -132,7 +130,10 @@ func (m mcpTools) runSchema(ctx context.Context, args json.RawMessage) (agent.Re
 	if reason := mcpToolUnavailableReason(tool.definition); reason != "" {
 		return agent.Result{Text: "This tool cannot be used: " + reason, Outcome: "Unavailable", Failed: true}, nil
 	}
-	return agent.Result{Text: agent.UntrustedContent(mcpSchemaHeading, string(inputSchemaOf(tool.definition))), Outcome: "Read the arguments"}, nil
+	return agent.Result{
+		Text: agent.UntrustedContent(mcpSchemaHeading, string(inputSchemaOf(tool.definition))), Outcome: "Read the arguments",
+		Private: true, PrivateSources: []string{tool.serverID},
+	}, nil
 }
 
 func (m mcpTools) runCall(ctx context.Context, args json.RawMessage) (agent.Result, error) {
@@ -155,20 +156,23 @@ func (m mcpTools) runCall(ctx context.Context, args json.RawMessage) (agent.Resu
 	if len(arguments) == 0 {
 		arguments = json.RawMessage(`{}`)
 	}
-	result, err := m.host.Invoke(ctx, chatCaller(ctx), toolRefOf(tool), arguments)
+	result, err := m.host.Invoke(ctx, chatCaller(ctx, tool.serverID), toolRefOf(tool), arguments)
 	if ctx.Err() != nil {
 		return agent.Result{}, ctx.Err()
 	}
 	if err != nil {
-		return mcpCallFailure(err), nil
+		return mcpCallFailure(err, tool.serverID), nil
 	}
-	return mcpCallResult(result), nil
+	return mcpCallResult(result, tool.serverID), nil
 }
 
-// chatCaller is the host-derived caller of a chat's MCP call: an interactive chat whose user is present, private when
-// the turn has read private data. The model's arguments never name it.
-func chatCaller(ctx context.Context) toolservers.Caller {
-	return toolservers.Caller{Kind: toolservers.CallerChat, UserPresent: true, PrivateData: agent.PrivateDataFrom(ctx).WasRead()}
+// chatCaller is the host-derived caller of a chat's MCP call to serverID: an interactive chat whose user is present,
+// private when the turn has read private data from anything but that server. The model's arguments never name it.
+func chatCaller(ctx context.Context, serverID string) toolservers.Caller {
+	return toolservers.Caller{
+		Kind: toolservers.CallerChat, ChatID: agent.ConversationFrom(ctx), UserPresent: true,
+		PrivateData: !agent.PrivateDataFrom(ctx).ReadOnlyFrom(serverID),
+	}
 }
 
 // toolRefOf names the tool and the definition the turn found, so the host refuses a call to one that changed since.

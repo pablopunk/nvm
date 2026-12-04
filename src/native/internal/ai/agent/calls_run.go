@@ -130,21 +130,21 @@ func (r *turnRun) decideAndRun(call backend.ToolCall, tool Tool, prepared Prepar
 }
 
 // await asks the user to allow a call and waits for the answer or the end of ctx, which is the turn's context or one
-// derived from it.
-func (r *turnRun) await(ctx context.Context, callID string, info CallInfo) (allowed, cancelled bool) {
-	answer := make(chan bool, 1)
+// derived from it. info.Scopes are the lasting answers the question offers.
+func (r *turnRun) await(ctx context.Context, callID string, info CallInfo) (answer Answer, cancelled bool) {
+	answers := make(chan Answer, 1)
 	r.turn.mu.Lock()
-	r.turn.waiting[callID] = answer
+	r.turn.waiting[callID] = pendingQuestion{answer: answers, scopes: info.Scopes}
 	r.turn.mu.Unlock()
 	r.emit(Event{Kind: EventApproval, Call: info})
 	select {
-	case allowed := <-answer:
-		return allowed, false
+	case answer := <-answers:
+		return answer, false
 	case <-ctx.Done():
 		r.turn.mu.Lock()
 		delete(r.turn.waiting, callID)
 		r.turn.mu.Unlock()
-		return false, true
+		return Answer{}, true
 	}
 }
 

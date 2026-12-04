@@ -105,6 +105,8 @@ func (s *Session) chatSpec() aichat.ExtensionChatSpec {
 	}
 	if s.allowsShownCalls() {
 		out.Allow = s.allowShownQuestion
+		out.AllowLasting = s.allowShownQuestionLasting
+		s.showOfferedScopes(out.Messages)
 		out.QuestionWaits = s.storeWaitsOnQuestion
 		out.KeyboardAllow = s.deps.KeyboardAllow
 	}

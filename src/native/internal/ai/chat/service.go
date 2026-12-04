@@ -343,7 +343,7 @@ func (s *Service) startTurn(id string, typedByUser bool) error {
 		return err
 	}
 	setup, builderTurn := s.setupFor(chat)
-	r := newRun(s.startAgent(turnContext(typedByUser), engine, history, setup), chat.Kind, chat.Tier, s.opts.Clock.Now())
+	r := newRun(s.startAgent(agent.WithConversation(turnContext(typedByUser), id), engine, history, setup), chat.Kind, chat.Tier, s.opts.Clock.Now())
 	r.engine = engine
 	r.builderTurn = builderTurn
 	s.turns++

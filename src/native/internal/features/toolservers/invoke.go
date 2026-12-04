@@ -79,6 +79,9 @@ func (h *Host) invokePrepared(ctx context.Context, caller Caller, ref ToolRef, a
 	if ref.Fingerprint != "" && scrubbedDefinition(tool, prepared.secrets).Fingerprint() != ref.Fingerprint {
 		return ToolResult{}, ErrToolChanged
 	}
+	if err := validateArguments(tool, arguments); err != nil {
+		return ToolResult{}, err
+	}
 	grant := grantContext{serverID: ref.ServerID, tool: tool, launchFingerprint: started.LaunchFingerprint, bindingsFingerprint: started.BindingsFingerprint}
 	decision := Decide(caller, hasGrant(h.deps.Ledger, grant, caller))
 	needsGrant := decision.Outcome == OutcomeRun

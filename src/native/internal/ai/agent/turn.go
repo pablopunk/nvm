@@ -54,14 +54,14 @@ type Turn struct {
 	cancel context.CancelCauseFunc
 
 	mu      sync.Mutex
-	waiting map[string]chan bool
+	waiting map[string]pendingQuestion
 }
 
 // Start begins a turn over history, the messages the model sees, ending with the user's message. It returns at once;
 // the loop runs on its own goroutine.
 func Start(parent context.Context, setup Setup, history []backend.Message) *Turn {
 	ctx, cancel := context.WithCancelCause(parent)
-	turn := &Turn{events: make(chan Event), cancel: cancel, waiting: map[string]chan bool{}}
+	turn := &Turn{events: make(chan Event), cancel: cancel, waiting: map[string]pendingQuestion{}}
 	run := &turnRun{turn: turn, ctx: ctx, setup: setup.withDefaults(), messages: append([]backend.Message(nil), history...)}
 	safego.Go("agent.turn", func(context.Context) { run.execute() })
 	return turn
@@ -79,14 +79,23 @@ func (t *Turn) Cancel() {
 
 // Decide answers the call of an EventApproval. It reports false when no approval waits for callID.
 func (t *Turn) Decide(callID string, allow bool) bool {
+	return t.DecideAnswer(callID, Answer{Allowed: allow})
+}
+
+// DecideAnswer answers the call of an EventApproval with a lasting scope when the question offered it. It reports false
+// when no approval waits for callID, or when the question did not offer the answer's scope.
+func (t *Turn) DecideAnswer(callID string, answer Answer) bool {
 	t.mu.Lock()
 	defer t.mu.Unlock()
 	waiting, ok := t.waiting[callID]
-	if !ok {
+	if !ok || (answer.Allowed && !waiting.offers(answer.Scope)) {
 		return false
 	}
+	if !answer.Allowed {
+		answer.Scope = ""
+	}
 	delete(t.waiting, callID)
-	waiting <- allow
+	waiting.answer <- answer
 	return true
 }
 

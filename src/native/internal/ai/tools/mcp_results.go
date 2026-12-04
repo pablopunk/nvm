@@ -42,25 +42,37 @@ func inputSchemaOf(tool toolservers.ToolDefinition) json.RawMessage {
 
 // mcpCallResult is what the model reads of a call's answer: its content as text inside an untrusted block, capped. A
 // call the server marked as an error fails with the server's text.
-func mcpCallResult(result toolservers.ToolResult) agent.Result {
+func mcpCallResult(result toolservers.ToolResult, serverID string) agent.Result {
 	body := capMCPResult(mcpContentText(result))
+	sources := []string{serverID}
 	if result.IsError {
-		return agent.Result{Text: agent.UntrustedContent(mcpErrorHeading, body), Outcome: "The tool reported an error", Failed: true}
+		return agent.Result{Text: agent.UntrustedContent(mcpErrorHeading, body), Outcome: "The tool reported an error", Failed: true, Private: true, PrivateSources: sources}
 	}
-	return agent.Result{Text: agent.UntrustedContent(mcpResultHeading, body), Outcome: "Done"}
+	return agent.Result{Text: agent.UntrustedContent(mcpResultHeading, body), Outcome: "Done", Private: true, PrivateSources: sources}
 }
 
-// mcpCallFailure is what the model reads of a call that did not return: the host's refusal, or the failure, whose text
-// may quote the server and so stays untrusted. The transcript's line is host text only.
-func mcpCallFailure(err error) agent.Result {
+// mcpCallFailure is what the model reads of a call that did not return: the host's refusal, arguments the schema
+// refused, or the failure, whose text may quote the server and so stays untrusted and private to it. The transcript's
+// line is host text only.
+func mcpCallFailure(err error, serverID string) agent.Result {
+	sources := []string{serverID}
 	switch {
 	case errors.Is(err, toolservers.ErrCallRefused):
 		return agent.Result{Text: "The MCP tool call did not run: " + err.Error(), Outcome: "Not allowed", Failed: true}
 	case errors.Is(err, toolservers.ErrToolChanged):
 		return agent.Result{Text: err.Error() + ". Find it again with find_mcp_tools.", Outcome: "Tool changed", Failed: true}
+	case errors.Is(err, toolservers.ErrInvalidArguments):
+		return agent.Result{
+			Text:    mcpInvalidArgumentsGuide + agent.UntrustedContent(mcpFailureHeading, capMCPResult(err.Error())),
+			Outcome: "Invalid arguments", Failed: true, Private: true, PrivateSources: sources,
+		}
 	}
-	return agent.Result{Text: agent.UntrustedContent(mcpFailureHeading, capMCPResult(err.Error())), Outcome: "Failed", Failed: true}
+	return agent.Result{Text: agent.UntrustedContent(mcpFailureHeading, capMCPResult(err.Error())), Outcome: "Failed", Failed: true, Private: true, PrivateSources: sources}
 }
+
+// mcpInvalidArgumentsGuide tells the model how to fix a call the schema refused; nothing ran and no one was asked.
+const mcpInvalidArgumentsGuide = "The arguments do not match the tool's input schema, so the call did not run. " +
+	"Read the schema with get_mcp_tool_schema, then call again with arguments that match it.\n"
 
 // mcpContentItem is the part of one MCP content block the chat reads.
 type mcpContentItem struct {

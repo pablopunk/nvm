@@ -74,6 +74,9 @@ func runMCP(t *testing.T, tools mcpTools, turn mcpTurn, name, args string) agent
 		if err != nil {
 			t.Fatalf("%s %s: %v", name, args, err)
 		}
+		if result.Private {
+			turn.private.MarkReadFrom(result.PrivateSources...)
+		}
 		return result
 	}
 	t.Fatalf("no MCP tool %q", name)
@@ -96,16 +99,19 @@ func findReplyOf(t *testing.T, result agent.Result) mcpFindReply {
 	return reply
 }
 
-// recordingSteps is the chat's nested-call port: it records each step and answers every question with allow.
+// recordingSteps is the chat's nested-call port: it records each step and answers every question with allow, and
+// with scope when the question offers it.
 type recordingSteps struct {
 	mu    sync.Mutex
 	allow bool
+	scope agent.AnswerScope
 	steps []*recordedStep
 }
 
 type recordedStep struct {
 	label, detail string
 	asked         bool
+	offered       []agent.AnswerScope
 	status        agent.CallStatus
 }
 
@@ -114,17 +120,28 @@ func (r *recordingSteps) Begin(label, detail string) agent.SubCall {
 	defer r.mu.Unlock()
 	step := &recordedStep{label: label, detail: detail}
 	r.steps = append(r.steps, step)
-	return &recordingStep{step: step, allow: r.allow}
+	return &recordingStep{step: step, allow: r.allow, scope: r.scope}
 }
 
 type recordingStep struct {
 	step  *recordedStep
 	allow bool
+	scope agent.AnswerScope
 }
 
 func (s *recordingStep) Ask(context.Context) (bool, error) {
 	s.step.asked = true
 	return s.allow, nil
+}
+
+func (s *recordingStep) AskScoped(_ context.Context, scopes []agent.AnswerScope) (agent.Answer, error) {
+	s.step.asked, s.step.offered = true, scopes
+	for _, offered := range scopes {
+		if offered == s.scope && s.allow {
+			return agent.Answer{Allowed: true, Scope: s.scope}, nil
+		}
+	}
+	return agent.Answer{Allowed: s.allow}, nil
 }
 
 func (s *recordingStep) End(status agent.CallStatus, _, _ string) {
