@@ -52,7 +52,7 @@ func TestThePreCheckRunsOnlyInsideTheSafeSubsetAndSpeaksInHostWords(t *testing.T
 	schema := json.RawMessage(`{"type":"object","properties":{"a":{"type":"string","enum":["SECRET-VALUE"]},"b":{"type":"number"}},"required":["a","b"]}`)
 	tool := ToolDefinition{InputSchema: schema}
 	cases := map[string]string{
-		`{"a":"SECRET-VALUE"}`:         "missing required property `b` at /",
+		`{"a":"SECRET-VALUE"}`:         "missing a required property at /",
 		`{"a":1,"b":1}`:                "expected string at /a",
 		`{"a":"other","b":1}`:          "the value at / is not allowed by the schema",
 		`{"a":"SECRET-VALUE","b":"x"}`: "expected number at /b",

@@ -36,6 +36,9 @@ type Host struct {
 	importMu sync.Mutex
 	// credentialMu orders writes of credential items: rotations and import promotions.
 	credentialMu sync.Mutex
+	// grantsMu makes every change of a server's grant list one read-modify-write: an add, a revoke and the pruning of a
+	// changed definition's grants never write back a list another of them changed meanwhile.
+	grantsMu     sync.Mutex
 	mu           sync.Mutex
 	shuttingDown bool
 	generations  map[string]*generation

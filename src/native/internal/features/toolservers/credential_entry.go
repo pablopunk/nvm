@@ -104,6 +104,8 @@ func (h *Host) Grants(serverID string) []Grant {
 
 // RevokeGrant removes one grant. It applies at once: the next dispatch checks the ledger.
 func (h *Host) RevokeGrant(serverID string, revoked Grant) bool {
+	h.grantsMu.Lock()
+	defer h.grantsMu.Unlock()
 	grants := h.deps.Ledger.Grants(serverID)
 	kept := grants[:0:0]
 	for _, grant := range grants {

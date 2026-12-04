@@ -3,6 +3,7 @@ package toolservers
 import (
 	"encoding/json"
 	"fmt"
+	"sort"
 	"strings"
 )
 
@@ -53,65 +54,81 @@ func insideSafeSubset(value any, inCombinator bool) bool {
 	return true
 }
 
+// maxMismatchRunes caps the text of a pre-check failure.
+const maxMismatchRunes = 160
+
 // describeMismatch names, in host words, the first place where instance does not match schema: the JSON path and the
-// kind of failure. It checks type, required and unexpected properties and descends through properties and items; a
-// mismatch it cannot place, such as one only a combinator or a bound sees, is reported at the path it reached.
+// kind of failure, found in one walk that stops at the first failure. Property names from the schema are never
+// copied; the path holds only keys the arguments themselves used. A mismatch the walk cannot place, such as one only a
+// combinator or a bound sees, is reported at the root.
 func describeMismatch(schema map[string]any, instance any, path string) string {
+	problem, found := firstMismatch(schema, instance, path)
+	if !found {
+		problem = "the value at / is not allowed by the schema"
+	}
+	if runes := []rune(problem); len(runes) > maxMismatchRunes {
+		problem = string(runes[:maxMismatchRunes]) + "…"
+	}
+	return problem
+}
+
+// firstMismatch walks schema and instance together through type, required, additionalProperties, properties and
+// items, and returns the first failure it meets.
+func firstMismatch(schema map[string]any, instance any, path string) (string, bool) {
 	if kind, typed := expectedType(schema, instance); !typed {
-		return fmt.Sprintf("expected %s at %s", kind, pathOrRoot(path))
+		return fmt.Sprintf("expected %s at %s", kind, pathOrRoot(path)), true
 	}
-	if object, isObject := instance.(map[string]any); isObject {
-		if problem := objectMismatch(schema, object, path); problem != "" {
-			return problem
+	switch value := instance.(type) {
+	case map[string]any:
+		return firstObjectMismatch(schema, value, path)
+	case []any:
+		items, ok := schema["items"].(map[string]any)
+		if !ok {
+			return "", false
 		}
-	}
-	if array, isArray := instance.([]any); isArray {
-		if items, ok := schema["items"].(map[string]any); ok {
-			for index, item := range array {
-				if itemFails(items, item) {
-					return describeMismatch(items, item, fmt.Sprintf("%s/%d", path, index))
-				}
+		for index, item := range value {
+			if problem, found := firstMismatch(items, item, fmt.Sprintf("%s/%d", path, index)); found {
+				return problem, true
 			}
 		}
 	}
-	return "the value at " + pathOrRoot(path) + " is not allowed by the schema"
+	return "", false
 }
 
-func objectMismatch(schema map[string]any, object map[string]any, path string) string {
+func firstObjectMismatch(schema map[string]any, object map[string]any, path string) (string, bool) {
 	if required, ok := schema["required"].([]any); ok {
 		for _, name := range required {
 			if key, isText := name.(string); isText {
 				if _, present := object[key]; !present {
-					return fmt.Sprintf("missing required property `%s` at %s", key, pathOrRoot(path))
+					return "missing a required property at " + pathOrRoot(path), true
 				}
 			}
 		}
 	}
 	properties, _ := schema["properties"].(map[string]any)
-	for key, value := range object {
+	for _, key := range sortedKeys(object) {
 		property, declared := properties[key].(map[string]any)
 		if !declared {
 			if closed, ok := schema["additionalProperties"].(bool); ok && !closed {
-				return fmt.Sprintf("unexpected property `%s` at %s", key, pathOrRoot(path))
+				return "unexpected property at " + pathOrRoot(path+"/"+jsonPointerToken(key)), true
 			}
 			continue
 		}
-		if itemFails(property, value) {
-			return describeMismatch(property, value, path+"/"+jsonPointerToken(key))
+		if problem, found := firstMismatch(property, object[key], path+"/"+jsonPointerToken(key)); found {
+			return problem, true
 		}
 	}
-	return ""
+	return "", false
 }
 
-// itemFails reports whether value breaks the type of schema, or somewhere below it, as far as describeMismatch looks.
-func itemFails(schema map[string]any, value any) bool {
-	if _, typed := expectedType(schema, value); !typed {
-		return true
+// sortedKeys makes the first failure the same on every run.
+func sortedKeys(object map[string]any) []string {
+	keys := make([]string, 0, len(object))
+	for key := range object {
+		keys = append(keys, key)
 	}
-	if object, isObject := value.(map[string]any); isObject {
-		return objectMismatch(schema, object, "") != ""
-	}
-	return false
+	sort.Strings(keys)
+	return keys
 }
 
 // expectedType reports whether instance has one of the types schema names, and those types for the message.

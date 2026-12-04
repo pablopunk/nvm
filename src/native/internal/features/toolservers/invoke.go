@@ -121,6 +121,9 @@ func (h *Host) invokePrepared(ctx context.Context, caller Caller, ref ToolRef, a
 		if err := h.checkLiveIdentity(started); err != nil {
 			return err
 		}
+		if err := h.checkDefinitionStill(ctx, started, grant.tool); err != nil {
+			return err
+		}
 		if needsGrant && !hasGrant(h.deps.Ledger, grant, caller) {
 			return fmt.Errorf("%w: the grant was revoked", ErrCallRefused)
 		}
@@ -175,7 +178,9 @@ func (h *Host) askThenRecheck(ctx context.Context, question Question, started St
 		return Started{}, false, ErrChangedDuringApproval
 	}
 	if answer.Scope != "" && slices.Contains(decision.Scopes, answer.Scope) {
+		h.grantsMu.Lock()
 		addGrant(h.deps.Ledger, grant, caller, answer.Scope)
+		h.grantsMu.Unlock()
 		return again, true, nil
 	}
 	return again, false, nil
