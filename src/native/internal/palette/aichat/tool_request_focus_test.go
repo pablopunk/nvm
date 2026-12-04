@@ -55,3 +55,29 @@ func expectFocused(t *testing.T, tester *ui.Tester, text, after string) {
 		t.Fatalf("after %s the keyboard is not on %.40q; texts %q", after, text, tester.Texts())
 	}
 }
+
+// followUpDraft is what the user types while the reply an Allow started still runs.
+const followUpDraft = "read it once more"
+
+// A click on Allow leaves the keyboard on the composer: the button goes away with its question, and what the user types
+// while the reply runs lands in the composer instead of in a control that is gone.
+func TestAClickOnAllowKeepsTheComposersKeyboard(t *testing.T) {
+	q := newQuestionChat(chat.StatusAwaiting, "q1")
+	q.clickOnly = true
+	q.show(chat.StatusAwaiting, "q1")
+	tester := q.tester(t)
+	expectFocused(t, tester, composerLabel, "the open chat")
+	if err := tester.Click(allowTitle); err != nil {
+		t.Fatal(err)
+	}
+	tester.Frame()
+	expectFocused(t, tester, composerLabel, "a click on Allow")
+	q.show(chat.StatusRunning, "")
+	tester.Frame()
+	expectFocused(t, tester, composerLabel, "the reply Allow started")
+	tester.Type(followUpDraft)
+	tester.Frame()
+	if q.x.draft != followUpDraft {
+		t.Fatalf("typing after a click on Allow left the draft %q; want %q", q.x.draft, followUpDraft)
+	}
+}

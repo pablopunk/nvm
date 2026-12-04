@@ -95,13 +95,15 @@ func footerGroup(c *ui.Context) ui.Element {
 
 // footerButton draws a footer hint as a nested pill, title then key cap, that lights up under the pointer and runs
 // action on a click. The emphasized hint wears gold glass. With no action it keeps the same shape without the hover.
+// A click leaves the keyboard where it is: a hint is the pointer's way to a key of the field that types, and its button
+// often goes away with the click, as Allow does once its question is answered.
 func footerButton(c *ui.Context, hint *KeyHint, action func()) {
 	k := Tokens(c)
 	right := float32(10)
 	if hint.Key != "" {
 		right = InnerInset
 	}
-	button := ui.ButtonBase(c).Height(InnerHeight).Radius(InnerRadius).Padding(0, right, 0, 10)
+	button := ui.ButtonBase(c).Height(InnerHeight).Radius(InnerRadius).Padding(0, right, 0, 10).KeepFocus()
 	if hint.Identity != "" {
 		button = button.Key(hint.Identity)
 	}
