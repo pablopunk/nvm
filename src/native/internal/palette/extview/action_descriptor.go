@@ -4,6 +4,7 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
+	"strconv"
 
 	"github.com/pablopunk/nvm/native/internal/ext/api"
 )
@@ -30,4 +31,10 @@ func (s *Session) commandDescriptor(action api.Action, launch commandLaunch) str
 		return ""
 	}
 	return s.actionDescriptor(action, "")
+}
+
+// filterStepDescriptor describes a step through the view's filter: it acts on the session's filter, not on any row, so
+// the extension, the filter's handler and the direction say all it does.
+func (s *Session) filterStepDescriptor(direction int) string {
+	return "filter-step:" + s.extID + ":" + s.view.Filter.OnChange.ID + ":" + strconv.Itoa(direction)
 }
