@@ -112,7 +112,7 @@ func (c extensionChatPages) openOwner(chatID, prompt string, typedByUser bool) s
 // sendPrompt sends a chat's first prompt on the UI thread, as the human's own text only when they typed it.
 func (c extensionChatPages) sendPrompt(chatID, prompt string, typedByUser bool) {
 	c.p.onUI(func() {
-		if err := c.Send(chatID, prompt, nil, typedByUser); err != nil {
+		if err := c.Send(chatID, prompt, chat.Attachments{}, typedByUser); err != nil {
 			log.Println("chat: could not send:", err)
 		}
 	})
@@ -132,19 +132,16 @@ func startedChatKind(kind string) (chat.Kind, chat.Tier) {
 	return chat.KindConversation, chat.TierFast
 }
 
-// Send sends text and pictures to the chat with id, as its composer does. Empty text with no pictures sends nothing and
-// never answers a tool call that waits: only the host's own Allow does.
-func (c extensionChatPages) Send(chatID, text string, images []chat.Image, typedByUser bool) error {
+// Send sends text, pictures and files to the chat with id, as its composer does. Empty text with nothing attached sends
+// nothing and never answers a tool call that waits: only the host's own Allow does.
+func (c extensionChatPages) Send(chatID, text string, attached chat.Attachments, typedByUser bool) error {
 	if c.p.chats == nil {
 		return errChatsUnavailable
 	}
-	if text == "" && len(images) == 0 {
+	if text == "" && attached.Empty() {
 		return nil
 	}
-	if typedByUser {
-		return c.p.chats.SendTypedByUser(chatID, text, images)
-	}
-	return c.p.chats.SendWithImages(chatID, text, images)
+	return c.p.chats.SendAttached(chatID, text, attached, typedByUser)
 }
 
 // Stop ends the reply the chat with id is streaming.
@@ -247,7 +244,7 @@ func apiChatMessage(message chat.Message) api.ChatMessage {
 func apiChatMessageShown(message chat.Message) api.ChatMessage {
 	switch message.Author {
 	case chat.AuthorUser:
-		return api.ChatMessage{Role: "user", Content: message.Text, Images: apiChatImages(message.Images)}
+		return api.ChatMessage{Role: "user", Content: message.Text, Images: apiChatImages(message.Images), Files: chat.APIFiles(message.Files)}
 	case chat.AuthorTool:
 		return api.ChatMessage{Role: "assistant", Tool: apiChatTool(message)}
 	case chat.AuthorNotice:

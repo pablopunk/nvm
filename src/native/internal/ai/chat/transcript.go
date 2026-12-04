@@ -80,7 +80,7 @@ func turnsOf(message Message, answers []callAnswer, ids *wireCallIDs, sendPictur
 func textTurnsOf(message Message, sendPictures bool) []backend.Message {
 	settled := message.Status != StatusStreaming
 	switch {
-	case message.Author == AuthorUser && (message.Text != "" || len(message.Images) > 0):
+	case message.Author == AuthorUser && (message.Text != "" || len(message.Images) > 0 || len(message.Files) > 0):
 		return []backend.Message{{Role: backend.RoleUser, Content: userContent(message, sendPictures)}}
 	case message.Author == AuthorAssistant && settled && message.Text != "":
 		return []backend.Message{{Role: backend.RoleAssistant, Content: backend.TextContent(truncateRunes(message.Text))}}
@@ -149,15 +149,18 @@ func latestPictureMessage(messages []Message) int {
 	return -1
 }
 
-// userContent is the content of a user message: its text alone, or with its pictures as parts when sendPictures is set.
-// A message of pictures alone is asked about them, as the desktop app asks.
+// userContent is the content of a user message: its text and the paths of its files, with its pictures as parts when
+// sendPictures is set. A message of attachments alone is asked about them, as the desktop app asks.
 func userContent(message Message, sendPictures bool) json.RawMessage {
 	text := truncateRunes(message.Text)
+	if text == "" && (len(message.Images) > 0 || len(message.Files) > 0) {
+		text = attachmentPrompt(message)
+	}
+	if len(message.Files) > 0 {
+		text += "\n\n" + fileNote(message.Files)
+	}
 	if len(message.Images) == 0 {
 		return backend.TextContent(text)
-	}
-	if text == "" {
-		text = picturePrompt(len(message.Images))
 	}
 	if !sendPictures {
 		return backend.TextContent(text + "\n" + pictureNote(len(message.Images)))

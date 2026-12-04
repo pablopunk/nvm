@@ -174,6 +174,7 @@ type ChatMessage struct {
 	Content   string      `json:"content"`
 	Thinking  string      `json:"thinking,omitempty"`
 	Images    []ChatImage `json:"images,omitempty"`
+	Files     []ChatFile  `json:"files,omitempty"`
 	Tool      *ChatTool   `json:"tool,omitempty"`
 	Streaming bool        `json:"streaming,omitempty"`
 	// Private marks a turn a private chat turn produced after it read private data. The host's open chat shows it whole
@@ -192,6 +193,12 @@ const PrivateChatContentStub = "[private turn: content hidden]"
 type ChatImage struct {
 	Title   string `json:"title,omitempty"`
 	DataURL string `json:"dataUrl"`
+}
+
+// ChatFile is a file a chat turn attached by its absolute path; the model reads it itself.
+type ChatFile struct {
+	Title string `json:"title,omitempty"`
+	Path  string `json:"path"`
 }
 
 // ChatTool is transient activity: running or waiting tools share one live status slot; done and failed tools stay
@@ -232,8 +239,10 @@ type ChatSpec struct {
 	OnTier      *ActionRef    `json:"onTier,omitempty"`
 	Submit      *ActionRef    `json:"submit,omitempty"`
 	Stop        *ActionRef    `json:"stop,omitempty"`
-	// Attach shows the composer's picture control. A submit then carries the pictures in Invocation.Images.
+	// Attach lets the composer attach and paste pictures, sent in Invocation.Images.
 	Attach bool `json:"attach,omitempty"`
+	// AttachFiles lets the composer attach any file, sent by path in Invocation.Files.
+	AttachFiles bool `json:"attachFiles,omitempty"`
 	// Draft fills the composer once, when the view first shows; the user still sends it.
 	Draft string `json:"draft,omitempty"`
 

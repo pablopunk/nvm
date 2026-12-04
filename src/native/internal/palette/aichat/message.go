@@ -18,6 +18,9 @@ func renderMessage(c *ui.Context, p *page, index int, m chat.Message, last bool)
 		if len(m.Images) > 0 {
 			messagePictures(c, m.Images)
 		}
+		if len(m.Files) > 0 {
+			messageFiles(c, m.Files)
+		}
 		if m.Text != "" {
 			design.UserBubble(c, m.Text)
 		}

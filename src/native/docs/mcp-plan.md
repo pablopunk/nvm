@@ -449,6 +449,9 @@ Settled in PR 3:
   other private read, keeps the one-shot disclosure question for that call, and the turn stays private for everything
   else (live-only output, no extension code). A source is the server's verified identity: its id, launch fingerprint
   and credential revision. A replaced program or endpoint under the same id, or a rotated credential, is another source.
+  A search with no `server` reads the catalog of every server it lists, so a call after it to one of them can disclose
+  the others' metadata and asks the one-shot question. That question names the other servers when they are all the
+  turn read, so the user sees which data the call could carry; a search of the one server keeps the normal question.
 - **Turn references are opaque host ids** (`t1`, `t2`), each bound to that identity and the tool definition's hash.
   A call is refused when any part changed, including after the server's `tools/list_changed`, which retires its
   catalog; a grant is bound to the definition hash, so a changed tool asks again.

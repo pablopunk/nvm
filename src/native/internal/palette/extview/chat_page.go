@@ -86,7 +86,9 @@ func (s *Session) chatSpec() aichat.ExtensionChatSpec {
 		Tier:        chatTier(spec.Tier),
 		Actions:     s.pageActions,
 		Attach:      spec.Attach,
-		PickImages:  s.deps.PickImages,
+		AttachFiles: spec.AttachFiles,
+		PickFiles:   s.deps.PickFiles,
+		PasteImages: s.deps.PasteImages,
 		CopyMessage: s.messageCopier(),
 	}
 	if s.chatCopies != nil && out.CopyMessage != nil {
@@ -98,9 +100,10 @@ func (s *Session) chatSpec() aichat.ExtensionChatSpec {
 	out.Host = s.attachHost
 	if spec.Submit != nil {
 		submit := *spec.Submit
-		out.Send = func(h search.Host, text string, images []chat.Image, failed func()) {
+		out.Send = func(h search.Host, text string, attached chat.Attachments, failed func()) {
 			s.sendFailed = failed
-			s.submit(h, api.Invocation{Ref: submit, Form: api.FormValues{"message": {Kind: api.FormText, Text: text}}, Images: apiChatImages(images)}, s.settleFailedSubmit)
+			s.submit(h, api.Invocation{Ref: submit, Form: api.FormValues{"message": {Kind: api.FormText, Text: text}},
+				Images: apiChatImages(attached.Images), Files: chat.APIFiles(attached.Files)}, s.settleFailedSubmit)
 		}
 	}
 	if s.allowsShownCalls() {
@@ -180,7 +183,7 @@ func chatMessage(m api.ChatMessage, now time.Time) chat.Message {
 			ApprovalToken: m.Tool.ApprovalToken,
 		}}
 	case m.Role == "user":
-		return chat.Message{Author: chat.AuthorUser, Text: m.Content, Images: chatImages(m.Images), At: now, Status: chat.StatusComplete}
+		return chat.Message{Author: chat.AuthorUser, Text: m.Content, Images: chatImages(m.Images), Files: chat.FilesFromAPI(m.Files), At: now, Status: chat.StatusComplete}
 	case m.Role == "system":
 		return chat.Message{Author: chat.AuthorNotice, Notice: &chat.Notice{Title: noticeTitle(m.Title), Message: m.Content}, At: now}
 	}

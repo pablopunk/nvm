@@ -18,7 +18,7 @@ import (
 // and the pictures attached to it on the UI thread; Allow, which only the host sets, allows the waiting question the
 // transcript shows, by the host-issued token its row carries; QuestionWaits, set with Allow, reports whether the chat store
 // still waits on the question of a token, the truth a stale transcript may lag behind; Stop is nil when the view offers no stop; ChooseTier is nil when the view has no tier
-// picker. Attach with PickImages shows the picture control. Side returns the page drawn beside the
+// picker. Attach lets the composer take pictures and AttachFiles files of any kind, through PickFiles and PasteImages. Side returns the page drawn beside the
 // transcript, or nil for none. Actions are the view's action panel rows. Placeholder is the composer's prompt, and Draft the text it starts with.
 type ExtensionChatSpec struct {
 	Title       string
@@ -26,12 +26,18 @@ type ExtensionChatSpec struct {
 	Placeholder string
 	Draft       string
 	// Answering marks a turn that still runs where the transcript shows nothing running, such as while a call prepares.
-	Answering  bool
-	Tier       chat.Tier
-	Attach     bool
-	PickImages func(done func([]chat.Image))
+	Answering   bool
+	Tier        chat.Tier
+	Attach      bool
+	AttachFiles bool
+	// PickFiles opens the chooser for what a message attaches, any file, and hands what was read to done on the UI
+	// thread: pictures as pictures when pictures is set, every other file by its path.
+	PickFiles func(pictures bool, done func(chat.Attachments))
+	// PasteImages reads the picture on the clipboard when a paste carries no text: nil when there is none, with the copy
+	// of the problem when one could not be taken. Nil leaves pastes to the text alone.
+	PasteImages func() ([]chat.Image, string)
 	// Send hands a message to the owner, which calls failed when the message could not be sent.
-	Send  func(h search.Host, text string, images []chat.Image, failed func())
+	Send  func(h search.Host, text string, attached chat.Attachments, failed func())
 	Allow func(h search.Host, token string)
 	// AllowLasting allows the question of token with a lasting answer its row offers, such as "always".
 	AllowLasting func(h search.Host, token, scope string)
@@ -56,7 +62,7 @@ type ExtensionChat struct {
 	page          *page
 	draft         string
 	draftSeeded   bool
-	images        []chat.Image
+	attached      chat.Attachments
 	input         ui.Handle
 	host          search.Host
 	side          *palette.Side
@@ -173,99 +179,6 @@ func (x *ExtensionChat) refocusWhenTheAnswersGoAway() {
 func (x *ExtensionChat) actionMenuOwnsKeyboard() bool {
 	menu, ok := x.host.(search.ActionMenuHost)
 	return ok && menu.ActionMenuOpen()
-}
-
-// composerLabel names the composer for assistive technology.
-const composerLabel = "Message"
-
-// composer is the lens under the transcript: pictures, the input, and its attachment control.
-func (x *ExtensionChat) composer(c *ui.Context, k *design.TokenSet) {
-	placeholder := x.spec.Placeholder
-	if placeholder == "" {
-		placeholder = "Message AI"
-	}
-	card := ui.Column(c).Key("chat-composer").MinHeight(design.ControlHeight).Radius(design.ControlRadius)
-	design.Lens(card, k).Children(func() {
-		if len(x.images) > 0 {
-			attachmentsRow(c, x.images, x.removeImage)
-		}
-		input := ui.TextAreaBase(c, &x.draft).Bind(&x.input).Lines(1, 6).Placeholder(placeholder).
-			PlaceholderColor(k.Tertiary).FontSize(13).TextColor(k.Strong).Padding(8, design.ControlPad).
-			OnTextKey(x.composerKey).Label(composerLabel)
-		x.composing = input.Composing()
-		if x.attaches() {
-			ui.Row(c).Padding(0, 6, 6, 6).AlignItems(ui.Center).Gap(4).Children(func() {
-				attachButton(c, x.spec.PickImages, x.addImages)
-			})
-		}
-	})
-}
-
-// attaches reports whether the composer offers pictures: the view asked for them and the host can read them.
-func (x *ExtensionChat) attaches() bool {
-	return x.spec.Attach && x.spec.PickImages != nil
-}
-
-// addImages attaches pictures to the next message, as many as the limits allow, and says which limit refused the rest.
-// The composer takes the keyboard back, as the chooser that picked them took it away.
-func (x *ExtensionChat) addImages(incoming []chat.Image) {
-	kept, problem := chat.AddImages(x.images, incoming)
-	x.images = kept
-	x.input.Focus()
-	if problem != "" && x.host != nil {
-		x.host.Toast(problem)
-	}
-}
-
-// removeImage takes the picture at index off the next message.
-func (x *ExtensionChat) removeImage(index int) {
-	x.images = append(x.images[:index:index], x.images[index+1:]...)
-}
-
-// composerKey answers the composer's text: Enter sends what is typed, Shift+Enter breaks the line. Enter never allows a
-// waiting question, so a stray or queued Enter cannot approve anything.
-func (x *ExtensionChat) composerKey(key ui.TextKey) bool {
-	if key.Key != ui.KeyEnter || key.Mods != 0 {
-		return false
-	}
-	if x.send(key.Text()) {
-		key.SetText("")
-	}
-	return true
-}
-
-// send hands the typed text and the attached pictures to the view. A message needs text or a picture: an empty or blank
-// composer sends nothing and answers nothing.
-func (x *ExtensionChat) send(typed string) bool {
-	text := strings.TrimSpace(typed)
-	if text == "" && len(x.images) == 0 {
-		return false
-	}
-	if x.spec.Send == nil || x.sendBlocked() {
-		return false
-	}
-	images := x.images
-	x.page.list.ScrollToEnd()
-	x.draft, x.images = "", nil
-	x.spec.Send(x.host, text, images, func() { x.restoreUnsent(typed, images) })
-	return true
-}
-
-// sendBlocked reports whether a message cannot be sent now: the host says the turn still runs, or the transcript shows
-// a reply arriving with no question waiting.
-func (x *ExtensionChat) sendBlocked() bool {
-	return x.spec.Answering || (x.presentation.busy && !x.awaitingAnswer())
-}
-
-// restoreUnsent puts a message the owner could not send back in the composer, unless the user started another one.
-func (x *ExtensionChat) restoreUnsent(typed string, images []chat.Image) {
-	if x.draft == "" && len(x.images) == 0 {
-		x.draft, x.images = typed, images
-	}
-}
-
-func (x *ExtensionChat) canSend(text string) bool {
-	return text != "" || len(x.images) > 0
 }
 
 func (x *ExtensionChat) awaitingAnswer() bool {

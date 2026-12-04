@@ -144,9 +144,13 @@ type Deps struct {
 	IsDark func() bool
 	// Reply draws a chat reply's Markdown, streaming while it arrives. Nil draws the text plain.
 	Reply func(c *ui.Context, src string, streaming bool)
-	// PickImages opens the chooser for the pictures a chat message attaches, and hands the ones read to done on the UI
-	// thread. Nil hides the picture control of chat views.
-	PickImages func(done func([]chat.Image))
+	// PickFiles opens the chooser for what a chat message attaches, any file, and hands what was read to done on the UI
+	// thread: pictures as pictures when pictures is set, every other file by its path. Nil hides the attach control of
+	// chat views.
+	PickFiles func(pictures bool, done func(chat.Attachments))
+	// PasteImages reads the picture on the clipboard into a chat image for a paste into a chat composer, with the copy of
+	// the problem when it could not be read. Nil leaves those pastes to their text.
+	PasteImages func() ([]chat.Image, string)
 	// Chats runs the chat actions: the chat store takes the new chats, sends, stops, tier changes and removals. Nil makes
 	// those actions report unavailable.
 	Chats ChatPages
@@ -159,14 +163,14 @@ type Deps struct {
 
 // ChatPages is the chat store as the chat actions use it. Start creates a chat of kind (conversation or builder), bound to
 // extension when it is not empty, and sends prompt first when it is not empty; it returns the chat's ID. The built-in shows
-// the chat, so the store never builds a page. Send with an empty text and no pictures sends nothing. Refuse refuses the
+// the chat, so the store never builds a page. Send with an empty text and nothing attached sends nothing. Refuse refuses the
 // waiting call callID. Only the host allows a call: PendingApproval and Approve serve the Allow of the built-in chat page,
 // bound to the question token its transcript row shows, and no extension action reaches them.
 type ChatPages interface {
 	// Start creates a chat; typedByUser is true only when prompt is the text the human typed into the composer.
 	Start(kind, prompt, extension string, typedByUser bool) (chatID string, err error)
 	// Send sends a message. typedByUser is true only for the text the human typed into the built-in chat composer.
-	Send(chatID, text string, images []chat.Image, typedByUser bool) error
+	Send(chatID, text string, attached chat.Attachments, typedByUser bool) error
 	// Regenerate and Retry take byUser: true only when the user chose them in the built-in chat page, whose turn is the
 	// user's; anything an extension or a follow-up asks for is background.
 	Regenerate(chatID string, byUser bool) error

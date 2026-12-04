@@ -45,7 +45,7 @@ func sameTranscript(shown []api.ChatMessage, held []chat.Message) bool {
 		seen := shown[i]
 		if current.Role != seen.Role || current.Title != seen.Title || current.Content != seen.Content ||
 			current.Thinking != seen.Thinking || current.Streaming != seen.Streaming ||
-			!slices.EqualFunc(current.Images, seen.Images, sameChatImage) || !sameChatTool(current.Tool, seen.Tool) {
+			!slices.EqualFunc(current.Images, seen.Images, sameChatImage) || !slices.Equal(current.Files, seen.Files) || !sameChatTool(current.Tool, seen.Tool) {
 			return false
 		}
 	}
