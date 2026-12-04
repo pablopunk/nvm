@@ -19,9 +19,16 @@ type LaunchApproval struct {
 	ServerID string `json:"serverId"`
 	// Identity is the approved program identity (LaunchPlan.IdentityFingerprint); only an explicit approval writes it.
 	Identity string `json:"identity"`
-	// Fingerprint is the accepted plan (LaunchPlan.Fingerprint), with that identity.
+	// Fingerprint is the accepted plan (LaunchPlan.Fingerprint), with that identity. For a pending import it is the plan
+	// the preview showed.
 	Fingerprint string         `json:"fingerprint"`
 	Source      ApprovalSource `json:"source"`
+	// Pending marks an id an import is writing: it waits for the import's explicit approval and is never accepted on
+	// first sight.
+	Pending bool `json:"pending,omitempty"`
+	// Removed marks the tombstone of a removed server: it keeps the identity that was approved, so a re-add of the same
+	// program is accepted and any other needs approval.
+	Removed bool `json:"removed,omitempty"`
 }
 
 // CredentialBinding lends one reference to one server, one launch fingerprint and one exact sink. A reference from
@@ -47,7 +54,8 @@ type Ledger interface {
 	SetGrants(serverID string, grants []Grant)
 	ImportJournal(nonce string) (ImportJournal, bool)
 	SetImportJournal(journal ImportJournal)
-	// ForgetServer drops every record of a removed server: its approval, bindings and grants.
+	// ForgetServer drops the bindings and grants of a removed server and leaves a tombstone of its approval (see
+	// LaunchApproval.Removed), so the id is never accepted on first sight again.
 	ForgetServer(serverID string)
 }
 
@@ -134,7 +142,14 @@ func (l *MemoryLedger) SetImportJournal(journal ImportJournal) {
 func (l *MemoryLedger) ForgetServer(serverID string) {
 	l.mu.Lock()
 	defer l.mu.Unlock()
-	delete(l.approvals, serverID)
+	if approval, ok := l.approvals[serverID]; ok {
+		l.approvals[serverID] = tombstone(approval)
+	}
 	delete(l.bindings, serverID)
 	delete(l.grants, serverID)
+}
+
+// tombstone is what is kept of a removed server's approval: the identity it had, accepting nothing.
+func tombstone(approval LaunchApproval) LaunchApproval {
+	return LaunchApproval{ServerID: approval.ServerID, Identity: approval.Identity, Removed: true}
 }

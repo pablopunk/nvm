@@ -22,25 +22,18 @@ func (h *hostHarness) overview(serverID string) ServerOverview {
 	return ServerOverview{}
 }
 
-// TestOverviewNeverApprovesAServerAndShowsWhatItNeeds: an entry the host never saw waits for the user's explicit
-// approval; once approved it needs its credential, is idle once that is set, and ready with its tool count after Test.
-func TestOverviewNeverApprovesAServerAndShowsWhatItNeeds(t *testing.T) {
+// TestOverviewAcceptsAHandAddedServerAndShowsWhatItNeeds: an entry the user wrote is accepted on first sight, as a hand
+// edit; it then needs its credential, is idle once that is set, and ready with its tool count after Test.
+func TestOverviewAcceptsAHandAddedServerAndShowsWhatItNeeds(t *testing.T) {
 	h := newHostHarness(t, echoConfig)
 	overview := h.overview("echo")
-	if overview.Status != StatusNeedsApproval {
-		t.Fatalf("overview = %+v; want Needs approval", overview)
+	if overview.Status != StatusNeedsCredential || len(overview.Slots) != 1 || overview.Slots[0].State != SlotMissing {
+		t.Fatalf("overview = %+v; want Needs credential with one missing slot", overview)
 	}
-	if _, ok := h.ledger.LaunchApproval("echo"); ok {
-		t.Fatal("the overview approved a server")
+	if approval, ok := h.ledger.LaunchApproval("echo"); !ok || approval.Source != ApprovedByHandEdit {
+		t.Fatalf("approval = %+v, %v; want the hand-added server accepted", approval, ok)
 	}
-	if err := h.host.Approve(context.Background(), "echo", overview.Plan.Fingerprint()); err != nil {
-		t.Fatal(err)
-	}
-	approved := h.overview("echo")
-	if approved.Status != StatusNeedsCredential || len(approved.Slots) != 1 || approved.Slots[0].State != SlotMissing {
-		t.Fatalf("overview = %+v; want Needs credential with one missing slot", approved)
-	}
-	h.storeToken(*approved.Plan, "t1")
+	h.storeToken(*overview.Plan, "t1")
 	if status := h.overview("echo").Status; status != StatusIdle {
 		t.Fatalf("status = %s; want idle once the credential is set", status)
 	}

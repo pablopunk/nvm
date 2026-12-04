@@ -77,7 +77,7 @@ func TestSaveImportWritesConfigKeychainAndApprovals(t *testing.T) {
 	if env := h.programs.Starts()[0].Env; env["GITHUB_TOKEN"] != "ghp_literal" {
 		t.Fatalf("env = %v", env)
 	}
-	if _, ok := h.ledger.LaunchApproval("missing"); ok {
+	if approval, ok := h.ledger.LaunchApproval("missing"); ok && !approval.Pending {
 		t.Fatal("a server without a plan was approved")
 	}
 	if err := h.host.SaveImport(ctx, preview); err != nil {

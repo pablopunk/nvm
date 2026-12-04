@@ -96,7 +96,9 @@ func (l *StoreLedger) SetImportJournal(journal ImportJournal) {
 
 func (l *StoreLedger) ForgetServer(serverID string) {
 	l.write(func(d *LedgerDocument) {
-		delete(d.Approvals, serverID)
+		if approval, ok := d.Approvals[serverID]; ok {
+			d.Approvals[serverID] = tombstone(approval)
+		}
 		delete(d.Bindings, serverID)
 		delete(d.Grants, serverID)
 	})

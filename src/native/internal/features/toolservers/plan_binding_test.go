@@ -112,7 +112,7 @@ func TestCachedOverviewPaintsWithoutResolvingPrograms(t *testing.T) {
 	close(blocked.release)
 	h.overview("echo")
 	cached, err := h.host.CachedOverview()
-	if err != nil || len(cached) != 1 || cached[0].Status != StatusNeedsApproval || cached[0].Plan == nil {
+	if err != nil || len(cached) != 1 || cached[0].Status != StatusNeedsCredential || cached[0].Plan == nil {
 		t.Fatalf("cached = %+v, %v; want the fresh overview cached", cached, err)
 	}
 }

@@ -46,15 +46,58 @@ func TestPaletteSaveOfAnUnchangedEntryDoesNotApproveAReplacedProgram(t *testing.
 	assertReplacedProgramDoesNotStart(t, h, "echo")
 }
 
-// TestHandAddedServerIsNeverApprovedWithoutTheUser: a server that appears in mcp.json waits for the user's approval.
-func TestHandAddedServerIsNeverApprovedWithoutTheUser(t *testing.T) {
+// TestHandAddedServerStartsWithoutAPrompt: a server the user adds to mcp.json is accepted on first sight, program
+// identity included, and starts.
+func TestHandAddedServerStartsWithoutAPrompt(t *testing.T) {
 	h := newHostHarness(t, `{"mcpServers":{"echo":{"command":"echo-mcp"}}}`)
+	if status := h.overview("echo").Status; status != StatusIdle {
+		t.Fatalf("status = %s; want the hand-added server accepted", status)
+	}
+	if _, err := h.host.Start(context.Background(), "echo"); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// TestApprovedServerWithAReplacedProgramStaysChanged: once seen, a program replaced at the same path is never accepted
+// by a refresh.
+func TestApprovedServerWithAReplacedProgramStaysChanged(t *testing.T) {
+	h := newHostHarness(t, `{"mcpServers":{"echo":{"command":"echo-mcp"}}}`)
+	h.overview("echo")
+	h.programs.Replace(echoProgram)
+	if status := h.overview("echo").Status; status != StatusChanged {
+		t.Fatalf("status = %s; want changed since approval", status)
+	}
 	assertReplacedProgramDoesNotStart(t, h, "echo")
+}
+
+// TestRemovedServerKeepsATombstone: removing a server keeps its approved identity, so adding it back by hand with
+// another program needs approval, while adding back the same program is accepted.
+func TestRemovedServerKeepsATombstone(t *testing.T) {
+	config := `{"mcpServers":{"echo":{"command":"echo-mcp"}}}`
+	h := newHostHarness(t, config)
+	ctx := context.Background()
+	h.overview("echo")
+	if err := h.host.Remove(ctx, "echo"); err != nil {
+		t.Fatal(err)
+	}
+	h.programs.Replace(echoProgram)
+	h.files.Seed(testConfigPath, []byte(config))
+	assertReplacedProgramDoesNotStart(t, h, "echo")
+	if err := h.host.Approve(ctx, "echo", h.plan("echo").Fingerprint()); err != nil {
+		t.Fatal(err)
+	}
+	if err := h.host.Remove(ctx, "echo"); err != nil {
+		t.Fatal(err)
+	}
+	h.files.Seed(testConfigPath, []byte(config))
+	if status := h.overview("echo").Status; status != StatusIdle {
+		t.Fatalf("status = %s; want the same program accepted again", status)
+	}
 }
 
 // TestImportRacingARefreshDoesNotApproveAReplacedProgram: the program is replaced after the preview showed it, and
 // refreshes run while the import saves. The save approves only the plan the preview showed, and no refresh approves
-// anything, so the imported server waits for the user.
+// anything: the import marked its id pending before writing it, so the imported server waits for the user.
 func TestImportRacingARefreshDoesNotApproveAReplacedProgram(t *testing.T) {
 	h := newHostHarness(t, `{"mcpServers":{}}`)
 	ctx := context.Background()
@@ -81,6 +124,9 @@ func TestImportRacingARefreshDoesNotApproveAReplacedProgram(t *testing.T) {
 		t.Fatal(err)
 	}
 	refreshes.Wait()
+	if approval, ok := h.ledger.LaunchApproval("echo-mcp"); !ok || !approval.Pending {
+		t.Fatalf("approval = %+v, %v; want the import pending its explicit approval", approval, ok)
+	}
 	assertReplacedProgramDoesNotStart(t, h, "echo-mcp")
 }
 

@@ -22,13 +22,15 @@ var (
 // A launch approval has two parts.
 //
 // The program identity (IdentityFingerprint) is what runs or is reached: the resolved executable with its file
-// identity, bytes and interpreters, or the exact endpoint. Only an explicit user approval writes it, and that approval
-// names the plan the user saw: Approve in the palette, or Save of an import preview.
+// identity, bytes and interpreters, or the exact endpoint. The accepted config (LaunchApproval.Fingerprint) is the whole
+// plan: that identity plus argv, folder, env, headers and credential sinks.
 //
-// The accepted config (LaunchApproval.Fingerprint) is the whole plan: that identity plus argv, folder, env, headers and
-// credential sinks. Edits the user makes by hand or in the palette are accepted without a prompt, but only while the
-// plan keeps the approved identity. Nothing but an explicit approval ever moves the identity, so a replaced executable or
-// a new endpoint stays "Changed since approval" whatever else happens to the entry.
+// A server id with no record at all is accepted as it is when it is first seen, identity included: the user wrote it in
+// mcp.json, and a hand edit needs no prompt (owner decision). From then on the identity changes only through an explicit
+// user approval that names the plan the user saw (Approve in the palette, Save of an import preview). Edits by hand or
+// in the palette, refreshes and imports only update the accepted config, and only while the plan keeps the approved
+// identity, so a replaced executable or a new endpoint stays "Changed since approval". An id an import is writing is
+// pending its explicit approval and a removed id keeps a tombstone; neither is ever accepted on first sight.
 
 // IdentityFingerprint hashes what a plan runs or reaches: the server, its transport, the resolved program identity and
 // the exact request target.
@@ -52,25 +54,42 @@ func ApproveLaunch(ledger Ledger, plan LaunchPlan, source ApprovalSource) {
 	})
 }
 
-// RecordHandEdit accepts the config of a plan the user changed by editing mcp.json or the entry in the palette. The edit
-// is the user's choice, so it needs no prompt, but it is accepted only while the plan keeps the approved program
-// identity; otherwise nothing is recorded and the server stays changed since approval. It reports whether it accepted.
-// No stored credential is lent to the changed plan until the user binds it again.
+// RecordHandEdit accepts a plan the user wrote by hand or in the palette. An id with no record is accepted on first
+// sight, identity included. Otherwise its config is accepted only while the plan keeps the approved identity: a pending
+// import, a tombstone of another program or a replaced executable records nothing and stays waiting for approval. It
+// reports whether it accepted. No stored credential is lent to a changed plan until the user binds it again.
 func RecordHandEdit(ledger Ledger, plan LaunchPlan) bool {
 	approval, ok := ledger.LaunchApproval(plan.ServerID)
-	if !ok || approval.Identity == "" || approval.Identity != plan.IdentityFingerprint() {
+	if !ok {
+		ApproveLaunch(ledger, plan, ApprovedByHandEdit)
+		return true
+	}
+	if approval.Pending || approval.Identity == "" || approval.Identity != plan.IdentityFingerprint() {
 		return false
 	}
-	if approval.Fingerprint != plan.Fingerprint() {
-		approval.Fingerprint, approval.Source = plan.Fingerprint(), ApprovedByHandEdit
+	if approval.Fingerprint != plan.Fingerprint() || approval.Removed {
+		approval.Fingerprint, approval.Source, approval.Removed = plan.Fingerprint(), ApprovedByHandEdit, false
 		ledger.SetLaunchApproval(approval)
 	}
 	return true
 }
 
+// markImportPending records the ids an import is about to write as pending its explicit approval, with the plan the
+// preview showed, before mcp.json holds them, so no refresh accepts them on first sight. It runs under the approval
+// lock.
+func markImportPending(ledger Ledger, preview ImportPreview) {
+	for _, server := range preview.Servers {
+		pending := LaunchApproval{ServerID: server.ID, Pending: true, Source: ApprovedByImport}
+		if server.Plan != nil {
+			pending.Fingerprint = server.Plan.Fingerprint()
+		}
+		ledger.SetLaunchApproval(pending)
+	}
+}
+
 func checkLaunchApproval(ledger Ledger, plan LaunchPlan) error {
 	approval, ok := ledger.LaunchApproval(plan.ServerID)
-	if !ok || approval.Identity == "" {
+	if !ok || approval.Identity == "" || approval.Pending {
 		return ErrNotApproved
 	}
 	if approval.Identity != plan.IdentityFingerprint() || approval.Fingerprint != plan.Fingerprint() {

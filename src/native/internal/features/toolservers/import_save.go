@@ -31,6 +31,7 @@ func (h *Host) SaveImport(ctx context.Context, preview ImportPreview) error {
 		if err := h.recordExpectedDestinations(preview, journal); err != nil {
 			return err
 		}
+		markImportPending(h.deps.Ledger, preview)
 		if err := h.deps.File.Update(func(editor *ConfigEditor) error { return writeImportedServers(editor, preview) }); err != nil {
 			return err
 		}
