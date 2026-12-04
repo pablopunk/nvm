@@ -109,6 +109,9 @@ type Deps struct {
 	// leaves the action unavailable.
 	ToolServerCredential func(h search.Host, extID string, credential api.ToolServerCredential)
 	ToolServerConfig     func(h search.Host, extID string, action api.Action)
+	// MCPToolAccess asks the user, in a host-owned question, to let the installation of extension extID that identity
+	// names call one tool of an MCP server. Nil leaves the action unavailable.
+	MCPToolAccess func(h search.Host, extID string, identity any, tool api.MCPToolRef)
 	// RunUpdate performs an update operation of the app's updater (check, download, install or channel) and returns the
 	// reason it refused, if it did. Target is the channel a channel operation chooses, or empty for the next channel.
 	// Nil makes update actions report unavailable.

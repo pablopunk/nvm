@@ -250,7 +250,7 @@ code-mode program, extension, background run), extension or job id, user presenc
 |---|---|---|
 | Interactive chat or its code-mode program, no grant | Ask (Allow once / for this chat / always for this tool) | Ask, one-shot disclosure approval (`PrivateTurnDisclosure`); no "for this chat" or "always" option |
 | Interactive chat or its code-mode program, granted | Runs | One-shot disclosure approval |
-| Extension code (any run) | Needs a grant; else refused with "Grant access in MCP Servers" | Refused, absolute, as #362 refuses extension code after a private read (`codemode/private_data.go`) |
+| Extension code (any run) | Needs a grant; else refused with "This extension needs your grant to use this tool" | Refused, absolute, as #362 refuses extension code after a private read (`codemode/private_data.go`) |
 | Background run (jobs, follow-ups) | Needs a grant; never prompts | Refused |
 
 Per boundary:
@@ -358,7 +358,8 @@ the same action. Its real extension-child fixture lands in the same PR.
 
 ## 9. Extensions
 
-User extensions get `ctx.ToolServers()` with `List`, `Tools` and `Call` in PR 5. Management stays with the built-in
+User extensions get `ctx.MCPTools()` with `List`, `Tools` and `Call` in PR 5 (`ctx.ToolServers()` stays the built-in's
+management surface). Management stays with the built-in
 and the AI. `Call` goes through `Invoke` with the extension as caller, so it needs the user's grant for that extension
 and tool, and it is refused without exception in a turn or run that read private data. A request-access action lets an extension ask the user to grant from a user-started run. The compact builder
 reference includes only these three methods. MCP prompts as commands, resources as search provider items, elicitation,
@@ -390,6 +391,10 @@ sampling, and Nevermind as an MCP server are later plans.
   extension file operations on `mcp.json`, the ledger's folder and the folders that hold them is defense in depth, not a
   guarantee; symbolic-link swaps between check and write and hard-link aliases fall under this risk. The same holds for
   deleting the ledger together with its marker, which looks like a first run.
+- **Local writes after a private read.** In an AI turn that read private data, extension code may still write files
+  and the clipboard: the user's disk and clipboard are theirs, and many flows need them. A file written into a synced
+  folder (iCloud Drive, Dropbox, a network share) can still leave the computer that way. Only the network, model calls,
+  MCP servers and processes are refused.
 - **A request admitted just before retirement.** A request admitted in the instant before its server is retired may
   still reach the transport; it carries the credential only to that server's own approved URL, so nothing leaks.
 
@@ -492,3 +497,32 @@ Settled in PR 4:
 - **Changes and saves are bound to what was shown.** Enable, disable and remove compare the entry their question
   showed inside the config transaction; a held preview's 128-bit token saves once, and only the preview whose
   fingerprint the question showed. Remove runs under the approval lock.
+
+Settled in PR 5:
+
+- **Extensions call through `ctx.MCPTools()`**, behind the `mcp` capability: `List` (server ids, statuses and the
+  tools granted to this installation, names scrubbed; starts nothing), `Tools` and `Call`. The payloads carry ids,
+  statuses, tool text and answers scrubbed of every lent credential; never a program, endpoint, credential or
+  fingerprint. A reply that would not fit one protocol line is a normal failure.
+- **The caller is one installation of the extension, derived by the host**: its id and the revision of its files.
+  Chat grants never reach it, and its grants never reach the chat, another extension or another revision of the same
+  one; an uninstall drops them. It never prompts: a palette run, a job and a scheduled run all need its stored grant,
+  and one without a grant is refused before mcp.json is read. One request makes at most 20 MCP call attempts and an
+  extension 60 a minute.
+- **After a private read in an AI turn, nothing is sent out.** The service boundary refuses the network, model calls,
+  MCP servers (a tool list included) and processes, as it refuses nested extension code. A tool list or an answer is
+  itself private data.
+- **`RequestMCPToolAccess` runs only from a row or menu action the user chooses**; as a follow-up it is refused. Only
+  the enabled installation that drew the row, declaring `mcp`, may ask. The question is built from the server's
+  approved plan and the tools the host already listed: it starts nothing and accepts no hand edit, and a server that
+  needs approval is refused with "approve it in MCP Servers first". It names the extension's title and id, the
+  server's resolved program and masked arguments or its URL without the query, and the tool, with invisible
+  characters written out, on a wrapping details page; Allow is offered only once that page was opened, so nothing the
+  user allows is ever cut on a row. Allow rechecks the plan, credentials and definition shown, then checks the
+  installation under the same lock as the write, and stores a lasting grant bound to them. MCP Servers lists the grant
+  with Revoke; an uninstall revokes it from the ledger, whatever mcp.json says.
+- **The child runs exactly the scanned revision.** It reads the folder once, refuses it when it no longer hashes to the
+  revision the host scanned, and runs the source built from those bytes; the refusal makes the host scan again, so
+  changed code loads as a new installation with none of the old one's grants.
+- **`Tools` lends a server to an extension only after a grant on it**; before that it answers from the list the server
+  last gave the user, and starts nothing.

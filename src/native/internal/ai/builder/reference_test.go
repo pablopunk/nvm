@@ -67,8 +67,9 @@ func TestReferenceNamesTheEntryPointsAndTheirContext(t *testing.T) {
 // ToolServerCredential and SetToolServerCredential) added 730, and its plan binding with the host-owned config editor
 // (ActionToolServerConfig, ToolServerConfig and its ops) 501 more; the toolServers service is the built-in's alone and
 // adds nothing. Chat files of any kind attached by path (ChatFile, ChatSpec.AttachFiles and the Files of a submit, a
-// chat message and a chat action) added 372.
-const maxReferenceBytes = 63<<10 + 1536 + 1574 + 30 + 232 + 31 + 100 + 159 + 131 + 42 + 97 + 20 + 220 + 848 + 673 + 73 + 730 + 501 + 372
+// chat message and a chat action) added 372. The MCP tools extensions call (MCPTools with List, Tools and Call, its four
+// payload types, the mcp capability and the host-owned request-access action RequestMCPToolAccess) added 1390.
+const maxReferenceBytes = 63<<10 + 1536 + 1574 + 30 + 232 + 31 + 100 + 159 + 131 + 42 + 97 + 20 + 220 + 848 + 673 + 73 + 730 + 501 + 372 + 1390
 
 func TestReferenceStaysWithinItsSizeBudget(t *testing.T) {
 	if len(apiReference) > maxReferenceBytes {
@@ -86,7 +87,9 @@ func TestReferenceStaysWithinItsSizeBudget(t *testing.T) {
 // arguments for `nvm run` (CommandArgument and its types) added 96, and Job.AlwaysOn 14 more on top of them. The app
 // launch and quit triggers (AppEvent, AppEventKind, LaunchContext.AppEvents) added 294. View.ContextLine added 19. The
 // MCP server secret-entry action added 218, and the MCP server config action 138. Chat files attached by path added 106.
-const maxCompactReferenceBytes = 39<<10 + 100 + 96 + 14 + 294 + 19 + 218 + 138 + 106
+// The MCP tools extensions call (MCPTools.List, Tools and Call, their payloads, the mcp capability and
+// RequestMCPToolAccess) added 704.
+const maxCompactReferenceBytes = 39<<10 + 100 + 96 + 14 + 294 + 19 + 218 + 138 + 106 + 704
 
 func TestCompactReferenceStaysWithinItsSizeBudget(t *testing.T) {
 	if len(apiReferenceCompact) > maxCompactReferenceBytes {

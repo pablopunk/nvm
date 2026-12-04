@@ -149,6 +149,10 @@ func (c hostContext) ToolServers() api.ToolServers {
 	return remoteToolServers{link: c.link}
 }
 
+func (c hostContext) MCPTools() api.MCPTools {
+	return remoteMCPTools{link: c.link}
+}
+
 func (c hostContext) Ownership() api.Ownership {
 	return remoteOwnership{link: c.link}
 }

@@ -13,7 +13,7 @@ const (
 
 // Refusal reasons shown to the caller. They are host text, never server text.
 const (
-	grantAccessRefusal    = "Grant access in MCP Servers"
+	grantAccessRefusal    = "This extension needs your grant to use this tool"
 	privateDataRefusal    = "This run read private data, so it cannot call MCP tools"
 	backgroundGrantNeeded = "Background runs need a grant in MCP Servers"
 )

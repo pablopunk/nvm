@@ -1,6 +1,9 @@
 package toolservers
 
 import (
+	"maps"
+	"slices"
+
 	"github.com/pablopunk/nvm/native/internal/logx"
 	"github.com/pablopunk/nvm/native/internal/platform"
 	"github.com/pablopunk/nvm/native/internal/store"
@@ -95,6 +98,10 @@ func (l *StoreLedger) SetGrants(serverID string, grants []Grant) {
 		}
 		d.Grants[serverID] = append([]Grant(nil), grants...)
 	})
+}
+
+func (l *StoreLedger) GrantedServers() []string {
+	return slices.Sorted(maps.Keys(l.read().Grants))
 }
 
 func (l *StoreLedger) ImportJournal(nonce string) (ImportJournal, bool) {

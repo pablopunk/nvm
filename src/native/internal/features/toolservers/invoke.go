@@ -59,12 +59,16 @@ type Asker interface {
 	Ask(ctx context.Context, question Question) (Answer, error)
 }
 
-// Invoke is the only way to call an MCP tool. It prepares the server without side effects and refuses a caller the
-// policy refuses before anything starts. It then starts the server, applies the policy with the listed tool, asks
+// Invoke is the only way to call an MCP tool. A caller that never prompts and holds no grant for the tool is refused
+// before the config is read. It prepares the server without side effects and refuses a caller the policy refuses
+// before anything starts. It then starts the server, applies the policy with the listed tool, asks
 // when the policy says so, rechecks everything after the question, and dispatches; a call that waited for a slot
 // is checked against the grants again when it gets one. The answer and every error are scrubbed of the credentials
 // the server is lent.
 func (h *Host) Invoke(ctx context.Context, caller Caller, ref ToolRef, arguments json.RawMessage) (ToolResult, error) {
+	if decision := Decide(caller, holdsGrantForTool(h.deps.Ledger, ref, caller)); decision.Outcome == OutcomeRefuse {
+		return ToolResult{}, fmt.Errorf("%w: %s", ErrCallRefused, decision.Reason)
+	}
 	normalized, err := NormalizeArguments(arguments)
 	if err != nil {
 		return ToolResult{}, err

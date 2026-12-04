@@ -60,6 +60,9 @@ const (
 	// ActionToolServerConfig takes MCP server config in a host-owned editor (Op add, paste or edit). Only built-ins may
 	// return it.
 	ActionToolServerConfig ActionKind = "tool-server-config"
+	// ActionMCPToolAccess asks the user to let this extension call one tool of an MCP server, in a question the host
+	// words. MCPTool names the tool. The extension needs mcp.
+	ActionMCPToolAccess ActionKind = "mcp-tool-access"
 	// ActionUnavailable is a placeholder for an operation this host does not offer. It validates, and the palette
 	// shows "This action is not available yet" when it runs.
 	ActionUnavailable ActionKind = "unavailable"
@@ -158,6 +161,8 @@ type Action struct {
 	Builder *BuilderAction    `json:"builder,omitempty"`
 	// Credential is the payload of ActionToolServerCredential.
 	Credential *ToolServerCredential `json:"credential,omitempty"`
+	// MCPTool is the payload of ActionMCPToolAccess.
+	MCPTool *MCPToolRef `json:"mcpTool,omitempty"`
 }
 
 // ActionRef names a handler the extension registered. IDs are stable across runs because
@@ -305,6 +310,10 @@ func (a Action) validateDeclarative() error {
 		return validateToolServerCredential(a.Credential)
 	case ActionToolServerConfig:
 		return validateToolServerConfig(a)
+	case ActionMCPToolAccess:
+		if a.MCPTool == nil || a.MCPTool.Server == "" || a.MCPTool.Tool == "" {
+			return errors.New("an MCP tool access action needs a server and a tool")
+		}
 	case ActionHost:
 		return validateOp(a.Op, hostOps)
 	case ActionChat:

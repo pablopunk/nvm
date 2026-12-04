@@ -61,6 +61,7 @@ var rules = []Rule{
 	{Path: []string{"Preferences", "Set"}, Capability: api.CapabilityPreferencesWrite},
 	{Path: []string{"Preferences"}, Capability: api.CapabilityPreferences},
 	{Path: []string{"Tools"}, Capability: api.CapabilityTools},
+	{Path: []string{"MCPTools"}, Capability: api.CapabilityMCP},
 	{Path: []string{"System", "Notify"}, Capability: api.CapabilityNotify},
 	{Path: []string{"System", "RequestPermission"}, Capability: api.CapabilitySystem},
 	{Path: []string{"System", "OpenPermissionPane"}, Capability: api.CapabilitySystem},

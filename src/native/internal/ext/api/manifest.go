@@ -91,6 +91,8 @@ const (
 	CapabilityPreferencesWrite Capability = "preferences.write"
 	// CapabilityTools lets an extension list and call other extensions' AI tools. Declaring tools needs none.
 	CapabilityTools Capability = "tools"
+	// CapabilityMCP lets an extension call the MCP tools the user granted it (MCPTools, RequestMCPToolAccess).
+	CapabilityMCP Capability = "mcp"
 )
 
 // KnownCapabilities lists every capability this host version can review.
@@ -103,7 +105,7 @@ func KnownCapabilities() []Capability {
 		CapabilityAppsControl, CapabilityPlaces, CapabilityUpdates,
 		CapabilitySettingsWrite, CapabilityDictation, CapabilityCamera, CapabilityOCR,
 		CapabilityNetwork, CapabilitySecrets, CapabilityJobs, CapabilityNotes, CapabilityExtensions, CapabilityExtensionsWrite,
-		CapabilityPreferences, CapabilityPreferencesWrite, CapabilityTools,
+		CapabilityPreferences, CapabilityPreferencesWrite, CapabilityTools, CapabilityMCP,
 	}
 }
 

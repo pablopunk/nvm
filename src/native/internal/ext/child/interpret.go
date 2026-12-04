@@ -31,8 +31,8 @@ type extension struct {
 
 // load interprets the extension source at path. Extension code runs here, at load, inside the child; the host
 // has already reviewed extension.json.
-func load(path string, identity api.Identity, clock platform.Clock, link *hostLink) (*extension, error) {
-	source, err := loadSource(path)
+func load(path, revision string, identity api.Identity, clock platform.Clock, link *hostLink) (*extension, error) {
+	source, err := loadScannedSource(path, revision)
 	if err != nil {
 		return nil, err
 	}

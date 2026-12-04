@@ -285,6 +285,7 @@ func New(ports Ports, root string, enabled *enablement.Set, opts Options) (*Mana
 		legacyStatePath: opts.LegacyStatePath,
 	}
 	m.serviceDeps.RunScheduled = m.runScheduled
+	m.config.OnSourceChanged = m.rescanAfterSourceChange
 	m.registerBuiltIns(opts.BuiltIns)
 	if err := m.Refresh(); err != nil {
 		return nil, err
@@ -336,8 +337,8 @@ func (m *Manager) replaceLocked(key string, loaded bundle.Bundle) {
 	m.commands.forget(loaded.Manifest.ID)
 	next := &entry{bundle: loaded, platforms: sourcecheck.SupportedPlatforms(loaded.Sources), generation: m.nextLoadGenerationLocked()}
 	if loaded.Runnable() {
-		next.host = services.New(m.serviceDeps, loaded.Manifest)
-		next.runtime = supervisor.New(m.config, loaded.Manifest.Identity, filepath.Join(loaded.Dir, bundle.SourceFile), next.host)
+		next.host = services.NewForInstallation(m.serviceDeps, loaded.Manifest, loaded.Hash)
+		next.runtime = supervisor.NewForRevision(m.config, loaded.Manifest.Identity, filepath.Join(loaded.Dir, bundle.SourceFile), loaded.Hash, next.host)
 		if m.isEnabled(loaded.Manifest) {
 			next.enabledApplied = true
 			if m.supportedHere(next) {

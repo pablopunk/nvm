@@ -133,7 +133,8 @@ type Deps struct {
 	Builder BuilderPort
 	// Learnings serves ctx.Learnings to built-in extensions. Nil answers unavailable.
 	Learnings LearningsPort
-	// ToolServers serves ctx.ToolServers to built-in extensions. Nil answers unavailable.
+	// ToolServers serves ctx.ToolServers to built-in extensions and ctx.MCPTools to extensions that declare mcp. Nil
+	// answers unavailable.
 	ToolServers *ToolServersPort
 	// HostOwnedPaths are files and folders no extension file operation may write, move or trash, such as mcp.json and
 	// the MCP servers' records.
@@ -199,6 +200,9 @@ type Handler struct {
 	settingsMu        sync.Mutex
 	// hostSettings keeps the settings of a built-in in the host's store. Nil means the extension's settings file.
 	hostSettings SettingsHost
+	// installation is the revision of the extension's files these services answer for; grants bind it.
+	installation string
+	mcpCalls     *rateLimiter
 }
 
 // New returns the services of one extension. Nothing is opened until the extension makes its first call.
@@ -221,6 +225,7 @@ func New(deps Deps, manifest api.Manifest) *Handler {
 		ocrReads:         newRateLimiter(deps.Clock, ocrReadsPerMinute),
 		screenReads:      newRateLimiter(deps.Clock, screenReadsPerMinute),
 		rootRefreshes:    newBurstRateLimiter(deps.Clock, rootRefreshBurst, rootRefreshesPerMinute),
+		mcpCalls:         newRateLimiter(deps.Clock, mcpCallsPerMinute),
 		aiCalls:          aiCallWindow(deps, quotaOwner(manifest)),
 		ai:               newAIState(),
 		schedules:        newScheduleBook(deps.Clock, scheduledFire(deps, manifest.ID)),
@@ -326,6 +331,8 @@ func (h *Handler) dispatch(ctx context.Context, call protocol.ServiceCall) (any,
 		return h.serveLearnings(call)
 	case protocol.ServiceToolServers:
 		return h.serveToolServers(ctx, call)
+	case protocol.ServiceMCPTools:
+		return h.serveMCPTools(ctx, call)
 	case protocol.ServiceExtension:
 		return h.serveExtension(call)
 	case protocol.ServiceDictation:

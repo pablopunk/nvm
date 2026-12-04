@@ -17,14 +17,15 @@ const (
 	CallerBackground CallerKind = "background"
 )
 
-// Caller is one host-derived caller: its kind, the extension or job id, the chat it belongs to, whether the user is
-// present, and whether its turn or run has read private data.
+// Caller is one host-derived caller: its kind, the extension or job id, the installation of an extension, the chat it
+// belongs to, whether the user is present, and whether its turn or run has read private data.
 type Caller struct {
-	Kind        CallerKind
-	ID          string
-	ChatID      string
-	UserPresent bool
-	PrivateData bool
+	Kind         CallerKind
+	ID           string
+	Installation string
+	ChatID       string
+	UserPresent  bool
+	PrivateData  bool
 }
 
 func (c Caller) interactive() bool {
@@ -68,10 +69,12 @@ func (t ToolDefinition) Fingerprint() string {
 // Grant allows one caller to call one tool of one server. It binds the launch fingerprint, the credential bindings
 // and the tool definition it was given for; when any of them changes the grant no longer applies.
 type Grant struct {
-	ServerID            string     `json:"serverId"`
-	Tool                string     `json:"tool"`
-	CallerKind          CallerKind `json:"callerKind"`
-	CallerID            string     `json:"callerId,omitempty"`
+	ServerID   string     `json:"serverId"`
+	Tool       string     `json:"tool"`
+	CallerKind CallerKind `json:"callerKind"`
+	CallerID   string     `json:"callerId,omitempty"`
+	// Installation is the revision of the extension's files the grant was given to; another revision never uses it.
+	Installation        string     `json:"installation,omitempty"`
 	ChatID              string     `json:"chatId,omitempty"`
 	Scope               GrantScope `json:"scope"`
 	LaunchFingerprint   string     `json:"launchFingerprint"`
@@ -90,7 +93,8 @@ type grantContext struct {
 // addGrant stores a grant for caller made under ctx.
 func addGrant(ledger Ledger, ctx grantContext, caller Caller, scope GrantScope) {
 	grant := Grant{
-		ServerID: ctx.serverID, Tool: ctx.tool.Name, CallerKind: caller.Kind, CallerID: caller.ID, Scope: scope,
+		ServerID: ctx.serverID, Tool: ctx.tool.Name, CallerKind: caller.Kind, CallerID: caller.ID,
+		Installation: caller.Installation, Scope: scope,
 		LaunchFingerprint: ctx.launchFingerprint, BindingsFingerprint: ctx.bindingsFingerprint,
 		ToolFingerprint: ctx.tool.Fingerprint(),
 	}
@@ -122,6 +126,18 @@ func mayHaveGrant(ledger Ledger, ctx grantContext, caller Caller) bool {
 	return false
 }
 
+// holdsGrantForTool reports whether caller holds a lasting grant for the tool under any plan. It is the cheap first
+// check for callers that never prompt; the grant must still match the server's current fingerprints at dispatch.
+func holdsGrantForTool(ledger Ledger, ref ToolRef, caller Caller) bool {
+	for _, grant := range ledger.Grants(ref.ServerID) {
+		if grant.Tool == ref.Tool && grant.CallerKind == caller.Kind && grant.CallerID == caller.ID &&
+			grant.Installation == caller.Installation && grant.Scope == GrantAlways {
+			return true
+		}
+	}
+	return false
+}
+
 func grantApplies(grant Grant, ctx grantContext, caller Caller) bool {
 	return grantCoversCaller(grant, ctx, caller) && grant.ToolFingerprint == ctx.tool.Fingerprint()
 }
@@ -135,5 +151,6 @@ func grantCoversCaller(grant Grant, ctx grantContext, caller Caller) bool {
 		isInteractiveGrant := grant.CallerKind == CallerChat || grant.CallerKind == CallerCodeMode
 		return isInteractiveGrant && (grant.Scope == GrantAlways || grant.ChatID == caller.ChatID)
 	}
-	return grant.CallerKind == caller.Kind && grant.CallerID == caller.ID && grant.Scope == GrantAlways
+	return grant.CallerKind == caller.Kind && grant.CallerID == caller.ID && grant.Installation == caller.Installation &&
+		grant.Scope == GrantAlways
 }

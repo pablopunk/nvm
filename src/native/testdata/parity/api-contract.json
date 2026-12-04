@@ -214,6 +214,7 @@
       "Launch",
       "Learnings",
       "Logs",
+      "MCPTools",
       "Navigation",
       "Network",
       "Notes",
@@ -792,6 +793,17 @@
       "Hide",
       "Show",
       "Toggle"
+    ]
+  },
+  {
+    "interface": "MCPTools",
+    "kind": "service",
+    "package": "child",
+    "implementation": "remoteMCPTools",
+    "methods": [
+      "Call",
+      "List",
+      "Tools"
     ]
   }
 ]
