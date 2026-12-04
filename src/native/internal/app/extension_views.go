@@ -167,6 +167,7 @@ func (p *App) extensionViewDeps(m *manager.Manager) extview.Deps {
 		IsDark:               func() bool { return mygo.Theme.IsDark() },
 		Reply:                p.drawReply,
 		PickImages:           p.chooseChatImages,
+		PasteImages:          p.pastedChatImages,
 		Chats:                extensionChatPages{p: p},
 		KeyboardAllow:        ports.Capabilities.Supported(platform.CapabilityKeyPressApartFromRepeat),
 		Review:               p.builderReview,

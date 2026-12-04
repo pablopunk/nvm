@@ -87,6 +87,7 @@ func (s *Session) chatSpec() aichat.ExtensionChatSpec {
 		Actions:     s.pageActions,
 		Attach:      spec.Attach,
 		PickImages:  s.deps.PickImages,
+		PasteImages: s.deps.PasteImages,
 		CopyMessage: s.messageCopier(),
 	}
 	if s.chatCopies != nil && out.CopyMessage != nil {

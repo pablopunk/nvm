@@ -144,6 +144,9 @@ type Deps struct {
 	// PickImages opens the chooser for the pictures a chat message attaches, and hands the ones read to done on the UI
 	// thread. Nil hides the picture control of chat views.
 	PickImages func(done func([]chat.Image))
+	// PasteImages reads the picture on the clipboard into a chat image for a paste into a chat composer, with the copy of
+	// the problem when it could not be read. Nil leaves those pastes to their text.
+	PasteImages func() ([]chat.Image, string)
 	// Chats runs the chat actions: the chat store takes the new chats, sends, stops, tier changes and removals. Nil makes
 	// those actions report unavailable.
 	Chats ChatPages

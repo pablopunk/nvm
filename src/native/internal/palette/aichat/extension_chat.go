@@ -30,6 +30,9 @@ type ExtensionChatSpec struct {
 	Tier       chat.Tier
 	Attach     bool
 	PickImages func(done func([]chat.Image))
+	// PasteImages reads the picture on the clipboard when a paste carries no text: nil when there is none, with the copy
+	// of the problem when one could not be taken. Nil leaves pastes to the text alone.
+	PasteImages func() ([]chat.Image, string)
 	// Send hands a message to the owner, which calls failed when the message could not be sent.
 	Send  func(h search.Host, text string, images []chat.Image, failed func())
 	Allow func(h search.Host, token string)
@@ -190,6 +193,9 @@ func (x *ExtensionChat) composer(c *ui.Context, k *design.TokenSet) {
 		input := ui.TextAreaBase(c, &x.draft).Bind(&x.input).Lines(1, 6).Placeholder(placeholder).
 			PlaceholderColor(k.Tertiary).FontSize(13).TextColor(k.Strong).Padding(8, design.ControlPad).
 			OnTextKey(x.composerKey).Label(composerLabel)
+		if x.pastesImages() {
+			input.OnPaste(x.pasteImages)
+		}
 		x.composing = input.Composing()
 		if x.attaches() {
 			ui.Row(c).Padding(0, 6, 6, 6).AlignItems(ui.Center).Gap(4).Children(func() {
@@ -202,6 +208,28 @@ func (x *ExtensionChat) composer(c *ui.Context, k *design.TokenSet) {
 // attaches reports whether the composer offers pictures: the view asked for them and the host can read them.
 func (x *ExtensionChat) attaches() bool {
 	return x.spec.Attach && x.spec.PickImages != nil
+}
+
+// pastesImages reports whether a paste may attach the clipboard's picture: the view takes pictures and the host reads them.
+func (x *ExtensionChat) pastesImages() bool {
+	return x.spec.Attach && x.spec.PasteImages != nil
+}
+
+// pasteImages takes a paste that carries no text when the clipboard holds a picture, and attaches it to the next message.
+// A paste with text, or with nothing the host can read, goes on as typed text.
+func (x *ExtensionChat) pasteImages(text string) bool {
+	if text != "" {
+		return false
+	}
+	images, problem := x.spec.PasteImages()
+	if len(images) == 0 {
+		if problem != "" && x.host != nil {
+			x.host.Toast(problem)
+		}
+		return problem != ""
+	}
+	x.addImages(images)
+	return true
 }
 
 // addImages attaches pictures to the next message, as many as the limits allow, and says which limit refused the rest.

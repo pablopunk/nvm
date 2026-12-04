@@ -2,6 +2,7 @@ package app
 
 import (
 	"context"
+	"errors"
 	"os"
 	"path/filepath"
 
@@ -59,4 +60,25 @@ func readChatImages(paths []string) ([]chat.Image, string) {
 		images = append(images, image)
 	}
 	return images, problem
+}
+
+// pastedChatImages reads the picture on the clipboard for a paste into a chat composer. A clipboard with no picture, or a
+// system that cannot read one, hands over nothing; a picture the chat refuses hands over the copy of the refusal.
+func (p *App) pastedChatImages() ([]chat.Image, string) {
+	clip := p.ports.Clipboard
+	if clip == nil {
+		return nil, ""
+	}
+	png, err := clip.ReadImagePNG()
+	if errors.Is(err, platform.ErrNotFound) || errors.Is(err, platform.ErrUnsupported) || len(png) == 0 && err == nil {
+		return nil, ""
+	}
+	if err != nil {
+		return nil, unreadablePicture
+	}
+	image, err := chat.NewImage("", png)
+	if err != nil {
+		return nil, err.Error()
+	}
+	return []chat.Image{image}, ""
 }
