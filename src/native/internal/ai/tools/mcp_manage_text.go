@@ -26,7 +26,12 @@ var statusWords = map[toolservers.Status]string{
 	toolservers.StatusNeedsBinding: "Needs binding", toolservers.StatusNeedsApproval: "Needs approval",
 	toolservers.StatusChanged: "Changed since approval", toolservers.StatusDisabled: "Disabled",
 	toolservers.StatusUnavailable: "Unavailable", toolservers.StatusChecking: "Checking",
+	toolservers.StatusNeedsSignIn: "Needs sign-in", toolservers.StatusSigningIn: "Signing in",
 }
+
+// signInHowTo is what the model tells the user about a server that needs a sign-in. Only the user starts one.
+const signInHowTo = "Tell the user to open MCP Servers and press Enter on “%s” to sign in in their browser. " +
+	"You cannot sign in for them, and never ask for a password or token in the chat."
 
 // proposalQuestion is the preview the user saves with Allow: the server and exactly what its plan runs or reaches.
 func proposalQuestion(server toolservers.ImportedServer, edit bool) string {
@@ -69,6 +74,9 @@ func savedProposalResult(ctx context.Context, host ToolServerManager, saved tool
 		text += " Status: " + statusWords[server.Status] + "."
 		if missing := missingCredentials(server); len(missing) > 0 {
 			text += " It needs " + strings.Join(missing, ", ") + ". " + fmt.Sprintf(credentialHowTo, server.ID)
+		}
+		if server.Status == toolservers.StatusNeedsSignIn {
+			text += " " + fmt.Sprintf(signInHowTo, server.ID)
 		}
 		if server.Status == toolservers.StatusNeedsApproval || server.Status == toolservers.StatusChanged {
 			text += " It changed after the user was asked, so it was saved but not approved: the user approves it in MCP Servers."
@@ -122,6 +130,9 @@ func serverLine(server toolservers.ServerOverview) string {
 	}
 	if missing := missingCredentials(server); len(missing) > 0 {
 		parts = append(parts, "needs "+strings.Join(missing, ", "))
+	}
+	if server.Status == toolservers.StatusNeedsSignIn {
+		parts = append(parts, "the user signs in from MCP Servers; you cannot start it")
 	}
 	return strings.Join(parts, " — ")
 }

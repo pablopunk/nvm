@@ -2,6 +2,7 @@ package child
 
 import (
 	"encoding/json"
+	"slices"
 	"testing"
 
 	"github.com/pablopunk/nvm/native/internal/ext/api"
@@ -78,5 +79,49 @@ func TestToolServerCredentialActionRoundTripsWithoutAValue(t *testing.T) {
 	bad := api.SetToolServerCredential("Set", "github", "plan-1", "literal", "token")
 	if bad.Validate() == nil {
 		t.Fatal("a credential action of an unknown kind validated")
+	}
+}
+
+func TestToolServersFixtureShowsEverySignInStateWithTheHostOwnedSignIn(t *testing.T) {
+	result := runFixtureCommand(t, "acme.toolservers", "sign-in")
+	if result.View == nil || len(result.View.Items) != 3 {
+		t.Fatalf("view = %+v; want three remote servers", result.View)
+	}
+	if err := result.View.Validate(); err != nil {
+		t.Fatalf("the list does not validate: %v", err)
+	}
+	needs := result.View.Items[0]
+	if needs.Accessories[0].Text != "Needs sign-in" || needs.Primary == nil || needs.Primary.Kind != api.ActionToolServerCredential ||
+		needs.Primary.Credential == nil || needs.Primary.Credential.Kind != api.ToolServerCredentialOAuth || needs.Primary.Ref != nil {
+		t.Fatalf("needs-sign-in row = %+v; want the host-owned sign-in as its primary", needs)
+	}
+	if result.View.Items[1].Accessories[0].Text != "Signing in" {
+		t.Fatalf("second row = %+v; want signing in", result.View.Items[1])
+	}
+	signedIn := result.View.Items[2]
+	titles := []string{}
+	for _, action := range signedIn.Actions {
+		titles = append(titles, action.Title)
+	}
+	if signedIn.Accessories[0].Text != "Ready" || !slices.Contains(titles, "Sign Out") || !slices.Contains(titles, "Sign In Again") {
+		t.Fatalf("signed-in row = %+v (actions %v)", signedIn, titles)
+	}
+}
+
+func TestToolServerSignInActionsRoundTripWithoutAToken(t *testing.T) {
+	for _, action := range []api.Action{
+		api.SignInToolServer("Sign In", "linear", "plan-1"), api.SetToolServerClientID("Set OAuth Client ID", "linear", "plan-1"),
+	} {
+		encoded, err := json.Marshal(action)
+		if err != nil {
+			t.Fatal(err)
+		}
+		var decoded api.Action
+		if err := json.Unmarshal(encoded, &decoded); err != nil {
+			t.Fatal(err)
+		}
+		if decoded.Credential == nil || *decoded.Credential != *action.Credential || decoded.Validate() != nil || decoded.Text != "" {
+			t.Fatalf("decoded = %+v from %s", decoded, encoded)
+		}
 	}
 }

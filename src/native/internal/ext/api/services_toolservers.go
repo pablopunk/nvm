@@ -18,6 +18,11 @@ type ToolServer struct {
 	// Plan names the program or endpoint this row shows. Approve, UseExistingCredential and the credential prompt
 	// take it back and refuse when the server changed since, so a choice never applies to what the user did not see.
 	Plan string `json:"plan,omitempty"`
+	// SignIn is the OAuth sign-in state of a remote server that can sign in: "needs-sign-in", "signing-in" or
+	// "signed-in"; empty for any other server. NeedsClientID says its sign-in service needs a client ID from the user
+	// first. The tokens themselves never leave the host.
+	SignIn        string `json:"signIn,omitempty"`
+	NeedsClientID bool   `json:"needsClientId,omitempty"`
 }
 
 // ToolServerStatus is what a server row says about it.
@@ -33,6 +38,8 @@ const (
 	ToolServerNeedsBinding    ToolServerStatus = "needs-binding"
 	ToolServerNeedsApproval   ToolServerStatus = "needs-approval"
 	ToolServerChanged         ToolServerStatus = "changed-since-approval"
+	ToolServerNeedsSignIn     ToolServerStatus = "needs-sign-in"
+	ToolServerSigningIn       ToolServerStatus = "signing-in"
 	ToolServerDisabled        ToolServerStatus = "disabled"
 	ToolServerUnavailable     ToolServerStatus = "unavailable"
 	ToolServerChecking        ToolServerStatus = "checking"
@@ -111,6 +118,9 @@ type ToolServers interface {
 	Remove(serverID string) error
 	// UseExistingCredential lends a stored value to the plan ToolServer.Plan named.
 	UseExistingCredential(serverID, plan, kind, name string) error
+	// SignOut forgets a remote server's OAuth sign-in and asks its sign-in service to revoke the tokens. Signing in is
+	// not an operation: only the user starts it, with the action SignInToolServer returns.
+	SignOut(serverID string) error
 	Grants(serverID string) ([]ToolServerGrant, error)
 	RevokeGrant(serverID string, grant ToolServerGrant) error
 	ImportSources() ([]ToolServerImportSource, error)
@@ -123,7 +133,7 @@ type ToolServers interface {
 }
 
 // ToolServerCredential names the credential an ActionToolServerCredential asks for: a server and one of its
-// references, Kind "secret" or "env".
+// references, Kind "secret", "env", "oauth" (sign-in) or "oauth-client".
 type ToolServerCredential struct {
 	Server string `json:"server"`
 	Kind   string `json:"kind"`
@@ -134,9 +144,21 @@ type ToolServerCredential struct {
 
 // Kinds of a tool server credential reference.
 const (
-	ToolServerCredentialSecret = "secret"
-	ToolServerCredentialEnv    = "env"
+	ToolServerCredentialSecret      = "secret"
+	ToolServerCredentialEnv         = "env"
+	ToolServerCredentialOAuth       = "oauth"
+	ToolServerCredentialOAuthClient = "oauth-client"
 )
+
+// SignInToolServer returns the action that signs in to a remote MCP server in the browser; the host keeps the tokens.
+func SignInToolServer(title, server, plan string) Action {
+	return Action{Kind: ActionToolServerCredential, Title: title, Icon: "log-in", Credential: &ToolServerCredential{Server: server, Kind: ToolServerCredentialOAuth, Name: "session", Plan: plan}}
+}
+
+// SetToolServerClientID returns the action that asks for a remote MCP server's OAuth client ID in a masked prompt.
+func SetToolServerClientID(title, server, plan string) Action {
+	return Action{Kind: ActionToolServerCredential, Title: title, Icon: "id-card", Credential: &ToolServerCredential{Server: server, Kind: ToolServerCredentialOAuthClient, Name: "client", Plan: plan}}
+}
 
 // SetToolServerCredential returns the action that asks the user for a credential of an MCP server in a host-owned,
 // masked prompt. The value goes to the keychain, bound to the server's current plan; the extension never sees it.

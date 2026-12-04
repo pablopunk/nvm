@@ -16,6 +16,8 @@ var statusLabels = map[api.ToolServerStatus]api.Accessory{
 	api.ToolServerNeedsBinding:    {Text: "Needs binding", Tone: api.ToneWarning},
 	api.ToolServerNeedsApproval:   {Text: "Needs approval", Tone: api.ToneWarning},
 	api.ToolServerChanged:         {Text: "Changed since approval", Tone: api.ToneWarning},
+	api.ToolServerNeedsSignIn:     {Text: "Needs sign-in", Tone: api.ToneWarning},
+	api.ToolServerSigningIn:       {Text: "Signing in", Tone: api.ToneMuted},
 	api.ToolServerDisabled:        {Text: "Disabled", Tone: api.ToneMuted},
 	api.ToolServerUnavailable:     {Text: "Unavailable", Tone: api.ToneDanger},
 	api.ToolServerChecking:        {Text: "Checking", Tone: api.ToneMuted},
@@ -110,7 +112,17 @@ func serverDetail(server api.ToolServer) string {
 	for _, slot := range server.Credentials {
 		lines = append(lines, "Credential "+referenceText(slot.Kind, slot.Name)+" for "+slot.Sink+": "+slot.State)
 	}
+	if text, ok := signInLines[server.SignIn]; ok {
+		lines = append(lines, text)
+	}
 	return strings.Join(lines, "\n")
+}
+
+// signInLines say where a remote server's OAuth sign-in stands. The tokens stay in the keychain.
+var signInLines = map[string]string{
+	signInNeeded:    "Sign-in: needed. Sign In opens the server's sign-in page in your browser.",
+	signInSigningIn: "Sign-in: waiting for your browser.",
+	signInSignedIn:  "Sign-in: signed in. The tokens stay in the keychain and go only to this endpoint.",
 }
 
 // standingGrantWarning says what approving an unpinned package-manager command means.

@@ -31,6 +31,14 @@ func (p *App) askToolServerCredential(h search.Host, extID string, credential ap
 		h.Toast("MCP servers are not available in this build")
 		return
 	}
+	switch credential.Kind {
+	case api.ToolServerCredentialOAuth:
+		p.signInToolServer(h, host, credential)
+		return
+	case api.ToolServerCredentialOAuthClient:
+		h.Push(p.toolServerClientIDView(host, credential))
+		return
+	}
 	reference := toolservers.Reference{Kind: toolservers.ReferenceKind(credential.Kind), Name: credential.Name}
 	ctx, cancel := context.WithTimeout(context.Background(), toolServerCredentialTimeout)
 	defer cancel()

@@ -46,6 +46,7 @@ func (p *App) toolServerHost() *toolservers.Host {
 			File:     toolservers.OpenConfigFile(p.ports.FS, filepath.Join(sharedDir(), toolservers.ConfigFileName)),
 			Programs: p.ports.LocalPrograms, HTTP: p.ports.ToolServerHTTP, Keychain: p.ports.Keychain,
 			Ledger: toolservers.OpenStoreLedger(st, p.ports.FS), Clock: p.ports.Clock, Asker: tools.ToolServerAsker{},
+			Browser: p.ports.Shell,
 		})
 		mygo.App.OnQuit(func() {
 			host.RetireAll()

@@ -585,6 +585,7 @@
       "RevokeGrant",
       "SaveImport",
       "SetEnabled",
+      "SignOut",
       "Test",
       "Tools",
       "UseExistingCredential"

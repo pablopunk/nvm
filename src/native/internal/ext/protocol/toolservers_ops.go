@@ -16,6 +16,7 @@ const (
 	OpToolServersApprove       = "approve"
 	OpToolServersRemove        = "remove"
 	OpToolServersUseExisting   = "useExistingCredential"
+	OpToolServersSignOut       = "signOut"
 	OpToolServersGrants        = "grants"
 	OpToolServersRevokeGrant   = "revokeGrant"
 	OpToolServersImportSources = "importSources"

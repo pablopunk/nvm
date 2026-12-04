@@ -19,3 +19,14 @@ func TestRigPortsReportEverySystemCapabilityItRecords(t *testing.T) {
 		}
 	}
 }
+
+// The rig's URL opener follows an address on this computer like a browser and only records any other.
+func TestRigShellFollowsOnlyLocalAddresses(t *testing.T) {
+	ports := rigPorts(fake.NewSet().Ports())
+	if err := ports.Shell.OpenURL("https://example.com/authorize?state=s"); err != nil {
+		t.Fatalf("a remote address = %v; want it only recorded", err)
+	}
+	if err := ports.Shell.OpenURL("http://127.0.0.1:1/authorize"); err == nil {
+		t.Fatal("a local address was not fetched")
+	}
+}

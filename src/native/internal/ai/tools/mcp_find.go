@@ -148,6 +148,10 @@ func mcpServerRefusal(server toolservers.ServerOverview) string {
 		return "Needs a credential the user sets in MCP Servers"
 	case toolservers.StatusNeedsBinding:
 		return "Needs the user to bind its credential in MCP Servers"
+	case toolservers.StatusNeedsSignIn:
+		return "Needs the user to sign in from MCP Servers; only the user can start it"
+	case toolservers.StatusSigningIn:
+		return "The user is signing in from MCP Servers"
 	case toolservers.StatusFailed:
 		return clip("Failed to start; the user can test or edit it in MCP Servers. "+server.Reason, maxMCPStatusRunes)
 	case toolservers.StatusUnavailable:
