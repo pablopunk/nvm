@@ -10,12 +10,7 @@ import (
 	"time"
 
 	"github.com/pablopunk/nvm/native/internal/fixtures/oauthmcp"
-	"github.com/pablopunk/nvm/native/internal/platform"
 )
-
-func addressClass(name string) platform.AddressClass {
-	return platform.AddressClass(name)
-}
 
 // retired reports whether gen was retired, read under the host lock.
 func (h *oauthHarness) retired(gen *generation) bool {
