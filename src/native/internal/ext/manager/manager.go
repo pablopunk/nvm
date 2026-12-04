@@ -80,6 +80,9 @@ type Ports struct {
 	Chats          services.ChatReader
 	Builder        services.BuilderPort
 	Learnings      services.LearningsPort
+	ToolServers    *services.ToolServersPort
+	// HostOwnedPaths are the files and folders no extension file operation may change (services.Deps.HostOwnedPaths).
+	HostOwnedPaths []string
 	OCR            *ocr.Service
 	History        func() *clipboard.History
 	// ClipboardImages makes the files and thumbnails of clipboard pictures for the desktop.clipboard and history services.
@@ -265,6 +268,8 @@ func New(ports Ports, root string, enabled *enablement.Set, opts Options) (*Mana
 			Chats:           ports.Chats,
 			Builder:         ports.Builder,
 			Learnings:       ports.Learnings,
+			ToolServers:     ports.ToolServers,
+			HostOwnedPaths:  ports.HostOwnedPaths,
 			Selection:       ports.Selection,
 			Paste:           ports.Paste,
 			Apps:            ports.Apps,

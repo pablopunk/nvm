@@ -132,6 +132,10 @@ type Context interface {
 	AI() AI
 	AIBuilder() AIBuilder
 	Learnings() Learnings
+	// ToolServers is the "MCP Servers" built-in's alone: an extension's call is refused, and the extension reference
+	// leaves it out.
+	//apiref:hidden
+	ToolServers() ToolServers
 	Ownership() Ownership
 	Windows() Windows
 	Navigation() Navigation

@@ -189,8 +189,9 @@ func toolCallReply(writer io.Writer, id, name string, args any) {
 // apps.control capabilities and the rules that say which calls need them, and by 120 for the rules of the permission
 // prompt and pane and of the declarative shell action. Command arguments for `nvm run` (CommandArgument, its types and
 // LaunchContext.Arguments) add 274. The app launch and quit triggers (AppEvent, AppEventKind, LaunchContext.AppEvents)
-// add 317, the growth of the terse reference as the request encodes it.
-const turnRequestBudgetBytes = 49717 + 667 + 30 + 30 + 40 + 10 + 15 + 300 + 120 + 274 + 317
+// add 317, the growth of the terse reference as the request encodes it. The MCP server credential and config actions
+// add 356.
+const turnRequestBudgetBytes = 49717 + 667 + 30 + 30 + 40 + 10 + 15 + 300 + 120 + 274 + 317 + 356
 
 // TestBuilderTurnWritesWithThePreloadedReferenceAndBindsTheChat runs one builder turn end to end on the fake backend:
 // the model writes the extension through write_extension from the terse reference it was given, and then answers in a

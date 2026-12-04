@@ -4,8 +4,10 @@ import (
 	"context"
 	"strings"
 	"sync"
+	"time"
 
 	"github.com/pablopunk/nvm/native/internal/platform"
+	"github.com/pablopunk/nvm/native/internal/safego"
 )
 
 // HostDeps are the ports and stores a Host uses.
@@ -27,17 +29,33 @@ type HostDeps struct {
 type Host struct {
 	deps HostDeps
 
+	// approvalMu orders every write of launch approvals: explicit approvals, import saves and hand-edit acceptance.
+	// It is taken before mu, never after.
+	approvalMu sync.Mutex
+	// importMu serializes import saves, which do file and keychain work and so never hold mu.
+	importMu sync.Mutex
+	// credentialMu orders writes of credential items: rotations and import promotions.
+	credentialMu sync.Mutex
 	mu           sync.Mutex
 	shuttingDown bool
 	generations  map[string]*generation
 	restarts     map[string]*restartRecord
 	epochs       map[string]uint64
+	known        map[string]knownTools
+	failures     map[string]string
+	previews     map[string]ImportPreview
+	teardowns    teardownTracker
+	overviews    map[string]cachedOverview
+	// rotating counts the credential rotations in progress per server; no generation starts while one runs.
+	rotating map[string]int
 }
 
 // NewHost returns a host with no running servers.
 func NewHost(deps HostDeps) *Host {
 	return &Host{
 		deps: deps, generations: map[string]*generation{}, restarts: map[string]*restartRecord{}, epochs: map[string]uint64{},
+		known: map[string]knownTools{}, failures: map[string]string{}, previews: map[string]ImportPreview{},
+		rotating: map[string]int{},
 	}
 }
 
@@ -130,8 +148,11 @@ func (h *Host) Retire(serverID string) {
 }
 
 // RetireAll is shutdown: it first closes the shared admission gate, so no generation launches or sends another
-// request, then retires every generation, and refuses every later start.
+// request, then retires every generation, refuses every later start, and returns once every teardown still running
+// (its own, an idle sweep's, a retired startup's) has stopped its process.
 func (h *Host) RetireAll() {
+	deadline := time.NewTimer(quitWait)
+	defer deadline.Stop()
 	h.mu.Lock()
 	h.shuttingDown = true
 	teardowns := make([]func(), 0, len(h.generations))
@@ -140,22 +161,32 @@ func (h *Host) RetireAll() {
 	}
 	h.mu.Unlock()
 	for _, teardown := range teardowns {
-		teardown()
+		safego.Go("toolservers.quit-teardown", func(context.Context) { teardown() })
 	}
+	h.teardowns.waitUntil(deadline.C)
 }
 
-// RotateCredential publishes a new value for a credential and retires the running generation in one transition, so
-// no launch, request or call after the rotation uses the old value, its session or its grants.
+// RotateCredential publishes a new value for a credential. Under the host lock it first marks the server as rotating and
+// retires its generation, so from then on no start, request or call can use the old value; the keychain write then
+// runs outside the host lock, under the credential lock, and the mark is cleared after it, whether it succeeded or
+// not. A failed write leaves the old item and its binding as they were.
 func (h *Host) RotateCredential(plan LaunchPlan, sink Sink, reference Reference, value []byte) error {
 	h.mu.Lock()
-	if err := StoreCredential(h.deps.Keychain, h.deps.Ledger, plan, sink, reference, value); err != nil {
-		h.mu.Unlock()
-		return err
-	}
+	h.rotating[plan.ServerID]++
 	teardown := h.retireServerLocked(plan.ServerID)
 	h.mu.Unlock()
 	teardown()
-	return nil
+	defer func() {
+		h.mu.Lock()
+		h.rotating[plan.ServerID]--
+		if h.rotating[plan.ServerID] == 0 {
+			delete(h.rotating, plan.ServerID)
+		}
+		h.mu.Unlock()
+	}()
+	h.credentialMu.Lock()
+	defer h.credentialMu.Unlock()
+	return StoreCredential(h.deps.Keychain, h.deps.Ledger, plan, sink, reference, value)
 }
 
 func (h *Host) retireServerLocked(serverID string) func() {
@@ -165,5 +196,15 @@ func (h *Host) retireServerLocked(serverID string) func() {
 	if gen == nil {
 		return func() {}
 	}
-	return gen.retireLocked()
+	return h.retireGenerationLocked(gen)
+}
+
+// retireGenerationLocked retires gen and returns its teardown, counted as running until its process has stopped. A
+// generation still starting is also counted until its startup has cleaned up what it started.
+func (h *Host) retireGenerationLocked(gen *generation) func() {
+	if gen.state == generationStarting && !gen.startupTracked {
+		gen.startupTracked = true
+		h.teardowns.begin()
+	}
+	return h.teardowns.tracked(gen.retireLocked())
 }

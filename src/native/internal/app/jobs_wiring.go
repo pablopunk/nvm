@@ -32,6 +32,7 @@ func (p *App) startJobs() {
 	}
 	p.background = sched
 	p.registerHostJob(p.builderLearningJob())
+	p.registerToolServerIdleSweep()
 	if p.clip != nil {
 		p.registerHostJob(hostjobs.ClipboardImageCleanup(p.clip.images, p.clip.history))
 	}

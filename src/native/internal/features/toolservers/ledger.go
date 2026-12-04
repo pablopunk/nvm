@@ -16,9 +16,19 @@ const (
 
 // LaunchApproval is the approved launch fingerprint of one server. It is independent of credentials and grants.
 type LaunchApproval struct {
-	ServerID    string         `json:"serverId"`
+	ServerID string `json:"serverId"`
+	// Identity is the approved program identity (LaunchPlan.IdentityFingerprint); only an explicit approval writes it.
+	Identity string `json:"identity"`
+	// Fingerprint is the accepted plan (LaunchPlan.Fingerprint), with that identity. For a pending import it is the plan
+	// the preview showed.
 	Fingerprint string         `json:"fingerprint"`
 	Source      ApprovalSource `json:"source"`
+	// Pending marks an id an import is writing: it waits for the import's explicit approval and is never accepted on
+	// first sight.
+	Pending bool `json:"pending,omitempty"`
+	// Removed marks the tombstone of a removed server: it keeps the identity that was approved, so a re-add of the same
+	// program is accepted and any other needs approval.
+	Removed bool `json:"removed,omitempty"`
 }
 
 // CredentialBinding lends one reference to one server, one launch fingerprint and one exact sink. A reference from
@@ -44,6 +54,18 @@ type Ledger interface {
 	SetGrants(serverID string, grants []Grant)
 	ImportJournal(nonce string) (ImportJournal, bool)
 	SetImportJournal(journal ImportJournal)
+	// RemoveLaunchApproval drops the approval record of a server, as an import that failed before writing does for an id
+	// it had marked pending and that had no record before.
+	RemoveLaunchApproval(serverID string)
+	// Persist writes every change durably now (synced to disk). An import calls it before it replaces mcp.json.
+	Persist() error
+	// FirstSightAllowed reports whether a server id with no record may be accepted on first sight. It is false while
+	// the ledger recovers from being corrupt or deleted (see StoreLedger), until EndRecovery.
+	FirstSightAllowed() bool
+	EndRecovery()
+	// ForgetServer drops the bindings and grants of a removed server and leaves a tombstone of its approval (see
+	// LaunchApproval.Removed), so the id is never accepted on first sight again.
+	ForgetServer(serverID string)
 }
 
 // ImportJournal is the progress of one import save, so a retry resumes where an attempt stopped: the revision each
@@ -64,6 +86,9 @@ type MemoryLedger struct {
 	bindings  map[string][]CredentialBinding
 	grants    map[string][]Grant
 	journals  map[string]ImportJournal
+	// recovering and persistErr let tests put the ledger in recovery and make Persist fail.
+	recovering bool
+	persistErr error
 }
 
 // NewMemoryLedger returns an empty ledger.
@@ -124,4 +149,43 @@ func (l *MemoryLedger) SetImportJournal(journal ImportJournal) {
 	l.mu.Lock()
 	defer l.mu.Unlock()
 	l.journals[journal.Nonce] = journal
+}
+
+func (l *MemoryLedger) ForgetServer(serverID string) {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	if approval, ok := l.approvals[serverID]; ok {
+		l.approvals[serverID] = tombstone(approval)
+	}
+	delete(l.bindings, serverID)
+	delete(l.grants, serverID)
+}
+
+// tombstone is what is kept of a removed server's approval: the identity it had, accepting nothing.
+func tombstone(approval LaunchApproval) LaunchApproval {
+	return LaunchApproval{ServerID: approval.ServerID, Identity: approval.Identity, Removed: true}
+}
+
+func (l *MemoryLedger) RemoveLaunchApproval(serverID string) {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	delete(l.approvals, serverID)
+}
+
+func (l *MemoryLedger) Persist() error {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	return l.persistErr
+}
+
+func (l *MemoryLedger) FirstSightAllowed() bool {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	return !l.recovering
+}
+
+func (l *MemoryLedger) EndRecovery() {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	l.recovering = false
 }

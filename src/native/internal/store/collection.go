@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"path/filepath"
+	"runtime"
 	"slices"
 	"strings"
 	"sync"
@@ -34,6 +35,8 @@ type Collection[T any] struct {
 	deadline    time.Time
 	onDisk      []byte
 	subscribers []chan struct{}
+	// folderSyncErr is the failure of syncing the folder after the document's file was last replaced.
+	folderSyncErr error
 }
 
 // Doc registers a typed document named name (a base file name such as "settings.json") in s. schemaVersion
@@ -147,6 +150,27 @@ func (c *Collection[T]) Save() error {
 		return err
 	}
 	return c.saveLocked()
+}
+
+// SaveDurable is Save that also requires the folder holding the file to be synced after the last replacement, so the
+// new name survives a crash. Where the OS cannot sync folders (Windows, whose file system journals the rename) the
+// folder sync is not required.
+func (c *Collection[T]) SaveDurable() error {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if !c.loaded {
+		c.loadLocked()
+	}
+	if err := c.writableLocked(); err != nil {
+		return err
+	}
+	if err := c.saveLocked(); err != nil {
+		return err
+	}
+	if c.folderSyncErr != nil && runtime.GOOS != "windows" {
+		return fmt.Errorf("store: sync the folder of %s: %w", c.name, c.folderSyncErr)
+	}
+	return nil
 }
 
 // Flush writes the document when it has unsaved changes and does nothing otherwise. Quit handlers call it.

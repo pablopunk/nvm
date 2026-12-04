@@ -109,8 +109,9 @@ Three separate host records, all in the app store, never in `mcp.json`:
 - **Grants** (per tool, per caller): bound to the launch fingerprint, the credential bindings and the tool definition
   fingerprint (name, description, input schema). A change of any of them drops the grant.
 
-A hand edit authorizes the config change (owner decision) and so produces a new approved launch fingerprint, but it
-does not carry existing credentials over: lending a stored secret or an env binding to the changed plan needs a fresh
+A hand edit authorizes the config change (owner decision): a server added by hand is accepted on first sight, and an
+edit of an approved server is accepted while it keeps the approved program identity (3.1). It does not carry existing
+credentials over: lending a stored secret or an env binding to the changed plan needs a fresh
 binding from the user (one Cmd+K action "Use existing credential" per slot). When the user submits a secret, the host
 recomputes the plan and refuses if the server's target or sink changed since the prompt opened.
 
@@ -132,11 +133,31 @@ A **launch plan** is the canonical, host-computed form of one server config:
   The PATH lookup reuses `platform/real/commands.go`; its environment merge does not.
 - HTTP: the exact canonical request target (3.3) and the header sinks.
 
-Its **launch fingerprint** is a hash of that form. A server starts only when its current fingerprint equals its
-persisted **approved launch fingerprint**. Approval comes from a prepared AI change the user allowed (section 7), a
-palette edit, an import the user saved, or, for a hand edit of `mcp.json`, the watcher recording the new fingerprint
-as user-approved. A same-path replacement of the executable changes its identity and therefore the fingerprint: the
-server shows "Changed since approval" and the row offers "Approve this program", which shows the new identity.
+Its **launch fingerprint** is a hash of that form. A launch approval has two parts: the **program identity** (the
+resolved executable with its file identity, bytes and interpreters, or the exact request target) and the **accepted
+config** (the whole fingerprint). A server starts only when its current fingerprint is the accepted one with the
+approved identity.
+
+- A server id with no record is accepted as written when it is first seen, identity included: the user wrote it in
+  `mcp.json`, and hand edits need no prompt (owner decision).
+- After that, the identity changes only through an explicit user approval that names the plan the user saw: Approve in
+  the palette, Save of an import preview, or a prepared AI change the user allowed (section 7). Hand edits, palette
+  saves, imports and refreshes only update the accepted config, and only while the identity is the approved one. A
+  same-path replacement of the executable or a new endpoint therefore shows "Changed since approval" until the user
+  approves it, whatever else the edit changed.
+- Under the approval lock, an import marks the ids it is about to write as pending its explicit approval (with the
+  preview's fingerprint, keeping a tombstone's identity) and syncs that record to disk before it writes `mcp.json`; if
+  the record cannot be made durable, nothing is written and the earlier records come back. Removing a server keeps a
+  tombstone of its identity. No refresh accepts a pending or tombstoned id on first sight; re-adding the same program
+  is accepted, another needs approval.
+- First sight needs an intact ledger. A marker beside the ledger, written and synced before the store loads an existing
+  ledger, tells a true first run (no ledger, no marker: first sight on) from a ledger the store quarantined as corrupt
+  or one deleted while its marker stays: then the ledger is in recovery, first sight is off, and every server in
+  `mcp.json` needs the user's explicit approval of its current plan before recovery ends. A missing or empty config
+  never ends it.
+- Extension file operations (`desktop.files` write, move, trash, network downloads and the declarative Trash action)
+  refuse `mcp.json`, the ledger's folder and every folder that holds them, after resolving symbolic links and, where
+  the file system ignores it, case. This is defense in depth (see Accepted risks).
 
 An unversioned package-manager command (`npx -y pkg`, `uvx pkg`, `bunx pkg`, `pipx run pkg`) runs whatever the
 registry serves later. The fingerprint binds the package manager, not the package. It is a **standing grant**: the
@@ -362,6 +383,13 @@ sampling, and Nevermind as an MCP server are later plans.
   environment included, and is checked again with its running executable right after the start. A file swapped in
   and back between those two checks is accepted: whoever can rewrite the user's own executables already controls the
   account. The owner decided that credential-bearing stdio servers must work on every platform.
+- **Same-user code can add a server that first sight accepts.** Any code running as the user that can write files
+  (a script, an app, or an enabled extension with `desktop.files`, network downloads, shell or process access) can add
+  a server to `mcp.json`, and first sight then accepts it, as it accepts the user's own hand edit (owner decision). This
+  sits next to the owner's decision that extensions the AI builds are enabled without a separate review. The refusal of
+  extension file operations on `mcp.json`, the ledger's folder and the folders that hold them is defense in depth, not a
+  guarantee; symbolic-link swaps between check and write and hard-link aliases fall under this risk. The same holds for
+  deleting the ledger together with its marker, which looks like a first run.
 - **A request admitted just before retirement.** A request admitted in the instant before its server is retired may
   still reach the transport; it carries the credential only to that server's own approved URL, so nothing leaks.
 

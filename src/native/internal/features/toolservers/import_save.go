@@ -18,8 +18,8 @@ var ErrImportStale = errors.New("the import preview is out of date")
 // each launch plan that is still the one the preview showed is approved, with the moved secrets its plan uses bound.
 // A failure at any step leaves a state that saving the same preview again completes.
 func (h *Host) SaveImport(ctx context.Context, preview ImportPreview) error {
-	h.mu.Lock()
-	defer h.mu.Unlock()
+	h.importMu.Lock()
+	defer h.importMu.Unlock()
 	journal := h.importJournal(preview.nonce)
 	if !journal.Committed {
 		if err := h.validateImport(preview); err != nil {
@@ -31,7 +31,12 @@ func (h *Host) SaveImport(ctx context.Context, preview ImportPreview) error {
 		if err := h.recordExpectedDestinations(preview, journal); err != nil {
 			return err
 		}
+		previous, err := markImportPending(h.deps.Ledger, preview)
+		if err != nil {
+			return fmt.Errorf("the import could not record its servers durably, so nothing was written: %w", err)
+		}
 		if err := h.deps.File.Update(func(editor *ConfigEditor) error { return writeImportedServers(editor, preview) }); err != nil {
+			restorePending(h.deps.Ledger, previous)
 			return err
 		}
 		journal.Committed = true
@@ -173,24 +178,17 @@ func (h *Host) promoteImportSecrets(nonce string, server ImportedServer, journal
 			continue
 		}
 		staged := stagedAccount(nonce, server.ID, secret.reference())
-		current, err := h.destinationRevision(server.ID, secret)
+		revision, superseded, err := h.promoteStagedItem(server.ID, secret, staged, journal.Expected[key])
 		if err != nil {
 			return err
 		}
-		if current != journal.Expected[key] {
+		if superseded {
 			journal.Promoted[key] = supersededPromotion
 			h.deps.Ledger.SetImportJournal(journal)
 			_ = h.deps.Keychain.Delete(KeychainService, staged)
 			continue
 		}
-		item, err := readCredentialItem(h.deps.Keychain, staged)
-		if err != nil {
-			return err
-		}
-		if err := writeCredentialItem(h.deps.Keychain, keychainAccount(server.ID, secret.reference()), item); err != nil {
-			return err
-		}
-		journal.Promoted[key] = item.Revision
+		journal.Promoted[key] = revision
 		h.deps.Ledger.SetImportJournal(journal)
 		if err := h.deps.Keychain.Delete(KeychainService, staged); err != nil {
 			return err
@@ -238,4 +236,26 @@ func validateServerSinks(server ImportedServer) error {
 		}
 	}
 	return nil
+}
+
+// promoteStagedItem moves a staged secret to its server's item unless that item changed since the import recorded it,
+// as one compare-and-swap under the credential lock, so a credential the user typed meanwhile is never overwritten.
+func (h *Host) promoteStagedItem(serverID string, secret MovedSecret, staged, expected string) (revision string, superseded bool, err error) {
+	h.credentialMu.Lock()
+	defer h.credentialMu.Unlock()
+	current, err := h.destinationRevision(serverID, secret)
+	if err != nil {
+		return "", false, err
+	}
+	if current != expected {
+		return "", true, nil
+	}
+	item, err := readCredentialItem(h.deps.Keychain, staged)
+	if err != nil {
+		return "", false, err
+	}
+	if err := writeCredentialItem(h.deps.Keychain, keychainAccount(serverID, secret.reference()), item); err != nil {
+		return "", false, err
+	}
+	return item.Revision, false, nil
 }

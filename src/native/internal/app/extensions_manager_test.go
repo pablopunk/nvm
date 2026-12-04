@@ -73,6 +73,7 @@ type managerFakes struct {
 	systemCommands *systemfeat.Services
 	windows        services.WindowEngine
 	desktops       platform.DesktopSwitcher
+	toolServers    *services.ToolServersPort
 }
 
 // paletteSurfaces are the palette's own surfaces as the app hands them to the built-ins: its settings, permissions,
@@ -175,6 +176,7 @@ func newManagerWithFakes(t testing.TB, fakes managerFakes, builtins []api.Extens
 		SystemCommands:  fakes.systemCommands,
 		Windows:         fakes.windows,
 		Desktops:        fakes.desktops,
+		ToolServers:     fakes.toolServers,
 	}, filepath.Join(dir, "extensions"), enablement.Open(state), manager.Options{
 		Executable:      exe,
 		DataRoot:        filepath.Join(dir, "extension-data"),

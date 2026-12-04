@@ -56,8 +56,8 @@ func (c *Collection[T]) writeLocked(payload []byte) error {
 }
 
 // replaceFile writes data to tmp, syncs it, and renames it over dest. A failure before the rename leaves
-// dest untouched and removes tmp. The directory sync after the rename is best-effort, because some OSes
-// refuse to sync folders.
+// dest untouched and removes tmp. The directory sync after the rename is best-effort for Save, because some OSes
+// refuse to sync folders; SaveDurable reports its failure for the document's own file.
 func (c *Collection[T]) replaceFile(tmp, dest string, data []byte) error {
 	files := c.store.files
 	mode := c.store.cfg.fileMode
@@ -77,7 +77,10 @@ func (c *Collection[T]) replaceFile(tmp, dest string, data []byte) error {
 		c.discard(tmp)
 		return fmt.Errorf("store: replace %s: %w", filepath.Base(dest), err)
 	}
-	_ = files.Sync(filepath.Dir(dest))
+	dirErr := files.Sync(filepath.Dir(dest))
+	if dest == c.path {
+		c.folderSyncErr = dirErr
+	}
 	return nil
 }
 

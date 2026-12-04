@@ -129,6 +129,8 @@ func (p *App) newExtensionManager() (*manager.Manager, error) {
 		Chats:           extensionChats{p: p},
 		Builder:         extensionBuilder{p: p},
 		Learnings:       extensionLearnings{p: p},
+		ToolServers:     p.toolServersPort(),
+		HostOwnedPaths:  toolServerOwnedPaths(),
 		History:         p.extensionHistory,
 		ClipboardImages: p.extensionClipboardImages(),
 		Confirm:         p.askExtensionConfirmation,

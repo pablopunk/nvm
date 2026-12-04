@@ -67,6 +67,17 @@ func (h *hostHarness) plan(serverID string) LaunchPlan {
 	return plan
 }
 
+// token is the PlanToken the list shows for a server now.
+func (h *hostHarness) token(serverID string) string {
+	h.t.Helper()
+	config, err := h.file.Read()
+	if err != nil {
+		h.t.Fatal(err)
+	}
+	server, _ := config.Server(serverID)
+	return PlanToken(h.plan(serverID), server.Timeout)
+}
+
 // approve records the current plan of a server as approved in the palette.
 func (h *hostHarness) approve(serverID string) LaunchPlan {
 	h.t.Helper()
