@@ -23,8 +23,11 @@ type Deps struct {
 	// is offered only when it is set.
 	Screen Screen
 	// ToolServers is the MCP servers host, or nil where it cannot open; the MCP tools are offered only when it is set.
-	ToolServers  ToolServerHost
-	Canonicalize func(path string) (string, error)
+	ToolServers ToolServerHost
+	// ToolServerManager lists and changes the MCP servers, or is nil where the host cannot open; the management tools
+	// are offered only when it is set.
+	ToolServerManager ToolServerManager
+	Canonicalize      func(path string) (string, error)
 	// Extra are tools built elsewhere that the conversation offers after the standard ones, such as run_program.
 	Extra []agent.Tool
 }
@@ -69,6 +72,9 @@ func allTools(deps Deps, pathGuard *guard.Guard) []agent.Tool {
 	}
 	if deps.ToolServers != nil {
 		standard = append(standard, newMCPTools(deps.ToolServers).all()...)
+	}
+	if deps.ToolServerManager != nil {
+		standard = append(standard, mcpManageTools{host: deps.ToolServerManager}.all()...)
 	}
 	return append(standard, deps.Extra...)
 }

@@ -56,6 +56,8 @@ type ImportedServer struct {
 	MovedSecrets   []MovedSecret
 	ProposedGrants []string
 	entry          json.RawMessage
+	// replaces is the entry an edit the AI proposed replaces; a save refuses when the entry is no longer that one.
+	replaces json.RawMessage
 }
 
 // ImportPreview is everything an import would save. Nothing activates until SaveImport. Its

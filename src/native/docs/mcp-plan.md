@@ -461,3 +461,18 @@ Settled in PR 3:
 - **Handles bind the server's own text.** A turn's handle carries the hash of the unredacted definition; the redacted
   copy is only for the model. A server that cannot send `tools/list_changed` (HTTP, or one that does not announce it)
   is listed again before each question, and a changed definition refuses the handle and drops the grants bound to it.
+
+Settled in PR 4:
+
+- **The chat manages servers with fixed host tools**, as it calls them: `list_mcp_servers`, `add_mcp_server`,
+  `edit_mcp_server` and `change_mcp_server` (enable, disable, remove). Code-mode `toolServers` operations wait for a
+  measured need.
+- **An AI add or edit is an import preview.** The host computes the plan of the proposal and holds it under a token;
+  the chat's question shows that plan, and Allow is the Save of that held preview, the same save as the palette's. It
+  marks the id pending before mcp.json changes, so an AI write is never accepted on first sight, and it approves only
+  the plan the question showed. An edit names the entry it replaces; a save after that entry changed is refused.
+- **Enable is bound to the plan its question showed**; disable and remove ask with the server's host data.
+- **Credential values never pass through the model.** A literal credential in a proposal is refused; the AI writes
+  `${secret:<slot>}` or `${env:NAME}`, and the result tells the user to set the value in MCP Servers, whose masked
+  prompt is the server's next step.
+- **Only a turn the user typed can propose.** Any other turn fails before a preview is held or a question is asked.

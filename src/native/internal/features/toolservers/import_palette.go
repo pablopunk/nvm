@@ -65,11 +65,16 @@ func (h *Host) PreviewImportData(ctx context.Context, source ImportSource, data 
 	if err != nil {
 		return "", ImportPreview{}, err
 	}
+	h.holdPreview(preview)
+	return preview.nonce, preview, nil
+}
+
+// holdPreview keeps a preview under its nonce until the user saves it or newer previews push it out.
+func (h *Host) holdPreview(preview ImportPreview) {
 	h.mu.Lock()
 	defer h.mu.Unlock()
 	h.previews[preview.nonce] = preview
 	h.forgetOldPreviewsLocked(preview.nonce)
-	return preview.nonce, preview, nil
 }
 
 // forgetOldPreviewsLocked keeps the newest previews only. Nonces are random, so the order kept is arbitrary but bounded;
@@ -119,5 +124,17 @@ func (h *Host) SaveHeldImport(ctx context.Context, token string) (ImportPreview,
 	h.mu.Lock()
 	delete(h.previews, token)
 	h.mu.Unlock()
+	h.retireReplacedServers(preview)
 	return preview, nil
+}
+
+// retireReplacedServers stops what ran under the entries a saved preview replaced, so the next call starts the saved
+// plan.
+func (h *Host) retireReplacedServers(preview ImportPreview) {
+	for _, server := range preview.Servers {
+		if server.replaces != nil {
+			h.Retire(server.ID)
+			h.ResetFailures(server.ID)
+		}
+	}
 }

@@ -46,7 +46,7 @@ func (h *Host) SaveImport(ctx context.Context, preview ImportPreview) error {
 		if err := h.promoteImportSecrets(preview.nonce, server, journal); err != nil {
 			return err
 		}
-		if err := h.activateImportedServer(ctx, server, journal); err != nil {
+		if err := h.activateImportedServer(ctx, server, journal, approvalSourceOf(preview.Source)); err != nil {
 			return err
 		}
 	}
@@ -79,8 +79,9 @@ func (h *Host) validateImport(preview ImportPreview) error {
 		return err
 	}
 	for _, server := range preview.Servers {
-		if existing, taken := entries[server.ID]; taken && !sameEntry(existing, server.entry) {
-			return fmt.Errorf("%w: %q exists", ErrImportStale, server.ID)
+		existing, taken := entries[server.ID]
+		if _, err := importWrites(server, existing, taken); err != nil {
+			return err
 		}
 		if err := validateServerSinks(server); err != nil {
 			return err
@@ -91,15 +92,33 @@ func (h *Host) validateImport(preview ImportPreview) error {
 
 func writeImportedServers(editor *ConfigEditor, preview ImportPreview) error {
 	for _, server := range preview.Servers {
-		if existing, taken := editor.doc.entries[server.ID]; taken {
-			if !sameEntry(existing, server.entry) {
-				return fmt.Errorf("%w: %q exists", ErrImportStale, server.ID)
-			}
-			continue
+		existing, taken := editor.doc.entries[server.ID]
+		writes, err := importWrites(server, existing, taken)
+		if err != nil {
+			return err
 		}
-		editor.putServer(server.ID, server.entry)
+		if writes {
+			editor.putServer(server.ID, server.entry)
+		}
 	}
 	return nil
+}
+
+// importWrites says whether saving server writes its entry: a new id, or an edit of exactly the entry it previewed.
+// An entry that already is the saved one writes nothing, so a second save completes. Anything else is stale: the id
+// was taken, or the edited entry changed or went away since the preview.
+func importWrites(server ImportedServer, existing json.RawMessage, taken bool) (bool, error) {
+	switch {
+	case taken && sameEntry(existing, server.entry):
+		return false, nil
+	case server.replaces == nil && !taken:
+		return true, nil
+	case server.replaces != nil && taken && sameEntry(existing, server.replaces):
+		return true, nil
+	case taken:
+		return false, fmt.Errorf("%w: %q changed", ErrImportStale, server.ID)
+	}
+	return false, fmt.Errorf("%w: %q was removed", ErrImportStale, server.ID)
 }
 
 func sameEntry(a, b json.RawMessage) bool {
@@ -197,13 +216,21 @@ func (h *Host) promoteImportSecrets(nonce string, server ImportedServer, journal
 	return nil
 }
 
-func (h *Host) activateImportedServer(ctx context.Context, server ImportedServer, journal ImportJournal) error {
+// approvalSourceOf names who proposed what a saved preview approves: another app's list, pasted JSON or the AI.
+func approvalSourceOf(source ImportSource) ApprovalSource {
+	if source == ImportAIProposal {
+		return ApprovedByAIChange
+	}
+	return ApprovedByImport
+}
+
+func (h *Host) activateImportedServer(ctx context.Context, server ImportedServer, journal ImportJournal, source ApprovalSource) error {
 	if server.Plan == nil || journal.Activated[server.ID] {
 		return nil
 	}
 	current, err := BuildLaunchPlan(ctx, h.deps.Programs, server.Config)
 	if err == nil && current.Fingerprint() == server.Plan.Fingerprint() {
-		ApproveLaunch(h.deps.Ledger, current, ApprovedByImport)
+		ApproveLaunch(h.deps.Ledger, current, source)
 		for _, secret := range server.MovedSecrets {
 			if !planUsesReference(current, secret.Sink, secret.reference()) {
 				continue
