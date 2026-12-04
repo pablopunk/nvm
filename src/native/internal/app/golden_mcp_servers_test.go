@@ -62,9 +62,15 @@ func goldenToolServers(t *testing.T, config string) *services.ToolServersPort {
 // openMCPServers opens the MCP Servers built-in's list over the given servers.
 func openMCPServers(t *testing.T, config string) *App {
 	t.Helper()
+	return openMCPServersOver(t, goldenToolServers(t, config))
+}
+
+// openMCPServersOver opens the MCP Servers built-in's list over port.
+func openMCPServersOver(t *testing.T, port *services.ToolServersPort) *App {
+	t.Helper()
 	p := goldenPalette(t)
 	surfaces := paletteSurfaces(p)
-	surfaces.toolServers = goldenToolServers(t, config)
+	surfaces.toolServers = port
 	p.exts.mgr.Store(newFixtureManagerWithSurfaces(t, p, surfaces))
 	result, ok := p.builtInRun(toolserversbuiltin.ID, toolserversbuiltin.CommandID)
 	if !ok || result.View == nil {

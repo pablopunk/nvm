@@ -185,7 +185,16 @@ func (s *Server) mint(kind string) string {
 // Browse does what a browser does with an authorization URL: it opens it and follows the redirect back to the loopback
 // receiver. It is the URL opener of tests and of the rig, which cannot drive a real browser.
 func Browse(rawURL string) error {
-	resp, err := http.Get(rawURL)
+	return browseWith(http.DefaultClient, rawURL)
+}
+
+// Browse follows an authorization URL of this fake, at its public origin too, back to the loopback receiver.
+func (s *Server) Browse(rawURL string) error {
+	return browseWith(s.Client(), rawURL)
+}
+
+func browseWith(client *http.Client, rawURL string) error {
+	resp, err := client.Get(rawURL)
 	if err != nil {
 		return err
 	}

@@ -9,6 +9,7 @@ import (
 	"fmt"
 	"net/http"
 	"net/http/httptest"
+	"net/url"
 	"strings"
 	"sync"
 
@@ -27,6 +28,9 @@ type Options struct {
 	ExpiresIn int
 	// NoRefresh issues no refresh tokens.
 	NoRefresh bool
+	// PublicOrigin, such as "https://mcp.example.com", is the origin the fake claims as its own; Transport and Browse
+	// route its requests to the local listener, so goldens show a stable host.
+	PublicOrigin string
 }
 
 // Server is the fake. Tamper fields change one answer, for tests of what the client must refuse.
@@ -78,12 +82,40 @@ func New(opts Options) *Server {
 	mux.HandleFunc("/revoke", s.revoke)
 	s.http = httptest.NewServer(mux)
 	s.URL = s.http.URL
+	if opts.PublicOrigin != "" {
+		s.URL = opts.PublicOrigin
+	}
 	s.MCPURL = s.URL + "/mcp"
 	return s
 }
 
-// Client is an HTTP client that reaches the fake.
-func (s *Server) Client() *http.Client { return s.http.Client() }
+// Client is an HTTP client that reaches the fake, at its public origin too.
+func (s *Server) Client() *http.Client { return &http.Client{Transport: s.Transport()} }
+
+// Transport sends requests for the fake's own URL to its listener and every other request on as it is.
+func (s *Server) Transport() http.RoundTripper {
+	return routingTransport{origin: s.URL, listener: s.http.URL}
+}
+
+// Owns reports whether a URL is the fake's own.
+func (s *Server) Owns(raw string) bool {
+	return strings.HasPrefix(raw, s.URL+"/") || raw == s.URL
+}
+
+type routingTransport struct{ origin, listener string }
+
+func (t routingTransport) RoundTrip(req *http.Request) (*http.Response, error) {
+	if !strings.HasPrefix(req.URL.String(), t.origin) {
+		return http.DefaultTransport.RoundTrip(req)
+	}
+	local, err := url.Parse(t.listener)
+	if err != nil {
+		return nil, err
+	}
+	routed := req.Clone(req.Context())
+	routed.URL.Scheme, routed.URL.Host, routed.Host = local.Scheme, local.Host, ""
+	return http.DefaultTransport.RoundTrip(routed)
+}
 
 // Close stops the fake.
 func (s *Server) Close() { s.http.Close() }
