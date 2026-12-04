@@ -30,8 +30,12 @@ func (x *ExtensionChat) composer(c *ui.Context, k *design.TokenSet) {
 					attachButton(c, x.pickAttachments)
 				})
 			}
+			left := float32(design.ControlPad)
+			if x.attaches() {
+				left = 4
+			}
 			input := ui.TextAreaBase(c, &x.draft).Bind(&x.input).Lines(1, 6).Placeholder(placeholder).
-				PlaceholderColor(k.Tertiary).FontSize(13).TextColor(k.Strong).Padding(8, design.ControlPad).
+				PlaceholderColor(k.Tertiary).FontSize(13).TextColor(k.Strong).Padding(8, design.ControlPad, 8, left).
 				OnTextKey(x.composerKey).Label(composerLabel).Grow(1)
 			if x.pastesImages() {
 				input.OnPaste(x.pasteImages)
