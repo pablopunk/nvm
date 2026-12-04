@@ -103,6 +103,16 @@ func (g *generation) await(ctx context.Context) error {
 	return g.startErr
 }
 
+// recordedTool is the definition the generation records now for name.
+func (g *generation) recordedTool(name string) (ToolDefinition, bool) {
+	for _, tool := range g.toolList() {
+		if tool.Name == name {
+			return tool, true
+		}
+	}
+	return ToolDefinition{}, false
+}
+
 func (g *generation) toolList() []ToolDefinition {
 	g.host.mu.Lock()
 	defer g.host.mu.Unlock()

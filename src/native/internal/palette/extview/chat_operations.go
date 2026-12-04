@@ -16,7 +16,10 @@ const (
 // and refusals of tool calls, and the built-in that owns the chat views shows the chat that results. A failed store call
 // is a toast; the transcript it came from stays and refreshes in place. No extension action allows a tool call, and an
 // empty continue sends nothing: only the chat page's own Allow answers yes.
-func (s *Session) chatOperation(action api.Action, title string) search.Action {
+//
+// byUser says the user chose the action in the built-in chat page's own menu: an Ask Again or a Retry it carries starts
+// the user's turn. A follow-up or another extension's action is background.
+func (s *Session) chatOperation(action api.Action, title string, byUser bool) search.Action {
 	payload := *action.Chat
 	switch action.Op {
 	case api.ChatNew:
@@ -31,7 +34,7 @@ func (s *Session) chatOperation(action api.Action, title string) search.Action {
 			return err
 		})
 	case api.ChatAgain:
-		return s.chatStep(title, payload.ChatID, func() error { return s.deps.Chats.Regenerate(payload.ChatID) })
+		return s.chatStep(title, payload.ChatID, func() error { return s.deps.Chats.Regenerate(payload.ChatID, byUser) })
 	case api.ChatAllow:
 		return search.Action{Title: title, Dismiss: search.DismissNever, Run: func(h search.Host) { h.Toast(errExtensionsCannotAllow) }}
 	case api.ChatRefuse:
@@ -46,7 +49,7 @@ func (s *Session) chatOperation(action api.Action, title string) search.Action {
 	case api.ChatRemove:
 		return s.removeChat(title, payload.ChatID)
 	case api.ChatRetry:
-		return s.retryMessage(title, payload.ChatID, payload.Index)
+		return s.retryMessage(title, payload.ChatID, payload.Index, byUser)
 	}
 	return search.Action{Title: title, Dismiss: search.DismissNever, Run: func(h search.Host) { s.openChat(h, payload.ChatID, false) }}
 }

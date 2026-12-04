@@ -63,7 +63,9 @@ type ServerOverview struct {
 // paints from it until the server starts again.
 type knownTools struct {
 	launch string
-	tools  []ToolDefinition
+	// key is the generation key the list was listed under: launch, credential bindings with their revisions, timeout.
+	key   string
+	tools []ToolDefinition
 }
 
 // maxFailureText caps the startup failure the list shows. It is untrusted server output.

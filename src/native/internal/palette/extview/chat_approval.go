@@ -21,11 +21,18 @@ func (s *Session) allowsShownCalls() bool {
 // and refreshes the transcript. A token that is not the store's current question's is refused with a toast and nothing
 // runs, so an Allow built for an earlier question, in this turn or another, never answers a later one.
 func (s *Session) allowShownQuestion(h search.Host, token string) {
+	s.allowShownQuestionLasting(h, token, "")
+}
+
+// allowShownQuestionLasting allows the question of token with a lasting answer the question offered, such as "always";
+// an empty scope allows once. The store refuses a scope the question did not offer.
+func (s *Session) allowShownQuestionLasting(h search.Host, token, scope string) {
 	pending, waiting := s.storePendingQuestion(token)
 	if !waiting {
 		h.Toast(errCallNoLongerWaits)
 		return
 	}
+	pending.Scope = scope
 	if err := s.deps.Chats.Approve(pending); err != nil {
 		h.Toast(errCallNoLongerWaits)
 	}
@@ -50,4 +57,20 @@ func (s *Session) storePendingQuestion(token string) (chat.Approval, bool) {
 	}
 	pending, waiting := s.deps.Chats.PendingApproval(chatID)
 	return pending, waiting && pending.Token == token
+}
+
+// showOfferedScopes puts on the waiting row the lasting answers the store's current question offers, such as "always".
+// They come from the chat store, never from the extension's view, and only for the row of the store's question.
+func (s *Session) showOfferedScopes(messages []chat.Message) {
+	for index := range messages {
+		tool := messages[index].Tool
+		if tool == nil || tool.ApprovalToken == "" {
+			continue
+		}
+		if pending, waiting := s.storePendingQuestion(tool.ApprovalToken); waiting {
+			run := *tool
+			run.AllowScopes = append([]string(nil), pending.Offered...)
+			messages[index].Tool = &run
+		}
+	}
 }

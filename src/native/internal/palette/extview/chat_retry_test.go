@@ -14,14 +14,16 @@ import (
 // retryChats is the chat store as the Retry row sees it.
 type retryChats struct {
 	ChatPages
+	byUser []bool
 	calls  []int
 	shown  [][]api.ChatMessage
 	result string
 	err    error
 }
 
-func (c *retryChats) Retry(_ string, index int, shown []api.ChatMessage) (string, error) {
+func (c *retryChats) Retry(_ string, index int, shown []api.ChatMessage, byUser bool) (string, error) {
 	c.calls = append(c.calls, index)
+	c.byUser = append(c.byUser, byUser)
 	c.shown = append(c.shown, shown)
 	return c.result, c.err
 }

@@ -39,7 +39,7 @@ type ExternalRun interface {
 // StartExternal begins a turn driven by engine, with the events, cancellation and approvals of Start.
 func StartExternal(parent context.Context, setup Setup, engine Engine, history []backend.Message) *Turn {
 	ctx, cancel := context.WithCancelCause(parent)
-	turn := &Turn{events: make(chan Event), cancel: cancel, waiting: map[string]chan bool{}}
+	turn := &Turn{events: make(chan Event), cancel: cancel, waiting: map[string]pendingQuestion{}}
 	run := &turnRun{turn: turn, ctx: ctx, setup: setup.withDefaults(), messages: append([]backend.Message(nil), history...)}
 	safego.Go("agent.turn.external", func(context.Context) { run.executeExternal(engine, history) })
 	return turn

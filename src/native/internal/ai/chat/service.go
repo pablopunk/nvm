@@ -278,8 +278,17 @@ func (s *Service) Note(id string, notice Notice) error {
 	})
 }
 
-// Regenerate drops the replies and notices after the last user message and asks again.
+// Regenerate drops the replies and notices after the last user message and asks again, as background work.
 func (s *Service) Regenerate(id string) error {
+	return s.regenerate(id, false)
+}
+
+// RegenerateByUser is Regenerate the user chose in the chat page: the turn it starts is the user's, as a typed send.
+func (s *Service) RegenerateByUser(id string) error {
+	return s.regenerate(id, true)
+}
+
+func (s *Service) regenerate(id string, byUser bool) error {
 	if s.Busy(id) {
 		return ErrBusy
 	}
@@ -291,7 +300,7 @@ func (s *Service) Regenerate(id string) error {
 	if !asked {
 		return ErrNothingToAsk
 	}
-	return s.startTurn(id, false)
+	return s.startTurn(id, byUser)
 }
 
 // Stop cancels the turn of the chat. The reply keeps the text it has; the turn settles on the UI thread.
@@ -343,7 +352,7 @@ func (s *Service) startTurn(id string, typedByUser bool) error {
 		return err
 	}
 	setup, builderTurn := s.setupFor(chat)
-	r := newRun(s.startAgent(turnContext(typedByUser), engine, history, setup), chat.Kind, chat.Tier, s.opts.Clock.Now())
+	r := newRun(s.startAgent(agent.WithConversation(turnContext(typedByUser), id), engine, history, setup), chat.Kind, chat.Tier, s.opts.Clock.Now())
 	r.engine = engine
 	r.builderTurn = builderTurn
 	s.turns++

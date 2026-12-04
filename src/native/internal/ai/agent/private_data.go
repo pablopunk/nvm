@@ -2,6 +2,7 @@ package agent
 
 import (
 	"context"
+	"sync"
 	"sync/atomic"
 )
 
@@ -13,20 +14,70 @@ const PrivateTurnDisclosure = "Discloses private data this chat read: "
 // tool's result. Every call of the turn shares it, the turn's own and the nested calls of its programs. Once one of
 // them reads private data the turn is private to its end: the rest of it runs no extension code, whose effects the host
 // cannot see, and everything it produces from then on is live-only (see Event.Private).
+//
+// A read can name its source, such as one MCP server. Data read from a source is no secret to that source, so a call
+// back to it may ask as if the turn read nothing (ReadOnlyFrom); to anything else it is private like any other read.
 type PrivateData struct {
 	read atomic.Bool
+
+	mu sync.Mutex
+	// unsourced records a read with no named source.
+	unsourced bool
+	sources   map[string]bool
 }
 
-// MarkRead records that the turn read private data.
+// MarkRead records that the turn read private data from no named source.
 func (p *PrivateData) MarkRead() {
-	if p != nil {
-		p.read.Store(true)
+	if p == nil {
+		return
 	}
+	p.mu.Lock()
+	p.unsourced = true
+	p.mu.Unlock()
+	p.read.Store(true)
+}
+
+// MarkReadFrom records that the turn read private data from each of sources; none at all is a read with no source.
+func (p *PrivateData) MarkReadFrom(sources ...string) {
+	if p == nil {
+		return
+	}
+	if len(sources) == 0 {
+		p.MarkRead()
+		return
+	}
+	p.mu.Lock()
+	if p.sources == nil {
+		p.sources = map[string]bool{}
+	}
+	for _, source := range sources {
+		p.sources[source] = true
+	}
+	p.mu.Unlock()
+	p.read.Store(true)
 }
 
 // WasRead reports whether the turn read private data.
 func (p *PrivateData) WasRead() bool {
 	return p != nil && p.read.Load()
+}
+
+// ReadOnlyFrom reports whether everything private the turn read came from source, or nothing private was read.
+func (p *PrivateData) ReadOnlyFrom(source string) bool {
+	if !p.WasRead() {
+		return true
+	}
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	if p.unsourced {
+		return false
+	}
+	for read := range p.sources {
+		if read != source {
+			return false
+		}
+	}
+	return true
 }
 
 type privateDataKey struct{}

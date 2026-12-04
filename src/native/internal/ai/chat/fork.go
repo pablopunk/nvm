@@ -13,8 +13,18 @@ var ErrStaleFork = errors.New("chat: conversation changed; choose the message ag
 var ErrBuilderFork = errors.New("chat: a builder chat cannot be retried in a new chat; use Ask Again")
 
 // ForkReply starts a new conversation through the user request answered by index. The original is never changed.
-// expected is the complete snapshot the selection came from; callers must retain it until invoking the action.
+// expected is the complete snapshot the selection came from; callers must retain it until invoking the action. The turn
+// it starts is background work.
 func (s *Service) ForkReply(expected Chat, index int) (Chat, error) {
+	return s.forkReply(expected, index, false)
+}
+
+// ForkReplyByUser is ForkReply the user chose in the chat page: the turn it starts is the user's, as a typed send.
+func (s *Service) ForkReplyByUser(expected Chat, index int) (Chat, error) {
+	return s.forkReply(expected, index, true)
+}
+
+func (s *Service) forkReply(expected Chat, index int, byUser bool) (Chat, error) {
 	source, ok := s.Chat(expected.ID)
 	if !ok {
 		return Chat{}, ErrNotFound
@@ -62,7 +72,7 @@ func (s *Service) ForkReply(expected Chat, index int) (Chat, error) {
 		s.cache.dropDraft(fork.ID)
 		return Chat{}, err
 	}
-	if err = s.startTurn(fork.ID, false); err != nil {
+	if err = s.startTurn(fork.ID, byUser); err != nil {
 		return fork, err
 	}
 	fork, _ = s.Chat(fork.ID)

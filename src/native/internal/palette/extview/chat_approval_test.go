@@ -37,11 +37,16 @@ func (c *approvalChats) PendingApproval(string) (chat.Approval, bool) { return c
 func (c *approvalChats) Answering(string) bool { return c.answering }
 
 func (c *approvalChats) Approve(approval chat.Approval) error {
-	if !c.waiting || approval != c.pending {
+	if !c.waiting || !sameApproval(approval, c.pending) {
 		return chat.ErrNothingToDecide
 	}
 	c.approved = append(c.approved, approval)
 	return nil
+}
+
+// sameApproval reports whether two approvals name one question with one answer.
+func sameApproval(a, b chat.Approval) bool {
+	return a.ChatID == b.ChatID && a.Turn == b.Turn && a.CallID == b.CallID && a.Token == b.Token && a.Scope == b.Scope
 }
 
 // waitingChatView is the built-in's transcript of chat c1 with call d1 waiting for the user.
@@ -76,7 +81,7 @@ func TestTheChatPageAllowsTheCallItShows(t *testing.T) {
 	s := builtInChatSession(chats)
 	spec := s.chatSpec()
 	spec.Allow(&fakeHost{}, "q1")
-	if len(chats.approved) != 1 || chats.approved[0] != chats.pending {
+	if len(chats.approved) != 1 || !sameApproval(chats.approved[0], chats.pending) {
 		t.Fatalf("approved %+v; want the shown call", chats.approved)
 	}
 }
@@ -135,9 +140,9 @@ func TestExtensionsCannotAllowAToolCall(t *testing.T) {
 		chats := &approvalChats{pending: chat.Approval{ChatID: "c1", Turn: 1, CallID: "d1", Token: "q1"}, waiting: true}
 		s := NewSession(Deps{Chats: chats, Invoke: func(string, api.Invocation, func(api.Result, *api.Failure)) {}}, extension, chatFixtureView())
 		host := &fakeHost{}
-		s.chatOperation(api.Action{Kind: api.ActionChat, Op: api.ChatAllow, Chat: &api.ChatAction{ChatID: "c1", CallID: "d1"}}, "Allow").Run(host)
-		s.chatOperation(api.Action{Kind: api.ActionChat, Op: api.ChatContinue, Chat: &api.ChatAction{ChatID: "c1"}}, "Continue").Run(host)
-		s.chatOperation(api.Action{Kind: api.ActionChat, Op: api.ChatRefuse, Chat: &api.ChatAction{ChatID: "c1", CallID: "d1"}}, "Refuse").Run(host)
+		s.chatOperation(api.Action{Kind: api.ActionChat, Op: api.ChatAllow, Chat: &api.ChatAction{ChatID: "c1", CallID: "d1"}}, "Allow", false).Run(host)
+		s.chatOperation(api.Action{Kind: api.ActionChat, Op: api.ChatContinue, Chat: &api.ChatAction{ChatID: "c1"}}, "Continue", false).Run(host)
+		s.chatOperation(api.Action{Kind: api.ActionChat, Op: api.ChatRefuse, Chat: &api.ChatAction{ChatID: "c1", CallID: "d1"}}, "Refuse", false).Run(host)
 		if len(chats.approved) != 0 || len(chats.sent) != 0 {
 			t.Fatalf("%s: approved %+v and sent %q; want neither", extension, chats.approved, chats.sent)
 		}

@@ -96,7 +96,7 @@ func TestUnknownOutcomesAreReportedAndNeverReplayed(t *testing.T) {
 	}
 	h.advance(2 * time.Second)
 	result, err := h.host.Invoke(ctx, caller, ToolRef{ServerID: "echo", Tool: "echo"}, []byte(`{"n":1}`))
-	if err != nil || !strings.Contains(string(result.Content), `\"token\":\"t1\"`) {
+	if err != nil || !strings.Contains(string(result.Content), `\"token\":\"[redacted]\"`) {
 		t.Fatalf("call after backoff = %s, %v", result.Content, err)
 	}
 	if starts := len(h.programs.Starts()); starts != 2 {

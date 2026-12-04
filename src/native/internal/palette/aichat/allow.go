@@ -61,6 +61,37 @@ func (x *ExtensionChat) allowButton(c *ui.Context) {
 	token := x.waitingQuestionToken()
 	x.drawnAllowToken = token
 	design.HintButton(c, x.allowHint(token), func() { x.allowQuestion(x.host, token) })
+	x.lastingAllowButtons(c, token)
+}
+
+// lastingAllowTitles name the lasting answers a question may offer besides Allow.
+var lastingAllowTitles = map[string]string{"chat": "Allow for This Chat", "always": "Always Allow"}
+
+// lastingAllowButtons draws one button per lasting answer the waiting row offers, keyed by the question token. They
+// have no shortcut: only Allow, which allows once, does.
+func (x *ExtensionChat) lastingAllowButtons(c *ui.Context, token string) {
+	if x.spec.AllowLasting == nil {
+		return
+	}
+	for _, scope := range x.waitingQuestionScopes() {
+		title, known := lastingAllowTitles[scope]
+		if !known {
+			continue
+		}
+		hint := design.KeyHint{Title: title, Identity: "lasting-" + scope + ":" + token}
+		design.HintButton(c, hint, func() {
+			x.page.list.ScrollToEnd()
+			x.spec.AllowLasting(x.host, token, scope)
+		})
+	}
+}
+
+// waitingQuestionScopes are the lasting answers the question the transcript shows waiting offers.
+func (x *ExtensionChat) waitingQuestionScopes() []string {
+	if x.waitingQuestionToken() == "" {
+		return nil
+	}
+	return x.spec.Messages[x.presentation.activity].Tool.AllowScopes
 }
 
 // composerIsEmpty reports whether nothing is typed, composed by an input method or attached, the only state in which

@@ -15,10 +15,12 @@ type run struct {
 	number       uint64
 	pending      string
 	pendingToken string
-	kind         Kind
-	tier         Tier
-	started      time.Time
-	steps        int
+	// pendingScopes are the lasting answers the waiting question offers.
+	pendingScopes []string
+	kind          Kind
+	tier          Tier
+	started       time.Time
+	steps         int
 	// extensionClaims reserves builder targets until this turn settles, including while cancellation drains.
 	extensionClaims map[string]bool
 	builderTurn     *BuilderTurn

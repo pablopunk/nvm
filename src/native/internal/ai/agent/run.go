@@ -23,7 +23,7 @@ func (r *turnRun) run(tool Tool, arguments json.RawMessage, info CallInfo) callR
 		safego.WithCodeOnlyReports())
 	outcome := r.classify(result, err)
 	if outcome.status != CallCancelled && (tool.ReadsPrivateData || result.Private) {
-		r.private.MarkRead()
+		r.private.MarkReadFrom(result.PrivateSources...)
 		outcome.private = true
 	}
 	return outcome

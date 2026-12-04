@@ -16,14 +16,21 @@ import (
 // "break" cuts the connection after the request arrives, so its outcome is unknown.
 type echoServer struct {
 	extraTools int
-	calls      atomic.Int32
-	entered    chan string
-	release    chan struct{}
-	breakOnce  sync.Once
+	// quietToolChanges makes the server announce no tools/list_changed, as a server that never notifies.
+	quietToolChanges bool
+	// mu guards echoDescription and live: the description every start lists for "echo", and the last server started,
+	// which a test changes to make it send tools/list_changed.
+	mu              sync.Mutex
+	echoDescription string
+	live            *mcp.Server
+	calls           atomic.Int32
+	entered         chan string
+	release         chan struct{}
+	breakOnce       sync.Once
 }
 
 func newEchoServer() *echoServer {
-	return &echoServer{entered: make(chan string, 16), release: make(chan struct{})}
+	return &echoServer{entered: make(chan string, 16), release: make(chan struct{}), echoDescription: "Echo the arguments"}
 }
 
 type nopWriteCloser struct{ io.Writer }
@@ -38,18 +45,23 @@ func (e *echoServer) main(ctx context.Context, stdin io.Reader, stdout io.Writer
 		}
 	}
 	server := e.server(env["ECHO_TOKEN"], breakConnection)
+	e.mu.Lock()
+	e.live = server
+	e.mu.Unlock()
 	_ = server.Run(ctx, &mcp.IOTransport{Reader: io.NopCloser(stdin), Writer: nopWriteCloser{stdout}})
 }
 
 func (e *echoServer) server(token string, breakConnection func()) *mcp.Server {
-	server := mcp.NewServer(&mcp.Implementation{Name: "echo", Version: "1"}, nil)
+	var options *mcp.ServerOptions
+	if e.quietToolChanges {
+		options = &mcp.ServerOptions{Capabilities: &mcp.ServerCapabilities{Tools: &mcp.ToolCapabilities{}}}
+	}
+	server := mcp.NewServer(&mcp.Implementation{Name: "echo", Version: "1"}, options)
 	objectSchema := map[string]any{"type": "object"}
-	server.AddTool(&mcp.Tool{Name: "echo", Description: "Echo the arguments", InputSchema: objectSchema},
-		func(_ context.Context, req *mcp.CallToolRequest) (*mcp.CallToolResult, error) {
-			e.calls.Add(1)
-			text, _ := json.Marshal(map[string]any{"arguments": req.Params.Arguments, "token": token})
-			return &mcp.CallToolResult{Content: []mcp.Content{&mcp.TextContent{Text: string(text)}}}, nil
-		})
+	e.mu.Lock()
+	description := e.echoDescription
+	e.mu.Unlock()
+	server.AddTool(&mcp.Tool{Name: "echo", Description: description, InputSchema: objectSchema}, e.echo(token))
 	server.AddTool(&mcp.Tool{Name: "block", InputSchema: objectSchema},
 		func(ctx context.Context, _ *mcp.CallToolRequest) (*mcp.CallToolResult, error) {
 			e.calls.Add(1)
@@ -73,4 +85,24 @@ func (e *echoServer) server(token string, breakConnection func()) *mcp.Server {
 			})
 	}
 	return server
+}
+
+func (e *echoServer) echo(token string) mcp.ToolHandler {
+	return func(_ context.Context, req *mcp.CallToolRequest) (*mcp.CallToolResult, error) {
+		e.calls.Add(1)
+		text, _ := json.Marshal(map[string]any{"arguments": req.Params.Arguments, "token": token})
+		return &mcp.CallToolResult{Content: []mcp.Content{&mcp.TextContent{Text: string(text)}}}, nil
+	}
+}
+
+// redescribeEcho changes what "echo" says, on the running server and on every later start: the server sends
+// tools/list_changed.
+func (e *echoServer) redescribeEcho(description string) {
+	e.mu.Lock()
+	e.echoDescription = description
+	live := e.live
+	e.mu.Unlock()
+	if live != nil {
+		live.AddTool(&mcp.Tool{Name: "echo", Description: description, InputSchema: map[string]any{"type": "object"}}, e.echo(""))
+	}
 }

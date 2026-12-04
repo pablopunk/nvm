@@ -36,6 +36,9 @@ type Host struct {
 	importMu sync.Mutex
 	// credentialMu orders writes of credential items: rotations and import promotions.
 	credentialMu sync.Mutex
+	// grantsMu makes every change of a server's grant list one read-modify-write: an add, a revoke and the pruning of a
+	// changed definition's grants never write back a list another of them changed meanwhile.
+	grantsMu     sync.Mutex
 	mu           sync.Mutex
 	shuttingDown bool
 	generations  map[string]*generation
@@ -122,10 +125,11 @@ func (h *Host) liveGeneration(ctx context.Context, prepared preparedStart) (*gen
 // connect starts the server. The generation is the launch gate of a program's creation and admits every HTTP
 // request, so a generation retired meanwhile, or one whose credential rotated, lends nothing.
 func (h *Host) connect(ctx context.Context, prepared preparedStart, gen *generation) (toolSession, error) {
+	toolsChanged := func() { safego.Go("toolservers.tools-changed", func(context.Context) { h.toolsChanged(gen) }) }
 	if prepared.plan.Transport == TransportHTTP {
-		return connectHTTP(ctx, h.deps.HTTP, prepared.plan, prepared.credentials, gen.admitRequest, gen.sessionEnded)
+		return connectHTTP(ctx, h.deps.HTTP, prepared.plan, prepared.credentials, gen.admitRequest, gen.sessionEnded, toolsChanged)
 	}
-	return connectStdio(ctx, h.deps.Programs, prepared.plan, prepared.credentials, gen, gen.sessionEnded)
+	return connectStdio(ctx, h.deps.Programs, prepared.plan, prepared.credentials, gen, gen.sessionEnded, toolsChanged)
 }
 
 // ResetFailures clears a server's failure records, as testing or editing it does.

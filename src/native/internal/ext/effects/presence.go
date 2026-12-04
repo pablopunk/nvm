@@ -59,3 +59,10 @@ func LaunchIsBackground(launch api.LaunchContext) bool {
 	return backgroundReasons[launch.Reason] || strings.HasPrefix(launch.Reason, "event:") || launch.Trigger != nil ||
 		launch.Refresh || len(launch.AppEvents) > 0
 }
+
+// MarkedAsUsers reports whether a trusted entry point marked ctx as a request the user started by hand, whatever the
+// request then runs. A chat turn's own tools read it: the turn is the user's only when they typed it.
+func MarkedAsUsers(ctx context.Context) bool {
+	recorded, ok := ctx.Value(presenceKey{}).(Presence)
+	return ok && recorded == PresenceUser
+}

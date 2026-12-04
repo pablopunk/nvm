@@ -113,3 +113,58 @@ func TestARetryIsBackgroundEvenAfterTypedText(t *testing.T) {
 		t.Fatal("a retried turn was the user's")
 	}
 }
+
+// TestAskAgainAndRetryTheUserChoseAreTheUsersTurns: Regenerate and Retry chosen in the chat page start the user's turn,
+// as a typed send does; the same calls from any other path stay background.
+func TestAskAgainAndRetryTheUserChoseAreTheUsersTurns(t *testing.T) {
+	f, probe := presenceFixture(t, 5)
+	chat := f.newChat()
+	if err := f.svc.SendWithImages(chat.ID, "quit Slack", nil); err != nil {
+		t.Fatal(err)
+	}
+	f.awaitTurn(chat.ID)
+	if err := f.svc.Regenerate(chat.ID); err != nil {
+		t.Fatal(err)
+	}
+	f.awaitTurn(chat.ID)
+	if probe.last(t) != effects.PresenceBackground {
+		t.Fatal("a regenerate nobody chose made its turn the user's")
+	}
+	if err := f.svc.RegenerateByUser(chat.ID); err != nil {
+		t.Fatal(err)
+	}
+	f.awaitTurn(chat.ID)
+	if probe.last(t) != effects.PresenceUser {
+		t.Fatal("Ask Again the user chose did not make its turn the user's")
+	}
+	source, _ := f.svc.Chat(chat.ID)
+	answer := lastAnswerIndex(t, source.Messages)
+	fork, err := f.svc.ForkReplyByUser(source, answer)
+	if err != nil {
+		t.Fatal(err)
+	}
+	f.awaitTurn(fork.ID)
+	if probe.last(t) != effects.PresenceUser {
+		t.Fatal("Retry the user chose did not make its turn the user's")
+	}
+	source, _ = f.svc.Chat(chat.ID)
+	background, err := f.svc.ForkReply(source, lastAnswerIndex(t, source.Messages))
+	if err != nil {
+		t.Fatal(err)
+	}
+	f.awaitTurn(background.ID)
+	if probe.last(t) != effects.PresenceBackground {
+		t.Fatal("a retry nobody chose made its turn the user's")
+	}
+}
+
+func lastAnswerIndex(t *testing.T, messages []Message) int {
+	t.Helper()
+	for i := len(messages) - 1; i >= 0; i-- {
+		if messages[i].Author == AuthorAssistant {
+			return i
+		}
+	}
+	t.Fatal("the chat has no answer")
+	return -1
+}

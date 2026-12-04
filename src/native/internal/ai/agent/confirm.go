@@ -46,12 +46,12 @@ func (r *turnRun) confirm(call backend.ToolCall, prepared Prepared, info CallInf
 			outcome: "Refused by you earlier"}, false
 	}
 	asked := r.setup.Clock.Now()
-	allowed, cancelled := r.await(r.ctx, call.ID, info)
+	answer, cancelled := r.await(r.ctx, call.ID, info)
 	r.waited.Add(int64(r.setup.Clock.Now().Sub(asked)))
 	switch {
 	case cancelled:
 		return stoppedBeforeItRan(), false
-	case !allowed:
+	case !answer.Allowed:
 		r.answers.RememberDecision(scope, false)
 		return callResult{status: CallRefused, result: "The user did not allow this tool call.", outcome: "Refused by you"}, false
 	}

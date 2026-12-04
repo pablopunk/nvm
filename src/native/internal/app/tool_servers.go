@@ -9,6 +9,7 @@ import (
 
 	"github.com/egoist/mygo"
 
+	"github.com/pablopunk/nvm/native/internal/ai/tools"
 	"github.com/pablopunk/nvm/native/internal/ext/services"
 	"github.com/pablopunk/nvm/native/internal/features/toolservers"
 	"github.com/pablopunk/nvm/native/internal/jobs/hostjobs"
@@ -44,7 +45,7 @@ func (p *App) toolServerHost() *toolservers.Host {
 		host := toolservers.NewHost(toolservers.HostDeps{
 			File:     toolservers.OpenConfigFile(p.ports.FS, filepath.Join(sharedDir(), toolservers.ConfigFileName)),
 			Programs: p.ports.LocalPrograms, HTTP: p.ports.ToolServerHTTP, Keychain: p.ports.Keychain,
-			Ledger: toolservers.OpenStoreLedger(st, p.ports.FS), Clock: p.ports.Clock,
+			Ledger: toolservers.OpenStoreLedger(st, p.ports.FS), Clock: p.ports.Clock, Asker: tools.ToolServerAsker{},
 		})
 		mygo.App.OnQuit(func() {
 			host.RetireAll()

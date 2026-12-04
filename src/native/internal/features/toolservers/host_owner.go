@@ -57,7 +57,7 @@ func (h *Host) recordStartup(gen *generation, session toolSession, tools []ToolD
 	default:
 		gen.state, gen.session, gen.tools = generationReady, session, tools
 		gen.lastActive = h.deps.Clock.Now()
-		h.known[gen.serverID] = knownTools{launch: gen.launch, tools: append([]ToolDefinition(nil), tools...)}
+		h.known[gen.serverID] = knownTools{launch: gen.launch, key: gen.key, tools: append([]ToolDefinition(nil), tools...)}
 		delete(h.failures, gen.serverID)
 	}
 	tracked := gen.startupTracked
