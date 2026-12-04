@@ -4,6 +4,8 @@ import (
 	"bytes"
 	"image"
 	"image/png"
+
+	"github.com/pablopunk/nvm/native/internal/portable/menubarglyphs"
 )
 
 // emojiTitle is the macOS title the emoji style shows in place of an image.
@@ -48,8 +50,7 @@ func TitleFor(style, goos, title string) string {
 
 // newIconChoice loads the @2x file of a glyph; name is the glyph with its optional -white suffix.
 func newIconChoice(name string, template bool) IconChoice {
-	file := "nevermind-" + name + "@2x.png"
-	return IconChoice{Asset: file, PNG: iconAsset(file), Template: template}
+	return IconChoice{Asset: menubarglyphs.FileName(name), PNG: menubarglyphs.PNG(name), Template: template}
 }
 
 // transparentChoice replaces a glyph with an empty image. The platform keeps the previous icon for an empty PNG, so

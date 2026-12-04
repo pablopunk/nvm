@@ -1,9 +1,12 @@
 package settings
 
 import (
+	"encoding/base64"
+
 	"github.com/pablopunk/nvm/native/internal/ext/api"
 	"github.com/pablopunk/nvm/native/internal/ext/builtins/dictation"
 	"github.com/pablopunk/nvm/native/internal/portable"
+	"github.com/pablopunk/nvm/native/internal/portable/menubarglyphs"
 )
 
 // Row ids the host draws its own text for: the shortcut's status, the account, the updates and the config folder path.
@@ -43,6 +46,38 @@ func menuBarStyleChoices() []api.SettingChoice {
 	return choices
 }
 
+// menuBarStyleChoicesWithPictures are the declared styles, each with the glyph the menu bar draws for it. Only the
+// settings row carries the pictures; the declaration stays small for everything else that reads it.
+func menuBarStyleChoicesWithPictures() []api.SettingChoice {
+	choices := declaredChoices(SettingMenuBarIconStyle)
+	pictured := make([]api.SettingChoice, len(choices))
+	for i, choice := range choices {
+		choice.Icon, choice.Image = hiddenMenuBarIcon(choice.Value), menuBarStylePicture(choice.Value)
+		pictured[i] = choice
+	}
+	return pictured
+}
+
+// menuBarStylePicture is the style's menu bar glyph, in the variant for the palette's appearance, or nil for None.
+func menuBarStylePicture(style string) *api.Image {
+	light, dark := menubarglyphs.Themed(style)
+	if light == nil {
+		return nil
+	}
+	return &api.Image{Light: pngDataURL(light), Dark: pngDataURL(dark), Shape: api.ShapeSquare}
+}
+
+func hiddenMenuBarIcon(style string) string {
+	if style == portable.MenuBarStyleNone {
+		return "x"
+	}
+	return ""
+}
+
+func pngDataURL(data []byte) string {
+	return "data:image/png;base64," + base64.StdEncoding.EncodeToString(data)
+}
+
 // pageRows are the rows of the settings page, in the order the native page showed them. The Launch at Login row is
 // listed only where the OS can start the app at sign-in.
 func pageRows(launchAtLoginSupported bool) []api.SettingRow {
@@ -77,7 +112,7 @@ func pageRows(launchAtLoginSupported bool) []api.SettingRow {
 		api.SettingRow{ID: SettingUpdateChannel, Kind: api.SettingRowChoice, Setting: SettingUpdateChannel, Title: "Update Channel", Icon: "shield-check",
 			ActionTitle: "Choose Channel", Choices: declaredChoices(SettingUpdateChannel)},
 		api.SettingRow{ID: SettingMenuBarIconStyle, Kind: api.SettingRowChoice, Setting: SettingMenuBarIconStyle, Title: "Menu Bar Icon Style",
-			Subtitle: "How the Nevermind icon looks in the menu bar, or None to hide it", Icon: "zap", ActionTitle: "Choose Style", Choices: declaredChoices(SettingMenuBarIconStyle)},
+			Subtitle: "How the Nevermind icon looks in the menu bar, or None to hide it", Icon: "zap", ActionTitle: "Choose Style", Choices: menuBarStyleChoicesWithPictures()},
 		api.SettingRow{ID: RowAccount, Kind: api.SettingRowAction, Title: "Account", Icon: "user", Action: hostAction(opAccountPage, "Open")},
 		api.SettingRow{ID: RowConfigFolder, Kind: api.SettingRowAction, Title: "Open Config Folder", Icon: "folder", Action: hostAction(opConfigFolder, "Open")},
 	)

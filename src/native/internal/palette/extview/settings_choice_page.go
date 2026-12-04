@@ -16,8 +16,8 @@ const currentChoiceAccessory = "Current"
 func (s *Session) choiceAction(row api.SettingRow) search.Action {
 	payload := string(mustJSON(struct {
 		Setting string
-		Choices []api.SettingChoice
-	}{row.Setting, row.Choices}))
+		Choices []string
+	}{row.Setting, choiceValuesAndTitles(row.Choices)}))
 	return search.Action{Title: orDefault(row.ActionTitle, "Choose…"), Dismiss: search.DismissNever, Payload: payload, Run: func(h search.Host) {
 		h.Push(s.settingChoicePage(row))
 	}}
@@ -50,7 +50,10 @@ func (s *Session) settingChoiceRows(row api.SettingRow, current, query string) [
 }
 
 func (s *Session) settingChoiceRow(row api.SettingRow, choice api.SettingChoice, current string) search.Item {
-	item := search.Item{ID: choiceRowID(choice.Value), Title: choice.Title, Icon: row.Icon}
+	item := search.Item{ID: choiceRowID(choice.Value), Title: choice.Title, Icon: orDefault(choice.Icon, row.Icon)}
+	if choice.Image != nil {
+		item.Image, item.ImageDark, item.ImageShape = s.bitmap(choice.Image), s.darkBitmap(choice.Image), imageShape(choice.Image)
+	}
 	if choice.Value == current {
 		item.Accessory = currentChoiceAccessory
 	}
@@ -59,6 +62,15 @@ func (s *Session) settingChoiceRow(row api.SettingRow, choice api.SettingChoice,
 		s.saveSetting(h, row, mustJSON(choice.Value))
 	}}}
 	return item
+}
+
+// choiceValuesAndTitles leave out each choice's picture, which can be a large data URL and changes no saved value.
+func choiceValuesAndTitles(choices []api.SettingChoice) []string {
+	out := make([]string, 0, 2*len(choices))
+	for _, choice := range choices {
+		out = append(out, choice.Value, choice.Title)
+	}
+	return out
 }
 
 func choiceRowID(value string) string {

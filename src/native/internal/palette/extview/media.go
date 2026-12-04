@@ -9,8 +9,6 @@ import (
 	"github.com/pablopunk/nvm/native/internal/features/files/thumbs"
 )
 
-// imageRef picks the source an image draws from: Src, else the light variant, else the dark one, else the fallback.
-// It is "" for an image with no source.
 // imageShape is the corners an image asks for. Mask is another name for Shape, which wins when both are set.
 func imageShape(image *api.Image) string {
 	if image == nil {
@@ -22,11 +20,23 @@ func imageShape(image *api.Image) string {
 	return string(image.Mask)
 }
 
+// imageRef picks the source an image draws from on a light palette: Src, else the light variant, else the dark one,
+// else the fallback. It is "" for an image with no source.
 func imageRef(image *api.Image) string {
+	return imageRefFor(image, false)
+}
+
+// imageRefFor picks the source an image draws from: Src, else the variant of the appearance, else the other variant,
+// else the fallback. It is "" for an image with no source.
+func imageRefFor(image *api.Image, dark bool) string {
 	if image == nil {
 		return ""
 	}
-	for _, ref := range []string{image.Src, image.Light, image.Dark, image.Fallback} {
+	themed, other := image.Light, image.Dark
+	if dark {
+		themed, other = other, themed
+	}
+	for _, ref := range []string{image.Src, themed, other, image.Fallback} {
 		if ref != "" {
 			return ref
 		}
@@ -37,7 +47,19 @@ func imageRef(image *api.Image) string {
 // bitmap returns the decoded image of an item or detail, or nil while it loads or when it cannot be loaded. The first
 // call starts the load; the palette redraws when it finishes.
 func (s *Session) bitmap(image *api.Image) *ui.Bitmap {
-	ref := imageRef(image)
+	return s.bitmapOf(imageRef(image))
+}
+
+// darkBitmap is the image's dark variant, decoded, when it has one that differs from what bitmap draws.
+func (s *Session) darkBitmap(image *api.Image) *ui.Bitmap {
+	dark := imageRefFor(image, true)
+	if dark == imageRef(image) {
+		return nil
+	}
+	return s.bitmapOf(dark)
+}
+
+func (s *Session) bitmapOf(ref string) *ui.Bitmap {
 	if ref == "" {
 		return nil
 	}

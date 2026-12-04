@@ -23,10 +23,12 @@ const (
 // settingRowLimit bounds the rows of one settings view, counting the extra actions of each row.
 const settingRowLimit = 200
 
-// SettingChoice is one value of a choice row.
+// SettingChoice is one value of a choice row. Icon or Image replaces the row's Icon in its list.
 type SettingChoice struct {
 	Value string `json:"value"`
 	Title string `json:"title"`
+	Icon  string `json:"icon,omitempty"`
+	Image *Image `json:"image,omitempty"`
 }
 
 // SettingRow is one row of a settings view, storing Setting.

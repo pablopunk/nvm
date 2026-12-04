@@ -295,7 +295,7 @@ func (p *Palette) row(c *ui.Context, i int) {
 		Title:       it.Title,
 		Subtitle:    it.Subtitle,
 		Accessory:   it.Accessory,
-		Tile:        p.tileData(it),
+		Tile:        p.tileData(it, c.Theme().Dark),
 		Tone:        it.Tone,
 		TintTitle:   it.TintTitle,
 		Prominent:   it.Prominent && (!it.QueryFallback || sel || !p.hasStrongSearchMatch()),
@@ -317,8 +317,8 @@ func (p *Palette) row(c *ui.Context, i int) {
 
 // tileData resolves a result's icon: a preview image, else the system icon of its file, else the Lucide icon
 // or letters the design tile draws.
-func (p *Palette) tileData(it search.Item) design.TileData {
-	data := design.TileData{Image: it.Image, ImageShape: it.ImageShape, Icon: it.Icon, Glyph: it.Glyph, Busy: it.Busy}
+func (p *Palette) tileData(it search.Item, dark bool) design.TileData {
+	data := design.TileData{Image: imageForAppearance(it, dark), ImageShape: it.ImageShape, Icon: it.Icon, Glyph: it.Glyph, Busy: it.Busy}
 	if it.Image == nil && it.IconPath != "" && p.opts.Icon != nil {
 		if bitmap, picture := p.opts.Icon(it.IconPath); picture {
 			data.Image = bitmap
@@ -330,6 +330,13 @@ func (p *Palette) tileData(it search.Item) design.TileData {
 		data.Icon = it.IconFallback
 	}
 	return data
+}
+
+func imageForAppearance(it search.Item, dark bool) *ui.Bitmap {
+	if dark && it.ImageDark != nil {
+		return it.ImageDark
+	}
+	return it.Image
 }
 
 // emptyText is the empty state's title and subtitle of a view: its EmptyFn when it has one, its fixed texts otherwise.

@@ -49,6 +49,7 @@ func (s *Session) row(item api.Item) search.Item {
 		Accessory:  accessoryText(item.Accessories),
 		Detail:     s.detailPane(item.Detail),
 		Image:      s.bitmap(item.Image),
+		ImageDark:  s.darkBitmap(item.Image),
 		ImageShape: imageShape(item.Image),
 		Disabled:   item.Disabled, Contextual: item.Contextual, Busy: item.Busy,
 		Prominent: item.Appearance != nil && item.Appearance.Prominence == api.ProminencePrimary,
