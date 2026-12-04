@@ -25,14 +25,15 @@ import (
 var Identity = api.Identity{ID: "nevermind.assistant.program", Title: "Assistant program"}
 
 // capabilities are the areas of the extension api a program may reach. Everything else, including secrets, network,
-// apps, the shell and system settings, is absent: the services refuse it, and the gate has no rule for it either.
+// the shell and system settings, is absent: the services refuse it, and the gate has no rule for it either.
 // The clipboard history and the clipboard write are declared as for any extension that copies history items back, and
 // a program reaches them only through the gate's own clipboard rules: the gate has no rule for the system clipboard.
-// The files service is declared for the file changes the gate's files rules allow, and for nothing else of it.
+// The files service is declared for the file changes the gate's files rules allow, and for nothing else of it. Apps
+// and windows are declared for the gate's apps and windows rules; apps.control is not, so quitting every app stays out.
 var capabilities = []api.Capability{api.CapabilityNotes, api.CapabilityShortcuts, api.CapabilityShortcutsWrite, api.CapabilityJobs,
 	api.CapabilityExtensions, api.CapabilityExtensionsWrite,
 	api.CapabilityPreferences, api.CapabilityPreferencesWrite, api.CapabilityTools, api.CapabilityClipboardHistory,
-	api.CapabilityDesktopClipboard, api.CapabilityDesktopFiles}
+	api.CapabilityDesktopClipboard, api.CapabilityDesktopFiles, api.CapabilityDesktopApps, api.CapabilityWindowManagement}
 
 // Options is what a Runner runs on.
 type Options struct {
@@ -71,9 +72,28 @@ type Options struct {
 	Home         string
 	Shell        platform.Shell
 	Canonicalize func(path string) (string, error)
+	// Apps returns the app lifecycle that quits, hides, force quits and reports the running state of the indexed apps.
+	// It is read at each run, so a lifecycle the app starts after it registers the runner is the one programs use; nil,
+	// or a nil answer, leaves those operations unavailable. Windows lists and places
+	// windows, Desktops switches desktops and Frontmost names the app in front: the ports an extension's desktop
+	// services use. Capabilities and OS say what this computer supports. A nil port leaves its operations unavailable.
+	Apps         func() services.AppLifecycle
+	Windows      services.WindowEngine
+	Desktops     platform.DesktopSwitcher
+	Frontmost    services.FrontmostSource
+	Capabilities platform.Capabilities
+	OS           string
 	// MaxServiceCalls and ApprovalWait bound a run; zero selects DefaultMaxServiceCalls and DefaultApprovalWait.
 	MaxServiceCalls int
 	ApprovalWait    time.Duration
+}
+
+// appLifecycle is the app lifecycle of this run, read now.
+func (o Options) appLifecycle() services.AppLifecycle {
+	if o.Apps == nil {
+		return nil
+	}
+	return o.Apps()
 }
 
 // Runner runs the programs of conversations.
@@ -115,10 +135,13 @@ func (r *Runner) Run(ctx context.Context, body string) (agent.Result, error) {
 		Shortcuts: r.opts.Shortcuts, ShortcutEditor: r.opts.ShortcutEditor, AliasEditor: r.opts.AliasEditor, Jobs: r.opts.Jobs, Extensions: r.opts.Extensions,
 		Preferences: r.opts.Preferences, Tools: r.opts.Tools,
 		History: r.opts.History, Clipboard: r.opts.Clipboard, ClipboardImages: r.opts.ClipboardImages,
-		Files: r.opts.Files, Shell: r.opts.Shell, Home: r.opts.Home, HostProgram: true},
+		Files: r.opts.Files, Shell: r.opts.Shell, Home: r.opts.Home, HostProgram: true,
+		Apps: r.opts.appLifecycle(), Windows: r.opts.Windows, Desktops: r.opts.Desktops, Frontmost: r.opts.Frontmost,
+		Capabilities: r.opts.Capabilities, OS: r.opts.OS},
 		api.Manifest{Identity: Identity, Capabilities: capabilities})
 	defer func() { _ = handler.Close() }()
 	g.inner = handler
+	g.apps = handler
 	runtime := supervisor.NewProgram(r.opts.Supervisor, Identity, staged.path, g)
 	defer runtime.Stop()
 	stopOnCancel := context.AfterFunc(ctx, runtime.Stop)

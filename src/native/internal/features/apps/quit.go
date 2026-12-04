@@ -9,8 +9,9 @@ import (
 	"github.com/pablopunk/nvm/native/internal/platform"
 )
 
-// Quit timing: Quit asks an app to close with SIGTERM, waits QuitGrace on the Clock, and sends SIGKILL to what is
-// still running. Force Quit sends SIGKILL at once, after the user confirms.
+// Quit timing: Quit asks an app to close with SIGTERM and waits QuitGrace on the Clock for it to go. It never sends
+// SIGKILL: Quit runs without asking the user, and an app still saving, or another process that comes to match the name,
+// must not be ended. Only a force quit the user confirmed sends SIGKILL.
 const (
 	DefaultQuitGrace    = 5 * time.Second
 	defaultQuitInterval = 250 * time.Millisecond
@@ -28,7 +29,7 @@ type QuitOutcome struct {
 	Found int
 	// Terminated is how many processes exited after SIGTERM, without SIGKILL.
 	Terminated int
-	// Killed is how many processes received SIGKILL, at once for Force Quit or after the grace period for Quit.
+	// Killed is how many processes received SIGKILL, which only a confirmed force quit sends.
 	Killed int
 	// Failed counts signals the OS refused, other than a process that had already exited.
 	Failed int
@@ -53,21 +54,22 @@ func NewQuitter(processes platform.Processes, clock platform.Clock) *Quitter {
 	return &Quitter{Processes: processes, Clock: clock, Self: os.Getpid()}
 }
 
-// Quit asks the processes named by names to exit, escalating to SIGKILL for the ones still running after Grace.
-func (q *Quitter) Quit(names []string) (QuitOutcome, error) {
-	return q.signal(names, false)
+// Quit asks the processes match picks to exit and waits up to Grace for them to go. A process still running then is
+// left running, and the outcome counts it as neither terminated nor killed.
+func (q *Quitter) Quit(match ProcessMatcher) (QuitOutcome, error) {
+	return q.signal(match, false)
 }
 
-// ForceQuit sends SIGKILL to the processes named by names at once. Callers confirm with the user first.
-func (q *Quitter) ForceQuit(names []string) (QuitOutcome, error) {
-	return q.signal(names, true)
+// ForceQuit sends SIGKILL to the processes match picks at once. Callers confirm with the user first.
+func (q *Quitter) ForceQuit(match ProcessMatcher) (QuitOutcome, error) {
+	return q.signal(match, true)
 }
 
-func (q *Quitter) signal(names []string, force bool) (QuitOutcome, error) {
+func (q *Quitter) signal(match ProcessMatcher, force bool) (QuitOutcome, error) {
 	if q.Processes == nil {
 		return QuitOutcome{}, platform.ErrUnsupported
 	}
-	first, err := q.matching(names)
+	first, err := q.matching(match)
 	if err != nil {
 		return QuitOutcome{}, err
 	}
@@ -90,7 +92,7 @@ func (q *Quitter) signal(names []string, force bool) (QuitOutcome, error) {
 	}
 	var waited time.Duration
 	for {
-		remaining, err := q.matching(names)
+		remaining, err := q.matching(match)
 		if err != nil {
 			return out, err
 		}
@@ -99,9 +101,7 @@ func (q *Quitter) signal(names []string, force bool) (QuitOutcome, error) {
 			return out, nil
 		}
 		if waited >= grace {
-			// Re-list before each kill: a PID can exit and be reused, so only the processes still matching are killed.
-			q.send(remaining, platform.SignalKill, &out)
-			out.Terminated = len(first) - len(remaining) - out.Failed
+			out.Terminated = max(len(first)-len(remaining)-out.Failed, 0)
 			return out, nil
 		}
 		<-q.Clock.After(poll)
@@ -125,13 +125,19 @@ func (q *Quitter) send(pids []int, sig platform.Signal, out *QuitOutcome) {
 	}
 }
 
-// matching returns the process IDs whose name is one of names, excluding process 0, process 1 and this process.
-func (q *Quitter) matching(names []string) ([]int, error) {
+// matching returns the process IDs match picks, excluding process 0, process 1 and this process.
+func (q *Quitter) matching(match ProcessMatcher) ([]int, error) {
 	list, err := q.Processes.List()
 	if err != nil {
 		return nil, err
 	}
-	return SignalablePIDs(list, names, q.Self), nil
+	var pids []int
+	for _, pid := range match(list) {
+		if pid > 1 && pid != q.Self {
+			pids = append(pids, pid)
+		}
+	}
+	return pids, nil
 }
 
 // SignalablePIDs picks the processes a quit may signal: those named by names (matched case-insensitively on the

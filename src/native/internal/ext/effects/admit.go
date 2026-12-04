@@ -19,11 +19,13 @@ type Target struct {
 // EveryRunningApp is the target of quitting every running app.
 var EveryRunningApp = Target{Key: "apps|every-running", Label: "every running app"}
 
-// Question is what the palette asks before an effect runs.
+// Question is what the palette asks before an effect runs. Target is the host's identity of the target the question
+// shows, its Target.Key, which the palette never shows: a host gate that asked first binds its answer to it.
 type Question struct {
 	Action string
 	Detail string
 	Covers []string
+	Target string
 }
 
 // Ask shows a question in the palette and returns nil once the user allows it. Any other answer, or none in time, is
@@ -90,6 +92,12 @@ func dispatchCheck(answer consent, req Request) error {
 	return nil
 }
 
+// QuestionFor is the question Admit asks before op acts on target. A host gate that asks the user before the call, such
+// as the built-in AI's, asks this same question and approves the effect only when Admit asks it again unchanged.
+func QuestionFor(op Op, target Target) Question {
+	return questionFor(RuleFor(op), target)
+}
+
 func questionFor(rule Rule, target Target) Question {
-	return Question{Action: rule.Action + " " + target.Label, Detail: rule.Warning, Covers: target.Covers}
+	return Question{Action: rule.Action + " " + target.Label, Detail: rule.Warning, Covers: target.Covers, Target: target.Key}
 }

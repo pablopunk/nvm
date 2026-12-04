@@ -14,8 +14,11 @@ import (
 // prompt (572 bytes, which advertised run_program for notes only) and the run_program guidance (5613 bytes, with five
 // examples). The prompt, the guidance and the index tool together must not send more. The clipboard history service added
 // 70 (6251 bytes): ctx.Clipboard() and its turn-handle rule in the guidance (see MaxGuidanceBytes), and its name in the
-// index tool's service list. Its methods and types ride in the index. Job.AlwaysOn added 14 in the guidance.
-const conversationTextBeforeTheIndexBytes = 572 + 5613 + 70 + 14
+// index tool's service list. Its methods and types ride in the index. Job.AlwaysOn added 14 in the guidance. Apps and
+// windows added 222: their reach words in the prompt and the guidance (23 each), their accessors in the guidance's
+// index pointer (81) and in the index tool's service list (46), and the prompt's "opening apps" and its force quit and
+// window title questions (49). Their methods and types ride in the index.
+const conversationTextBeforeTheIndexBytes = 572 + 5613 + 70 + 14 + 222
 
 // A gate service with no guide would be allowed but never advertised, and a guide with no gate service would advertise
 // calls the gate refuses.
@@ -208,6 +211,21 @@ var exampleCases = map[string]func(t *testing.T, example string){
 		result := f.run(example)
 		if result.Failed || !slices.Contains(source.calls(), "nevermind.snippets/search-snippets") {
 			t.Fatalf("result = %+v, calls %v", result, source.calls())
+		}
+	},
+	appsAccessor: func(t *testing.T, example string) {
+		f := newDesktopFixture(t)
+		result := f.run(example)
+		if quit, _, _ := f.apps.effects(); result.Failed || !slices.Equal(quit, []string{musicPath}) {
+			t.Fatalf("result = %+v, quit %v", result, quit)
+		}
+	},
+	windowsAccessor: func(t *testing.T, example string) {
+		f := newDesktopFixture(t)
+		f.steps.decide = allow
+		result := f.run(example)
+		if placed := f.windows.placedHandles(); result.Failed || len(placed) != 1 {
+			t.Fatalf("result = %+v, placed %v", result, placed)
 		}
 	},
 	filesAccessor: func(t *testing.T, example string) {
