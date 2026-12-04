@@ -19,8 +19,8 @@ var (
 )
 
 // ToolRef names one tool of one server. When the caller found it in a Catalog, the ref also names that identity: the
-// launch fingerprint, the credential bindings and the Fingerprint of the scrubbed definition. A call is refused when any
-// of them has changed since.
+// launch fingerprint, the credential bindings and the SourceFingerprint of the definition, the hash of the server's own
+// unredacted text. A call is refused when any of them has changed since.
 type ToolRef struct {
 	ServerID            string
 	Tool                string
@@ -29,12 +29,12 @@ type ToolRef struct {
 	BindingsFingerprint string
 }
 
-// changedSince reports whether started or tool is no longer what the ref found.
-func (ref ToolRef) changedSince(started Started, tool ToolDefinition, secrets []string) bool {
+// changedSince reports whether started or tool, as the server lists it now, is no longer what the ref found.
+func (ref ToolRef) changedSince(started Started, tool ToolDefinition) bool {
 	if ref.LaunchFingerprint != "" && (ref.LaunchFingerprint != started.LaunchFingerprint || ref.BindingsFingerprint != started.BindingsFingerprint) {
 		return true
 	}
-	return ref.Fingerprint != "" && scrubbedDefinition(tool, secrets).Fingerprint() != ref.Fingerprint
+	return ref.Fingerprint != "" && tool.Fingerprint() != ref.Fingerprint
 }
 
 // Question is what the host asks the user before a call: host data only, never server text as wording. Tool is the
@@ -44,16 +44,8 @@ type Question struct {
 	ServerID string
 	Tool     ToolDefinition
 	Decision Decision
-	// Arguments are exactly the arguments the call sends, already validated against the tool's schema.
+	// Arguments are exactly the normalized payload the call sends (NormalizeArguments).
 	Arguments json.RawMessage
-}
-
-// argumentsShown are the arguments a question shows: what the call sends, the empty object when it sends none.
-func argumentsShown(arguments json.RawMessage) json.RawMessage {
-	if len(arguments) == 0 {
-		return json.RawMessage(`{}`)
-	}
-	return append(json.RawMessage(nil), arguments...)
 }
 
 // Answer is the user's reply. Scope is empty for "Allow once" and for a one-shot disclosure approval.
@@ -73,11 +65,15 @@ type Asker interface {
 // is checked against the grants again when it gets one. The answer and every error are scrubbed of the credentials
 // the server is lent.
 func (h *Host) Invoke(ctx context.Context, caller Caller, ref ToolRef, arguments json.RawMessage) (ToolResult, error) {
+	normalized, err := NormalizeArguments(arguments)
+	if err != nil {
+		return ToolResult{}, err
+	}
 	prepared, err := h.prepare(ctx, ref.ServerID)
 	if err != nil {
 		return ToolResult{}, err
 	}
-	result, err := h.invokePrepared(ctx, caller, ref, arguments, prepared)
+	result, err := h.invokePrepared(ctx, caller, ref, normalized, prepared)
 	if err != nil {
 		return ToolResult{}, scrubError(err, prepared.secrets)
 	}
@@ -93,14 +89,17 @@ func (h *Host) invokePrepared(ctx context.Context, caller Caller, ref ToolRef, a
 	if err != nil {
 		return ToolResult{}, err
 	}
+	if started, err = h.refreshUnnotifiedTools(ctx, started); err != nil {
+		return ToolResult{}, err
+	}
 	tool, err := availableTool(started, ref.Tool)
 	if err != nil {
 		return ToolResult{}, err
 	}
-	if ref.changedSince(started, tool, prepared.secrets) {
+	if ref.changedSince(started, tool) {
 		return ToolResult{}, ErrToolChanged
 	}
-	if err := validateArguments(tool, arguments); err != nil {
+	if err := preCheckArguments(tool, arguments); err != nil {
 		return ToolResult{}, err
 	}
 	grant := grantContext{serverID: ref.ServerID, tool: tool, launchFingerprint: started.LaunchFingerprint, bindingsFingerprint: started.BindingsFingerprint}
@@ -112,7 +111,7 @@ func (h *Host) invokePrepared(ctx context.Context, caller Caller, ref ToolRef, a
 	case OutcomeAsk, OutcomeAskDisclosure:
 		question := Question{
 			Caller: caller, ServerID: grant.serverID, Tool: scrubbedDefinition(grant.tool, prepared.secrets), Decision: decision,
-			Arguments: argumentsShown(arguments),
+			Arguments: arguments,
 		}
 		if started, needsGrant, err = h.askThenRecheck(ctx, question, started, grant); err != nil {
 			return ToolResult{}, err

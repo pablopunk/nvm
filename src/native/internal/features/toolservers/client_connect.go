@@ -52,7 +52,7 @@ func connectStdio(ctx context.Context, programs platform.LocalPrograms, plan Lau
 		return nil, err
 	}
 	transport := &mcp.IOTransport{Reader: program.Stdout(), Writer: program.Stdin(), MaxLineLength: platform.MaxLocalProgramFrameBytes}
-	return connectSession(ctx, transport, program, onEnd, toolsChanged)
+	return connectSession(ctx, transport, program, onEnd, toolsChanged, true)
 }
 
 // connectHTTP talks Streamable HTTP to the plan's exact target through a client bound to it. admit runs before every
@@ -76,15 +76,16 @@ func connectHTTP(ctx context.Context, port platform.ToolServerHTTP, plan LaunchP
 		MaxEventSize:         platform.MaxToolServerEventBytes,
 		DisableStandaloneSSE: true,
 	}
-	return connectSession(ctx, transport, nil, onEnd, toolsChanged)
+	return connectSession(ctx, transport, nil, onEnd, toolsChanged, false)
 }
 
 // sessionCloseMethod is the HTTP method that ends a Streamable HTTP session.
 const sessionCloseMethod = "DELETE"
 
 // connectSession initializes the session. onEnd runs once its connection is gone, before the session reports its end;
-// toolsChanged runs when the server says its tool list changed.
-func connectSession(ctx context.Context, transport mcp.Transport, program platform.LocalProgram, onEnd, toolsChanged func()) (toolSession, error) {
+// toolsChanged runs when the server says its tool list changed. hearsServerMessages says whether the transport carries
+// server-initiated messages at all: the HTTP transport runs without the standalone stream, so it never does.
+func connectSession(ctx context.Context, transport mcp.Transport, program platform.LocalProgram, onEnd, toolsChanged func(), hearsServerMessages bool) (toolSession, error) {
 	initCtx, cancel := context.WithTimeout(ctx, InitializeTimeout)
 	defer cancel()
 	session, err := newMCPClient(toolsChanged).Connect(initCtx, transport, &mcp.ClientSessionOptions{ProtocolVersion: pinnedProtocolVersion})
@@ -100,9 +101,18 @@ func connectSession(ctx context.Context, transport mcp.Transport, program platfo
 		}
 		return nil, err
 	}
-	connected := &sdkToolSession{session: session, program: program, onEnd: onEnd, done: make(chan struct{})}
+	connected := &sdkToolSession{
+		notifies: hearsServerMessages && announcesToolListChanges(session),
+		session:  session, program: program, onEnd: onEnd, done: make(chan struct{}),
+	}
 	safego.Go("toolservers.session", connected.waitForEnd)
 	return connected, nil
+}
+
+// announcesToolListChanges reports whether the server said it sends tools/list_changed.
+func announcesToolListChanges(session *mcp.ClientSession) bool {
+	result := session.InitializeResult()
+	return result != nil && result.Capabilities != nil && result.Capabilities.Tools != nil && result.Capabilities.Tools.ListChanged
 }
 
 func checkNegotiatedProtocol(session *mcp.ClientSession) error {

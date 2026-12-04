@@ -27,6 +27,7 @@ func (h *callerRecordingHost) Overview(context.Context) ([]toolservers.ServerOve
 
 func (h *callerRecordingHost) CatalogTools(context.Context, string) (toolservers.Catalog, error) {
 	echo := toolservers.ToolDefinition{Name: "echo", Description: "echo", InputSchema: json.RawMessage(`{"type":"object"}`)}
+	echo.SourceFingerprint = echo.Fingerprint()
 	return toolservers.Catalog{ServerID: "x", LaunchFingerprint: "launch", BindingsFingerprint: "bindings", Tools: []toolservers.ToolDefinition{echo}}, nil
 }
 

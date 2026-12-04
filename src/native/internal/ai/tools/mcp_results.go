@@ -71,8 +71,8 @@ func mcpCallFailure(err error, source string) agent.Result {
 }
 
 // mcpInvalidArgumentsGuide tells the model how to fix a call the schema refused; nothing ran and no one was asked.
-const mcpInvalidArgumentsGuide = "The arguments do not match the tool's input schema, so the call did not run. " +
-	"Read the schema with get_mcp_tool_schema, then call again with arguments that match it.\n"
+const mcpInvalidArgumentsGuide = "The arguments cannot be sent as they are, so the call did not run and no one was asked. " +
+	"Read the schema with get_mcp_tool_schema, then call again with one JSON object, no key repeated, that matches it.\n"
 
 // mcpContentItem is the part of one MCP content block the chat reads.
 type mcpContentItem struct {

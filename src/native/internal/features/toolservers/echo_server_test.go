@@ -16,6 +16,8 @@ import (
 // "break" cuts the connection after the request arrives, so its outcome is unknown.
 type echoServer struct {
 	extraTools int
+	// quietToolChanges makes the server announce no tools/list_changed, as a server that never notifies.
+	quietToolChanges bool
 	// mu guards echoDescription and live: the description every start lists for "echo", and the last server started,
 	// which a test changes to make it send tools/list_changed.
 	mu              sync.Mutex
@@ -50,7 +52,11 @@ func (e *echoServer) main(ctx context.Context, stdin io.Reader, stdout io.Writer
 }
 
 func (e *echoServer) server(token string, breakConnection func()) *mcp.Server {
-	server := mcp.NewServer(&mcp.Implementation{Name: "echo", Version: "1"}, nil)
+	var options *mcp.ServerOptions
+	if e.quietToolChanges {
+		options = &mcp.ServerOptions{Capabilities: &mcp.ServerCapabilities{Tools: &mcp.ToolCapabilities{}}}
+	}
+	server := mcp.NewServer(&mcp.Implementation{Name: "echo", Version: "1"}, options)
 	objectSchema := map[string]any{"type": "object"}
 	e.mu.Lock()
 	description := e.echoDescription

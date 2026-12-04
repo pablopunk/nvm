@@ -29,9 +29,6 @@ func inputSchemaUnavailableReason(schema json.RawMessage) string {
 	if hasNonLocalReference(decoded) {
 		return "the input schema refers to another document"
 	}
-	if reason := localReferenceProblem(decoded); reason != "" {
-		return reason
-	}
 	return ""
 }
 

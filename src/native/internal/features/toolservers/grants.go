@@ -48,6 +48,9 @@ type ToolDefinition struct {
 	InputSchema json.RawMessage `json:"inputSchema,omitempty"`
 	Annotations json.RawMessage `json:"annotations,omitempty"`
 	Unavailable string          `json:"unavailable,omitempty"`
+	// SourceFingerprint is set on a scrubbed copy: the Fingerprint of the definition as the server listed it. A turn
+	// binds its handle to it, so redaction never decides whether a definition changed.
+	SourceFingerprint string `json:"-"`
 }
 
 // Fingerprint hashes the name, description and input schema. A grant binds it, so a tool that changes what it says

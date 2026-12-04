@@ -148,7 +148,7 @@ func TestArgumentsThatBreakTheSchemaAreRefusedBeforeTheQuestion(t *testing.T) {
 // refFound is the ref a chat turn makes of the tool name it found in catalog.
 func refFound(catalog Catalog, name string) ToolRef {
 	return ToolRef{
-		ServerID: catalog.ServerID, Tool: name, Fingerprint: definitionNamed(catalog.Tools, name).Fingerprint(),
+		ServerID: catalog.ServerID, Tool: name, Fingerprint: definitionNamed(catalog.Tools, name).SourceFingerprint,
 		LaunchFingerprint: catalog.LaunchFingerprint, BindingsFingerprint: catalog.BindingsFingerprint,
 	}
 }

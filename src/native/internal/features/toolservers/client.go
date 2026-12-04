@@ -30,6 +30,9 @@ type ToolResult struct {
 // toolSession is one connected server: the MCP client session and, for stdio, its program.
 type toolSession interface {
 	listTools(ctx context.Context) ([]ToolDefinition, error)
+	// notifiesToolChanges reports whether the server sends tools/list_changed over this session. Without it the host
+	// lists the tools again before each question.
+	notifiesToolChanges() bool
 	callTool(ctx context.Context, name string, arguments json.RawMessage) (ToolResult, error)
 	close()
 	ended() <-chan struct{}
@@ -37,10 +40,11 @@ type toolSession interface {
 }
 
 type sdkToolSession struct {
-	session *mcp.ClientSession
-	program platform.LocalProgram
-	onEnd   func()
-	done    chan struct{}
+	notifies bool
+	session  *mcp.ClientSession
+	program  platform.LocalProgram
+	onEnd    func()
+	done     chan struct{}
 }
 
 func (s *sdkToolSession) waitForEnd(context.Context) {
@@ -55,6 +59,8 @@ func (s *sdkToolSession) waitForEnd(context.Context) {
 }
 
 func (s *sdkToolSession) ended() <-chan struct{} { return s.done }
+
+func (s *sdkToolSession) notifiesToolChanges() bool { return s.notifies }
 
 func (s *sdkToolSession) close() { _ = s.session.Close() }
 

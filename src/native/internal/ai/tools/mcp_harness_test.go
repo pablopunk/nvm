@@ -49,7 +49,17 @@ func (f *fakeToolServerHost) catalogOf(serverID string) toolservers.Catalog {
 	if override, ok := f.launches[serverID]; ok {
 		launch = override
 	}
-	return toolservers.Catalog{ServerID: serverID, LaunchFingerprint: launch, BindingsFingerprint: "bindings", Tools: f.tools[serverID]}
+	return toolservers.Catalog{ServerID: serverID, LaunchFingerprint: launch, BindingsFingerprint: "bindings", Tools: listedAsTheHostScrubsThem(f.tools[serverID])}
+}
+
+// listedAsTheHostScrubsThem are tools as CatalogTools returns them: each carrying the hash of its unredacted definition.
+func listedAsTheHostScrubsThem(tools []toolservers.ToolDefinition) []toolservers.ToolDefinition {
+	listed := make([]toolservers.ToolDefinition, 0, len(tools))
+	for _, tool := range tools {
+		tool.SourceFingerprint = tool.Fingerprint()
+		listed = append(listed, tool)
+	}
+	return listed
 }
 
 func (f *fakeToolServerHost) Invoke(_ context.Context, caller toolservers.Caller, ref toolservers.ToolRef, arguments json.RawMessage) (toolservers.ToolResult, error) {

@@ -188,7 +188,7 @@ func backgroundChatCallerID(chatID string) string {
 // its credentials or the tool's definition changed since.
 func toolRefOf(tool mcpCatalogTool) toolservers.ToolRef {
 	return toolservers.ToolRef{
-		ServerID: tool.serverID, Tool: tool.definition.Name, Fingerprint: tool.definition.Fingerprint(),
+		ServerID: tool.serverID, Tool: tool.definition.Name, Fingerprint: tool.definition.SourceFingerprint,
 		LaunchFingerprint: tool.launch, BindingsFingerprint: tool.bindings,
 	}
 }

@@ -84,6 +84,7 @@ func scrubError(err error, secrets []string) error {
 func scrubTools(tools []ToolDefinition, secrets []string) []ToolDefinition {
 	scrubbed := make([]ToolDefinition, 0, len(tools))
 	for _, tool := range tools {
+		tool.SourceFingerprint = tool.Fingerprint()
 		tool.Name = scrubText(tool.Name, secrets)
 		tool.Title = scrubText(tool.Title, secrets)
 		tool.Description = scrubText(tool.Description, secrets)

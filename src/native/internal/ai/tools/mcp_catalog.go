@@ -46,9 +46,10 @@ func (t mcpCatalogTool) source() string {
 	return toolservers.SourceOf(t.serverID, t.launch, t.bindings)
 }
 
-// identity is the source and the definition's hash: the same identity found twice in a turn keeps its id.
+// identity is the source and the hash of the definition as the server listed it, before redaction: the same identity
+// found twice in a turn keeps its id.
 func (t mcpCatalogTool) identity() string {
-	return t.source() + ":" + t.definition.Fingerprint()
+	return t.source() + ":" + t.definition.SourceFingerprint
 }
 
 // mcpTurnCatalog is one turn's MCP catalog: the snapshot of each server it listed, the opaque ids it issued, and the

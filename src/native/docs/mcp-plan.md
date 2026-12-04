@@ -453,5 +453,11 @@ Settled in PR 3:
   catalog; a grant is bound to the definition hash, so a changed tool asks again.
 - **Only a turn the user typed is interactive.** A turn any other path starts (an extension's prompt, a regenerate, a
   retry) calls as that chat's background run: no question, no lasting answer, refused without a background grant.
-- **Arguments are checked first.** Call arguments are validated against the tool's input schema before the user is
-  asked; invalid ones are refused with an error the model can fix.
+- **One payload, checked for the user's sake.** Arguments are parsed once, refused when an object repeats a key or
+  they nest too deep, and encoded again: the approval row shows exactly what the server receives. A best-effort
+  pre-check against the tool's schema runs only on schemas inside a safe subset (no references or identifiers, no
+  pattern properties, no nested combinators, bounded size) and reports a mismatch in host words: a JSON path and a
+  kind. It is never a security boundary; the server validates every call.
+- **Handles bind the server's own text.** A turn's handle carries the hash of the unredacted definition; the redacted
+  copy is only for the model. A server that cannot send `tools/list_changed` (HTTP, or one that does not announce it)
+  is listed again before each question, and a changed definition refuses the handle and drops the grants bound to it.
