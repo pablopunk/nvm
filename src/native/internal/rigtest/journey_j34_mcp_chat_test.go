@@ -5,7 +5,6 @@ package rigtest
 import (
 	"encoding/json"
 	"os"
-	"path/filepath"
 	"strings"
 	"testing"
 
@@ -69,11 +68,7 @@ func TestJourneyJ34ChatCallsAnMCPToolAfterOneQuestion(t *testing.T) {
 // accepts a server it sees for the first time as written.
 func seedMCPConfig(t *testing.T, home, server string) {
 	t.Helper()
-	config, err := json.Marshal(map[string]any{"mcpServers": map[string]any{mcpChatServerID: map[string]any{"command": server}}})
-	must(t, err)
-	dir := filepath.Join(home, ".config", "nevermind")
-	must(t, os.MkdirAll(dir, 0o755))
-	must(t, os.WriteFile(filepath.Join(dir, "mcp.json"), config, 0o600))
+	seedMCPServers(t, home, server, mcpChatServerID)
 }
 
 // mcpToolCall is one call of an MCP chat tool, as the model sends it.
