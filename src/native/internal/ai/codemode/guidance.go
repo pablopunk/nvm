@@ -12,8 +12,10 @@ import (
 // added 30: its accessor and the rule that its IDs are turn handles, less a shorter Tools rule. Its methods and types ride
 // in the capability index, as the model needs them only for clipboard requests. The palette service added 41: its reach
 // words, its accessor in the handles rule and its API's mention; its methods and types ride in the index too. Job.AlwaysOn
-// added 14, so the model can see that the update check cannot be turned off before it asks the user.
-const MaxGuidanceBytes = 4480 + 30 + 41 + 14
+// added 14, so the model can see that the update check cannot be turned off before it asks the user. Apps and windows
+// added 104: their reach words (23) and their accessors in the index pointer (81); their methods and types ride in
+// the index.
+const MaxGuidanceBytes = 4480 + 30 + 41 + 14 + 104
 
 // contract is the part of the guidance that is not the api: what a program is, what it can use, and how it ends.
 const contract = `Runs a short Go program that reads or changes the user's Nevermind data: REACH. Use it for any request about them.
@@ -30,7 +32,7 @@ A call the user declines returns an error: stop and say so. ` +
 	`ctx.Clipboard() ClipboardHistory List IDs and ctx.Palette() Palette Search refs are this turn's handles. ` +
 	`Only the user enables an extension, in the review OpenReview shows. Shortcuts().Set takes the canonical form, such as Command+Alt+K; Preferences().Set takes a choice's value, or a bool, number or string. ` +
 	`The interpreter cannot return a computed bool directly: write ok := a < b, then return ok, nil. ` +
-	`CAPABILITIES gives each method's class, an example and the APIs missing below, such as ctx.Desktop().Files() Files.
+	`CAPABILITIES gives each method's class, an example and the APIs missing below, such as ctx.Desktop().Files() Files, ctx.Desktop().Apps() Apps and ctx.Desktop().WindowManagement() WindowManagement.
 
 API:
 `

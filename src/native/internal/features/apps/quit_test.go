@@ -12,7 +12,7 @@ import (
 )
 
 // The quit logic has no 1.x unit tests (the 1.x quit was an AppleScript and a shell loop). These tests pin the
-// rules the plan sets: TERM then KILL after the grace period on the Clock, KILL at once for Force Quit, never
+// rules the plan sets: TERM and a wait on the Clock that never escalates to KILL, KILL at once for Force Quit, never
 // signalling this process, process 0 or init, and signalling single PIDs only.
 
 // stubbornProcesses is a process table where some processes ignore SIGTERM. It records every signal in order.
@@ -54,6 +54,14 @@ func (s *stubbornProcesses) Signal(pid int, sig platform.Signal) error {
 	return nil
 }
 
+// add starts a process, as an app that opens another one under its name would.
+func (s *stubbornProcesses) add(p platform.Process) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.table[p.PID] = p
+	s.ignore[p.PID] = true
+}
+
 func (s *stubbornProcesses) recorded() []fake.SignalCall {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -92,7 +100,7 @@ func TestForceQuitKillsOnlyTheAppsProcesses(t *testing.T) {
 		platform.Process{PID: 11, Name: "editor"},
 	)
 	q := &Quitter{Processes: procs, Clock: fake.NewClock(), Self: 999}
-	out, err := q.ForceQuit([]string{"example"})
+	out, err := q.ForceQuit(ByName([]string{"example"}))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -108,7 +116,7 @@ func TestForceQuitKillsOnlyTheAppsProcesses(t *testing.T) {
 func TestQuitTerminatesAProcessThatExits(t *testing.T) {
 	procs := fake.NewProcesses(platform.Process{PID: 10, Name: "example"})
 	q := &Quitter{Processes: procs, Clock: fake.NewClock(), Self: 999, Grace: time.Second, Poll: 100 * time.Millisecond}
-	out, err := q.Quit([]string{"example"})
+	out, err := q.Quit(ByName([]string{"example"}))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -120,36 +128,69 @@ func TestQuitTerminatesAProcessThatExits(t *testing.T) {
 	}
 }
 
-// Quit escalates: a process that ignores SIGTERM is sent SIGKILL after the grace period, measured on the fake clock.
-func TestQuitEscalatesToKillAfterTheGracePeriod(t *testing.T) {
+// Quit never escalates: a process that ignores SIGTERM is left running after the grace period, measured on the fake
+// clock, and the outcome says it did not quit.
+func TestQuitNeverKillsAProcessThatStays(t *testing.T) {
 	procs := newStubbornProcesses(platform.Process{PID: 10, Name: "example"})
 	procs.ignore[10] = true
+	out := quitOnTheFakeClock(t, &Quitter{Processes: procs, Self: 999, Grace: time.Second, Poll: 250 * time.Millisecond}, func(q *Quitter) (QuitOutcome, error) {
+		return q.Quit(ByName([]string{"example"}))
+	})
+	if out.Killed != 0 || out.Terminated != 0 || out.Found != 1 {
+		t.Fatalf("outcome = %+v, want one process found and left running", out)
+	}
+	if got, want := procs.recorded(), []fake.SignalCall{{PID: 10, Signal: platform.SignalTerminate}}; !reflect.DeepEqual(got, want) {
+		t.Fatalf("signals = %+v, want %+v", got, want)
+	}
+}
+
+// On Linux an app's Quit, which nobody confirms, sends SIGTERM to the processes in the app's launch unit and never
+// SIGKILL, even to those that ignore SIGTERM.
+func TestLinuxQuitAppSendsNoKill(t *testing.T) {
+	procs := newStubbornProcesses(platform.Process{PID: 10, Name: "editor", ControlGroup: editorUnit})
+	procs.ignore[10] = true
+	quitter := &Quitter{Processes: procs, Self: 999, Grace: time.Second, Poll: 250 * time.Millisecond}
+	services := linuxEntryServices(t, quitter, "Exec=editor %F")
+	out := quitOnTheFakeClock(t, quitter, func(*Quitter) (QuitOutcome, error) {
+		procs.add(platform.Process{PID: 11, Name: "editor", ControlGroup: editorUnit})
+		return services.QuitApp(App{Name: "Editor", Path: editorEntry})
+	})
+	if out.Killed != 0 {
+		t.Fatalf("outcome = %+v, want no kill", out)
+	}
+	for _, call := range procs.recorded() {
+		if call.Signal == platform.SignalKill {
+			t.Fatalf("Quit sent SIGKILL to %d: %+v", call.PID, procs.recorded())
+		}
+	}
+	if len(procs.recorded()) == 0 {
+		t.Fatal("Quit sent no SIGTERM")
+	}
+}
+
+// quitOnTheFakeClock runs quit on a fake clock it advances past the quitter's grace period, and returns its outcome.
+func quitOnTheFakeClock(t *testing.T, q *Quitter, quit func(*Quitter) (QuitOutcome, error)) QuitOutcome {
+	t.Helper()
 	clock := fake.NewClock()
-	q := &Quitter{Processes: procs, Clock: clock, Self: 999, Grace: time.Second, Poll: 250 * time.Millisecond}
+	q.Clock = clock
 	type result struct {
 		out QuitOutcome
 		err error
 	}
 	done := make(chan result, 1)
 	go func() {
-		out, err := q.Quit([]string{"example"})
+		out, err := quit(q)
 		done <- result{out, err}
 	}()
-	for i := 0; i < 4; i++ {
+	for i := 0; i < int(q.Grace/q.Poll); i++ {
 		clock.AwaitTimers(1)
-		clock.Advance(250 * time.Millisecond)
+		clock.Advance(q.Poll)
 	}
 	r := <-done
 	if r.err != nil {
 		t.Fatal(r.err)
 	}
-	if r.out.Killed != 1 {
-		t.Fatalf("outcome = %+v, want one kill", r.out)
-	}
-	want := []fake.SignalCall{{PID: 10, Signal: platform.SignalTerminate}, {PID: 10, Signal: platform.SignalKill}}
-	if got := procs.recorded(); !reflect.DeepEqual(got, want) {
-		t.Fatalf("signals = %+v, want %+v", got, want)
-	}
+	return r.out
 }
 
 // A process that disappears between the list and the signal is not a failure.
@@ -157,7 +198,7 @@ func TestQuitIgnoresProcessesThatAlreadyExited(t *testing.T) {
 	procs := fake.NewProcesses(platform.Process{PID: 10, Name: "example"})
 	procs.FailNext(fake.OpProcessesSignal, platform.ErrNotFound)
 	q := &Quitter{Processes: procs, Clock: fake.NewClock(), Self: 999}
-	out, err := q.ForceQuit([]string{"example"})
+	out, err := q.ForceQuit(ByName([]string{"example"}))
 	if err != nil || out.Failed != 0 {
 		t.Fatalf("outcome = %+v, err = %v", out, err)
 	}
@@ -168,7 +209,7 @@ func TestQuitCountsRefusedSignals(t *testing.T) {
 	procs := fake.NewProcesses(platform.Process{PID: 10, Name: "example"})
 	procs.FailNext(fake.OpProcessesSignal, errors.New("operation not permitted"))
 	q := &Quitter{Processes: procs, Clock: fake.NewClock(), Self: 999}
-	out, _ := q.ForceQuit([]string{"example"})
+	out, _ := q.ForceQuit(ByName([]string{"example"}))
 	if out.Failed != 1 {
 		t.Fatalf("outcome = %+v, want one failure", out)
 	}
@@ -177,7 +218,7 @@ func TestQuitCountsRefusedSignals(t *testing.T) {
 // Without the Processes port (macOS today) quitting is unsupported and nothing is signalled.
 func TestQuitWithoutProcessPortIsUnsupported(t *testing.T) {
 	q := &Quitter{Clock: fake.NewClock(), Self: 999}
-	if _, err := q.ForceQuit([]string{"example"}); !errors.Is(err, platform.ErrUnsupported) {
+	if _, err := q.ForceQuit(ByName([]string{"example"})); !errors.Is(err, platform.ErrUnsupported) {
 		t.Fatalf("err = %v, want unsupported", err)
 	}
 }

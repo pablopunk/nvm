@@ -27,7 +27,13 @@ func (h *Handler) askEffectQuestion(ctx context.Context, question effects.Questi
 	if h.deps.Confirm == nil {
 		return unavailable("this host cannot ask for approval, so %s did not run", question.Action)
 	}
-	return h.askUser(ctx, Question{Extension: h.manifest.Identity.Title, Action: question.Action, Detail: question.Detail, Covers: question.Covers})
+	return h.askUser(ctx, h.effectQuestion(question))
+}
+
+// effectQuestion is the policy's question as the palette shows it, under the extension's title.
+func (h *Handler) effectQuestion(question effects.Question) Question {
+	return Question{Extension: h.manifest.Identity.Title, Action: question.Action, Detail: question.Detail, Covers: question.Covers,
+		Target: question.Target}
 }
 
 // effectRefusal says a policy refusal as a permission failure the palette shows. Other failures keep their own code.

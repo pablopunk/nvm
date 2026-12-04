@@ -27,6 +27,8 @@ type lifecycleRecorder struct {
 	hidden  []string
 	outcome appfeature.QuitOutcome
 	err     error
+	// leftRunning is what Quit All reports it left running.
+	leftRunning []appfeature.App
 	// instances is what AppInstances answers; nil answers one live process.
 	instances []appfeature.Instance
 	// catalogErr is the readiness the index reports; nil is a usable listing.
@@ -100,11 +102,11 @@ func (r *lifecycleRecorder) ForceQuitInstances(instances []appfeature.Instance) 
 	return r.outcome, r.err
 }
 
-func (r *lifecycleRecorder) QuitAllApps() ([]appfeature.App, error) {
+func (r *lifecycleRecorder) QuitAllApps() (appfeature.QuitAllOutcome, error) {
 	if r.err != nil {
-		return nil, r.err
+		return appfeature.QuitAllOutcome{}, r.err
 	}
-	return r.running, nil
+	return appfeature.QuitAllOutcome{Asked: r.running, LeftRunning: r.leftRunning}, nil
 }
 
 func (r *lifecycleRecorder) HideApp(app appfeature.App) error {
@@ -306,5 +308,25 @@ func TestCancelledLifecycleHasNoEffect(t *testing.T) {
 	}
 	if len(port.quit) != 0 || len(port.hidden) != 0 || len(port.asked) != 0 {
 		t.Fatal("cancelled call reached lifecycle")
+	}
+}
+
+// TestQuitAllSaysWhichAppsItLeftRunning: an app Quit All cannot attribute is never among the apps it says it asked, and
+// the user is told it still runs.
+func TestQuitAllSaysWhichAppsItLeftRunning(t *testing.T) {
+	port := &lifecycleRecorder{
+		running:     []appfeature.App{{Name: "Notes", Path: notesApp}},
+		leftRunning: []appfeature.App{{Name: "Editor", Path: "/usr/share/applications/editor.desktop"}},
+	}
+	h, notices, _ := lifecycleTestHandler(t, port, platform.CapabilityAppQuit)
+	var questions []Question
+	h.deps.Confirm = answering(true, nil, &questions)
+	var asked []api.App
+	mustDecode(t, mustOK(t, serveAsUser(t, h, protocol.ServiceDesktopApps, protocol.OpQuitAll, nil)), &asked)
+	if len(asked) != 1 || asked[0].Name != "Notes" {
+		t.Fatalf("quit all asked %+v; want Notes only", asked)
+	}
+	if len(*notices) != 1 || !strings.Contains((*notices)[0], "Left running") || !strings.Contains((*notices)[0], "Editor") {
+		t.Fatalf("notices = %q; want Editor left running", *notices)
 	}
 }

@@ -24,7 +24,7 @@ func (a *admissionApps) IndexedApps() []appfeature.App {
 	return a.lifecycleRecorder.IndexedApps()
 }
 
-func (a *admissionApps) QuitAllApps() ([]appfeature.App, error) {
+func (a *admissionApps) QuitAllApps() (appfeature.QuitAllOutcome, error) {
 	a.quitAll++
 	return a.lifecycleRecorder.QuitAllApps()
 }

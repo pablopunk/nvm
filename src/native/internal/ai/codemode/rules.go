@@ -22,6 +22,8 @@ type key struct {
 // and the host's own answer, never from the program's words.
 type rule struct {
 	class Class
+	// method, when set, is the api method of the operation, for an operation not named after it, such as hide-app.
+	method string
 	// label is the words the transcript shows for the call. It has no underscore, as the palette treats those as names.
 	label string
 	// describe is the detail under the label, and the question text of an approval.
@@ -69,6 +71,8 @@ func programRules() map[key]rule {
 	maps.Copy(rules, clipboardRules())
 	maps.Copy(rules, paletteRules())
 	maps.Copy(rules, filesRules())
+	maps.Copy(rules, appsRules())
+	maps.Copy(rules, windowsRules())
 	return rules
 }
 

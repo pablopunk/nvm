@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"strings"
 
 	"github.com/pablopunk/nvm/native/internal/ext/api"
 	"github.com/pablopunk/nvm/native/internal/ext/effects"
@@ -31,7 +32,8 @@ type AppLifecycle interface {
 	AppInstances(app appfeature.App) ([]appfeature.Instance, error)
 	ForceQuittableApps(list []appfeature.App) ([]appfeature.App, error)
 	ForceQuitInstances(instances []appfeature.Instance) (appfeature.QuitOutcome, error)
-	QuitAllApps() ([]appfeature.App, error)
+	// QuitAllApps asks every running app it can attribute to quit, and says which apps it left running.
+	QuitAllApps() (appfeature.QuitAllOutcome, error)
 	HideApp(app appfeature.App) error
 }
 
@@ -114,11 +116,25 @@ func (h *Handler) quitAllApps(ctx context.Context) ([]api.App, error) {
 	if err := h.admitEffect(ctx, effects.OpQuitAllApps, effects.EveryRunningApp, everyRunningApp); err != nil {
 		return nil, err
 	}
-	asked, err := lifecycle.QuitAllApps()
+	outcome, err := lifecycle.QuitAllApps()
 	if err != nil {
 		return nil, h.lifecycleFailure("quit all", err)
 	}
-	return apiApps(asked), nil
+	h.tellAppsLeftRunning(outcome.LeftRunning)
+	return apiApps(outcome.Asked), nil
+}
+
+// tellAppsLeftRunning shows, under the extension's title, the apps Quit All did not ask because it cannot tell which
+// processes are theirs, so the user knows they still run. They are never in the asked apps the call returns.
+func (h *Handler) tellAppsLeftRunning(apps []appfeature.App) {
+	if len(apps) == 0 || h.deps.Notify == nil {
+		return
+	}
+	names := make([]string, 0, len(apps))
+	for _, app := range apps {
+		names = append(names, app.Name)
+	}
+	h.deps.Notify(h.manifest.Title, "Left running, as Nevermind cannot tell which processes are theirs: "+strings.Join(names, ", "))
 }
 
 // hideApp hides one indexed app's windows. Only macOS can.

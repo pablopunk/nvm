@@ -32,8 +32,8 @@ func (fixedApps) ForceQuitInstances(instances []appfeature.Instance) (appfeature
 	return appfeature.QuitOutcome{Found: len(instances), Killed: len(instances)}, nil
 }
 
-func (fixedApps) QuitAllApps() ([]appfeature.App, error) {
-	return []appfeature.App{{Name: "Notes", Path: testpath.Abs("Applications", "Notes.app")}}, nil
+func (fixedApps) QuitAllApps() (appfeature.QuitAllOutcome, error) {
+	return appfeature.QuitAllOutcome{Asked: []appfeature.App{{Name: "Notes", Path: testpath.Abs("Applications", "Notes.app")}}}, nil
 }
 
 func (fixedApps) HideApp(appfeature.App) error { return nil }

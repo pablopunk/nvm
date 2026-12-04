@@ -14,8 +14,14 @@ const (
 // Process describes one running process of the current user.
 type Process struct {
 	PID int
-	// Name is the executable's short name, as the OS reports it.
+	// Name is the executable's short name, as the OS reports it. The process can change it, so it never proves which
+	// app a process belongs to.
 	Name string
+	// ControlGroup is the process's path in the control group hierarchy systemd manages, such as
+	// /user.slice/…/app.slice/app-gnome-org.gnome.TextEditor-4242.scope, or "" where the OS does not say. A desktop that
+	// launches an app puts the app's whole process tree in a unit named for its desktop entry, so the path, unlike the
+	// name, says which app a process belongs to.
+	ControlGroup string
 	// ResidentKB is the memory the process holds in RAM, in kilobytes.
 	ResidentKB int64
 }

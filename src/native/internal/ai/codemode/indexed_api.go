@@ -23,6 +23,10 @@ func indexedAPIs() map[string]indexedAPI {
 		"Clipboard":   {reference: clipboardAPI, readableFields: map[string][]string{"ClipboardEntry": clipboardEntryFieldsAProgramReads}},
 		"Palette":     {reference: paletteSubset},
 		filesAccessor: {reference: filesAPI, sections: []string{"Files", "FileRef"}},
+		appsAccessor:  {reference: appsAPI, sections: []string{"Apps", "App", "QuitResult"}},
+		windowsAccessor: {reference: windowsAPI, sections: []string{"WindowManagement", "WindowQuery", "WindowInfo",
+			"WindowHandle", "Rect", "DisplayInfo", "WindowLayout", "LayoutKind", "ExactFrame", "Dimension",
+			"WindowManagementOptions", "Edges", "ApplyResult", "FocusResult"}},
 	}
 }
 

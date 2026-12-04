@@ -33,6 +33,8 @@ func serviceGuides() []serviceGuide {
 		{protocol.ServiceTools, "Tools", "the AI tools extensions add, such as snippets and quicklinks", "Call an extension's tool", callExtensionToolExample},
 		{protocol.ServicePalette, "Palette", "palette items", "Open Clipboard History (asks the user)", openClipboardHistoryExample},
 		{protocol.ServiceDesktopFiles, filesAccessor, "home files", "Save a text file (asks the user)", saveTextFileExample},
+		{protocol.ServiceDesktopApps, appsAccessor, "running apps", "Quit an app", quitAppExample},
+		{protocol.ServiceDesktopWindows, windowsAccessor, "windows", "Put an app's window on the left half (asks to read titles)", leftHalfExample},
 	}
 }
 
@@ -40,7 +42,17 @@ func serviceGuides() []serviceGuide {
 const filesAccessor = "Desktop().Files"
 
 // indexNotes are what a service's index entry says beyond its classes and api, such as how long a ref lives.
-var indexNotes = map[string]string{"Palette": paletteNote, filesAccessor: filesNote}
+var indexNotes = map[string]string{"Palette": paletteNote, filesAccessor: filesNote, appsAccessor: appsNote, windowsAccessor: windowsNote}
+
+// appsNote is what the index says about app control beyond its classes.
+const appsNote = "Paths are the ones List and Search return. Quit asks the app, which may stay to save; Hide is macOS " +
+	"only. ForceQuit is macOS only and asks the user every time, listing each process it ends. Use the open_app tool to " +
+	"open an app.\n"
+
+// windowsNote is what the index says about windows beyond their classes.
+const windowsNote = "Windows reads every window's title, so it asks and makes the turn private; its handles last this " +
+	"session. Apply acts on the window the palette opened over. A result with OK false is the host's answer: report " +
+	"its Message.\n"
 
 // filesNote is what the index says about file changes beyond their classes.
 const filesNote = "Every change asks the user and shows the full path and text. Paths may start with ~. Changes act only " +
@@ -95,7 +107,7 @@ func methodsOf(service string) []methodClass {
 		case r.classify != nil:
 			class = classDecidedByTheTool
 		}
-		methods = append(methods, methodClass{method: methodName(k.op), class: class})
+		methods = append(methods, methodClass{method: r.methodName(k.op), class: class})
 	}
 	sort.Slice(methods, func(i, j int) bool {
 		if methods[i].class != methods[j].class {
@@ -116,6 +128,14 @@ func classOrder(class string) int {
 		}
 	}
 	return len(classesInIndexOrder)
+}
+
+// methodName is the api method of the rule's operation: the rule's own name for it, or the operation's.
+func (r rule) methodName(op string) string {
+	if r.method != "" {
+		return r.method
+	}
+	return methodName(op)
 }
 
 // methodName is the api method of a protocol operation: "set-menu-bar-item" is SetMenuBarItem.
@@ -178,6 +198,18 @@ return "no such tool", nil`
 	saveTextFileExample = `ref, err := ctx.Desktop().Files().WriteText("~/Documents/packing.txt", "socks\ncharger\n", false)
 if err != nil { return nil, err }
 return ref.Path, nil`
+
+	quitAppExample = `apps, err := ctx.Desktop().Apps().Search("Music")
+if err != nil || len(apps) == 0 { return "not installed", err }
+result, err := ctx.Desktop().Apps().Quit(apps[0].Path)
+return result, err`
+
+	leftHalfExample = `windows, err := ctx.Desktop().WindowManagement().Windows(api.WindowQuery{AppName: "Safari"})
+if err != nil || len(windows) == 0 { return "no Safari window", err }
+half := api.Rect{Width: 0.5, Height: 1}
+layout := api.WindowLayout{Kind: api.LayoutFraction, Fraction: &half}
+result, err := ctx.Desktop().WindowManagement().ApplyTo(windows[0].Handle, layout, api.WindowManagementOptions{})
+return result, err`
 
 	openClipboardHistoryExample = `for _, item := range ctx.Palette().Search("clipboard history") {
 	if item.Title == "Clipboard History" {

@@ -77,38 +77,81 @@ func (s *Services) RunningApps(list []App) ([]App, error) {
 }
 
 // QuitApp asks app to quit and waits the grace period for it to go. On macOS the app itself is asked, as 1.x did; a
-// save prompt stays with the app. Elsewhere the app's processes are signalled.
+// save prompt stays with the app. Elsewhere only the processes attributed to the app are signalled (see appProcesses),
+// and an app that runs without that attribution is refused with ErrUnattributableApp.
 func (s *Services) QuitApp(app App) (QuitOutcome, error) {
 	if s.platform == "darwin" {
 		return s.quitMacApp(app)
 	}
-	return s.Quitter.Quit(s.ProcessNames(app))
+	match, err := s.attributedQuitProcesses(app)
+	if err != nil {
+		return QuitOutcome{}, err
+	}
+	return s.Quitter.Quit(match)
 }
 
-// QuitAllApps asks every running app but Nevermind and the desktop's own apps to quit. It returns the apps it asked.
-func (s *Services) QuitAllApps() ([]App, error) {
+// QuitAllOutcome is what Quit All did: the apps it asked to quit, and the running apps it left running because it
+// cannot tell which processes are theirs (see ErrUnattributableApp).
+type QuitAllOutcome struct {
+	Asked       []App
+	LeftRunning []App
+}
+
+// QuitAllApps asks every running app but Nevermind and the desktop's own apps to quit. It never asks an app whose
+// processes it cannot attribute, and says which apps it left running.
+func (s *Services) QuitAllApps() (QuitAllOutcome, error) {
 	if s.platform == "darwin" {
 		out, err := s.runMacScript(macQuitAllLines)
 		if err != nil {
-			return nil, err
+			return QuitAllOutcome{}, err
 		}
-		return namedApps(out), nil
+		return QuitAllOutcome{Asked: namedApps(out)}, nil
 	}
 	running, err := s.RunningApps(s.Index.Apps())
 	if err != nil {
-		return nil, err
+		return QuitAllOutcome{}, err
 	}
-	var names []string
-	quit := []App{}
+	return s.quitAttributedApps(running)
+}
+
+// quitAttributedApps asks the running apps whose processes it can attribute to quit, and leaves the others running.
+func (s *Services) quitAttributedApps(running []App) (QuitAllOutcome, error) {
+	var matchers []ProcessMatcher
+	outcome := QuitAllOutcome{Asked: []App{}}
 	for _, app := range running {
-		names = append(names, quitAllNames(s.ProcessNames(app))...)
-		quit = append(quit, app)
+		if len(quitAllNames(s.ProcessNames(app))) == 0 {
+			continue
+		}
+		match, err := s.attributedQuitProcesses(app)
+		if err != nil {
+			outcome.LeftRunning = append(outcome.LeftRunning, app)
+			continue
+		}
+		matchers = append(matchers, match)
+		outcome.Asked = append(outcome.Asked, app)
 	}
-	if len(names) == 0 {
-		return quit, nil
+	if len(matchers) == 0 {
+		return outcome, nil
 	}
-	_, err = s.Quitter.Quit(names)
-	return quit, err
+	_, err := s.Quitter.Quit(anyOf(matchers))
+	return outcome, err
+}
+
+// anyOf picks the processes any of the matchers picks, each once.
+func anyOf(matchers []ProcessMatcher) ProcessMatcher {
+	return func(list []platform.Process) []int {
+		seen := map[int]bool{}
+		var pids []int
+		for _, match := range matchers {
+			for _, pid := range match(list) {
+				if !seen[pid] {
+					seen[pid] = true
+					pids = append(pids, pid)
+				}
+			}
+		}
+		return pids
+	}
 }
 
 // HideApp hides the windows of app. Only macOS can hide an app; elsewhere the answer is platform.ErrUnsupported.
