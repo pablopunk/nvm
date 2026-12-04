@@ -47,7 +47,9 @@ func TestADrawnSettingsActionEditsTheKeyItWasDrawnWith(t *testing.T) {
 	if drawn.Payload == resent.Payload {
 		t.Fatal("a choice aimed at another setting key kept its payload, so an open action menu would not rebuild")
 	}
-	drawn.Run(&fakeHost{})
+	host := &fakeHost{}
+	drawn.Run(host)
+	settingsRow(t, host.pushed[0], "", "Metric").Actions[0].Run(host)
 	if len(st.writes) != 1 || st.writes[0] != "units" {
 		t.Fatalf("the drawn action wrote %v, want the key it was drawn with", st.writes)
 	}

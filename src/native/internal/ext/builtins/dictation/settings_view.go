@@ -81,7 +81,7 @@ func deviceModelOrFailure(ctx api.Context) api.DictationDeviceModel {
 // is downloaded, the row also offers to download it, or to retry a download that failed.
 func engineRow(model api.DictationDeviceModel) api.SettingRow {
 	row := api.SettingRow{ID: SettingEngine, Kind: api.SettingRowChoice, Setting: SettingEngine, Title: "Transcription",
-		Subtitle: deviceModelDescription(model), Icon: "monitor", ActionTitle: "Switch", Choices: engineChoices}
+		Subtitle: deviceModelDescription(model), Icon: "monitor", ActionTitle: "Choose Transcription", Choices: engineChoices}
 	if model.Status != api.DictationModelReady && model.Status != api.DictationModelDownloading {
 		install := api.Run(refInstallModel, downloadTitle(model), nil)
 		row.Also = []api.SettingRow{{ID: refInstallModel, Kind: api.SettingRowAction, Title: install.Title, Action: &install}}
