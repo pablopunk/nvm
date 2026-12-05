@@ -1,9 +1,12 @@
 package extview
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
 	"testing"
+
+	"github.com/egoist/mygo/ui"
 
 	"github.com/pablopunk/nvm/native/internal/ext/api"
 	"github.com/pablopunk/nvm/native/internal/palette"
@@ -201,15 +204,22 @@ func TestActionRowRunsItsDeclaredAction(t *testing.T) {
 	}
 }
 
-func TestAChoiceListShowsEachChoicesOwnIconOrTheRowsIcon(t *testing.T) {
+func TestAChoiceListAsksForEachChoicesPictureAndFallsBackToTheRowsIcon(t *testing.T) {
 	st := &settingStore{values: map[string]json.RawMessage{}}
+	var requested []string
+	deps := st.deps(fake.NewFS())
+	deps.LoadImage = func(_ context.Context, ref string, _ func(*ui.Bitmap)) { requested = append(requested, ref) }
 	view := api.SettingsView("Settings", api.SettingRow{ID: "style", Kind: api.SettingRowChoice, Setting: "style", Title: "Style", Icon: "zap",
-		Choices: []api.SettingChoice{{Value: "bolt", Title: "Bolt"}, {Value: "none", Title: "None", Icon: "x"}}})
+		Choices:      []api.SettingChoice{{Value: "bolt", Title: "Bolt"}, {Value: "none", Title: "None"}},
+		ChoiceImages: map[string]api.Image{"bolt": {Light: "bolt-light.png", Dark: "bolt-dark.png"}}})
 	host := &fakeHost{}
-	NewSession(st.deps(fake.NewFS()), "acme.settings", view).Palette().Search("")[0].Actions[0].Run(host)
+	NewSession(deps, "acme.settings", view).Palette().Search("")[0].Actions[0].Run(host)
 	rows := host.pushed[0].Search("")
-	if rows[0].Icon != "zap" || rows[1].Icon != "x" {
-		t.Fatalf("icons = %q, %q; want the row's zap, then the choice's own x", rows[0].Icon, rows[1].Icon)
+	if rows[1].Icon != "zap" {
+		t.Fatalf("None icon = %q; want the row's zap", rows[1].Icon)
+	}
+	if len(requested) != 2 || requested[0] != "bolt-light.png" || requested[1] != "bolt-dark.png" {
+		t.Fatalf("requested %v; want the bolt picture's light and dark variants", requested)
 	}
 }
 

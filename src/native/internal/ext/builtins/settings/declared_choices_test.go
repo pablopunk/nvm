@@ -7,9 +7,9 @@ import (
 	"github.com/pablopunk/nvm/native/internal/ext/api"
 )
 
-// TestChoiceRowsOfferTheDeclaredChoices checks the manifest is consistent and every choice row offers exactly the
+// TestChoiceRowsStepThroughTheDeclaredChoices checks the manifest is consistent and every choice row offers exactly the
 // choices its setting declares, so a write from the row is one the host accepts.
-func TestChoiceRowsOfferTheDeclaredChoices(t *testing.T) {
+func TestChoiceRowsStepThroughTheDeclaredChoices(t *testing.T) {
 	if err := New().Manifest().ValidateBuiltIn(); err != nil {
 		t.Fatalf("manifest invalid: %v", err)
 	}
@@ -18,15 +18,10 @@ func TestChoiceRowsOfferTheDeclaredChoices(t *testing.T) {
 			continue
 		}
 		declared := declaredChoices(row.Setting)
-		if len(declared) == 0 || !slices.EqualFunc(row.Choices, declared, sameValueAndTitle) {
+		if len(declared) == 0 || !slices.Equal(row.Choices, declared) {
 			t.Errorf("row %q choices = %v; want the declared %v", row.ID, row.Choices, declared)
 		}
 	}
-}
-
-// sameValueAndTitle compares what a write stores and what the row names, leaving out the picture only a row carries.
-func sameValueAndTitle(a, b api.SettingChoice) bool {
-	return a.Value == b.Value && a.Title == b.Title
 }
 
 func TestChoiceSettingsRefuseUnknownValues(t *testing.T) {

@@ -46,16 +46,15 @@ func menuBarStyleChoices() []api.SettingChoice {
 	return choices
 }
 
-// menuBarStyleChoicesWithPictures are the declared styles, each with the glyph the menu bar draws for it. Only the
-// settings row carries the pictures; the declaration stays small for everything else that reads it.
-func menuBarStyleChoicesWithPictures() []api.SettingChoice {
-	choices := declaredChoices(SettingMenuBarIconStyle)
-	pictured := make([]api.SettingChoice, len(choices))
-	for i, choice := range choices {
-		choice.Icon, choice.Image = hiddenMenuBarIcon(choice.Value), menuBarStylePicture(choice.Value)
-		pictured[i] = choice
+// menuBarStylePictures are the glyph the menu bar draws for each style, by style value; None has none.
+func menuBarStylePictures() map[string]api.Image {
+	pictures := map[string]api.Image{}
+	for _, style := range portable.MenuBarStyles {
+		if picture := menuBarStylePicture(style.Value); picture != nil {
+			pictures[style.Value] = *picture
+		}
 	}
-	return pictured
+	return pictures
 }
 
 // menuBarStylePicture is the style's menu bar glyph, in the variant for the palette's appearance, or nil for None.
@@ -65,13 +64,6 @@ func menuBarStylePicture(style string) *api.Image {
 		return nil
 	}
 	return &api.Image{Light: pngDataURL(light), Dark: pngDataURL(dark), Shape: api.ShapeSquare}
-}
-
-func hiddenMenuBarIcon(style string) string {
-	if style == portable.MenuBarStyleNone {
-		return "x"
-	}
-	return ""
 }
 
 func pngDataURL(data []byte) string {
@@ -112,7 +104,8 @@ func pageRows(launchAtLoginSupported bool) []api.SettingRow {
 		api.SettingRow{ID: SettingUpdateChannel, Kind: api.SettingRowChoice, Setting: SettingUpdateChannel, Title: "Update Channel", Icon: "shield-check",
 			ActionTitle: "Choose Channel", Choices: declaredChoices(SettingUpdateChannel)},
 		api.SettingRow{ID: SettingMenuBarIconStyle, Kind: api.SettingRowChoice, Setting: SettingMenuBarIconStyle, Title: "Menu Bar Icon Style",
-			Subtitle: "How the Nevermind icon looks in the menu bar, or None to hide it", Icon: "zap", ActionTitle: "Choose Style", Choices: menuBarStyleChoicesWithPictures()},
+			Subtitle: "How the Nevermind icon looks in the menu bar, or None to hide it", Icon: "zap", ActionTitle: "Choose Style", Choices: declaredChoices(SettingMenuBarIconStyle),
+			ChoiceImages: menuBarStylePictures()},
 		api.SettingRow{ID: RowAccount, Kind: api.SettingRowAction, Title: "Account", Icon: "user", Action: hostAction(opAccountPage, "Open")},
 		api.SettingRow{ID: RowConfigFolder, Kind: api.SettingRowAction, Title: "Open Config Folder", Icon: "folder", Action: hostAction(opConfigFolder, "Open")},
 	)
