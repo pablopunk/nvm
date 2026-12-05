@@ -113,10 +113,13 @@ func (t boundToolServerTransport) RoundTrip(req *http.Request) (*http.Response, 
 	for name, value := range scope.Headers {
 		lent.Header.Set(name, value)
 	}
-	headersArrived := make(chan struct{})
-	go endRequestWithScope(ctx, cancel, scope, headersArrived)
+	headersArrived, watching := make(chan struct{}), make(chan struct{})
+	go func() {
+		defer close(watching)
+		endRequestWithScope(ctx, cancel, scope, headersArrived)
+	}()
 	resp, err := t.base.RoundTrip(lent)
-	close(headersArrived)
+	tellWatcherHeadersArrived(headersArrived, watching)
 	if err != nil {
 		cancel()
 		return nil, err
@@ -132,6 +135,15 @@ func (t boundToolServerTransport) RoundTrip(req *http.Request) (*http.Response, 
 	}
 	resp.Body = cancelOnClose{ReadCloser: capToolServerBody(resp), cancel: cancel}
 	return resp, nil
+}
+
+// tellWatcherHeadersArrived returns only once the scope's watcher has taken the news, or has stopped watching, so a
+// caller that ends UntilHeaders as soon as RoundTrip returns can never be mistaken for one that ended it before.
+func tellWatcherHeadersArrived(headersArrived chan<- struct{}, watching <-chan struct{}) {
+	select {
+	case headersArrived <- struct{}{}:
+	case <-watching:
+	}
 }
 
 // endRequestWithScope cancels the request when its scope ends it, and returns once the request is done.

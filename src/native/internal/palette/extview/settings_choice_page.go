@@ -51,6 +51,9 @@ func (s *Session) settingChoiceRows(row api.SettingRow, current, query string) [
 
 func (s *Session) settingChoiceRow(row api.SettingRow, choice api.SettingChoice, current string) search.Item {
 	item := search.Item{ID: choiceRowID(choice.Value), Title: choice.Title, Icon: row.Icon}
+	if image, ok := row.ChoiceImages[choice.Value]; ok {
+		item.Image, item.ImageDark, item.ImageShape = s.bitmap(&image), s.darkBitmap(&image), imageShape(&image)
+	}
 	if choice.Value == current {
 		item.Accessory = currentChoiceAccessory
 	}

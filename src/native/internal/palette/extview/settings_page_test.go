@@ -1,9 +1,12 @@
 package extview
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
 	"testing"
+
+	"github.com/egoist/mygo/ui"
 
 	"github.com/pablopunk/nvm/native/internal/ext/api"
 	"github.com/pablopunk/nvm/native/internal/palette"
@@ -198,5 +201,37 @@ func TestActionRowRunsItsDeclaredAction(t *testing.T) {
 	NewSession(deps, "acme.settings", view).Palette().Search("")[0].Actions[0].Run(&fakeHost{})
 	if opened != "https://example.com" {
 		t.Fatalf("opened %q; want the declared URL", opened)
+	}
+}
+
+func TestAChoiceListAsksForEachChoicesPictureAndFallsBackToTheRowsIcon(t *testing.T) {
+	st := &settingStore{values: map[string]json.RawMessage{}}
+	var requested []string
+	deps := st.deps(fake.NewFS())
+	deps.LoadImage = func(_ context.Context, ref string, _ func(*ui.Bitmap)) { requested = append(requested, ref) }
+	view := api.SettingsView("Settings", api.SettingRow{ID: "style", Kind: api.SettingRowChoice, Setting: "style", Title: "Style", Icon: "zap",
+		Choices:      []api.SettingChoice{{Value: "bolt", Title: "Bolt"}, {Value: "none", Title: "None"}},
+		ChoiceImages: map[string]api.Image{"bolt": {Light: "bolt-light.png", Dark: "bolt-dark.png"}}})
+	host := &fakeHost{}
+	NewSession(deps, "acme.settings", view).Palette().Search("")[0].Actions[0].Run(host)
+	rows := host.pushed[0].Search("")
+	if rows[1].Icon != "zap" {
+		t.Fatalf("None icon = %q; want the row's zap", rows[1].Icon)
+	}
+	if len(requested) != 2 || requested[0] != "bolt-light.png" || requested[1] != "bolt-dark.png" {
+		t.Fatalf("requested %v; want the bolt picture's light and dark variants", requested)
+	}
+}
+
+func TestAnImageDrawsItsVariantForThePalettesAppearance(t *testing.T) {
+	image := &api.Image{Light: "light.png", Dark: "dark.png"}
+	if got := imageRefFor(image, false); got != "light.png" {
+		t.Fatalf("light palette draws %q; want the light variant", got)
+	}
+	if got := imageRefFor(image, true); got != "dark.png" {
+		t.Fatalf("dark palette draws %q; want the dark variant", got)
+	}
+	if got := imageRefFor(&api.Image{Light: "light.png"}, true); got != "light.png" {
+		t.Fatalf("dark palette with only a light variant draws %q; want the light one", got)
 	}
 }

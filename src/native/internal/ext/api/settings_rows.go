@@ -3,6 +3,7 @@ package api
 import (
 	"errors"
 	"fmt"
+	"slices"
 )
 
 // SettingRowKind is how a settings row is drawn and edited: toggle flips a boolean, choice picks one of Choices,
@@ -40,8 +41,10 @@ type SettingRow struct {
 	Accessory   string          `json:"accessory,omitempty"`
 	ActionTitle string          `json:"actionTitle,omitempty"`
 	Choices     []SettingChoice `json:"choices,omitempty"`
-	Action      *Action         `json:"action,omitempty"`
-	Also        []SettingRow    `json:"also,omitempty"`
+	// ChoiceImages pictures choices in the list by value.
+	ChoiceImages map[string]Image `json:"choiceImages,omitempty"`
+	Action       *Action          `json:"action,omitempty"`
+	Also         []SettingRow     `json:"also,omitempty"`
 	// Shows names a shared setting of another built-in: the row's accessory is the display text that built-in publishes,
 	// until it has published one. The built-in must list the setting in its manifest's Reads.
 	Shows *SettingRef `json:"shows,omitempty"`
@@ -109,7 +112,7 @@ func validateSettingRow(row SettingRow, seen map[string]bool, count *int, primar
 func validateSettingRowKind(row SettingRow) error {
 	switch row.Kind {
 	case SettingRowToggle, SettingRowRecorder, SettingRowText:
-		if len(row.Choices) > 0 {
+		if len(row.Choices) > 0 || len(row.ChoiceImages) > 0 {
 			return fmt.Errorf("settings row %q (%s) takes no choices", row.ID, row.Kind)
 		}
 		return requireSetting(row)
@@ -117,7 +120,10 @@ func validateSettingRowKind(row SettingRow) error {
 		if err := requireSetting(row); err != nil {
 			return err
 		}
-		return validateChoices(row)
+		if err := validateChoices(row); err != nil {
+			return err
+		}
+		return validateChoiceImages(row)
 	case SettingRowAction:
 		if row.Setting != "" || len(row.Choices) > 0 {
 			return fmt.Errorf("settings row %q: an action row stores no setting or choices", row.ID)
@@ -133,6 +139,16 @@ func validateSettingRowKind(row SettingRow) error {
 		return nil
 	}
 	return fmt.Errorf("settings row %q has unknown kind %q", row.ID, row.Kind)
+}
+
+// validateChoiceImages checks that every picture names one of the row's choices.
+func validateChoiceImages(row SettingRow) error {
+	for value := range row.ChoiceImages {
+		if !slices.ContainsFunc(row.Choices, func(choice SettingChoice) bool { return choice.Value == value }) {
+			return fmt.Errorf("settings row %q pictures choice %q, which it does not list", row.ID, value)
+		}
+	}
+	return nil
 }
 
 func requireSetting(row SettingRow) error {

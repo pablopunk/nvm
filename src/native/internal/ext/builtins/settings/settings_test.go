@@ -52,3 +52,22 @@ func indexOf(ids []string, id string) int {
 	}
 	return -1
 }
+
+func TestTheMenuBarStyleRowShowsEachStylesGlyph(t *testing.T) {
+	pictures := menuBarStylePictures()
+	for _, style := range menuBarStyles {
+		picture, ok := pictures[style.Value]
+		if style.Value == "none" {
+			if ok {
+				t.Fatal("None has a glyph; want the row's icon")
+			}
+			continue
+		}
+		if !ok || picture.Light == "" || picture.Dark == "" {
+			t.Fatalf("style %q has no glyph for both appearances", style.Value)
+		}
+	}
+	if dot := pictures["dot-bolt"]; dot.Light == dot.Dark {
+		t.Fatal("the tinted Dot Bolt glyph has one picture; want a white one for a dark palette")
+	}
+}
