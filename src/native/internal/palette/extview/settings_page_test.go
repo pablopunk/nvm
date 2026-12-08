@@ -223,6 +223,29 @@ func TestAChoiceListAsksForEachChoicesPictureAndFallsBackToTheRowsIcon(t *testin
 	}
 }
 
+func TestAChoicePictureThatLoadsLaterRedrawsTheOpenChoiceList(t *testing.T) {
+	st := &settingStore{values: map[string]json.RawMessage{}}
+	var finish []func(*ui.Bitmap)
+	deps := st.deps(fake.NewFS())
+	deps.LoadImage = func(_ context.Context, _ string, done func(*ui.Bitmap)) { finish = append(finish, done) }
+	view := api.SettingsView("Settings", api.SettingRow{ID: "style", Kind: api.SettingRowChoice, Setting: "style", Title: "Style", Icon: "zap",
+		Choices:      []api.SettingChoice{{Value: "bolt", Title: "Bolt"}, {Value: "none", Title: "None"}},
+		ChoiceImages: map[string]api.Image{"bolt": {Src: "bolt.png"}}})
+	h := &targetedRefreshHost{}
+	session := NewSession(deps, "acme.settings", view)
+	page := session.Open(h)
+	page.Search("")[0].Actions[0].Run(h)
+	h.visible = h.pushed[0]
+	h.visible.Search("")
+	if len(finish) != 1 {
+		t.Fatalf("picture loads = %d; want 1", len(finish))
+	}
+	finish[0](nil)
+	if h.refreshes != 1 {
+		t.Fatalf("choice list refreshes = %d; want 1 once its picture loads", h.refreshes)
+	}
+}
+
 func TestAnImageDrawsItsVariantForThePalettesAppearance(t *testing.T) {
 	image := &api.Image{Light: "light.png", Dark: "dark.png"}
 	if got := imageRefFor(image, false); got != "light.png" {

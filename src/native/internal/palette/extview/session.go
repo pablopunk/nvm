@@ -43,6 +43,7 @@ type Session struct {
 	view                  api.View
 	host                  search.Host
 	palettePage           *palette.View
+	pushedPage            *palette.View
 	items                 []api.Item
 	sections              []api.ItemSection
 	loading               bool

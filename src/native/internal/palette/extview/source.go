@@ -315,8 +315,8 @@ func (s *Session) refreshHost() {
 	if host, ok := s.host.(interface {
 		RefreshTop(func(*palette.View) bool)
 	}); ok {
-		page := s.palettePage
-		host.RefreshTop(func(current *palette.View) bool { return current == page })
+		page, pushed := s.palettePage, s.pushedPage
+		host.RefreshTop(func(current *palette.View) bool { return current == page || (pushed != nil && current == pushed) })
 		return
 	}
 	s.host.Refresh()

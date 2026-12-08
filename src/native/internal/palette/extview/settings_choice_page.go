@@ -19,8 +19,15 @@ func (s *Session) choiceAction(row api.SettingRow) search.Action {
 		Choices []api.SettingChoice
 	}{row.Setting, row.Choices}))
 	return search.Action{Title: orDefault(row.ActionTitle, "Choose…"), Dismiss: search.DismissNever, Payload: payload, Run: func(h search.Host) {
-		h.Push(s.settingChoicePage(row))
+		s.pushOwnPage(h, s.settingChoicePage(row))
 	}}
+}
+
+// pushOwnPage pushes a page this session fills, so a picture that loads later redraws it too, not only the session's
+// own page.
+func (s *Session) pushOwnPage(h search.Host, page *palette.View) {
+	s.pushedPage = page
+	h.Push(page)
 }
 
 func (s *Session) settingChoicePage(row api.SettingRow) *palette.View {
