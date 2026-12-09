@@ -6,6 +6,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/egoist/mygo/ui"
+
 	"github.com/pablopunk/nvm/native/internal/platform/fake"
 )
 
@@ -88,8 +90,8 @@ func TestShowPutsTheMessageUpWithoutTheKeyboardAndHidesItAfterDuration(t *testin
 
 	hud.Show("Nevermind", "Pasted", ToneDefault)
 	panel.drain()
-	if !panel.visible || panel.shows != 1 || hud.title != "Nevermind" || hud.message != "Pasted" {
-		t.Fatalf("after Show: visible=%v shows=%d title=%q message=%q", panel.visible, panel.shows, hud.title, hud.message)
+	if !panel.visible || panel.shows != 1 || hud.shown.Peek().Title != "Nevermind" || hud.shown.Peek().Text != "Pasted" {
+		t.Fatalf("after Show: visible=%v shows=%d title=%q message=%q", panel.visible, panel.shows, hud.shown.Peek().Title, hud.shown.Peek().Text)
 	}
 	if panel.w != Width || panel.h != Height("Pasted", ToneDefault) || panel.x != 10 || panel.y != 20 {
 		t.Fatalf("panel placed at %dx%d+%d+%d, want %dx%d+10+20", panel.w, panel.h, panel.x, panel.y, Width, Height("Pasted", ToneDefault))
@@ -118,8 +120,8 @@ func TestANewerMessageRestartsTheWaitAndSurvivesAnOlderHide(t *testing.T) {
 	clock.Advance(200 * time.Millisecond)
 	panel.awaitUpdate(t)
 	panel.drain()
-	if !panel.visible || hud.message != "Pasted" {
-		t.Fatalf("the older message's hide closed the newer one: visible=%v message=%q", panel.visible, hud.message)
+	if !panel.visible || hud.shown.Peek().Text != "Pasted" {
+		t.Fatalf("the older message's hide closed the newer one: visible=%v message=%q", panel.visible, hud.shown.Peek().Text)
 	}
 
 	clock.Advance(Duration)
@@ -186,5 +188,29 @@ func TestAStatusMarkNarrowsTheTextSoItWrapsSooner(t *testing.T) {
 	}
 	if got := Height(message, ToneDefault); got != baseHeight {
 		t.Fatalf("the same text without a mark is %d high, want the base %d", got, baseHeight)
+	}
+}
+
+// TestTheViewFollowsTheMessagesTheHUDShows checks that the panel's view, made once, draws each message Show hands it
+// through the panel's update.
+func TestTheViewFollowsTheMessagesTheHUDShows(t *testing.T) {
+	hud, panel := newTestHUD(fake.NewClock())
+	tester := ui.NewTester(hud.View, Width, float32(Height("", ToneDefault)))
+
+	hud.Show("Paste", "Pasted", ToneSuccess)
+	panel.drain()
+	tester.Advance(time.Second)
+	if !tester.HasText("Paste") || !tester.HasText("Pasted") {
+		t.Fatalf("the view does not show the first message: %q", tester.Texts())
+	}
+
+	hud.Show("Paste", "Paste failed.", ToneError)
+	panel.drain()
+	tester.Advance(time.Second)
+	if !tester.HasText("Paste failed.") || tester.HasText("Pasted") {
+		t.Fatalf("the view does not follow the newer message: %q", tester.Texts())
+	}
+	if untracked := tester.Untracked(); len(untracked) > 0 {
+		t.Fatalf("the view read state it does not follow: %v", untracked)
 	}
 }

@@ -41,40 +41,51 @@ func statusKind(tone Tone) string {
 	return ""
 }
 
-// statusColor is the color of a tone's status mark.
-func statusColor(k *design.TokenSet, tone Tone) s.Color {
-	if tone == ToneError {
+// statusColor is the color of a status mark of kind.
+func statusColor(k *design.TokenSet, kind string) s.Color {
+	if kind == "error" {
 		return k.Danger
 	}
 	return k.Success
 }
 
+// Message is what the HUD shows: a title, the text below it, and the tone it reads as.
+type Message struct {
+	Title, Text string
+	Tone        Tone
+}
+
 // Indicator draws the HUD's panel: the title small and muted, the message below it. A success or an error puts its
-// status mark at the left of the text; the default tone draws the text alone.
-func Indicator(title, message string, tone Tone) {
-	c := ui.Current()
-	k := design.Tokens()
-	c.Root().Style(s.Background(s.Transparent))
+// status mark at the left of the text; the default tone draws the text alone. message is followed as a binding (give it
+// a signal's Get): the text crossfades in place, and only a new status mark makes the panel's content anew.
+func Indicator(message func() Message) {
+	ui.Current().Root().Style(s.Background(s.Transparent))
 	design.Pane(func() {
 		ui.Column().Style(s.Grow(1), s.MinHeight(0), s.Padding(10, 14), s.Gap(2)).Children(func() {
-			glyph := design.StatusGlyph(statusKind(tone))
-			if glyph == nil {
-				indicatorText(k, title, message)
-				return
-			}
-			ui.Row().Style(s.Grow(1), s.MinHeight(0), s.Gap(10), s.Align(s.Center)).Children(func() {
-				// TODO(mygo 1.0): .TextColor(statusColor(k, tone)) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
-				ui.Icon(glyph).Style(s.FontSize(20), s.TextColor(statusColor(k, tone)))
-				ui.Column().Style(s.Grow(1), s.MinHeight(0), s.Gap(2)).Children(func() { indicatorText(k, title, message) })
-			})
+			ui.DynamicOn(func() string { return statusKind(message().Tone) }, func(kind string) { indicatorBody(kind, message) })
 		})
 	})
 }
 
+// indicatorBody draws the text, after the status mark of kind when it has one.
+func indicatorBody(kind string, message func() Message) {
+	glyph := design.StatusGlyph(kind)
+	if glyph == nil {
+		indicatorText(message)
+		return
+	}
+	color := statusColor(design.Tokens(), kind)
+	ui.Row().Style(s.Grow(1), s.MinHeight(0), s.Gap(10), s.Align(s.Center)).Children(func() {
+		ui.Icon(glyph).Style(s.FontSize(20), s.TextColor(color))
+		ui.Column().Style(s.Grow(1), s.MinHeight(0), s.Gap(2)).Children(func() { indicatorText(message) })
+	})
+}
+
 // indicatorText draws the title and the message of the panel.
-func indicatorText(k *design.TokenSet, title, message string) {
-	// TODO(mygo 1.0): .TextColor(k.Muted) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+func indicatorText(message func() Message) {
+	k := design.Tokens()
+	title := func() string { return message().Title }
+	text := func() string { return message().Text }
 	ui.Text(title).Style(s.FontSize(11), s.FontWeight(600), s.TextColor(k.Muted), s.SingleLine(true)).ContentTransition(design.IndicatorContentTransition())
-	// TODO(mygo 1.0): .TextColor(k.Strong) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
-	ui.Text(message).Style(s.FontSize(13), s.TextColor(k.Strong)).ContentTransition(design.IndicatorContentTransition())
+	ui.Text(text).Style(s.FontSize(13), s.TextColor(k.Strong)).ContentTransition(design.IndicatorContentTransition())
 }

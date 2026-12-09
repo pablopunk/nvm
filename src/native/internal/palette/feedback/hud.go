@@ -6,6 +6,8 @@ package feedback
 import (
 	"time"
 
+	"github.com/egoist/mygo/ui"
+
 	"github.com/pablopunk/nvm/native/internal/design"
 
 	"github.com/pablopunk/nvm/native/internal/platform"
@@ -54,19 +56,19 @@ type HUD struct {
 	panel    func() Window
 	clock    platform.Clock
 	position func(w, h int) (x, y int)
-	// title, message and tone are what the panel draws; generation counts the messages shown, so a hide scheduled for an
-	// earlier message does not close a newer one.
-	title, message string
-	tone           Tone
-	generation     int
-	height         int
-	entry          uint64
+	// shown is what the panel draws, and entry counts the times a hidden panel was shown, which plays its entrance;
+	// both are written on the UI thread. generation counts the messages shown, so a hide scheduled for an earlier
+	// message does not close a newer one.
+	shown      *ui.Signal[Message]
+	entry      *ui.Signal[uint64]
+	generation int
+	height     int
 }
 
 // New returns a HUD whose panel comes from panel each time it shows, so the composition root can create it on
 // first use and drop it when the user closes it. position returns the top left corner for a panel of w by h.
 func New(panel func() Window, clock platform.Clock, position func(w, h int) (x, y int)) *HUD {
-	return &HUD{panel: panel, clock: clock, position: position}
+	return &HUD{panel: panel, clock: clock, position: position, shown: ui.NewSignal(Message{}), entry: ui.NewSignal(uint64(0))}
 }
 
 // Show puts title and message on the panel, sizes the panel to fit the message, shows it without taking the keyboard,
@@ -79,9 +81,9 @@ func (h *HUD) Show(title, message string, tone Tone) {
 	entering := !w.IsVisible()
 	w.Update(func() {
 		if entering {
-			h.entry++
+			h.entry.Update(nextEntry)
 		}
-		h.draw(title, message, tone)
+		h.shown.Set(Message{Title: title, Text: message, Tone: tone})
 	})
 	if height := Height(message, tone); height != h.height {
 		h.height = height
@@ -105,12 +107,14 @@ func (h *HUD) hideAfterDuration(w Window, generation int, d time.Duration) {
 	})
 }
 
-// draw keeps the text the panel shows, for the next frame.
-func (h *HUD) draw(title, message string, tone Tone) {
-	h.title, h.message, h.tone = title, message, tone
+func nextEntry(entry uint64) uint64 { return entry + 1 }
+
+// View draws the message the HUD holds, playing the entrance again each time a hidden panel is shown. The panel's
+// content is this view.
+func (h *HUD) View() {
+	ui.DynamicOn(h.entry.Get, h.enter)
 }
 
-// View draws the message the HUD holds. The panel's content is this view.
-func (h *HUD) View() {
-	design.IndicatorEntrance(h.entry, func() { Indicator(h.title, h.message, h.tone) })
+func (h *HUD) enter(entry uint64) {
+	design.IndicatorEntrance(entry, func() { Indicator(h.shown.Get) })
 }
