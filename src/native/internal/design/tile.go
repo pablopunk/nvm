@@ -43,7 +43,6 @@ func Tile(d TileData) {
 	k := Tokens()
 	switch {
 	case d.Image != nil:
-		// TODO(mygo 1.0): .Radius(ImageRadius(d.ImageShape, TileSize)) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.Radius(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
 		ui.Image(d.Image).Fit(ui.Cover).Style(s.Width(TileSize), s.Height(TileSize), s.Radius(ImageRadius(d.ImageShape, TileSize)), s.Overflow(s.Clip))
 	case d.FileIcon != nil:
 		// The icon is larger than the tile; negative margins keep its layout box at the tile's size, so it stays centred
@@ -62,24 +61,24 @@ func Tile(d TileData) {
 			Glossy(key, k.AccentFill, 8, 0)
 			fg = k.AccentContrast
 		} else {
-			// TODO(mygo 1.0): .InsetShadow is an attribute now: put s.Shadow(s.BoxShadow{X, Y, Blur, Spread, Color, Inset: true}) in the element's Style, given a signal or a function of the state; an element's shadows, outer and inset, are one s.Shadow(first, more…), in their order
-			// TODO(mygo 1.0): .Border is an attribute now: put s.BorderWidth(…), s.BorderColor(…) in the element's Style, given a signal or a function of the state
-			// TODO(mygo 1.0): .Background is an attribute now: put s.Background(…) in the element's Style, given a signal or a function of the state
-			// TODO(mygo 1.0): .Radius is an attribute now: put s.Radius(…) in the element's Style, given a signal or a function of the state
-			key.Radius(8).Background(k.Interactive).Border(1, k.EdgeSubtle).InsetShadow(0, 1, 0, 0, k.Hi)
+			key.Style(s.Radius(8), s.Background(k.Interactive), edge(k.EdgeSubtle), s.Shadow(s.BoxShadow{Y: 1, Color: k.Hi, Inset: true}))
 		}
 		key.Children(func() { tileSymbol(d, fg) })
 	}
 }
 
-// tileSymbol draws the icon of a key, or its letters when it has none.
+// tileSymbol draws the icon of a key, or its letters when it has none. A busy tile spins in place of them, unless the
+// desktop asks for less motion.
 func tileSymbol(d TileData, fg s.Color) {
-	c := ui.Current()
-	// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
-	if d.Busy && !c.Preferences().ReduceMotion {
-		ui.Spinner()
+	if !d.Busy {
+		tileGlyph(d, fg)
 		return
 	}
+	c := ui.Current()
+	ui.Show(func() bool { return !c.Preferences().ReduceMotion }, func() { ui.Spinner() }, func() { tileGlyph(d, fg) })
+}
+
+func tileGlyph(d TileData, fg s.Color) {
 	if d.Icon != "" {
 		ui.Icon(Icon(d.Icon)).Style(s.FontSize(17), s.TextColor(fg))
 		return

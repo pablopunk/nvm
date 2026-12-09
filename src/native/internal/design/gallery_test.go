@@ -14,7 +14,7 @@ var galleryGoldens = golden.Options{Group: "design-gallery", Width: GalleryWidth
 // hoverRowInteraction moves the pointer onto the row titled "Hovered row", so that the row shows its hover plate.
 func hoverRowInteraction(tt *ui.Tester) {
 	if rect, ok := tt.Find("Hovered row"); ok {
-		tt.Move(rect.X+8, rect.Y+4)
+		tt.MoveTo(ui.Point{X: rect.X + 8, Y: rect.Y + 4})
 	}
 }
 
@@ -76,7 +76,7 @@ func TestGalleryRowsAtDoubleZoom(t *testing.T) {
 // hoverMenuInteraction moves the pointer onto the menu row titled "Pin", so that the row shows the hover wash.
 func hoverMenuInteraction(tt *ui.Tester) {
 	if rect, ok := tt.Find("Pin"); ok {
-		tt.Move(rect.X+rect.W/2, rect.Y+rect.H/2)
+		tt.MoveTo(ui.Point{X: rect.X + rect.W/2, Y: rect.Y + rect.H/2})
 	}
 }
 

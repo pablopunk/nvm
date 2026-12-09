@@ -3,9 +3,9 @@ package design
 import (
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
-	// MenuRow is one action of an ActionMenu.
 )
 
+// MenuRow is one action of an ActionMenu.
 type MenuRow struct {
 	Title string
 	// Key is the action's shortcut, already spelled for the platform. Empty when it has none.
@@ -20,147 +20,158 @@ type MenuRow struct {
 	Header bool
 }
 
-// MenuEvents is what the pointer did on an ActionMenu this frame: the row clicked and the row under the pointer, each
-// -1 when none.
-type MenuEvents struct {
-	Clicked   int
-	Hovered   int
-	Submitted bool
-	X, Y      float32
+// MenuActions is what the pointer does on the rows of an ActionMenu, by the index of the row in the rows given.
+type MenuActions struct {
+	// OnClick runs when a row is clicked.
+	OnClick func(row int)
+	// OnPointerMove runs when the pointer moves over a row. A row that moves under a resting pointer, as the list
+	// scrolls or filters, does not run it.
+	OnPointerMove func(row int)
 }
 
 // ActionMenu draws the action menu of a row (Ctrl+K) as a popover over the pane. Each action is a row; the selected one
 // sits on the selection plate, a row under the pointer takes the wash of a list row, and the shortcut or return glyph sits
-// at the end. It reports the row the pointer clicked or rests on, so the palette can run or choose it.
-func ActionMenu(rows []MenuRow) MenuEvents {
-	return actionMenu(func() []MenuRow { return rows }, nil)
-}
-
-// TODO(mygo 1.0): ui.Handle is gone: an ui.Element lasts as long as the element; keep it with .Ref(&el)
-// TODO(mygo 1.0): a ui.ScrollState is made with ui.NewScrollState() and bound with .TrackScroll(state); read its X(), Y(), MaxX() and MaxY(), and scroll with state.ScrollTo(x, y) (math.MaxFloat32 is the end)
-// MenuSearch owns the search and scroll state of a searchable action popover.
-type MenuSearch struct {
-	Query     *string
-	Input     *ui.Handle
-	Scroll    *ui.ScrollState
-	Reveal    *bool
-	MaxHeight float32
-	Changed   func()
-	OnKey     func(ui.TextKey) bool
-}
-
-// SearchableActionMenu builds rows after the field changes, so filtering, selection and Enter share one snapshot. The
-// host chooses the row under a moving pointer, so a row the pointer merely rests on takes no plate of its own.
-func SearchableActionMenu(search MenuSearch, rows func() []MenuRow) MenuEvents {
-	return actionMenu(rows, &search)
-}
-
-func actionMenu(rowsFor func() []MenuRow, search *MenuSearch) MenuEvents {
-	k := Tokens()
-	events := MenuEvents{Clicked: -1, Hovered: -1}
+// at the end. The rows are drawn as given; the caller re-makes the menu when they change.
+func ActionMenu(rows []MenuRow, on MenuActions) {
 	Popover(ActionPlacement, func() {
-		// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
-		if search != nil {
-			ui.Row().Style(s.Width(s.Fill), s.Padding(8, 10), s.Gap(8), s.Align(s.Center)).Children(func() {
-				// TODO(mygo 1.0): .TextColor(k.Muted) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
-				ui.Icon(Icon("search")).Style(s.FontSize(13), s.TextColor(k.Muted))
-				// TODO(mygo 1.0): .TextColor(k.Strong) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
-				// TODO(mygo 1.0): .PlaceholderColor(k.Muted) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.PlaceholderColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
-				// TODO(mygo 1.0): Bind is gone: keep the element with .Ref(&el)
-				input := ui.TextInputBase(search.Query).
-					Placeholder("Search actions…").OnTextKey(search.OnKey).Bind(search.Input).Style(s.Grow(1), s.FontSize(13), s.TextColor(k.Strong), s.PlaceholderColor(k.Muted)).Label("Search actions")
-				// TODO(mygo 1.0): Changed() is gone: .OnChange(fn) runs after the user changes the widget's value; ui.Watch or ui.Effect on its signal follow the app's writes too
-				if input.Changed() && search.Changed != nil {
-					search.Changed()
-				}
-				// TODO(mygo 1.0): Submitted() is gone: run the code in .OnSubmit(func() { … })
-				events.Submitted = input.Submitted()
+		menuRows(rows, on, menuLook{hoverWash: true})
+	})
+}
+
+// MenuSearch owns the search field and the scroll state of a searchable action popover.
+type MenuSearch struct {
+	Query *ui.Signal[string]
+	// Input, when set, receives the search field, for the caller to focus it or read its selection.
+	Input  **ui.TextInputElement
+	Scroll *ui.ScrollState
+	// Reveal reports, as the rows are made, whether the selected row scrolls into view.
+	Reveal func() bool
+	// MaxHeight is the tallest the list of rows grows before it scrolls; it may follow the window.
+	MaxHeight func() float32
+	// OnChange runs after the user edits the query, OnSubmit when Enter is pressed in the field.
+	OnChange func()
+	OnSubmit func()
+	OnKey    func(ui.TextKey) bool
+}
+
+// SearchableActionMenu draws the action popover with a search field over its rows. rows runs in a ui.Dynamic, so the
+// rows are made again whenever a signal it reads changes: filtering, selection and Enter share one snapshot. The host
+// chooses the row under a moving pointer, so a row the pointer merely rests on takes no plate of its own.
+func SearchableActionMenu(search MenuSearch, rows func() []MenuRow, on MenuActions) {
+	k := Tokens()
+	Popover(ActionPlacement, func() {
+		menuSearchField(k, search)
+		Etched()
+		scroll := ui.ScrollView().Style(s.Width(s.Fill), s.MaxHeight(menuMaxHeight(search)), s.MinHeight(0)).Scrollbars(false)
+		if search.Scroll != nil {
+			scroll = scroll.TrackScroll(search.Scroll)
+		}
+		scroll.Children(func() {
+			ui.Dynamic(func() {
+				menuRows(rows(), on, menuLook{reveal: search.Reveal})
 			})
-			Etched()
+		})
+	})
+}
+
+// menuMaxHeight is the binding of the list's height cap: the caller's, or 300 DIPs.
+func menuMaxHeight(search MenuSearch) func() float32 {
+	if search.MaxHeight != nil {
+		return search.MaxHeight
+	}
+	return func() float32 { return 300 }
+}
+
+func menuSearchField(k *TokenSet, search MenuSearch) {
+	ui.Row().Style(s.Width(s.Fill), s.Padding(8, 10), s.Gap(8), s.Align(s.Center)).Children(func() {
+		ui.Icon(Icon("search")).Style(s.FontSize(13), s.TextColor(k.Muted))
+		input := ui.TextInputBase(search.Query).Placeholder("Search actions…")
+		if search.OnKey != nil {
+			input = input.OnTextKey(search.OnKey)
 		}
-		rows := rowsFor()
-		drawRows := func() {
-			if len(rows) == 0 {
-				// TODO(mygo 1.0): .TextColor(k.Muted) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
-				ui.Text("No matching actions").Style(s.FontSize(12), s.TextColor(k.Muted), s.Padding(10))
-			}
-			for i, r := range rows {
-				if r.Header {
-					PlatePadding(ui.Row().Style(s.Align(s.Center)), false, 6, 10).Children(func() {
-						// TODO(mygo 1.0): .TextColor(k.Muted) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
-						ui.Text(r.Title).Style(s.FontSize(11), s.FontWeight(600), s.TextColor(k.Muted), s.SingleLine(true))
-					})
-					continue
-				}
-				rowEl := PlatePadding(ui.Row().Style(s.Radius(8), s.Align(s.Center), s.Gap(8)), r.Selected, 6, 10)
-				if search != nil && search.Reveal != nil && *search.Reveal && r.Selected {
-					// TODO(mygo 1.0): .ScrollIntoView takes ui.ScrollIntoViewOptions{Align: …} in 1.0 (zero: as little as shows it) and returns nothing
-					rowEl.ScrollIntoView()
-				}
-				// TODO(mygo 1.0): Hovered() is gone: style the hover with s.Hover(…), or follow it with .OnHover(func(in bool) { … })
-				hovered := rowEl.Hovered()
-				switch {
-				case r.Selected:
-					SelectedFill(rowEl, k, false)
-				case hovered && search == nil:
-					// TODO(mygo 1.0): .Background is an attribute now: put s.Background(…) in the element's Style, given a signal or a function of the state
-					rowEl.Background(k.Wash)
-				}
-				if hovered {
-					events.Hovered = i
-					// TODO(mygo 1.0): PointerPosition is gone: .OnPointerMove(func(x, y float32) { … }), or X and Y of .OnPointer's ui.PointerEvent
-					x, y, _ := rowEl.PointerPosition()
-					bounds := rowEl.Bounds()
-					events.X, events.Y = bounds.X+x, bounds.Y+y
-				}
-				rowEl.Children(func() {
-					if r.Subtitle != "" {
-						describedMenuContent(k, r)
-						return
-					}
-					// TODO(mygo 1.0): .TextColor(actionTitleColor(k, r)) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
-					ui.Text(r.Title).Style(s.FontSize(13), s.TextColor(actionTitleColor(k, r)), s.Grow(1), s.SingleLine(true))
-					switch {
-					case r.Key != "":
-						// TODO(mygo 1.0): .TextColor(k.Muted) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
-						ui.Text(r.Key).Style(s.FontSize(11), s.FontWeight(500), s.TextColor(k.Muted), s.SingleLine(true))
-					case r.Enter:
-						// TODO(mygo 1.0): .TextColor(k.Muted) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
-						ui.Icon(Icon("corner-down-left")).Style(s.FontSize(12), s.TextColor(k.Muted))
-					}
-				})
-				// TODO(mygo 1.0): this handler changes events.Clicked, which the view now reads once: keep it in a signal (ui.NewSignal) and give the elements showing it the signal or a function
-				rowEl.OnClick(func() {
-					events.Clicked = i
-				})
-			}
+		if search.OnChange != nil {
+			input = input.OnChange(search.OnChange)
 		}
-		// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
-		if search == nil {
-			drawRows()
-		} else {
-			// TODO(mygo 1.0): .MaxHeight(search.MaxHeight) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.MaxHeight(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
-			ui.ScrollView().Style(s.Width(s.Fill), s.MaxHeight(search.MaxHeight), s.MinHeight(0)).Scrollbars(false).TrackScroll(search.Scroll).Children(drawRows)
+		if search.OnSubmit != nil {
+			input = input.OnSubmit(search.OnSubmit)
+		}
+		if search.Input != nil {
+			*search.Input = input
+		}
+		input.Style(s.Grow(1), s.FontSize(13), s.TextColor(k.Strong), s.PlaceholderColor(k.Muted)).Label("Search actions")
+	})
+}
+
+// menuLook is how a menu's rows react: a plain menu washes the row under the pointer, a searchable one scrolls its
+// selected row into view when the host asks.
+type menuLook struct {
+	hoverWash bool
+	reveal    func() bool
+}
+
+func menuRows(rows []MenuRow, on MenuActions, look menuLook) {
+	k := Tokens()
+	if len(rows) == 0 {
+		ui.Text("No matching actions").Style(s.FontSize(12), s.TextColor(k.Muted), s.Padding(10))
+	}
+	for i, r := range rows {
+		if r.Header {
+			menuHeader(k, r)
+			continue
+		}
+		menuRow(k, i, r, on, look)
+	}
+}
+
+func menuHeader(k *TokenSet, r MenuRow) {
+	PlatePadding(ui.Row().Style(s.Align(s.Center)), false, 6, 10).Children(func() {
+		ui.Text(r.Title).Style(s.FontSize(11), s.FontWeight(600), s.TextColor(k.Muted), s.SingleLine(true))
+	})
+}
+
+func menuRow(k *TokenSet, i int, r MenuRow, on MenuActions, look menuLook) {
+	rowEl := PlatePadding(ui.Row().Style(s.Radius(8), s.Align(s.Center), s.Gap(8)), r.Selected, 6, 10)
+	switch {
+	case r.Selected:
+		SelectedFill(rowEl, k, false)
+	case look.hoverWash:
+		rowEl.Style(s.Hover(s.Background(k.Wash)))
+	}
+	if r.Selected && look.reveal != nil && look.reveal() {
+		rowEl.ScrollIntoView(ui.ScrollIntoViewOptions{})
+	}
+	if on.OnPointerMove != nil {
+		rowEl.OnPointerMove(func(x, y float32) { on.OnPointerMove(i) })
+	}
+	if on.OnClick != nil {
+		rowEl.OnClick(func() { on.OnClick(i) })
+	}
+	rowEl.Children(func() {
+		if r.Subtitle != "" {
+			describedMenuContent(k, r)
+			return
+		}
+		ui.Text(r.Title).Style(s.FontSize(13), s.TextColor(actionTitleColor(k, r)), s.Grow(1), s.SingleLine(true))
+		switch {
+		case r.Key != "":
+			ui.Text(r.Key).Style(s.FontSize(11), s.FontWeight(500), s.TextColor(k.Muted), s.SingleLine(true))
+		case r.Enter:
+			ui.Icon(Icon("corner-down-left")).Style(s.FontSize(12), s.TextColor(k.Muted))
 		}
 	})
-	return events
 }
 
 // describedMenuContent keeps descriptive or disabled text beneath the action title.
 func describedMenuContent(k *TokenSet, r MenuRow) {
 	ui.Column().Style(s.Grow(1), s.Gap(2)).Children(func() {
 		ui.Row().Style(s.Width(s.Fill), s.Gap(8), s.Align(s.Center)).Children(func() {
-			// TODO(mygo 1.0): .TextColor(actionTitleColor(k, r)) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
 			ui.Text(r.Title).Style(s.FontSize(13), s.TextColor(actionTitleColor(k, r)), s.Grow(1), s.SingleLine(true))
 			if r.Key != "" {
-				// TODO(mygo 1.0): .TextColor(k.Muted) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
 				ui.Text(r.Key).Style(s.FontSize(11), s.TextColor(k.Muted))
 			} else if r.Enter {
-				// TODO(mygo 1.0): .TextColor(k.Muted) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
 				ui.Icon(Icon("corner-down-left")).Style(s.FontSize(12), s.TextColor(k.Muted))
 			}
 		})
-		// TODO(mygo 1.0): .TextColor(k.Muted) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
 		ui.Text(r.Subtitle).Style(s.FontSize(11), s.TextColor(k.Muted), s.SingleLine(true))
 	})
 }

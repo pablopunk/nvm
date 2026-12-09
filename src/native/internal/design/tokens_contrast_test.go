@@ -3,6 +3,7 @@ package design
 import (
 	"fmt"
 	"math"
+	"reflect"
 	"sort"
 	"testing"
 
@@ -83,21 +84,39 @@ func checkPairAgainstWaivers(t *testing.T, pair contrastPair) {
 	}
 }
 
-// tokensAsRendered returns the tokens a view renders with in the requested appearance. It renders a tester view and
-// reads Tokens from it, so the test follows the same path as the renderer.
+// tokensAsRendered returns the tokens a view renders with in the requested appearance. It resolves every color of
+// Tokens through the theme of a tester view, so the test follows the same path as the renderer, and checks that each
+// shows as TokensFor's.
 func tokensAsRendered(t *testing.T, dark bool) *TokenSet {
 	t.Helper()
-	var rendered *TokenSet
-	tt := ui.NewTester(func() { rendered = Tokens() }, 64, 64)
-	tt.SetDark(dark)
+	var theme *ui.Theme
+	tt := ui.NewTesterWith(func() { theme = ui.Untrack(ui.Current().Theme) }, 64, 64, ui.TesterOptions{Dark: dark})
 	tt.Frame()
-	if rendered == nil {
-		t.Fatal("the view did not render any tokens")
+	if theme == nil {
+		t.Fatal("the view did not render")
 	}
-	if rendered != TokensFor(dark) {
-		t.Fatalf("Tokens returned the wrong appearance for dark=%v", dark)
+	want := TokensFor(dark)
+	for name, got := range tokenColors(Tokens()) {
+		if shown := theme.Resolve(got); shown != tokenColors(want)[name] {
+			t.Fatalf("dark=%v: Tokens().%s shows as %v, TokensFor has %v", dark, name, shown, tokenColors(want)[name])
+		}
 	}
-	return rendered
+	return want
+}
+
+// tokenColors lists the colors of a token set by field name, and the tones as Tones[name].
+func tokenColors(k *TokenSet) map[string]s.Color {
+	colors := map[string]s.Color{}
+	v := reflect.ValueOf(k).Elem()
+	for i := range v.NumField() {
+		if col, ok := v.Field(i).Interface().(s.Color); ok {
+			colors[v.Type().Field(i).Name] = col
+		}
+	}
+	for name, col := range k.Tones {
+		colors["Tones["+name+"]"] = col
+	}
+	return colors
 }
 
 // textOnSurfacePairs lists the text colors the palette uses and the surfaces each one sits on.

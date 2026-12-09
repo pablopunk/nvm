@@ -3,9 +3,9 @@ package design
 import (
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
-	// FooterClearance keeps fixed controls clear of the floating footer: a control and the inset on each side of it.
 )
 
+// FooterClearance keeps fixed controls clear of the floating footer: a control and the inset on each side of it.
 const FooterClearance = Inset + ControlHeight + Inset
 
 // KeyHint is an action named with the key that runs it, as the footer shows it.
@@ -57,9 +57,7 @@ func footerContext(k *TokenSet, d FooterData) {
 	footerGroup().Children(func() {
 		if showName {
 			ui.Row().Style(s.Height(InnerHeight), s.Gap(6), s.Padding(0, ControlPad-InnerInset), s.Align(s.Center)).Children(func() {
-				// TODO(mygo 1.0): .TextColor(k.Secondary) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
 				ui.Icon(BrandBolt(13)).Style(s.FontSize(13), s.TextColor(k.Secondary))
-				// TODO(mygo 1.0): .TextColor(k.Secondary) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
 				ui.Text(d.Name).Style(s.FontSize(12), s.TextColor(k.Secondary), s.SingleLine(true))
 			})
 		}
@@ -76,7 +74,6 @@ func footerActions(d FooterData) {
 		if d.Hint != "" {
 			k := Tokens()
 			footerGroup().Children(func() {
-				// TODO(mygo 1.0): .TextColor(k.Secondary) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
 				ui.Text(d.Hint).Style(s.FontSize(12), s.TextColor(k.Secondary), s.Padding(0, ControlPad-InnerInset), s.SingleLine(true))
 			})
 		}
@@ -115,35 +112,45 @@ func footerButton(hint *KeyHint, action func()) {
 	}
 	if hint.Disabled {
 		action = nil
-		button.Disabled(true)
+		button = button.Disabled(true)
 	}
-	// TODO(mygo 1.0): Hovered() is gone: style the hover with s.Hover(…), or follow it with .OnHover(func(in bool) { … })
-	hovered := action != nil && button.Hovered()
-	color := k.Strong
-	if hint.Disabled {
-		color = k.Secondary
-	} else if hint.Emphasized {
-		GoldGlass(button, k)
-		color = k.GoldGlassText
-		if hovered {
-			// TODO(mygo 1.0): .Border is an attribute now: put s.BorderWidth(…), s.BorderColor(…) in the element's Style, given a signal or a function of the state
-			button.Border(1, k.Accent)
-		}
-	} else if hovered {
-		// TODO(mygo 1.0): .Background is an attribute now: put s.Background(…) in the element's Style, given a signal or a function of the state
-		button.Background(k.Fill)
+	color := footerButtonInk(k, hint)
+	button.Style(footerButtonLook(k, hint, action != nil))
+	if action != nil {
+		button.OnClick(action)
 	}
 	button.Children(func() {
 		ui.Row().Style(s.Height(InnerHeight), s.Gap(8), s.Align(s.Center)).Children(func() {
-			// TODO(mygo 1.0): .TextColor(color) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
 			ui.Text(hint.Title).Style(s.FontSize(12), s.FontWeight(500), s.TextColor(color), s.SingleLine(true))
 			if hint.Key != "" {
 				footerKeycap(hint.Key, color)
 			}
 		})
 	})
-	// TODO(mygo 1.0): Clicked() is gone: run the code in .OnClick(func() { … })
-	if action != nil && button.Clicked() {
-		action()
+}
+
+// footerButtonInk is the color of a hint's title and key: secondary when disabled, the gold glass's ink when emphasized.
+func footerButtonInk(k *TokenSet, hint *KeyHint) s.Color {
+	switch {
+	case hint.Disabled:
+		return k.Secondary
+	case hint.Emphasized:
+		return k.GoldGlassText
 	}
+	return k.Strong
+}
+
+// footerButtonLook is a hint's surface: gold glass whose edge turns gold under the pointer when emphasized, else a
+// plate of ink at alpha under the pointer. A hint that runs nothing does not light up.
+func footerButtonLook(k *TokenSet, hint *KeyHint, clickable bool) s.Attr {
+	emphasized := hint.Emphasized && !hint.Disabled
+	switch {
+	case emphasized && clickable:
+		return s.Of(goldGlassStyle(k), s.Hover(s.BorderColor(k.Accent)))
+	case emphasized:
+		return goldGlassStyle(k)
+	case clickable:
+		return s.Hover(s.Background(k.Fill))
+	}
+	return s.Of()
 }

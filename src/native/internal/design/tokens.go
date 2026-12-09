@@ -1,8 +1,10 @@
 package design
 
 import (
+	"reflect"
+	"sync"
+
 	s "github.com/egoist/mygo/style"
-	"github.com/egoist/mygo/ui"
 )
 
 // TokenSet is one appearance of Nevermind's palette, ported from src/backend/src/palette-ui/styles/theme.css: warm
@@ -32,10 +34,29 @@ type TokenSet struct {
 	Tones map[string]s.Color
 }
 
-// Tokens returns the token set of the appearance c renders in: the dark one when the theme is dark.
+// Tokens returns the token set that follows the window's appearance: each color is the light and the dark token as one
+// s.LightDark pair, which the theme resolves as it paints, so a view made once shows the right set after the theme
+// changes.
 func Tokens() *TokenSet {
-	c := ui.Current()
-	return TokensFor(c.Theme().Dark)
+	return appearanceTokens()
+}
+
+var appearanceTokens = sync.OnceValue(func() *TokenSet { return pairTokens(lightTokens, darkTokens) })
+
+// pairTokens makes the token set whose every color shows light's in a light theme and dark's in a dark one.
+func pairTokens(light, dark *TokenSet) *TokenSet {
+	paired := &TokenSet{Tones: map[string]s.Color{}}
+	l, d, p := reflect.ValueOf(light).Elem(), reflect.ValueOf(dark).Elem(), reflect.ValueOf(paired).Elem()
+	colorType := reflect.TypeFor[s.Color]()
+	for i := range p.NumField() {
+		if p.Field(i).Type() == colorType {
+			p.Field(i).Set(reflect.ValueOf(s.LightDark(l.Field(i).Interface().(s.Color), d.Field(i).Interface().(s.Color))))
+		}
+	}
+	for name, col := range light.Tones {
+		paired.Tones[name] = s.LightDark(col, dark.Tones[name])
+	}
+	return paired
 }
 
 // TokensFor returns the light or the dark token set. Golden and contrast tests use it to name a set without

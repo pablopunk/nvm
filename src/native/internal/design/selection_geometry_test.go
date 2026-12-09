@@ -59,7 +59,7 @@ func actionMenuLabelRects(t *testing.T, selected int) [2]ui.Rect {
 		{Title: "Open", Enter: true, Selected: selected == 0},
 		{Title: "Set keyboard shortcut", Selected: selected == 1},
 	}
-	tt := ui.NewTester(func() { ActionMenu(rows) }, 480, 240)
+	tt := ui.NewTester(func() { ActionMenu(rows, MenuActions{}) }, 480, 240)
 	tt.Frame()
 	return [2]ui.Rect{rectOf(t, tt, "Open"), rectOf(t, tt, "Set keyboard shortcut")}
 }
@@ -71,7 +71,7 @@ func TestDisabledActionShowsItsReasonBelowItsTitle(t *testing.T) {
 		{Title: "Rename", Disabled: true, Subtitle: "Rename is not in 2.0 yet"},
 		{Title: "Tweak with AI", Selected: true},
 	}
-	tt := ui.NewTester(func() { ActionMenu(rows) }, 480, 240)
+	tt := ui.NewTester(func() { ActionMenu(rows, MenuActions{}) }, 480, 240)
 	tt.Frame()
 	title := rectOf(t, tt, "Rename")
 	reason := rectOf(t, tt, "Rename is not in 2.0 yet")

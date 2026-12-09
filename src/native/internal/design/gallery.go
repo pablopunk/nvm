@@ -44,17 +44,6 @@ func galleryPage(page func()) func() {
 	}
 }
 
-// TODO(mygo 1.0): ui.Handle is gone: an ui.Element lasts as long as the element; keep it with .Ref(&el)
-// galleryState is what the gallery's inputs show. It is fixed, so every render of the gallery is the same.
-var galleryState = struct {
-	query, blank, single, multiline string
-	searchInput, emptyInput         ui.Handle
-}{
-	query:     "clip",
-	single:    "Email signature",
-	multiline: "Text to paste, on one or more lines.",
-}
-
 var (
 	galleryPhotoOnce sync.Once
 	galleryPhoto     *ui.Bitmap

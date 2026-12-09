@@ -1,16 +1,15 @@
 package design
 
 import (
-	"github.com/egoist/mygo/ui"
 	"testing"
+
+	"github.com/egoist/mygo/ui"
 )
 
-func TestSearchBackHasAnAccessibleNameAndReturnsItsEvent(t *testing.T) {
+func TestSearchBackHasAnAccessibleNameAndRunsOnBack(t *testing.T) {
 	clicks := 0
 	tester := ui.NewTester(func() {
-		if SearchRow(SearchData{Back: true, HideInput: true, Title: "Child"}).Back {
-			clicks++
-		}
+		SearchRow(SearchData{OnBack: func() { clicks++ }, HideInput: true, Title: "Child"})
 	}, 480, 100)
 	tester.Frame()
 	if _, ok := tester.Find("Back"); !ok {

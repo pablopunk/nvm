@@ -172,9 +172,8 @@ func check(name string, view func(), opts Options, testName string) (outcome, er
 }
 
 func render(view func(), opts Options) *image.RGBA {
-	tt := ui.NewTester(view, opts.Width, opts.Height)
+	tt := ui.NewTesterWith(view, float32(opts.Width), float32(opts.Height), ui.TesterOptions{Dark: opts.Dark})
 	tt.SetScale(opts.Scale)
-	tt.SetDark(opts.Dark)
 	tt.Frame()
 	if opts.Advance > 0 {
 		tt.Advance(opts.Advance)
