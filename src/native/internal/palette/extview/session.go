@@ -51,6 +51,10 @@ type Session struct {
 	hasMore               bool
 	selectID              string
 	images                map[string]*ui.Bitmap
+	reloadingImages       map[string]*ui.Bitmap
+	imageRefreshQueued    bool
+	rowIdentity           any
+	rowIdentityKnown      bool
 	imageGeneration       uint64
 	imageSession          *byte
 	gridScope             *picture.Scope
@@ -346,6 +350,7 @@ func (s *Session) withSecondBatch(local []search.Item, query string) []search.It
 }
 
 func (s *Session) appendSectionRows(out []search.Item, title string, items []api.Item, query string) []search.Item {
+	defer s.readInstallationIdentityOnceForRows()()
 	first := true
 	for _, item := range matchingItems(items, query) {
 		if !itemSupported(s.deps, item) {

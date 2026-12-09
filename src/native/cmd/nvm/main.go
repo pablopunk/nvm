@@ -6,6 +6,7 @@ package main
 import (
 	"fmt"
 	"os"
+	"runtime/debug"
 
 	"github.com/pablopunk/nvm/native/internal/app"
 	"github.com/pablopunk/nvm/native/internal/ext/child"
@@ -34,5 +35,18 @@ func main() {
 		fmt.Println(app.BuildFlags())
 		return
 	}
+	keepTheLauncherHeapSmall()
 	app.Run()
+}
+
+// launcherMemoryLimit is the heap the launcher, which stays resident all day, tries to stay under. Past it the
+// collector runs sooner and hands freed pages back to the system, so a burst of decoded pictures does not leave the
+// footprint at its peak for hours. It is a soft limit: live data above it is kept.
+const launcherMemoryLimit = 512 << 20
+
+// keepTheLauncherHeapSmall applies launcherMemoryLimit unless GOMEMLIMIT already sets one.
+func keepTheLauncherHeapSmall() {
+	if os.Getenv("GOMEMLIMIT") == "" {
+		debug.SetMemoryLimit(launcherMemoryLimit)
+	}
 }

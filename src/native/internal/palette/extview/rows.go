@@ -48,15 +48,12 @@ func (s *Session) row(item api.Item) search.Item {
 		Icon: rowIcon(item), Tone: rowTone(item), TintTitle: item.TintTitle,
 		Accessory:  accessoryText(item.Accessories),
 		Detail:     s.detailPane(item.Detail),
-		Image:      s.bitmap(item.Image),
-		ImageDark:  s.darkBitmap(item.Image),
+		Image:      s.rowBitmap(item.Image),
+		ImageDark:  s.darkRowBitmap(item.Image),
 		ImageShape: imageShape(item.Image),
 		Disabled:   item.Disabled, Contextual: item.Contextual, Busy: item.Busy,
 		Prominent: item.Appearance != nil && item.Appearance.Prominence == api.ProminencePrimary,
 		DragPaths: api.DragPaths(item), DragImage: api.DragImagePath(item),
-	}
-	if item.Detail != nil {
-		s.bitmap(item.Detail.Image)
 	}
 	if item.Disabled || s.snapshotPending {
 		return row

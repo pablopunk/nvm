@@ -83,6 +83,7 @@ func (s *Session) searchChangeRows(local []search.Item, query string) []search.I
 	if s.searchChange.query != strings.TrimSpace(query) {
 		return nil
 	}
+	defer s.readInstallationIdentityOnceForRows()()
 	out := s.searchChangeIDRows(local)
 	for _, item := range s.searchChange.items {
 		if !itemSupported(s.deps, item) {

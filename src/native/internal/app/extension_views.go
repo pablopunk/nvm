@@ -106,7 +106,11 @@ func (p *App) extensionViewDeps(m *manager.Manager) extview.Deps {
 		LoadImage: func(ctx context.Context, ref string, done func(*ui.Bitmap)) {
 			go func() {
 				var bitmap *ui.Bitmap
-				if !thumbs.IsGridReference(ref) {
+				switch {
+				case thumbs.IsGridReference(ref):
+				case isLocalFileURL(ref) && p.files != nil:
+					bitmap = loadExtensionFileBitmap(ctx, p.files, ref)
+				default:
 					bitmap = loadExtensionBitmapContext(ctx, ports.FS, ref, ports.PublicHTTP)
 				}
 				p.onUI(func() { done(bitmap) })

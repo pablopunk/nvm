@@ -106,10 +106,7 @@ func (c *Cache) Rendered(path string, mtimeMs, size int64, edge int) ([]byte, er
 
 // RenderedWith is Rendered with the caller's way of drawing a picture that is not stored yet.
 func (c *Cache) RenderedWith(path string, mtimeMs, size int64, edge int, render func() ([]byte, error)) ([]byte, error) {
-	key := keyFor(path, mtimeMs, size)
-	if edge != Edge {
-		key = keyFor(path+"\x00"+strconv.Itoa(edge), mtimeMs, size)
-	}
+	key := renderedKey(path, mtimeMs, size, edge)
 	if data, ok := c.read(key); ok {
 		return data, nil
 	}
@@ -127,7 +124,7 @@ func (c *Cache) RenderedWith(path string, mtimeMs, size int64, edge int, render 
 func (c *Cache) Has(path string, mtimeMs, size int64) bool {
 	c.mu.Lock()
 	defer c.mu.Unlock()
-	_, ok := c.entries[keyFor(path, mtimeMs, size)]
+	_, ok := c.entries[renderedKey(path, mtimeMs, size, Edge)]
 	return ok
 }
 
@@ -227,6 +224,15 @@ func (c *Cache) pathOf(key string) string {
 }
 
 // keyFor hashes the identity of one version of a file.
+// renderVersion changes whenever rendering draws different pixels for the same file and edge, so pictures stored by an
+// older build are made again instead of served; the old files age out of the cache.
+const renderVersion = "averaged-1"
+
+// renderedKey names the picture of one file version at one edge, drawn by the current renderer.
+func renderedKey(path string, mtimeMs, size int64, edge int) string {
+	return keyFor(path+"\x00"+strconv.Itoa(edge)+"\x00"+renderVersion, mtimeMs, size)
+}
+
 func keyFor(path string, mtimeMs, size int64) string {
 	sum := sha256.Sum256([]byte(path + "\x00" + strconv.FormatInt(mtimeMs, 10) + "\x00" + strconv.FormatInt(size, 10)))
 	return hex.EncodeToString(sum[:])

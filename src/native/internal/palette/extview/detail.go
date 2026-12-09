@@ -21,7 +21,7 @@ func (s *Session) detailPane(detail *api.Detail) func(c *ui.Context, h search.Ho
 			s.drawFileDetail(c, *detail.File)
 			return
 		}
-		s.drawDetail(c, *detail, s.images[imageRef(detail.Image)], pinned)
+		s.drawDetail(c, *detail, s.bitmap(detail.Image), pinned)
 	}
 }
 
