@@ -144,16 +144,16 @@ func TestPressDraggingAnImageRowDragsTheImageAsItsPicture(t *testing.T) {
 	}
 }
 
-// TestPressDraggingARowRunsNothing checks that a drag runs no row: the row the pointer reached is chosen, as hovering
-// chooses it, and the drag that follows neither runs it nor moves the choice.
-func TestPressDraggingARowRunsNothing(t *testing.T) {
+// TestPressDraggingARowChoosesNothing checks that a drag leaves the choice where it was: the first row stays chosen
+// while a later file row is dragged out.
+func TestPressDraggingARowChoosesNothing(t *testing.T) {
 	h := newDragHarness(t,
 		search.Item{Title: "Safari"},
 		search.Item{Title: "plan.md", DragPaths: pathsOf("/Users/alice/Notes/plan.md")},
 	)
 	h.pressDrag("plan.md")
-	if got := h.chosenTitle(); got != "plan.md" {
-		t.Fatalf("chosen = %q after a drag, want the row the pointer stood on", got)
+	if got := h.chosenTitle(); got != "Safari" {
+		t.Fatalf("chosen = %q after a drag, want the first row kept", got)
 	}
 	if len(*h.ran) != 0 {
 		t.Fatalf("a drag ran a row: %v", *h.ran)
@@ -231,7 +231,7 @@ func TestAStillPointerDoesNotUndoKeyboardMovement(t *testing.T) {
 }
 
 // TestAPressThatDragsChoosesNothingEvenOverOtherRows checks a drag over other rows: the pointer's moves while the
-// press drags choose no row, so the row the press began on stays chosen.
+// press drags choose no row, so the choice stays where it was.
 func TestAPressThatDragsChoosesNothingEvenOverOtherRows(t *testing.T) {
 	h := newDragHarness(t,
 		search.Item{Title: "Alpha"},
@@ -247,8 +247,37 @@ func TestAPressThatDragsChoosesNothingEvenOverOtherRows(t *testing.T) {
 	h.tt.Frame()
 	h.tt.Release(ui.Point{X: gx, Y: gy})
 	h.tt.Frame()
+	if got := h.chosenTitle(); got != "Alpha" {
+		t.Fatalf("chosen = %q after a drag over other rows, want the first kept", got)
+	}
+	if len(*h.ran) != 0 {
+		t.Fatalf("a drag ran a row: %v", *h.ran)
+	}
+}
+
+// TestADragAfterHoverChoosesNoOtherRow checks a drag that starts from a row the pointer already chose: moving over
+// other rows while the press drags leaves that row chosen and runs nothing.
+func TestADragAfterHoverChoosesNoOtherRow(t *testing.T) {
+	h := newDragHarness(t,
+		search.Item{Title: "Alpha"},
+		search.Item{Title: "Beta", DragPaths: pathsOf("/Users/alice/Notes/beta.md")},
+		search.Item{Title: "Gamma"},
+	)
+	x, y := h.center("Beta")
+	h.tt.MoveTo(ui.Point{X: x, Y: y})
+	h.tt.Frame()
+	h.tt.MoveTo(ui.Point{X: x + 4, Y: y})
+	h.tt.Frame()
+	h.tt.Press(ui.Point{X: x + 4, Y: y}, 0)
+	h.tt.MoveTo(ui.Point{X: x + 30, Y: y + 2})
+	h.tt.Frame()
+	gx, gy := h.center("Gamma")
+	h.tt.MoveTo(ui.Point{X: gx, Y: gy})
+	h.tt.Frame()
+	h.tt.Release(ui.Point{X: gx, Y: gy})
+	h.tt.Frame()
 	if got := h.chosenTitle(); got != "Beta" {
-		t.Fatalf("chosen = %q after a drag over other rows, want Beta, where the press began", got)
+		t.Fatalf("chosen = %q after a drag from the hovered Beta over Gamma, want Beta kept", got)
 	}
 	if len(*h.ran) != 0 {
 		t.Fatalf("a drag ran a row: %v", *h.ran)

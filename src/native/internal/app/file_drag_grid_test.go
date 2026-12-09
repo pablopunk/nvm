@@ -3,6 +3,7 @@ package app
 import (
 	"testing"
 
+	"github.com/egoist/mygo/transfer"
 	"github.com/egoist/mygo/ui"
 
 	"github.com/pablopunk/nvm/native/internal/palette"
@@ -10,9 +11,9 @@ import (
 	"github.com/pablopunk/nvm/native/internal/search"
 )
 
-// TestPressDraggingAGridCellDragsItsFileAndRunsNothing covers a grid cell: a press that moves drags the cell's file out
-// and runs nothing. The pointer reaching the cell chooses it, as hovering does; the drag chooses no other cell.
-func TestPressDraggingAGridCellDragsItsFileAndRunsNothing(t *testing.T) {
+// TestPressDraggingAGridCellDragsItsFileAndChoosesNothing covers a grid cell: a press that moves drags the cell's file
+// out and leaves the cell unchosen, and a click on the cell still chooses it.
+func TestPressDraggingAGridCellDragsItsFileAndChoosesNothing(t *testing.T) {
 	const shot = "/Users/alice/Pictures/shot.png"
 	set := fake.NewSet()
 	app := &App{ports: set.Ports()}
@@ -45,11 +46,19 @@ func TestPressDraggingAGridCellDragsItsFileAndRunsNothing(t *testing.T) {
 	if len(calls) != 1 || len(calls[0].Paths) != 1 || calls[0].Paths[0] != shot {
 		t.Fatalf("drag calls = %v, want one drag of %s", calls, shot)
 	}
-	if got := pal.Chosen(); got != 1 {
-		t.Fatalf("after a drag of cell 1, cell %d is chosen, want the cell the pointer stood on", got)
+	if got := pal.Chosen(); got != 0 {
+		t.Fatalf("a drag chose cell %d, want the first kept", got)
 	}
 	if len(*ran) != 0 {
 		t.Fatalf("a drag ran the cell: %v", *ran)
+	}
+	tt.FinishDataDrag(transfer.Result{})
+	if err := tt.Click("shot.png"); err != nil {
+		t.Fatal(err)
+	}
+	tt.Frame()
+	if got := pal.Chosen(); got != 1 {
+		t.Fatalf("a click chose cell %d, want the clicked cell 1", got)
 	}
 }
 
