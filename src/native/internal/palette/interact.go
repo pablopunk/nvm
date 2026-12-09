@@ -22,8 +22,29 @@ func (p *Palette) interactiveRow(it listItem, draw func()) {
 // chooseOnPointer has the pointer moving over el choose the result of key, and a click on el choose and run it. A
 // press that moves past the drag threshold is no click, so a drag neither chooses nor runs.
 func (p *Palette) chooseOnPointer(el ui.Element, key string) {
-	el.OnPointerMove(func(_, _ float32) { p.pointAt(key) })
+	p.chooseOnPointerMotion(el, key)
 	el.OnClick(func() { p.clickRow(key) })
+}
+
+// chooseOnPointerMotion has the pointer moving over el choose the result of key. MyGo also reports a move to the
+// element under a still pointer as a modifier key goes down or up, as Ctrl does for Ctrl+Enter: only a pointer that
+// changed its place in the window chooses, so the keys never move the choice to the row the pointer rests on.
+func (p *Palette) chooseOnPointerMotion(el ui.Element, key string) {
+	el.OnPointerMove(func(x, y float32) {
+		if p.pointerMovedTo(el, x, y) {
+			p.pointAt(key)
+		}
+	})
+}
+
+// pointerMovedTo records where the pointer is in the window, given its place in el, and reports whether it moved
+// since it was last seen over a row or a cell.
+func (p *Palette) pointerMovedTo(el ui.Element, x, y float32) bool {
+	b := el.Bounds()
+	at := ui.Point{X: b.X + x, Y: b.Y + y}
+	moved := p.pointerSeen && at != p.pointerAt
+	p.pointerAt, p.pointerSeen = at, true
+	return moved
 }
 
 // pointAt chooses the result of key for the pointer, unless the action menu is open over the rows.

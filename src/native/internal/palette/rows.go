@@ -10,8 +10,8 @@ import (
 	"github.com/pablopunk/nvm/native/internal/search"
 )
 
-// listItem is what a list row shows of a result, compared whole: the list keeps a row while its item is equal, so a
-// refresh, a rank change or the cursor moving makes no row anew, and a row whose content changed is made again.
+// listItem is what a list row shows of a result, compared whole: a row's content is made again only when its item
+// changed, so a refresh, a rank change or the cursor moving makes nothing anew.
 type listItem struct {
 	key                           string
 	section, title, subtitle      string
@@ -23,9 +23,6 @@ type listItem struct {
 	tintTitle, prominent, busy    bool
 	disabled, contextual, enters  bool
 }
-
-func listItemKey(it listItem) string   { return it.key }
-func listItemLabel(it listItem) string { return it.title }
 
 // listItems are the rows of the results as the list shows them. A query fallback is prominent while it is chosen or no
 // stronger match is listed, so it follows the cursor.

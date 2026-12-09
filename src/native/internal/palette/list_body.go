@@ -68,10 +68,11 @@ func (p *Palette) listBody(v *View) {
 func (p *Palette) listRows(v *View) {
 	c := ui.Current()
 	p.followChoice()
-	items := ui.NewMemoFunc(func() []listItem { p.revision(); return p.listItems(c.Theme().Dark) }, slices.Equal)
+	items := ui.NewMemoFunc(func() shownItems { p.revision(); return indexShownItems(p.listItems(c.Theme().Dark)) }, sameShownItems)
+	keys := ui.NewMemoFunc(func() []string { return items.Get().keys }, slices.Equal)
 	ui.Row().Style(s.Grow(1), s.MinHeight(0)).Children(func() {
-		list := ui.List(items, listItemKey, func(it listItem, _ ui.ListRow) { p.drawRow(it) }).
-			RowLabel(listItemLabel).
+		list := ui.List(keys, rowKeyIdentity, func(key string, r ui.ListRow) { p.drawRowFollowingItsContent(items, key, r) }).
+			RowLabel(func(key string) string { return items.Peek().of(key).title }).
 			Style(s.Grow(1), s.Height(s.Fill), s.Padding(p.listPadding(6, 6))).
 			Label(viewTitle(v))
 		if v.HideInput {
@@ -129,11 +130,8 @@ func (p *Palette) onListKey(k ui.KeyEvent) bool {
 }
 
 // followChoice makes the memo of the chosen row's key, and the selector that tells each row whether it is the one, for
-// the palette whose rows are made now.
+// the list or grid made now. They belong to it and go with it, so each page's list makes its own.
 func (p *Palette) followChoice() {
-	if p.chosenRow != nil {
-		return
-	}
 	p.chosenKey = ui.NewMemo(func() string { p.revision(); return p.chosenListKey() })
 	p.chosenRow = ui.NewSelector[string](p.chosenKey)
 }

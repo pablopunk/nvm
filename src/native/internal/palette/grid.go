@@ -125,7 +125,7 @@ func (p *Palette) gridCell(g *Grid, i int, cellHeight func() float32) {
 		p.chooseOnPointer(cell, key)
 		return
 	}
-	cell.OnPointerMove(func(_, _ float32) { p.pointAt(key) })
+	p.chooseOnPointerMotion(cell, key)
 	cell.Children(func() {
 		p.opts.DragRow(src, func() { g.Cell(it) }).OnClick(func() { p.clickRow(key) })
 	})

@@ -125,12 +125,15 @@ type Palette struct {
 	choiceVersion  uint64
 	// pointerChose is set while the row chosen last is one the pointer chose, which needs no scrolling to show.
 	pointerChose bool
+	// pointerAt is where the pointer was last seen over a row or a cell, in the window; pointerSeen is set once it was.
+	pointerAt   ui.Point
+	pointerSeen bool
 	// chosenKey follows the key of the chosen row, and chosenRow tells each row whether it is the one.
 	chosenKey *ui.Memo[string]
 	chosenRow *ui.Selector[string]
 	// list is the list or grid of the page listView, root the element holding the palette's view, and searchView the
 	// page whose search field query.input is.
-	list       *ui.ListElement[listItem, string]
+	list       *ui.ListElement[string, string]
 	grid       *ui.ListElement[gridLine, string]
 	listView   *View
 	root       ui.Element
