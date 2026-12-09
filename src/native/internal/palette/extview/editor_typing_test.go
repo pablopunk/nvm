@@ -39,7 +39,7 @@ func TestEditorAutosavesAKeyTheAreaDidNotReport(t *testing.T) {
 	tt.Type(typedNote[:len(typedNote)-1])
 	tt.Frame()
 	r.autosaveTick(defaultDraftDebounce)
-	r.editor.text = typedNote
+	r.editor.text.Set(typedNote)
 	tt.Frame()
 	if !r.editor.draft.dirty {
 		t.Fatalf("draft is clean after the unreported key; want it counted as an edit and autosaved")
@@ -60,7 +60,7 @@ func TestEditorKeepsAnEditThatLandsDuringAWrite(t *testing.T) {
 	tt.Type(typedNote[:len(typedNote)-1])
 	tt.Frame()
 	drafts.duringSave = func() {
-		r.editor.text = typedNote
+		r.editor.text.Set(typedNote)
 		r.editor.noticeTextChange()
 	}
 	r.autosaveTick(defaultDraftDebounce)
@@ -79,8 +79,8 @@ func TestEditorReceivesEveryTypedCharacter(t *testing.T) {
 	drafts := newMemDrafts()
 	r := openEditor(t, drafts, draftOptions("v1"), "")
 	typeIntoEditor(t, r, typedNote)
-	if r.editor.text != typedNote {
-		t.Fatalf("editor text = %q; want every typed character %q", r.editor.text, typedNote)
+	if r.editor.text.Peek() != typedNote {
+		t.Fatalf("editor text = %q; want every typed character %q", r.editor.text.Peek(), typedNote)
 	}
 	r.autosaveTick(defaultDraftDebounce)
 	if n := len(drafts.saves); n == 0 || drafts.saves[n-1].Content != typedNote {

@@ -71,10 +71,8 @@ func drawGridCell(it search.Item) {
 		} else {
 			design.Tile(design.TileData{Image: it.Image, ImageShape: it.ImageShape, Icon: it.Icon, Tone: it.Tone, Title: it.Title})
 		}
-		// TODO(mygo 1.0): .TextColor(k.Strong) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
 		ui.Text(it.Title).Style(style.FontSize(13), style.TextColor(k.Strong), style.Width(style.Fill), style.SingleLine(true))
 		if it.Subtitle != "" {
-			// TODO(mygo 1.0): .TextColor(k.Secondary) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
 			ui.Text(it.Subtitle).Style(style.FontSize(11), style.TextColor(k.Secondary), style.Width(style.Fill), style.SingleLine(true))
 		}
 	})
@@ -89,10 +87,8 @@ func drawWideGridCell(it search.Item, ratio float32) {
 		} else {
 			ui.Row().Style(style.Width(style.Fill), style.AspectRatio(ratio), style.Align(style.Center), style.Justify(style.Center)).Children(func() { design.Tile(design.TileData{Icon: it.Icon, Tone: it.Tone, Title: it.Title}) })
 		}
-		// TODO(mygo 1.0): .TextColor(k.Strong) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
 		ui.Text(it.Title).Style(style.FontSize(13), style.TextColor(k.Strong), style.Width(style.Fill), style.SingleLine(true))
 		if it.Subtitle != "" {
-			// TODO(mygo 1.0): .TextColor(k.Secondary) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
 			ui.Text(it.Subtitle).Style(style.FontSize(11), style.TextColor(k.Secondary), style.Width(style.Fill), style.SingleLine(true))
 		}
 	})

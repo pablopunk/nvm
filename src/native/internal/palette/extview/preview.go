@@ -18,15 +18,40 @@ func (s *Session) previewPage() *palette.View {
 	}
 	return &palette.View{
 		Title: s.view.Title, HideInput: true,
-		Body: func(_ search.Host) { s.drawPreview() },
+		Body: func(h search.Host) { s.showsOn(h, func() { drawnOn(h, s.previewLook, s.drawPreview) }) },
 	}
 }
 
-func (s *Session) drawPreview() {
-	preview := s.view.Preview
+// previewLook is what a preview page shows: the view's preview and subtitle, which a refresh replaces, and its picture
+// once it has loaded.
+type previewLook struct {
+	preview  *api.PreviewSpec
+	subtitle string
+	image    *ui.Bitmap
+	loaded   bool
+}
+
+func (s *Session) previewLook() previewLook {
+	look := previewLook{preview: s.view.Preview, subtitle: s.view.Subtitle}
+	if look.preview != nil {
+		look.image, look.loaded = s.loadedImage(imageRef(look.preview.Image))
+	}
+	return look
+}
+
+// loadedImage is the picture of ref and whether its load ended, a nil picture with true when it failed.
+func (s *Session) loadedImage(ref string) (*ui.Bitmap, bool) {
+	s.guard.Lock()
+	defer s.guard.Unlock()
+	bm, loaded := s.images[ref]
+	return bm, loaded
+}
+
+func (s *Session) drawPreview(look previewLook) {
+	preview := look.preview
 	drawReadingBody(func() {
 		if preview != nil && preview.Image != nil {
-			s.drawPreviewImage(preview.Image)
+			drawPreviewImage(imageRef(preview.Image), look)
 		}
 		switch {
 		case preview != nil && preview.Markdown != "":
@@ -34,7 +59,7 @@ func (s *Session) drawPreview() {
 		case preview != nil && preview.Text != "":
 			drawPlainText(preview.Text)
 		default:
-			drawPlainText(s.view.Subtitle)
+			drawPlainText(look.subtitle)
 		}
 	})
 }
@@ -51,25 +76,19 @@ func drawReadingBody(content func()) {
 func drawNotice(text string) {
 	t := design.Tokens()
 	ui.Column().Style(style.Grow(1), style.Padding(14)).Children(func() {
-		// TODO(mygo 1.0): .TextColor(t.Secondary) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
 		ui.Text(text).Style(style.FontSize(11), style.TextColor(t.Secondary))
 	})
 }
 
 // drawPreviewImage draws the preview's image, or a short note while it loads or when it cannot be loaded.
-func (s *Session) drawPreviewImage(image *api.Image) {
-	ref := imageRef(image)
+func drawPreviewImage(ref string, look previewLook) {
 	if ref == "" {
 		return
 	}
-	s.guard.Lock()
-	bm, loaded := s.images[ref]
-	s.guard.Unlock()
-	// TODO(mygo 1.0): this switch runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 	switch {
-	case bm != nil:
-		ui.Image(bm).Style(style.Grow(1))
-	case loaded:
+	case look.image != nil:
+		ui.Image(look.image).Style(style.Grow(1))
+	case look.loaded:
 		drawPlainText("This image could not be loaded.")
 	default:
 		drawPlainText("Loading the image…")

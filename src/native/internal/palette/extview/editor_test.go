@@ -107,7 +107,7 @@ func draftOptions(version string) *api.DraftOptions {
 
 // typeText is what the text area does on a frame where the user changed the text.
 func (r *editorRig) typeText(text string) {
-	r.editor.text = text
+	r.editor.text.Set(text)
 	r.editor.noticeTextChange()
 }
 
@@ -122,8 +122,8 @@ func (r *editorRig) autosaveTick(debounce time.Duration) {
 func TestEditorRecoversADraftOfTheSameVersion(t *testing.T) {
 	drafts := newMemDrafts(protocol.DraftRecord{Key: draftKey, Version: "v1", Content: "typed before the crash"})
 	r := openEditor(t, drafts, draftOptions("v1"), "saved text")
-	if r.editor.text != "typed before the crash" {
-		t.Fatalf("text = %q; want the recovered draft", r.editor.text)
+	if r.editor.text.Peek() != "typed before the crash" {
+		t.Fatalf("text = %q; want the recovered draft", r.editor.text.Peek())
 	}
 	if r.editor.status != "Recovered unsaved text" || r.editor.draft.dirty {
 		t.Fatalf("status = %q, dirty = %v; want a recovered, clean draft", r.editor.status, r.editor.draft.dirty)
@@ -208,8 +208,8 @@ func TestConflictWithoutAHandlerKeepsTheStoredDraftUntouched(t *testing.T) {
 	drafts := newMemDrafts(protocol.DraftRecord{Key: draftKey, Version: "v0", Content: "old draft"})
 	r := openEditor(t, drafts, draftOptions("v1"), "current")
 
-	if r.editor.text != "current" || !r.editor.draft.blocked {
-		t.Fatalf("text = %q, blocked = %v; want the current text and autosave blocked", r.editor.text, r.editor.draft.blocked)
+	if r.editor.text.Peek() != "current" || !r.editor.draft.blocked {
+		t.Fatalf("text = %q, blocked = %v; want the current text and autosave blocked", r.editor.text.Peek(), r.editor.draft.blocked)
 	}
 	r.typeText("typing does not overwrite")
 	if r.clock.PendingTimers() != 0 || len(drafts.saves) != 0 {
@@ -255,8 +255,8 @@ func TestConflictRestoreOldShowsTheStoredTextAndWritesItAtTheCurrentVersion(t *t
 		return api.Result{Draft: &api.DraftResolution{Key: draftKey, Resolution: "restore-old"}}, nil
 	})
 
-	if r.editor.text != "old draft" {
-		t.Fatalf("text = %q; want the stored draft after restore-old", r.editor.text)
+	if r.editor.text.Peek() != "old draft" {
+		t.Fatalf("text = %q; want the stored draft after restore-old", r.editor.text.Peek())
 	}
 	r.autosaveTick(defaultDraftDebounce)
 	if len(drafts.saves) != 1 || drafts.saves[0].Content != "old draft" || drafts.saves[0].Version != "v1" {
@@ -269,8 +269,8 @@ func TestConflictMigrateUsesTheHandlersContent(t *testing.T) {
 	r := openEditorReplying(t, drafts, conflictOptions("v1"), "current", func(api.Invocation) (api.Result, *api.Failure) {
 		return api.Result{Draft: &api.DraftResolution{Key: draftKey, Resolution: "migrate", Content: "merged"}}, nil
 	})
-	if r.editor.text != "merged" {
-		t.Fatalf("text = %q; want the migrated content", r.editor.text)
+	if r.editor.text.Peek() != "merged" {
+		t.Fatalf("text = %q; want the migrated content", r.editor.text.Peek())
 	}
 }
 

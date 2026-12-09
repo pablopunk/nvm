@@ -123,12 +123,19 @@ func (p *Palette) searchRow(v *View) {
 		})
 		return
 	}
-	data.Placeholder = v.Placeholder
-	if data.Placeholder == "" {
-		data.Placeholder = rootPlaceholders[p.phIndex%len(rootPlaceholders)]
-	}
+	data.PlaceholderNow = func() string { p.revision(); return p.placeholderOf(v) }
+	data.IsConcealed = func() bool { p.revision(); return v.Concealed }
 	design.SearchRow(data)
 	p.searchView = v
+}
+
+// placeholderOf is the hint of v's search field as v names it now, such as the field a form is editing, or one of the
+// root's hints.
+func (p *Palette) placeholderOf(v *View) string {
+	if v.Placeholder != "" {
+		return v.Placeholder
+	}
+	return rootPlaceholders[p.phIndex%len(rootPlaceholders)]
 }
 
 // showsAIHint reports whether the root shows the "Tab to ask AI" chip: its field holds text.

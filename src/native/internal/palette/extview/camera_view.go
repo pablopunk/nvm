@@ -278,26 +278,35 @@ func (s *Session) operateCamera(h search.Host, action api.Action) {
 
 // drawCamera draws the camera's page with its status over it, the error when the stream failed, and the switch
 // button when the system has more than one camera.
-func drawCamera(cam *cameraView) {
+func drawCamera(h search.Host, cam *cameraView) {
 	if cam == nil || cam.page == nil {
 		drawNotice(webViewUnavailableMessage)
 		return
 	}
-	drawPage(cam.page, func() { drawCameraOverlay(cam) })
+	drawPage(h, cam.page, func() {
+		drawnOn(h, cam.overlayLook, func(look cameraOverlayLook) { drawCameraOverlay(cam, look) })
+	})
 }
 
-func drawCameraOverlay(cam *cameraView) {
+// cameraOverlayLook is what the overlay over the camera shows: the capture's state, and whether it offers a switch.
+type cameraOverlayLook struct {
+	state    cameraState
+	switcher bool
+}
+
+func (c *cameraView) overlayLook() cameraOverlayLook {
+	return cameraOverlayLook{state: c.engine.state, switcher: c.showsSwitcher()}
+}
+
+func drawCameraOverlay(cam *cameraView, look cameraOverlayLook) {
 	t := design.Tokens()
-	state := cam.engine.state
-	// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
+	state := look.state
 	if state.Status == cameraError {
 		drawCameraIssue(state.Message)
 	} else {
-		// TODO(mygo 1.0): .TextColor(t.Secondary) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
 		ui.Text(cameraStatusText(state)).Style(style.Position(style.Absolute), style.Bottom(10), style.Left(12), style.FontSize(11), style.TextColor(t.Secondary))
 	}
-	// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
-	if cam.showsSwitcher() {
+	if look.switcher {
 		switchButton := ui.Button(cameraSwitchTitle(state.Label)).Style(style.Position(style.Absolute), style.Bottom(8), style.Right(12))
 		switchButton.OnClick(func() {
 			cam.switchDevice("next")
@@ -310,13 +319,9 @@ func drawCameraOverlay(cam *cameraView) {
 func drawCameraIssue(message string) {
 	t := design.Tokens()
 	ui.Column().Style(style.Position(style.Absolute), style.Top(0), style.Bottom(0), style.Left(0), style.Right(0), style.Align(style.Center), style.Justify(style.Center)).Children(func() {
-		// TODO(mygo 1.0): .Background(t.Raised) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.Background(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
 		ui.Column().Style(style.Padding(16), style.Gap(6), style.Radius(12), style.Background(t.Raised)).Children(func() {
-			// TODO(mygo 1.0): .TextColor(t.Strong) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
 			ui.Text("Camera Issue").Style(style.FontSize(13), style.TextColor(t.Strong))
-			// TODO(mygo 1.0): .TextColor(t.Secondary) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
 			ui.Text(message).Style(style.FontSize(11), style.TextColor(t.Secondary))
-			// TODO(mygo 1.0): .TextColor(t.Secondary) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
 			ui.Text(cameraStatusText(cameraState{Status: cameraError})).Style(style.FontSize(11), style.TextColor(t.Secondary))
 		})
 	})

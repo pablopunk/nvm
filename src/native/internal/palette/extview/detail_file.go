@@ -27,9 +27,7 @@ func (s *Session) drawFileDetail(file api.FileRef) {
 		s.drawFilePreview(file, t)
 	})
 	ui.Divider()
-	// TODO(mygo 1.0): this loop runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 	for _, line := range fileMetadataLines(file) {
-		// TODO(mygo 1.0): .TextColor(t.Tertiary) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
 		ui.Text(line).Style(style.FontSize(11), style.TextColor(t.Tertiary))
 	}
 }
@@ -38,15 +36,12 @@ func (s *Session) drawFilePreview(file api.FileRef, t *design.TokenSet) {
 	switch file.Kind {
 	case "image":
 		s.requestImage(file.Path)
-		// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 		if bm := s.images[file.Path]; bm != nil {
 			ui.Image(bm).Fit(ui.Contain).Style(style.Width(style.Fill), style.Height(style.Fill))
 			return
 		}
-		// TODO(mygo 1.0): .TextColor(t.Tertiary) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
 		ui.Text("Loading preview…").Style(style.FontSize(12), style.TextColor(t.Tertiary))
 	case "video":
-		// TODO(mygo 1.0): .TextColor(t.Secondary) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
 		ui.Text("No picture preview for this video.").Style(style.FontSize(12), style.TextColor(t.Secondary))
 	default:
 		s.drawLeadingText(s.leadingText(file), t)
@@ -56,12 +51,10 @@ func (s *Session) drawFilePreview(file api.FileRef, t *design.TokenSet) {
 func (s *Session) drawLeadingText(preview filePreviewText, t *design.TokenSet) {
 	if preview.text != "" {
 		ui.ScrollView().Style(style.Grow(1)).Children(func() {
-			// TODO(mygo 1.0): .TextColor(t.Primary) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
 			ui.Text(preview.text).Style(style.FontSize(13), style.TextColor(t.Primary)).Selectable()
 		})
 	}
 	if preview.note != "" {
-		// TODO(mygo 1.0): .TextColor(t.Secondary) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
 		ui.Text(preview.note).Style(style.FontSize(12), style.TextColor(t.Secondary))
 	}
 }

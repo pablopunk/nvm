@@ -34,7 +34,9 @@ func normalizeStep(status api.ProgressStatus) api.ProgressStatus {
 func (s *Session) progressPage() *palette.View {
 	return &palette.View{
 		Title: s.view.Title, HideInput: true,
-		Body: func(_ search.Host) { drawProgress(s.view.Progress) },
+		Body: func(h search.Host) {
+			s.showsOn(h, func() { drawnOn(h, func() *api.ProgressSpec { return s.view.Progress }, drawProgress) })
+		},
 	}
 }
 
@@ -44,20 +46,14 @@ func drawProgress(spec *api.ProgressSpec) {
 	}
 	t := design.Tokens()
 	ui.Column().Style(style.Gap(6), style.Padding(14)).Children(func() {
-		// TODO(mygo 1.0): .TextColor(t.Strong) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
 		ui.Text(progressSummary(spec)).Style(style.FontSize(13), style.TextColor(t.Strong))
-		// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 		if line := progressAmount(spec); line != "" {
-			// TODO(mygo 1.0): .TextColor(t.Tertiary) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
 			ui.Text(line).Style(style.FontSize(11), style.TextColor(t.Tertiary))
 		}
-		// TODO(mygo 1.0): this loop runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 		for _, step := range spec.Steps {
 			state := normalizeStep(step.Status)
 			ui.Row().Style(style.Gap(8)).Children(func() {
-				// TODO(mygo 1.0): .TextColor(stepColor(t, state)) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
 				ui.Text(stepMarker(state)).Style(style.FontSize(11), style.TextColor(stepColor(t, state)))
-				// TODO(mygo 1.0): .TextColor(t.Primary) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
 				ui.Text(step.Title).Style(style.FontSize(11), style.TextColor(t.Primary))
 			})
 		}

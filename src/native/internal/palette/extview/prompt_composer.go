@@ -12,19 +12,25 @@ import (
 	"github.com/pablopunk/nvm/native/internal/search"
 )
 
-// TODO(mygo 1.0): ui.Handle is gone: an ui.Element lasts as long as the element; keep it with .Ref(&el)
+// promptComposer is the page of a prompt: a short message, one input of the prompt's field, and the line under it that
+// names the problem with the draft or how to start a new line. The draft and the problem are signals the input and
+// the line follow; pending is read by the footer, which the palette redraws.
 type promptComposer struct {
-	session              *Session
-	host                 search.Host
-	field                api.Field
-	submit               *api.Action
-	label, message       string
-	draft, error         string
-	errorDraft           string
-	drawnDraft, drawnErr string
-	input                ui.Handle
-	pending, composing   bool
+	session        *Session
+	host           search.Host
+	field          api.Field
+	submit         *api.Action
+	label, message string
+	draft          *ui.Signal[string]
+	problem        *ui.Signal[promptProblem]
+	input          ui.Element
+	composing      func() bool
+	pending        bool
 }
+
+// promptProblem is what the prompt refused: the sentence it shows, and the draft it refused, so editing the draft
+// clears it.
+type promptProblem struct{ message, draft string }
 
 func (s *Session) promptComposerPage() *palette.View {
 	if s.palettePage != nil {
@@ -36,7 +42,8 @@ func (s *Session) promptComposerPage() *palette.View {
 	p := &promptComposer{
 		session: s, field: field, submit: spec.Submit,
 		label: orDefault(spec.SubmitTitle, "Save"), message: field.Description,
-		draft: draft, errorDraft: draft, error: field.Error,
+		draft: ui.NewSignal(draft), problem: ui.NewSignal(promptProblem{message: field.Error, draft: draft}),
+		composing: func() bool { return false },
 	}
 	if len(spec.Fields) == 2 {
 		p.message = orDefault(spec.Fields[0].Description, spec.Fields[0].Label)
@@ -48,74 +55,85 @@ func (s *Session) promptComposerPage() *palette.View {
 }
 
 func (p *promptComposer) draw(h search.Host) {
-	c := ui.Current()
 	p.host = h
 	k := design.Tokens()
-	// TODO(mygo 1.0): .Padding is an attribute now: put s.Padding(…) in the element's Style, given a signal or a function of the state
-	ui.Column().Padding(design.ControlPad, design.ControlPad, design.InnerInset).Style(style.Gap(design.Inset)).Children(func() {
-		// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
+	ui.Column().Style(style.Padding(design.ControlPad, design.ControlPad, design.InnerInset), style.Gap(design.Inset)).Children(func() {
 		if p.message != "" {
-			// TODO(mygo 1.0): .TextColor(k.Secondary) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
 			ui.Text(p.message).Style(style.FontSize(13), style.TextColor(k.Secondary), style.MaxLines(3))
 		}
 		card := ui.Column().Style(style.MinHeight(design.ControlHeight), style.Radius(design.ControlRadius))
 		design.Lens(card, k).Children(func() {
-			// TODO(mygo 1.0): .PlaceholderColor(k.Tertiary) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.PlaceholderColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
-			// TODO(mygo 1.0): .TextColor(k.Strong) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
-			// TODO(mygo 1.0): Bind is gone: keep the element with .Ref(&el)
-			input := p.textInput().Bind(&p.input).
-				Placeholder(fieldPlaceholder(p.field)).Style(style.PlaceholderColor(k.Tertiary), style.FontSize(13), style.TextColor(k.Strong), style.Padding(design.Inset, design.ControlPad)).OnTextKey(p.key).Label(fieldName(p.field))
-			p.composing = input.Composing()
-			if p.draft != p.errorDraft {
-				p.error = ""
-			}
-			p.drawHint(k)
+			p.textInput().Style(style.PlaceholderColor(k.Tertiary), style.FontSize(13), style.TextColor(k.Strong), style.Padding(design.Inset, design.ControlPad)).
+				Label(fieldName(p.field)).Ref(&p.input)
+			ui.Show(func() bool { return p.hintNow() != "" }, func() {
+				ui.Text(p.hintNow).Style(style.FontSize(11), style.TextColor(func() style.Color { return p.hintColor(k) }), style.MaxLines(2),
+					style.Margin(0, design.ControlPad, design.Inset))
+			})
 		})
 	})
-	if p.drawnDraft != p.draft || p.drawnErr != p.error {
-		p.drawnDraft, p.drawnErr = p.draft, p.error
-		// TODO(mygo 1.0): c.AnimationFrame is gone: an animated value (ui.NewAnimated, ui.Spring) or ui.OnFrame asks for frames while it moves; in a Draw, p.RepaintNext()
-		c.AnimationFrame()
-	}
+	p.announceProblems()
 }
 
+// textInput is the input of the prompt's field: a text area for long text, a masked field for a secret, a line
+// otherwise. A change of the draft clears the problem of the draft before it, and the footer follows the draft.
 func (p *promptComposer) textInput() ui.Element {
-	// TODO(mygo 1.0): this switch runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 	switch p.field.Type {
 	case api.FieldTextarea:
-		// TODO(mygo 1.0): ui.TextAreaBase takes a signal in 1.0, not a pointer: keep p.draft in a *ui.Signal and pass it
-		return ui.TextAreaBase(&p.draft).Lines(max(1, min(p.field.Rows, 6)), 6).Scrollbars(false)
-	case api.FieldPassword:
-		// TODO(mygo 1.0): ui.TextInputBase takes a signal in 1.0, not a pointer: keep p.draft in a *ui.Signal and pass it
-		return ui.TextInputBase(&p.draft).Password(true)
-	default:
-		// TODO(mygo 1.0): ui.TextInputBase takes a signal in 1.0, not a pointer: keep p.draft in a *ui.Signal and pass it
-		return ui.TextInputBase(&p.draft)
+		area := ui.TextAreaBase(p.draft).Lines(max(1, min(p.field.Rows, 6)), 6).Placeholder(fieldPlaceholder(p.field)).
+			OnTextKey(p.key).OnChange(p.draftChanged)
+		p.composing = area.Composing
+		return area.Scrollbars(false)
 	}
+	in := ui.TextInputBase(p.draft).Password(p.field.Type == api.FieldPassword).Placeholder(fieldPlaceholder(p.field)).
+		OnTextKey(p.key).OnChange(p.draftChanged)
+	p.composing = in.Composing
+	return in.Element
 }
 
-func (p *promptComposer) drawHint(k *design.TokenSet) {
-	c := ui.Current()
-	var hint string
-	color := k.Secondary
-	if p.error != "" {
-		hint, color = p.error, k.Danger
-		if p.drawnErr != p.error {
-			c.Announce(p.error)
-		}
-	} else if p.field.Type == api.FieldTextarea {
-		hint = "⇧↵ for a new line"
-	} else {
-		return
+// draftChanged follows an edit of the draft: the problem of an earlier draft goes, and the footer's Save follows.
+func (p *promptComposer) draftChanged() {
+	if problem := p.problem.Peek(); problem.message != "" && problem.draft != p.draft.Peek() {
+		p.problem.Set(promptProblem{})
 	}
-	// TODO(mygo 1.0): .TextColor(color) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
-	// TODO(mygo 1.0): .Margin is an attribute now: put s.Margin(…) in the element's Style, given a signal or a function of the state
-	ui.Text(hint).Style(style.FontSize(11), style.TextColor(color), style.MaxLines(2)).
-		Margin(0, design.ControlPad, design.Inset)
+	redrawHost(p.host)
+}
+
+// hintNow is the line under the input: the problem of the draft, else how to start a new line in a text area.
+func (p *promptComposer) hintNow() string {
+	if problem := p.problem.Get(); problem.message != "" {
+		return problem.message
+	}
+	if p.field.Type == api.FieldTextarea {
+		return "⇧↵ for a new line"
+	}
+	return ""
+}
+
+func (p *promptComposer) hintColor(k *design.TokenSet) style.Color {
+	if p.problem.Get().message != "" {
+		return k.Danger
+	}
+	return k.Secondary
+}
+
+// announceProblems reads each new problem out to assistive technology.
+func (p *promptComposer) announceProblems() {
+	c := ui.Current()
+	ui.Watch(func() string { return p.problem.Get().message }, func(message, was string) {
+		if message != "" && message != was {
+			c.Announce(message)
+		}
+	})
+}
+
+// refuse shows why the prompt refused draft, and redraws the footer.
+func (p *promptComposer) refuse(message, draft string) {
+	p.problem.Set(promptProblem{message: message, draft: draft})
+	redrawHost(p.host)
 }
 
 func (p *promptComposer) primary() *design.KeyHint {
-	disabled := p.pending || p.composing || (p.field.Required && strings.TrimSpace(p.draft) == "")
+	disabled := p.pending || p.composing() || (p.field.Required && strings.TrimSpace(p.draft.Peek()) == "")
 	return &design.KeyHint{Title: p.label, Key: palette.KeyLabel("↵"), Disabled: disabled}
 }
 
@@ -123,47 +141,50 @@ func (p *promptComposer) key(key ui.TextKey) bool {
 	if key.Key != ui.KeyEnter || key.Mods != 0 {
 		return false
 	}
-	p.draft = key.Text()
+	p.draft.Set(key.Text())
 	p.continuePrompt()
 	return true
 }
 
 func (p *promptComposer) continuePrompt() {
 	h := p.host
-	if p.pending || p.composing || h == nil {
+	if p.pending || p.composing() || h == nil {
 		return
 	}
 	if menu, ok := h.(search.ActionMenuHost); ok && menu.ActionMenuOpen() {
 		return
 	}
-	draft := p.draft
+	draft := p.draft.Peek()
 	text := draft
 	if p.field.Type != api.FieldTextarea && p.field.Type != api.FieldPassword {
 		text = strings.TrimSpace(text)
 	}
 	value := api.TextValue(text)
 	if err := api.ValidateFieldValue(p.field, value); err != nil {
-		p.error, p.errorDraft = fieldErrorCopy(p.field, err), draft
+		p.refuse(fieldErrorCopy(p.field, err), draft)
 		return
 	}
 	s := p.session
 	if s.deps.Invoke == nil || p.submit == nil || p.submit.Ref == nil {
-		p.error, p.errorDraft = unavailableMessage, draft
+		p.refuse(unavailableMessage, draft)
 		return
 	}
-	p.error, p.pending = "", true
+	p.problem.Set(promptProblem{})
+	p.pending = true
+	redrawHost(h)
 	complete := beginOutcomeAction(h, func() bool { return !s.dismissed })
 	in := api.Invocation{Ref: *p.submit.Ref, Form: api.FormValues{p.field.ID: value}}
 	s.deps.Invoke(s.extID, in, func(result api.Result, failure *api.Failure) {
 		p.pending = false
+		redrawHost(h)
 		if result.DataChanged {
 			s.revalidateMutation()
 		}
-		if !complete(failure == nil) || p.draft != draft {
+		if !complete(failure == nil) || p.draft.Peek() != draft {
 			return
 		}
 		if failure != nil {
-			p.error, p.errorDraft = failure.Message, draft
+			p.refuse(failure.Message, draft)
 			return
 		}
 		s.finish(h, s.extID, p.label, result, nil)

@@ -15,17 +15,21 @@ type SearchData struct {
 	// OnBack, when set, makes the icon a button that goes back a level.
 	OnBack func()
 	// Placeholder and Query are the input's hint and text. Buffer, when set, is the text in place of Query: the caller
-	// can replace it at once, and the input edits the new text with the next key.
-	Placeholder string
-	Query       *ui.Signal[string]
-	Buffer      *ui.TextBuffer
+	// can replace it at once, and the input edits the new text with the next key. PlaceholderNow, when set, is the hint
+	// as it changes, such as the name of the form field being typed, and replaces Placeholder.
+	Placeholder    string
+	PlaceholderNow func() string
+	Query          *ui.Signal[string]
+	Buffer         *ui.TextBuffer
 	// Input, when set, receives the input, for the caller to focus it, read its selection (TextSelection) and its
 	// focus (Focused), or set its text and caret (ReplaceText, SetTextSelection).
 	Input **ui.TextInputElement
 	// ShowAIHint reports whether the "Tab to ask AI" chip shows beside the input. Nil never shows it.
 	ShowAIHint func() bool
-	// Concealed masks the text while a secret is typed; the query still holds the real text.
-	Concealed bool
+	// Concealed masks the text while a secret is typed; the query still holds the real text. IsConcealed, when set,
+	// replaces it, for a field that starts and stops taking a secret while it is shown.
+	Concealed   bool
+	IsConcealed func() bool
 	// OnKey sees the keys the input would take before it takes them, and reports whether it took one. Nil leaves
 	// every key to the input.
 	OnKey func(k ui.TextKey) bool
@@ -58,7 +62,17 @@ func SearchRow(d SearchData) {
 
 // searchInput is the field's input over the caller's buffer, or over its string, with the handlers of d.
 func searchInput(d SearchData) *ui.TextInputElement {
-	in := searchInputBase(d).Placeholder(d.Placeholder).Password(d.Concealed)
+	in := searchInputBase(d)
+	if d.PlaceholderNow != nil {
+		in = in.Placeholder(d.PlaceholderNow)
+	} else {
+		in = in.Placeholder(d.Placeholder)
+	}
+	if d.IsConcealed != nil {
+		in = in.Password(d.IsConcealed)
+	} else {
+		in = in.Password(d.Concealed)
+	}
 	if d.OnKey != nil {
 		in = in.OnTextKey(d.OnKey)
 	}

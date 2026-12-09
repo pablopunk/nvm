@@ -315,7 +315,7 @@ func TestMultilineFieldOpensAnEditorThatReturnsItsText(t *testing.T) {
 	if len(r.host.pushed) != 1 || r.host.pushed[0].Title != "Bio" {
 		t.Fatalf("pushed = %d views; want one editor titled Bio", len(r.host.pushed))
 	}
-	if editor := r.session.form.editor; editor == nil || editor.text != "line one" {
+	if editor := r.session.form.editor; editor == nil || editor.text.Peek() != "line one" {
 		t.Fatalf("editor = %+v; want the field's text", editor)
 	}
 }

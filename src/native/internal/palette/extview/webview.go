@@ -3,6 +3,7 @@ package extview
 import (
 	"github.com/pablopunk/nvm/native/internal/ext/api"
 	"github.com/pablopunk/nvm/native/internal/platform"
+	"github.com/pablopunk/nvm/native/internal/search"
 )
 
 // openWebview opens the page of a webview view and loads its document, themed for the palette. The page is untrusted:
@@ -40,10 +41,10 @@ func (s *Session) requestDeclaredAccess(declared []api.WebviewPermission) {
 }
 
 // drawWebview places the webview's page, or the notice of a system that has no web view.
-func (s *Session) drawWebview() {
+func (s *Session) drawWebview(h search.Host) {
 	if s.page == nil {
 		drawNotice(webViewUnavailableMessage)
 		return
 	}
-	drawPage(s.page, nil)
+	drawPage(h, s.page, nil)
 }

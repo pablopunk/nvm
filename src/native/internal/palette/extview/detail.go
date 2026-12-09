@@ -42,16 +42,13 @@ func (s *Session) drawDetail(detail api.Detail, image *ui.Bitmap, pinned bool) {
 func (s *Session) drawDetailBody(detail api.Detail, image *ui.Bitmap, withMetadata bool) {
 	t := design.Tokens()
 	ui.Column().Style(style.Gap(8)).Selectable().Children(func() {
-		// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 		if image != nil {
 			ui.Image(image).Style(style.Height(120))
 		}
 		if detail.Title != "" {
-			// TODO(mygo 1.0): .TextColor(t.Strong) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
 			ui.Text(detail.Title).Style(style.FontSize(13), style.TextColor(t.Strong))
 		}
 		if detail.Subtitle != "" {
-			// TODO(mygo 1.0): .TextColor(t.Tertiary) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
 			ui.Text(detail.Subtitle).Style(style.FontSize(11), style.TextColor(t.Tertiary))
 		}
 		drawDetailText(detail, s.markdown)
@@ -60,7 +57,6 @@ func (s *Session) drawDetailBody(detail api.Detail, image *ui.Bitmap, withMetada
 			s.drawLinkCard(*detail.Link)
 		}
 		if detail.Video != "" {
-			// TODO(mygo 1.0): .TextColor(t.Tertiary) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
 			ui.Text("Video is not drawn in this build.").Style(style.FontSize(11), style.TextColor(t.Tertiary))
 		}
 		if withMetadata {
@@ -94,9 +90,7 @@ func drawFacts(facts []api.Fact) {
 	ui.Column().Style(style.Gap(10)).Children(func() {
 		for _, fact := range facts {
 			ui.Column().Style(style.Gap(2)).Children(func() {
-				// TODO(mygo 1.0): .TextColor(t.Muted) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
 				ui.Text(fact.Label).Style(style.FontSize(11), style.TextColor(t.Muted))
-				// TODO(mygo 1.0): .TextColor(t.Strong) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
 				ui.Text(fact.Value).Style(style.FontSize(13), style.TextColor(t.Strong))
 			})
 		}
@@ -110,7 +104,6 @@ func drawDetailText(detail api.Detail, md *markdown.Options) {
 	case detail.Markdown != "":
 		markdown.View(detail.Markdown, md)
 	case detail.Text != "":
-		// TODO(mygo 1.0): .TextColor(t.Primary) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
 		ui.Text(detail.Text).Style(style.FontSize(13), style.TextColor(t.Primary))
 	}
 }
@@ -130,13 +123,11 @@ func drawMetadata(row api.Metadata) {
 		return
 	}
 	if row.Label != "" {
-		// TODO(mygo 1.0): .TextColor(t.Tertiary) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
 		ui.Text(row.Label).Style(style.FontSize(11), style.TextColor(t.Tertiary))
 	}
 	value := row.Value
 	if row.Kind == api.MetadataLink && row.URL != "" && value == "" {
 		value = row.URL
 	}
-	// TODO(mygo 1.0): .TextColor(t.Secondary) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
 	ui.Text(value).Style(style.FontSize(12), style.TextColor(t.Secondary))
 }
