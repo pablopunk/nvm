@@ -3,6 +3,7 @@ package aichat
 import (
 	"strings"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 
 	"github.com/pablopunk/nvm/native/internal/ai/chat"
@@ -14,33 +15,38 @@ const composerLabel = "Message"
 
 // composer is the lens under the transcript: what the next message attaches, then one row with the attach control
 // before the input.
-func (x *ExtensionChat) composer(c *ui.Context, k *design.TokenSet) {
+func (x *ExtensionChat) composer(k *design.TokenSet) {
 	placeholder := x.spec.Placeholder
 	if placeholder == "" {
 		placeholder = "Message AI"
 	}
-	card := ui.Column(c).Key("chat-composer").MinHeight(design.ControlHeight).Radius(design.ControlRadius)
+	card := ui.Column().Key("chat-composer").Style(s.MinHeight(design.ControlHeight), s.Radius(design.ControlRadius))
 	design.Lens(card, k).Children(func() {
 		if !x.attached.Empty() {
-			attachmentsRow(c, x.attached, x.removeAttachment)
+			attachmentsRow(x.attached, x.removeAttachment)
 		}
 		// The input comes first so it is the composer's first focusable, the one the page's keyboard lands on; the row
 		// is reversed to show the attach control before it.
-		ui.Row(c).Reverse().AlignItems(ui.End).Children(func() {
+		ui.Row().Style(s.Reverse(true), s.Align(s.End)).Children(func() {
 			left := float32(design.ControlPad)
 			if x.attaches() {
 				left = 4
 			}
-			input := ui.TextAreaBase(c, &x.draft).Bind(&x.input).Lines(1, 6).Placeholder(placeholder).
-				PlaceholderColor(k.Tertiary).FontSize(13).TextColor(k.Strong).Padding(8, design.ControlPad, 8, left).
-				OnTextKey(x.composerKey).Label(composerLabel).Grow(1)
+			// TODO(mygo 1.0): ui.TextAreaBase takes a signal in 1.0, not a pointer: keep x.draft in a *ui.Signal and pass it
+			// TODO(mygo 1.0): .PlaceholderColor(k.Tertiary) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.PlaceholderColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+			// TODO(mygo 1.0): .TextColor(k.Strong) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+			// TODO(mygo 1.0): Bind is gone: keep the element with .Ref(&el)
+			input := ui.TextAreaBase(&x.draft).Lines(1, 6).Placeholder(placeholder).
+				OnTextKey(x.composerKey).Bind(&x.input).
+				Style(s.PlaceholderColor(k.Tertiary), s.FontSize(13), s.TextColor(k.Strong), s.Padding(8, design.ControlPad, 8, left), s.Grow(1)).Label(composerLabel)
 			if x.pastesImages() {
 				input.OnPaste(x.pasteImages)
 			}
 			x.composing = input.Composing()
+			// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 			if x.attaches() {
-				ui.Row(c).Height(design.ControlHeight).Padding(0, 0, 0, 6).AlignItems(ui.Center).Children(func() {
-					attachButton(c, x.pickAttachments)
+				ui.Row().Style(s.Height(design.ControlHeight), s.Padding(0, 0, 0, 6), s.Align(s.Center)).Children(func() {
+					attachButton(x.pickAttachments)
 				})
 			}
 		})

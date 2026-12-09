@@ -1,6 +1,7 @@
 package palette
 
 import (
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 
 	"github.com/pablopunk/nvm/native/internal/design"
@@ -17,13 +18,15 @@ const (
 // splitBody draws the page's body, and when the page has a side, the side beside it in an equal half of the pane, with
 // a hairline between them (1.x's builder workspace is a 1fr 1fr grid). The body keeps the same parent when the side
 // arrives or hides, preserving its controls and keyboard focus. A page without a side fills the pane.
-func (p *Palette) splitBody(c *ui.Context, v *View, body func()) {
+func (p *Palette) splitBody(v *View, body func()) {
 	side := v.sideNow()
-	ui.Row(c).Grow(1).FillHeight().MinHeight(0).Children(func() {
-		ui.Column(c).Grow(1).FillHeight().MinHeight(0).Clip().Children(body)
+	ui.Row().Style(s.Grow(1), s.Height(s.Fill), s.MinHeight(0)).Children(func() {
+		ui.Column().Style(s.Grow(1), s.Height(s.Fill), s.MinHeight(0), s.Overflow(s.Clip)).Children(body)
+		// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 		if side != nil {
-			ui.Column(c).Width(1).FillHeight().Background(design.Tokens(c).EdgeSubtle).Children(func() {})
-			side.draw(c, p)
+			// TODO(mygo 1.0): .Background(design.Tokens().EdgeSubtle) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.Background(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+			ui.Column().Style(s.Width(1), s.Height(s.Fill), s.Background(design.Tokens().EdgeSubtle)).Children(func() {})
+			side.draw(p)
 		}
 	})
 }

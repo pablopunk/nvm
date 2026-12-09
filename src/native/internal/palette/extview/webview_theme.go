@@ -4,7 +4,7 @@ import (
 	"fmt"
 	"strings"
 
-	"github.com/egoist/mygo/ui"
+	s "github.com/egoist/mygo/style"
 
 	"github.com/pablopunk/nvm/native/internal/design"
 )
@@ -21,22 +21,22 @@ var webviewRadii = []struct {
 // webviewThemeColors names the palette tokens a page reads, in the order they are written.
 var webviewThemeColors = []struct {
 	name  string
-	color func(t *design.TokenSet) ui.Color
+	color func(t *design.TokenSet) s.Color
 }{
-	{"surface-canvas", func(t *design.TokenSet) ui.Color { return t.Bg }},
-	{"surface-panel", func(t *design.TokenSet) ui.Color { return t.Panel }},
-	{"surface-raised", func(t *design.TokenSet) ui.Color { return t.Raised }},
-	{"surface-interactive", func(t *design.TokenSet) ui.Color { return t.Interactive }},
-	{"surface-selected", func(t *design.TokenSet) ui.Color { return t.Selected }},
-	{"surface-sunken", func(t *design.TokenSet) ui.Color { return t.Sunken }},
-	{"text-strong", func(t *design.TokenSet) ui.Color { return t.Strong }},
-	{"text-primary", func(t *design.TokenSet) ui.Color { return t.Primary }},
-	{"text-secondary", func(t *design.TokenSet) ui.Color { return t.Secondary }},
-	{"text-muted", func(t *design.TokenSet) ui.Color { return t.Muted }},
-	{"accent", func(t *design.TokenSet) ui.Color { return t.Accent }},
-	{"accent-fill", func(t *design.TokenSet) ui.Color { return t.AccentFill }},
-	{"accent-contrast", func(t *design.TokenSet) ui.Color { return t.AccentContrast }},
-	{"accent-soft", func(t *design.TokenSet) ui.Color { return t.AccentSoft }},
+	{"surface-canvas", func(t *design.TokenSet) s.Color { return t.Bg }},
+	{"surface-panel", func(t *design.TokenSet) s.Color { return t.Panel }},
+	{"surface-raised", func(t *design.TokenSet) s.Color { return t.Raised }},
+	{"surface-interactive", func(t *design.TokenSet) s.Color { return t.Interactive }},
+	{"surface-selected", func(t *design.TokenSet) s.Color { return t.Selected }},
+	{"surface-sunken", func(t *design.TokenSet) s.Color { return t.Sunken }},
+	{"text-strong", func(t *design.TokenSet) s.Color { return t.Strong }},
+	{"text-primary", func(t *design.TokenSet) s.Color { return t.Primary }},
+	{"text-secondary", func(t *design.TokenSet) s.Color { return t.Secondary }},
+	{"text-muted", func(t *design.TokenSet) s.Color { return t.Muted }},
+	{"accent", func(t *design.TokenSet) s.Color { return t.Accent }},
+	{"accent-fill", func(t *design.TokenSet) s.Color { return t.AccentFill }},
+	{"accent-contrast", func(t *design.TokenSet) s.Color { return t.AccentContrast }},
+	{"accent-soft", func(t *design.TokenSet) s.Color { return t.AccentSoft }},
 }
 
 // webviewThemeDeclarations returns the --nvm-* declarations of the palette theme for the light or dark tokens.
@@ -58,7 +58,7 @@ func pageBackground() string {
 }
 
 // cssColor writes a palette color as CSS: hex when opaque, rgba otherwise.
-func cssColor(c ui.Color) string {
+func cssColor(c s.Color) string {
 	if c.A == 255 {
 		return fmt.Sprintf("#%02x%02x%02x", c.R, c.G, c.B)
 	}

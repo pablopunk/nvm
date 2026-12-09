@@ -16,7 +16,7 @@ func footerGrid(title string, count int) *View {
 		names[i] = fmt.Sprintf("Cell %02d", i)
 	}
 	v := rowsView(title, nil, names...)
-	v.Grid = &Grid{Columns: 3, CellHeight: 40, Cell: func(c *ui.Context, item search.Item) { ui.Text(c, item.Title) }}
+	v.Grid = &Grid{Columns: 3, CellHeight: 40, Cell: func(item search.Item) { ui.Text(item.Title) }}
 	v.Primary = func() *design.KeyHint { return &design.KeyHint{Title: "Primary", Key: "↵"} }
 	return v
 }

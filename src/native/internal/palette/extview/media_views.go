@@ -1,6 +1,7 @@
 package extview
 
 import (
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 
 	"github.com/pablopunk/nvm/native/internal/design"
@@ -25,7 +26,7 @@ func (s *Session) openMedia() {
 		s.openCamera()
 		s.media = &palette.View{
 			Title: s.view.Title, HideInput: true, OnLeave: s.closeMedia, OnActive: s.camera.setActive,
-			Body: func(c *ui.Context, _ search.Host) { drawCamera(c, s.camera) },
+			Body: func(_ search.Host) { drawCamera(s.camera) },
 		}
 		s.attachViewMenu(s.media)
 		return
@@ -33,7 +34,7 @@ func (s *Session) openMedia() {
 	s.openWebview()
 	s.media = &palette.View{
 		Title: s.view.Title, HideInput: true, OnLeave: s.closeMedia,
-		Body: func(c *ui.Context, _ search.Host) { s.drawWebview(c) },
+		Body: func(_ search.Host) { s.drawWebview() },
 	}
 	s.attachViewMenu(s.media)
 }
@@ -67,14 +68,15 @@ func (s *Session) isDark() bool {
 
 // drawPage places a page's system view where the body draws it, with overlay painted over it. While the system has
 // no view for the page, the body shows a plate of the sunken surface in its place, so the layout does not move.
-func drawPage(c *ui.Context, page platform.WebPage, overlay func()) {
+func drawPage(page platform.WebPage, overlay func()) {
 	if overlay == nil {
 		overlay = func() {}
 	}
 	native, _ := page.Native().(ui.NativeWebView)
 	if native == nil {
-		ui.Column(c).Grow(1).Background(design.Tokens(c).Sunken).Children(overlay)
+		// TODO(mygo 1.0): .Background(design.Tokens().Sunken) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.Background(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+		ui.Column().Style(style.Grow(1), style.Background(design.Tokens().Sunken)).Children(overlay)
 		return
 	}
-	ui.WebView(c, native).Grow(1).Children(overlay)
+	ui.WebView(native).Style(style.Grow(1)).Children(overlay)
 }

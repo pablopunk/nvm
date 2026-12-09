@@ -4,6 +4,7 @@ import (
 	"strings"
 	"unicode/utf8"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 
 	"github.com/pablopunk/nvm/native/internal/ai/chat"
@@ -101,9 +102,12 @@ func (x *ExtensionChat) storeStillWaitsOn(token string) bool {
 // input, so the palette gives it the keyboard on open and back after Command-K closes.
 func (r requestReader) view() *palette.View {
 	text := r.text
+	// TODO(mygo 1.0): ui.Handle is gone: an ui.Element lasts as long as the element; keep it with .Ref(&el)
 	editor := new(ui.Handle)
-	return &palette.View{Title: r.title, HideInput: true, Input: editor, Body: func(c *ui.Context, _ search.Host) {
-		ui.TextArea(c, &text).Bind(editor).Grow(1).Margin(12).Padding(10).FontSize(13).ReadOnly(true).Value(r.text).Label(requestReaderLabel)
+	return &palette.View{Title: r.title, HideInput: true, Input: editor, Body: func(_ search.Host) {
+		// TODO(mygo 1.0): ui.TextArea takes a signal in 1.0, not a pointer: keep text in a *ui.Signal and pass it
+		// TODO(mygo 1.0): Bind is gone: keep the element with .Ref(&el)
+		ui.TextArea(&text).Bind(editor).Style(s.Grow(1), s.Margin(12), s.Padding(10), s.FontSize(13)).ReadOnly(true).Value(r.text).Label(requestReaderLabel)
 	}}
 }
 

@@ -3,6 +3,7 @@ package aichat
 import (
 	"strconv"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 
 	"github.com/pablopunk/nvm/native/internal/ai/chat"
@@ -17,38 +18,41 @@ const attachLabel = "Attach files"
 
 // attachButton is the + before the input that opens the chooser for what the next message attaches. A click leaves the
 // keyboard on the input, so what the user types after attaching reaches the message.
-func attachButton(c *ui.Context, pick func()) {
-	k := design.Tokens(c)
-	button := ui.ButtonBase(c).Padding(5).Radius(design.ControlRadius).Label(attachLabel).KeepFocus()
+func attachButton(pick func()) {
+	k := design.Tokens()
+	button := ui.ButtonBase().Style(s.Padding(5), s.Radius(design.ControlRadius)).Label(attachLabel).KeepFocus()
+	// TODO(mygo 1.0): Hovered() is gone: style the hover with s.Hover(…), or follow it with .OnHover(func(in bool) { … })
 	if button.Hovered() {
+		// TODO(mygo 1.0): .Background is an attribute now: put s.Background(…) in the element's Style, given a signal or a function of the state
 		button.Background(k.Interactive)
 	}
 	button.Children(func() {
-		ui.Icon(c, design.Icon("plus")).FontSize(14).TextColor(k.Secondary)
+		// TODO(mygo 1.0): .TextColor(k.Secondary) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+		ui.Icon(design.Icon("plus")).Style(s.FontSize(14), s.TextColor(k.Secondary))
 	})
-	if button.Clicked() {
+	button.OnClick(func() {
 		pick()
-	}
+	})
 }
 
 // attachmentsRow is the row of what the next message carries: picture thumbnails, then file chips, each with a control
 // that removes it by its index in that order.
-func attachmentsRow(c *ui.Context, attached chat.Attachments, removeAt func(index int)) {
+func attachmentsRow(attached chat.Attachments, removeAt func(index int)) {
 	removed := -1
-	ui.Row(c).Gap(8).Wrap().Padding(8, 8, 0, 8).AlignItems(ui.Center).Children(func() {
+	ui.Row().Style(s.Gap(8), s.Wrap(true), s.Padding(8, 8, 0, 8), s.Align(s.Center)).Children(func() {
 		for index, image := range attached.Images {
-			ui.Row(c).Gap(4).AlignItems(ui.Center).Children(func() {
+			ui.Row().Style(s.Gap(4), s.Align(s.Center)).Children(func() {
 				width, height := fittedPicture(image, attachmentSize, attachmentSize)
-				picture(c, image, width, height)
-				if removeButton(c, imageLabel(image, index)) {
+				picture(image, width, height)
+				if removeButton(imageLabel(image, index)) {
 					removed = index
 				}
 			})
 		}
 		for index, file := range attached.Files {
-			ui.Row(c).Gap(4).AlignItems(ui.Center).Children(func() {
-				fileChip(c, file)
-				if removeButton(c, file.Name) {
+			ui.Row().Style(s.Gap(4), s.Align(s.Center)).Children(func() {
+				fileChip(file)
+				if removeButton(file.Name) {
 					removed = len(attached.Images) + index
 				}
 			})
@@ -60,35 +64,42 @@ func attachmentsRow(c *ui.Context, attached chat.Attachments, removeAt func(inde
 }
 
 // removeButton is the control that takes the attachment named name off the message; it reports a click.
-func removeButton(c *ui.Context, name string) bool {
-	k := design.Tokens(c)
-	remove := ui.ButtonBase(c).Padding(3).Radius(10).Label("Remove " + name)
+func removeButton(name string) bool {
+	k := design.Tokens()
+	remove := ui.ButtonBase().Style(s.Padding(3), s.Radius(10)).Label("Remove " + name)
+	// TODO(mygo 1.0): Hovered() is gone: style the hover with s.Hover(…), or follow it with .OnHover(func(in bool) { … })
 	if remove.Hovered() {
+		// TODO(mygo 1.0): .Background is an attribute now: put s.Background(…) in the element's Style, given a signal or a function of the state
 		remove.Background(k.Interactive)
 	}
 	remove.Children(func() {
-		ui.Icon(c, design.Icon("x")).FontSize(11).TextColor(k.Muted)
+		// TODO(mygo 1.0): .TextColor(k.Muted) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+		ui.Icon(design.Icon("x")).Style(s.FontSize(11), s.TextColor(k.Muted))
 	})
+	// TODO(mygo 1.0): Clicked() is gone: run the code in .OnClick(func() { … })
 	return remove.Clicked()
 }
 
 // fileChip names an attached file with its icon.
-func fileChip(c *ui.Context, file chat.File) {
-	k := design.Tokens(c)
-	ui.Row(c).Gap(6).Padding(4, 8).Radius(6).Background(k.Interactive).Border(1, k.EdgeSubtle).AlignItems(ui.Center).
-		MaxWidth(220).Children(func() {
-		ui.Icon(c, design.Icon("file")).FontSize(12).TextColor(k.Muted)
-		ui.Text(c, file.Name).FontSize(12).TextColor(k.Strong).MaxLines(1)
+func fileChip(file chat.File) {
+	k := design.Tokens()
+	// TODO(mygo 1.0): .Background(k.Interactive) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.Background(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+	// TODO(mygo 1.0): .Border(k.EdgeSubtle) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.BorderWidth(func() … {…}), s.BorderColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+	ui.Row().Style(s.Gap(6), s.Padding(4, 8), s.Radius(6), s.Background(k.Interactive), s.BorderWidth(1), s.BorderColor(k.EdgeSubtle), s.Align(s.Center), s.MaxWidth(220)).Children(func() {
+		// TODO(mygo 1.0): .TextColor(k.Muted) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+		ui.Icon(design.Icon("file")).Style(s.FontSize(12), s.TextColor(k.Muted))
+		// TODO(mygo 1.0): .TextColor(k.Strong) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+		ui.Text(file.Name).Style(s.FontSize(12), s.TextColor(k.Strong), s.MaxLines(1))
 	})
 }
 
 // messageFiles draws the files of a user message, right-aligned above its text as its pictures are.
-func messageFiles(c *ui.Context, files []chat.File) {
-	ui.Row(c).Gap(6).Children(func() {
-		ui.Spacer(c)
-		ui.Row(c).Gap(6).Wrap().MaxWidth(440).Children(func() {
+func messageFiles(files []chat.File) {
+	ui.Row().Style(s.Gap(6)).Children(func() {
+		ui.Spacer()
+		ui.Row().Style(s.Gap(6), s.Wrap(true), s.MaxWidth(440)).Children(func() {
 			for _, file := range files {
-				fileChip(c, file)
+				fileChip(file)
 			}
 		})
 	})

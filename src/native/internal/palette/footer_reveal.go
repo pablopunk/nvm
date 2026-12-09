@@ -1,6 +1,7 @@
 package palette
 
 import (
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 
 	"github.com/pablopunk/nvm/native/internal/design"
@@ -16,7 +17,8 @@ type footerRevealState struct {
 	clearance float32
 }
 
-func (p *Palette) prepareFooterReveal(c *ui.Context, list ui.Element, v *View) {
+func (p *Palette) prepareFooterReveal(list ui.Element, v *View) {
+	c := ui.Current()
 	bounds := list.Bounds()
 	now := selection{view: v, query: p.queryText(), chosen: p.chosen}
 	key := ""
@@ -30,13 +32,15 @@ func (p *Palette) prepareFooterReveal(c *ui.Context, list ui.Element, v *View) {
 		r.clearance = p.footerOverlayClearance()
 		if !pointed {
 			p.scrollChoiceIntoView()
+			// TODO(mygo 1.0): c.Invalidate is gone: change a signal, and what reads it updates (from a goroutine, in c.Post)
 			c.Invalidate()
 		}
 	}
 	p.pointerChose = false
 }
 
-func (p *Palette) revealFooterRow(c *ui.Context, row ui.Element) {
+func (p *Palette) revealFooterRow(row ui.Element) {
+	c := ui.Current()
 	r := &p.footerReveal
 	bounds := row.Bounds()
 	if !r.pending || bounds.H <= 0 || r.viewport.H <= 0 {
@@ -48,7 +52,8 @@ func (p *Palette) revealFooterRow(c *ui.Context, row ui.Element) {
 		if grid := p.cur().Grid; grid != nil {
 			index /= max(grid.Columns, 1)
 		}
-		p.list.ScrollTo(index, ui.End)
+		p.list.ScrollTo(index, s.End)
+		// TODO(mygo 1.0): c.Invalidate is gone: change a signal, and what reads it updates (from a goroutine, in c.Post)
 		c.Invalidate()
 	}
 	r.pending = false

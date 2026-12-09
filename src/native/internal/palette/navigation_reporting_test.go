@@ -114,7 +114,7 @@ func TestNavigationReportingRejectsNavigationDuringDrawing(t *testing.T) {
 	var got []analytics.PageView
 	var p *Palette
 	moved := false
-	root := &View{Title: "root", Body: func(_ *ui.Context, host search.Host) {
+	root := &View{Title: "root", Body: func(host search.Host) {
 		if p.Visible() && !moved {
 			moved = true
 			host.Push(&View{Title: "target", Category: analytics.PageViewAIChat})

@@ -1,8 +1,11 @@
 package design
 
-import "github.com/egoist/mygo/ui"
+import (
+	s "github.com/egoist/mygo/style"
+	"github.com/egoist/mygo/ui"
+	// RowData is one list row. Every provider's row has this shape, so row height and rhythm stay the same.
+)
 
-// RowData is one list row. Every provider's row has this shape, so row height and rhythm stay the same.
 type RowData struct {
 	// Section, when set, is the header drawn above this row; callers set it only on the first row of a run.
 	Section   string
@@ -32,17 +35,19 @@ type RowData struct {
 // Row draws one list row: tile, title over subtitle, an accessory at the end. A selected row sits on the warm
 // selection plate with a faint gold edge; a prominent row carries the accent tint, stronger when selected; a
 // plain row under the pointer takes a faint wash, weaker than the selection plate.
-func Row(c *ui.Context, d RowData) {
-	k := Tokens(c)
-	ui.Column(c).Children(func() {
+func Row(d RowData) {
+	k := Tokens()
+	ui.Column().Children(func() {
 		if d.Section != "" {
-			Section(c, d.Section)
+			Section(d.Section)
 		}
 		if d.Contextual {
-			ui.Column(c).Gap(2).Padding(5, 8).Children(func() {
-				ui.Text(c, d.Title).FontSize(13).FontWeight(600).TextColor(k.Strong)
+			ui.Column().Style(s.Gap(2), s.Padding(5, 8)).Children(func() {
+				// TODO(mygo 1.0): .TextColor(k.Strong) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+				ui.Text(d.Title).Style(s.FontSize(13), s.FontWeight(600), s.TextColor(k.Strong))
 				if d.Subtitle != "" {
-					ui.Text(c, d.Subtitle).FontSize(11).TextColor(k.Secondary)
+					// TODO(mygo 1.0): .TextColor(k.Secondary) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+					ui.Text(d.Subtitle).Style(s.FontSize(11), s.TextColor(k.Secondary))
 				}
 			})
 			return
@@ -53,7 +58,8 @@ func Row(c *ui.Context, d RowData) {
 				title = col
 			}
 		}
-		rowEl := rowPlate(ui.Row(c).Gap(10).AlignItems(ui.Center), d.Selected)
+		rowEl := rowPlate(ui.Row().Style(s.Gap(10), s.Align(s.Center)), d.Selected)
+		// TODO(mygo 1.0): Hovered() is gone: style the hover with s.Hover(…), or follow it with .OnHover(func(in bool) { … })
 		hovered := rowEl.Hovered()
 		switch {
 		case d.Disabled:
@@ -61,28 +67,34 @@ func Row(c *ui.Context, d RowData) {
 		case d.Selected:
 			SelectedFill(rowEl, k, d.Prominent)
 		case d.Prominent:
+			// TODO(mygo 1.0): .Background is an attribute now: put s.Background(…) in the element's Style, given a signal or a function of the state
 			rowEl.Background(k.AccentSoft)
 		case hovered && !d.NoHoverWash:
+			// TODO(mygo 1.0): .Background is an attribute now: put s.Background(…) in the element's Style, given a signal or a function of the state
 			rowEl.Background(k.Wash)
 		}
 		tile := d.Tile
 		tile.Title, tile.Tone, tile.Prominent = d.Title, d.Tone, d.Prominent
 		rowEl.Children(func() {
-			Tile(c, tile)
-			ui.Column(c).Grow(1).Children(func() {
-				ui.Text(c, d.Title).FontSize(13).FontWeight(600).TextColor(title).SingleLine()
+			Tile(tile)
+			ui.Column().Style(s.Grow(1)).Children(func() {
+				// TODO(mygo 1.0): .TextColor(title) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+				ui.Text(d.Title).Style(s.FontSize(13), s.FontWeight(600), s.TextColor(title), s.SingleLine(true))
 				if d.Subtitle != "" {
-					ui.Text(c, d.Subtitle).FontSize(11).TextColor(subtitle).SingleLine()
+					// TODO(mygo 1.0): .TextColor(subtitle) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+					ui.Text(d.Subtitle).Style(s.FontSize(11), s.TextColor(subtitle), s.SingleLine(true))
 				}
 			})
 			if d.Accessory != "" {
-				ui.Text(c, d.Accessory).FontSize(12).TextColor(k.Muted).SingleLine()
+				// TODO(mygo 1.0): .TextColor(k.Muted) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+				ui.Text(d.Accessory).Style(s.FontSize(12), s.TextColor(k.Muted), s.SingleLine(true))
 			}
 			if d.Key != "" {
-				Keycap(c, d.Key)
+				Keycap(d.Key)
 			}
 			if d.ShowEnter {
-				ui.Icon(c, Icon("corner-down-left")).FontSize(13).TextColor(k.Muted)
+				// TODO(mygo 1.0): .TextColor(k.Muted) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+				ui.Icon(Icon("corner-down-left")).Style(s.FontSize(13), s.TextColor(k.Muted))
 			}
 		})
 	})
@@ -102,6 +114,8 @@ func rowPlate(e ui.Element, selected bool) ui.Element {
 	if selected {
 		edge = selectionEdgeWidth
 	}
+	// TODO(mygo 1.0): .Padding is an attribute now: put s.Padding(…) in the element's Style, given a signal or a function of the state
+	// TODO(mygo 1.0): .Radius is an attribute now: put s.Radius(…) in the element's Style, given a signal or a function of the state
 	return e.Radius(ImageRadius("", TileSize)+rowInset).
 		Padding(rowInset-edge, rowTrailingInset-edge, rowInset-edge, rowInset-edge)
 }

@@ -7,8 +7,8 @@ import (
 
 func TestSearchBackHasAnAccessibleNameAndReturnsItsEvent(t *testing.T) {
 	clicks := 0
-	tester := ui.NewTester(func(c *ui.Context) {
-		if SearchRow(c, SearchData{Back: true, HideInput: true, Title: "Child"}).Back {
+	tester := ui.NewTester(func() {
+		if SearchRow(SearchData{Back: true, HideInput: true, Title: "Child"}).Back {
 			clicks++
 		}
 	}, 480, 100)
@@ -25,7 +25,7 @@ func TestSearchBackHasAnAccessibleNameAndReturnsItsEvent(t *testing.T) {
 }
 
 func TestRootBrandIconIsNotNamedBack(t *testing.T) {
-	tester := ui.NewTester(func(c *ui.Context) { SearchRow(c, SearchData{HideInput: true, Title: "Root"}) }, 480, 100)
+	tester := ui.NewTester(func() { SearchRow(SearchData{HideInput: true, Title: "Root"}) }, 480, 100)
 	tester.Frame()
 	if _, ok := tester.Find("Back"); ok {
 		t.Fatal("root brand icon advertised a nonexistent Back action")

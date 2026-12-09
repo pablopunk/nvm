@@ -3,6 +3,7 @@ package extview
 import (
 	"time"
 
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 
 	"github.com/pablopunk/nvm/native/internal/design"
@@ -12,6 +13,7 @@ import (
 	"github.com/pablopunk/nvm/native/internal/search"
 )
 
+// TODO(mygo 1.0): ui.Handle is gone: an ui.Element lasts as long as the element; keep it with .Ref(&el)
 // editorState is one editor page: its text, the draft it autosaves under when the view asks for one, and what its
 // submit does with the text.
 type editorState struct {
@@ -85,18 +87,21 @@ func newEditorState(s *Session, title, text, placeholder string, readOnly bool) 
 }
 
 // body draws the text area and the status line under it. A change of text is noticed here, the way the notes editor does.
-func (ed *editorState) body(c *ui.Context, _ search.Host) {
-	t := design.Tokens(c)
-	ui.Column(c).Grow(1).Children(func() {
+func (ed *editorState) body(_ search.Host) {
+	t := design.Tokens()
+	ui.Column().Style(style.Grow(1)).Children(func() {
+		// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 		if ed.markdown {
-			ui.Column(c).Grow(1).Margin(12).Padding(8, 4).Children(func() { ed.markdownBody(c) })
+			ui.Column().Style(style.Grow(1), style.Margin(12), style.Padding(8, 4)).Children(func() { ed.markdownBody() })
 		} else if ed.livePreview {
-			ed.livePreviewBody(c)
+			ed.livePreviewBody()
 		} else {
-			ui.TextArea(c, &ed.text).Grow(1).Margin(12).Padding(10).FontSize(14).Placeholder(ed.placeholder).ReadOnly(ed.readOnly).AutoFocus().Value(ed.text)
+			// TODO(mygo 1.0): ui.TextArea takes a signal in 1.0, not a pointer: keep ed.text in a *ui.Signal and pass it
+			ui.TextArea(&ed.text).Placeholder(ed.placeholder).Style(style.Grow(1), style.Margin(12), style.Padding(10), style.FontSize(14)).ReadOnly(ed.readOnly).AutoFocus().Value(ed.text)
 		}
 		ed.noticeTextChange()
-		ui.Text(c, ed.statusLine()).FontSize(11).TextColor(t.Tertiary).Margin(12)
+		// TODO(mygo 1.0): .TextColor(t.Tertiary) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+		ui.Text(ed.statusLine()).Style(style.FontSize(11), style.TextColor(t.Tertiary), style.Margin(12))
 	})
 }
 
@@ -123,7 +128,9 @@ func (ed *editorState) statusLine() string {
 }
 
 // key submits on Command-Enter. Escape is left to the palette, which goes back and saves a dirty draft on the way.
-func (ed *editorState) key(c *ui.Context, h search.Host) bool {
+func (ed *editorState) key(h search.Host) bool {
+	c := ui.Current()
+	// TODO(mygo 1.0): c.Shortcut is gone: use ui.Shortcut(mods, key, func() { … })
 	if ed.readOnly || !c.Shortcut(palette.Mod, ui.KeyEnter) {
 		return false
 	}

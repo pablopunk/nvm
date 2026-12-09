@@ -1,6 +1,7 @@
 package app
 
 import (
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 
 	"github.com/pablopunk/nvm/native/internal/palette"
@@ -8,6 +9,7 @@ import (
 	"github.com/pablopunk/nvm/native/internal/shortcuts"
 )
 
+// TODO(mygo 1.0): ui.Handle is gone: an ui.Element lasts as long as the element; keep it with .Ref(&el)
 // shortcutRecorder holds the shortcut the last key press made for entry, until Enter saves it. A hyper recorder takes
 // modifiers alone, as 1.x does for the Hyper key; keyed is set once a key joins them, and then held modifiers stop
 // changing the recording.
@@ -35,8 +37,8 @@ func (p *App) recorderView(recorder *shortcutRecorder) *palette.View {
 		Title:     "Record Shortcut",
 		HideInput: true,
 		Hint:      "↵ Save   esc Back",
-		Body:      func(c *ui.Context, h search.Host) { recorder.draw(c) },
-		OnKey:     func(c *ui.Context, h search.Host) bool { return p.recorderKeys(c, h, recorder) },
+		Body:      func(h search.Host) { recorder.draw() },
+		OnKey:     func(h search.Host) bool { return p.recorderKeys(h, recorder) },
 		OnLeave: func() {
 			if manager.Suspended() {
 				manager.Resume()
@@ -46,7 +48,9 @@ func (p *App) recorderView(recorder *shortcutRecorder) *palette.View {
 }
 
 // recorderKeys takes the keys the input does not: Escape goes back and Enter saves what was recorded.
-func (p *App) recorderKeys(c *ui.Context, h search.Host, recorder *shortcutRecorder) bool {
+func (p *App) recorderKeys(h search.Host, recorder *shortcutRecorder) bool {
+	c := ui.Current()
+	// TODO(mygo 1.0): c.Shortcut is gone: use ui.Shortcut(mods, key, func() { … })
 	switch {
 	case c.Shortcut(0, ui.KeyEscape):
 		h.Pop()
@@ -90,15 +94,19 @@ func (p *App) saveRecorded(h search.Host, recorder *shortcutRecorder) {
 // draw centres the page's stage in the body: the recorded keys, or the prompt for them. The element takes the keys
 // while it is focused. The palette moves focus to its search field when a view is pushed, so the element asks for
 // focus on every frame it does not have it.
-func (r *shortcutRecorder) draw(c *ui.Context) {
+func (r *shortcutRecorder) draw() {
+	c := ui.Current()
 	if r.hyper {
 		r.holdModifiers(recordedModifiers(c.Modifiers()))
 	}
-	ui.Column(c).Bind(&r.focus).Focusable().HandleInput(r.handleInput).Grow(1).Padding(24).Gap(18).Center().Children(func() {
-		r.stage(c)
+	// TODO(mygo 1.0): HandleInput is gone: use OnPointer, OnPointerMove, OnKey, OnScroll and OnTouch
+	// TODO(mygo 1.0): Bind is gone: keep the element with .Ref(&el)
+	ui.Column().Bind(&r.focus).Focusable().HandleInput(r.handleInput).Style(s.Grow(1), s.Padding(24), s.Gap(18), s.Align(s.Center), s.Justify(s.Center)).Children(func() {
+		r.stage()
 	})
+	// TODO(mygo 1.0): c.Focused(h) is gone: el.Focused() in a binding, or .OnFocus(fn), on the ui.Element itself
 	if !c.Focused(r.focus) {
-		r.focus.Focus(c)
+		r.focus.Focus()
 	}
 }
 

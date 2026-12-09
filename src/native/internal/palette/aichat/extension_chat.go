@@ -5,6 +5,7 @@ import (
 	"strings"
 	"time"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 
 	"github.com/pablopunk/nvm/native/internal/ai/chat"
@@ -54,6 +55,7 @@ type ExtensionChatSpec struct {
 	Host func(h search.Host)
 }
 
+// TODO(mygo 1.0): ui.Handle is gone: an ui.Element lasts as long as the element; keep it with .Ref(&el)
 // ExtensionChat draws an extension's chat view with the host's transcript, reasoning and tool rows, and composer. It
 // keeps what the user opened, typed and attached between frames, so the owner replaces its spec on every render.
 type ExtensionChat struct {
@@ -85,7 +87,7 @@ type ExtensionChat struct {
 }
 
 // NewExtensionChat returns the renderer. reply draws a reply's Markdown and now reads the clock for the progress rows.
-func NewExtensionChat(reply func(c *ui.Context, src string, streaming bool), now func() time.Time) *ExtensionChat {
+func NewExtensionChat(reply func(src string, streaming bool), now func() time.Time) *ExtensionChat {
 	return &ExtensionChat{page: newPage(renderDeps{Reply: reply, Now: now}), presentation: presentChat(nil)}
 }
 
@@ -135,7 +137,7 @@ func (x *ExtensionChat) View() *palette.View {
 }
 
 // body draws the transcript and the composer on the pane's own surface.
-func (x *ExtensionChat) body(c *ui.Context, h search.Host) {
+func (x *ExtensionChat) body(h search.Host) {
 	x.host = h
 	if x.specFrom != nil {
 		x.SetSpec(x.specFrom())
@@ -143,14 +145,14 @@ func (x *ExtensionChat) body(c *ui.Context, h search.Host) {
 	if x.spec.Host != nil {
 		x.spec.Host(h)
 	}
-	k := design.Tokens(c)
+	k := design.Tokens()
 	x.refocusWhenAReplyEnds()
 	x.refocusWhenTheAnswersGoAway()
 	x.drawnAllowToken = ""
-	ui.Column(c).Grow(1).FillHeight().MinHeight(0).Padding(design.Inset, design.Inset, 0, design.Inset).Children(func() {
-		x.transcript(c)
-		x.activity(c)
-		x.composer(c, k)
+	ui.Column().Style(s.Grow(1), s.Height(s.Fill), s.MinHeight(0), s.Padding(design.Inset, design.Inset, 0, design.Inset)).Children(func() {
+		x.transcript()
+		x.activity()
+		x.composer(k)
 	})
 }
 
@@ -203,11 +205,11 @@ func (x *ExtensionChat) footerPrimary() {
 
 // tierPicker names the tier the next reply uses. It is shown only when the view handles tier changes, and a press opens
 // the native menu of the tiers. The backend's model and route names are never shown.
-func (x *ExtensionChat) tierPicker(c *ui.Context) {
+func (x *ExtensionChat) tierPicker() {
 	if x.spec.ChooseTier == nil {
 		return
 	}
-	chosen := design.Select(c, design.SelectData{
+	chosen := design.Select(design.SelectData{
 		Options:  tierTitles(),
 		Selected: slices.Index(tierOrder, x.spec.Tier),
 		Disabled: x.streaming(),

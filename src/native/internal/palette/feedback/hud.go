@@ -6,7 +6,6 @@ package feedback
 import (
 	"time"
 
-	"github.com/egoist/mygo/ui"
 	"github.com/pablopunk/nvm/native/internal/design"
 
 	"github.com/pablopunk/nvm/native/internal/platform"
@@ -112,6 +111,6 @@ func (h *HUD) draw(title, message string, tone Tone) {
 }
 
 // View draws the message the HUD holds. The panel's content is this view.
-func (h *HUD) View(c *ui.Context) {
-	design.IndicatorEntrance(c, h.entry, func() { Indicator(c, h.title, h.message, h.tone) })
+func (h *HUD) View() {
+	design.IndicatorEntrance(h.entry, func() { Indicator(h.title, h.message, h.tone) })
 }

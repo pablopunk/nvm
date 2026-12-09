@@ -105,8 +105,8 @@ func (i *aiIndicator) windowFor() *mygo.Window {
 		DisableMinimize:   true,
 		DisableMaximize:   true,
 		DisableFullScreen: true,
-		Content: ui.View(func(c *ui.Context) {
-			design.IndicatorEntrance(c, i.entry, func() { aicommands.Indicator(c, i.status) })
+		Content: ui.View(func() {
+			design.IndicatorEntrance(i.entry, func() { aicommands.Indicator(i.status) })
 		}),
 	})
 	applyIndicatorAppearance(i.window)

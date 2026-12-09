@@ -11,7 +11,7 @@ import (
 
 func TestChatFooterStopCancelsTheReply(t *testing.T) {
 	stopped := false
-	x := NewExtensionChat(func(c *ui.Context, text string, _ bool) { ui.Text(c, text) }, func() time.Time { return goldenNow })
+	x := NewExtensionChat(func(text string, _ bool) { ui.Text(text) }, func() time.Time { return goldenNow })
 	x.SetSpec(ExtensionChatSpec{
 		Title:      "Chat",
 		Messages:   []chat.Message{{Author: chat.AuthorAssistant, Text: "Working", Status: chat.StatusStreaming}},
@@ -42,7 +42,7 @@ func TestChatFooterStopCancelsTheReply(t *testing.T) {
 }
 
 func TestChatInputClearsFloatingFooterAfterResize(t *testing.T) {
-	x := NewExtensionChat(func(c *ui.Context, text string, _ bool) { ui.Text(c, text) }, func() time.Time { return goldenNow })
+	x := NewExtensionChat(func(text string, _ bool) { ui.Text(text) }, func() time.Time { return goldenNow })
 	x.SetSpec(ExtensionChatSpec{Title: "Chat", Attach: true, PickFiles: func(bool, func(chat.Attachments)) {}})
 	x.draft = "a message, so the footer offers Send"
 	r := newRig(t, nil)

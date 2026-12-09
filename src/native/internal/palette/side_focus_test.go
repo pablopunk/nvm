@@ -9,13 +9,16 @@ import (
 )
 
 func TestPreviewChangesKeepTheComposerMountedAndFocused(t *testing.T) {
+	// TODO(mygo 1.0): ui.Handle is gone: an ui.Element lasts as long as the element; keep it with .Ref(&el)
 	var input ui.Handle
 	var side *Side
 	draft := ""
 	view := &View{
 		Title: "Chat", Input: &input,
-		Body: func(c *ui.Context, _ search.Host) {
-			ui.TextAreaBase(c, &draft).Bind(&input)
+		Body: func(_ search.Host) {
+			// TODO(mygo 1.0): ui.TextAreaBase takes a signal in 1.0, not a pointer: keep draft in a *ui.Signal and pass it
+			// TODO(mygo 1.0): Bind is gone: keep the element with .Ref(&el)
+			ui.TextAreaBase(&draft).Bind(&input)
 		},
 		Side: func() *Side { return side },
 	}

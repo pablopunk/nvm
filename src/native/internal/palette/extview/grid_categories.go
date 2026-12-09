@@ -10,7 +10,9 @@ import (
 // categoryKeys steps the search accessory of a grid that declares CategoryKeys: Tab takes the next option and Shift+Tab
 // the previous one, wrapping at the ends. The accessory's value changes and its OnChange runs, as a pick in its menu
 // does, so the extension answers with the new category.
-func (s *Session) categoryKeys(c *ui.Context, h search.Host) bool {
+func (s *Session) categoryKeys(h search.Host) bool {
+	c := ui.Current()
+	// TODO(mygo 1.0): c.Shortcut is gone: use ui.Shortcut(mods, key, func() { … })
 	switch {
 	case c.Shortcut(0, ui.KeyTab):
 		s.stepCategory(1)

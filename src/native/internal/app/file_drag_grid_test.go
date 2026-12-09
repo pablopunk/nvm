@@ -24,8 +24,8 @@ func TestPressDraggingAGridCellDragsItsFileAndChoosesNothing(t *testing.T) {
 	root := &palette.View{
 		Title:  "Grid",
 		Search: func(string) []search.Item { return cells },
-		Grid: &palette.Grid{Columns: 2, CellHeight: 96, Cell: func(c *ui.Context, it search.Item) {
-			ui.Text(c, it.Title)
+		Grid: &palette.Grid{Columns: 2, CellHeight: 96, Cell: func(it search.Item) {
+			ui.Text(it.Title)
 		}},
 	}
 	pal := palette.New(palette.Options{Root: root, Clock: fake.NewClock(), Synchronous: true, DragRow: app.dragRow})
@@ -83,8 +83,8 @@ func TestAGridCellChoosesOnPointerMovementAndRunsOnClick(t *testing.T) {
 	root := &palette.View{
 		Title:  "Grid",
 		Search: func(string) []search.Item { return cells },
-		Grid: &palette.Grid{Columns: 2, CellHeight: 96, Cell: func(c *ui.Context, it search.Item) {
-			ui.Text(c, it.Title)
+		Grid: &palette.Grid{Columns: 2, CellHeight: 96, Cell: func(it search.Item) {
+			ui.Text(it.Title)
 		}},
 	}
 	pal := palette.New(palette.Options{Root: root, Clock: fake.NewClock(), Synchronous: true, DragRow: app.dragRow})

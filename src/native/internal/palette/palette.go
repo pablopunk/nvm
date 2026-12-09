@@ -69,7 +69,7 @@ type Options struct {
 	// DragRow draws a row or grid cell whose item carries DragPaths: the host wraps draw in an element that a press
 	// dragging it turns into a native drag of the files, and returns that element. The palette takes the element as
 	// the row's click target. Nil draws the row as it is. The palette itself does not import the OS transfer package.
-	DragRow func(c *ui.Context, src DragSource, draw func()) ui.Element
+	DragRow func(src DragSource, draw func()) ui.Element
 	// Resize sizes the window for a presentation when the top view asks for another size (see desiredSize). Nil keeps
 	// the window's size.
 	Resize func(width, height int)
@@ -84,6 +84,10 @@ type DragSource struct {
 	Image string
 }
 
+// TODO(mygo 1.0): ui.ListState is gone: List takes items, a key and a row function; selection is a *ui.Signal[K] or a *ui.Set[K]
+// TODO(mygo 1.0): ui.Selection is gone: a multiple selection is a *ui.Set[K] (ui.NewSet[K]()) given to the collection's .SelectMany, one row a *ui.Signal[K] given to .Select
+// TODO(mygo 1.0): ui.Handle is gone: an ui.Element lasts as long as the element; keep it with .Ref(&el)
+// TODO(mygo 1.0): a ui.ScrollState is made with ui.NewScrollState() and bound with .TrackScroll(state); read its X(), Y(), MaxX() and MaxY(), and scroll with state.ScrollTo(x, y) (math.MaxFloat32 is the end)
 // Palette is the shell: one window, a stack of views, the search of the view on top, and the action menu.
 type Palette struct {
 	gridWindowWidth float32

@@ -67,7 +67,7 @@ func (r *mediaRig) fakePage() *fake.WebPage {
 
 // draw renders the view's body and returns the tester that shows what it drew.
 func (r *mediaRig) draw() *ui.Tester {
-	tt := ui.NewTester(func(c *ui.Context) { r.page.Body(c, r.host) }, 720, 470)
+	tt := ui.NewTester(func() { r.page.Body(r.host) }, 720, 470)
 	tt.Frame()
 	return tt
 }
@@ -294,7 +294,7 @@ func TestWebviewWithoutWebViewSaysSo(t *testing.T) {
 	session := NewSession(Deps{Pages: pages}, mediaExtension, view)
 	host := &fakeHost{}
 	page := session.Open(host)
-	tt := ui.NewTester(func(c *ui.Context) { page.Body(c, host) }, 720, 470)
+	tt := ui.NewTester(func() { page.Body(host) }, 720, 470)
 	tt.Frame()
 	if !tt.HasText(webViewUnavailableMessage) {
 		t.Fatal("the unavailable notice was not shown")

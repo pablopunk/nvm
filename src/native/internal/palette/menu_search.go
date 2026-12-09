@@ -24,6 +24,7 @@ func (p *Palette) openActionMenu(chosen int) {
 	p.actionsOpen, p.actChosen = true, chosen
 	p.menuQuery = ""
 	p.menuRanked = nil
+	// TODO(mygo 1.0): a ui.ScrollState is made with ui.NewScrollState() and bound with .TrackScroll(state); read its X(), Y(), MaxX() and MaxY(), and scroll with state.ScrollTo(x, y) (math.MaxFloat32 is the end)
 	p.menuScroll = ui.ScrollState{}
 	p.menuReveal = true
 	p.menuPointer = pointerAt{}
@@ -118,14 +119,15 @@ func (p *Palette) menuTextKey(key ui.TextKey) bool {
 	return false
 }
 
-func (p *Palette) actionPanel(c *ui.Context) {
+func (p *Palette) actionPanel() {
+	c := ui.Current()
 	p.rebuildMenuWhenPageActionsChange()
 	var rowAction []int
 	_, height := p.desiredSize()
 	if viewport := c.Root().Bounds(); viewport.H > 0 {
 		height = int(viewport.H)
 	}
-	events := design.SearchableActionMenu(c, design.MenuSearch{
+	events := design.SearchableActionMenu(design.MenuSearch{
 		Query: &p.menuQuery, Input: &p.menuInput, Scroll: &p.menuScroll, Reveal: &p.menuReveal,
 		Changed: p.menuChanged, OnKey: p.menuTextKey, MaxHeight: float32(max(48, min(300, height-100))),
 	}, func() []design.MenuRow {

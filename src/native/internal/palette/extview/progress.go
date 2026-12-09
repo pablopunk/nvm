@@ -3,6 +3,7 @@ package extview
 import (
 	"fmt"
 
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 
 	"github.com/pablopunk/nvm/native/internal/design"
@@ -33,25 +34,31 @@ func normalizeStep(status api.ProgressStatus) api.ProgressStatus {
 func (s *Session) progressPage() *palette.View {
 	return &palette.View{
 		Title: s.view.Title, HideInput: true,
-		Body: func(c *ui.Context, _ search.Host) { drawProgress(c, s.view.Progress) },
+		Body: func(_ search.Host) { drawProgress(s.view.Progress) },
 	}
 }
 
-func drawProgress(c *ui.Context, spec *api.ProgressSpec) {
+func drawProgress(spec *api.ProgressSpec) {
 	if spec == nil {
 		return
 	}
-	t := design.Tokens(c)
-	ui.Column(c).Gap(6).Padding(14).Children(func() {
-		ui.Text(c, progressSummary(spec)).FontSize(13).TextColor(t.Strong)
+	t := design.Tokens()
+	ui.Column().Style(style.Gap(6), style.Padding(14)).Children(func() {
+		// TODO(mygo 1.0): .TextColor(t.Strong) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+		ui.Text(progressSummary(spec)).Style(style.FontSize(13), style.TextColor(t.Strong))
+		// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 		if line := progressAmount(spec); line != "" {
-			ui.Text(c, line).FontSize(11).TextColor(t.Tertiary)
+			// TODO(mygo 1.0): .TextColor(t.Tertiary) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+			ui.Text(line).Style(style.FontSize(11), style.TextColor(t.Tertiary))
 		}
+		// TODO(mygo 1.0): this loop runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 		for _, step := range spec.Steps {
 			state := normalizeStep(step.Status)
-			ui.Row(c).Gap(8).Children(func() {
-				ui.Text(c, stepMarker(state)).FontSize(11).TextColor(stepColor(t, state))
-				ui.Text(c, step.Title).FontSize(11).TextColor(t.Primary)
+			ui.Row().Style(style.Gap(8)).Children(func() {
+				// TODO(mygo 1.0): .TextColor(stepColor(t, state)) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+				ui.Text(stepMarker(state)).Style(style.FontSize(11), style.TextColor(stepColor(t, state)))
+				// TODO(mygo 1.0): .TextColor(t.Primary) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+				ui.Text(step.Title).Style(style.FontSize(11), style.TextColor(t.Primary))
 			})
 		}
 	})
@@ -92,7 +99,7 @@ func stepMarker(state api.ProgressStatus) string {
 	return "○"
 }
 
-func stepColor(t *design.TokenSet, state api.ProgressStatus) ui.Color {
+func stepColor(t *design.TokenSet, state api.ProgressStatus) style.Color {
 	switch state {
 	case api.StepComplete:
 		return t.Strong

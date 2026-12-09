@@ -23,7 +23,7 @@ func loadingView(grid bool, pending *bool, titles *[]string) *View {
 		Pending: func() bool { return *pending },
 	}
 	if grid {
-		v.Grid = &Grid{Columns: 3, CellHeight: 40, Cell: func(*ui.Context, search.Item) {}}
+		v.Grid = &Grid{Columns: 3, CellHeight: 40, Cell: func(search.Item) {}}
 	}
 	return v
 }

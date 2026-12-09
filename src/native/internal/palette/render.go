@@ -5,6 +5,7 @@ import (
 	"os"
 	"strings"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 
 	"github.com/pablopunk/nvm/native/internal/design"
@@ -14,14 +15,15 @@ import (
 var rootPlaceholders = []string{"Watcha gonna do?", "I cannot do that... Oh, nevermind.", "Make it happen."}
 
 // View draws the palette in the window. It is the content of the window the host creates.
-func (p *Palette) View(c *ui.Context) {
+func (p *Palette) View() {
+	c := ui.Current()
 	frame := navigationFrame{}
 	if p.opts.OnNavigation != nil {
 		frame = p.captureNavigationFrame()
 	}
 	theme := design.WindowTheme(os.Getenv("NVM_THEME") == "dark" || c.Theme().Dark)
-	theme.Background = ui.Transparent
-	ui.Themed(c, theme).Fill().Children(func() { p.viewThemed(c) })
+	theme.Background = s.Transparent
+	ui.Themed(theme).Style(s.Width(s.Fill), s.Height(s.Fill)).Children(func() { p.viewThemed() })
 	p.recordPresentedChoice()
 	p.resolveDefaultEnter(p.cur(), strings.TrimSpace(p.queryText()), p.shownView == p.cur() && p.shownQuery == strings.TrimSpace(p.queryText()) && p.settled)
 	p.revealRenderedWindow()
@@ -30,64 +32,67 @@ func (p *Palette) View(c *ui.Context) {
 	}
 }
 
-func (p *Palette) viewThemed(c *ui.Context) {
+func (p *Palette) viewThemed() {
+	c := ui.Current()
 	p.query.noteFieldState()
 	v := p.cur()
-	p.keys(c, v)
-	c.Root().Background(ui.Transparent)
-	design.PalettePane(c, func() {
+	p.keys(v)
+	c.Root().Style(s.Background(s.Transparent))
+	design.PalettePane(func() {
 		if p.drawsWindowHeader() {
-			p.windowHeader(c, v)
+			p.windowHeader(v)
 		}
-		p.header(c, v)
-		ui.Column(c).Grow(1).MinHeight(0).Clip().Children(func() {
-			p.splitBody(c, v, func() {
+		p.header(v)
+		ui.Column().Style(s.Grow(1), s.MinHeight(0), s.Overflow(s.Clip)).Children(func() {
+			p.splitBody(v, func() {
 				if v.Body != nil {
-					p.drawBody(c, v)
+					p.drawBody(v)
 				} else {
-					p.listBody(c)
+					p.listBody()
 				}
 			})
 		})
+		// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 		if v.Body != nil || v.sideNow() != nil {
-			ui.Box(c).Height(design.FooterClearance)
+			ui.Box().Style(s.Height(design.FooterClearance))
 		}
-		p.footer(c, v)
+		p.footer(v)
 	})
 	if side := v.sideNow(); side.Focused() && side.shell != nil && side.shell.actionsOpen {
-		side.shell.actionPanel(c)
+		side.shell.actionPanel()
 	} else if p.actionsOpen {
-		p.actionPanel(c)
+		p.actionPanel()
 	}
 }
 
 // header is the top of the pane: the search field and the notices under it. A page that draws its own input has no
 // search field, only the notices, unless it also hides its field and keeps its title row.
-func (p *Palette) header(c *ui.Context, v *View) {
+func (p *Palette) header(v *View) {
 	p.searchFocusedLast, p.searchFocused = p.searchFocused, false
 	if (v.Input != nil && !v.HideInput) || (p.drawsWindowHeader() && v.HideInput) {
-		p.noticeRow(c)
+		p.noticeRow()
 		return
 	}
-	p.searchRow(c, v)
-	p.noticeRow(c)
+	p.searchRow(v)
+	p.noticeRow()
 	if v.ContextLine != "" {
-		listContext(c, v.ContextLine)
+		listContext(v.ContextLine)
 	}
-	design.Etched(c)
+	design.Etched()
 }
 
-func listContext(c *ui.Context, text string) {
-	k := design.Tokens(c)
-	line := ui.Row(c).Margin(0, design.Inset, design.Inset).Padding(design.Inset, design.ControlPad).
-		Radius(design.ControlRadius)
+func listContext(text string) {
+	k := design.Tokens()
+	// TODO(mygo 1.0): .Margin is an attribute now: put s.Margin(…) in the element's Style, given a signal or a function of the state
+	line := ui.Row().Margin(0, design.Inset, design.Inset).Style(s.Padding(design.Inset, design.ControlPad), s.Radius(design.ControlRadius))
 	design.Lens(line, k).Children(func() {
-		ui.Text(c, text).FontSize(12).TextColor(k.Secondary).SingleLine().MinWidth(0).Grow(1)
+		// TODO(mygo 1.0): .TextColor(k.Secondary) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+		ui.Text(text).Style(s.FontSize(12), s.TextColor(k.Secondary), s.SingleLine(true), s.MinWidth(0), s.Grow(1))
 	})
 }
 
 // searchRow is the field at the top of the pane; the design package draws it and reports what happened.
-func (p *Palette) searchRow(c *ui.Context, v *View) {
+func (p *Palette) searchRow(v *View) {
 	data := design.SearchData{
 		HideInput: v.HideInput,
 		Back:      len(p.stack) > 1,
@@ -108,7 +113,7 @@ func (p *Palette) searchRow(c *ui.Context, v *View) {
 			data.Placeholder = rootPlaceholders[p.phIndex%len(rootPlaceholders)]
 		}
 	}
-	events := design.SearchRow(c, data)
+	events := design.SearchRow(data)
 	p.searchSpan, p.searchSpanVersion = events.Selection, p.query.buffer.Version()
 	p.searchFocused = events.Focused
 	if events.Back {
@@ -123,13 +128,14 @@ func (p *Palette) searchRow(c *ui.Context, v *View) {
 	}
 }
 
-func (p *Palette) listBody(c *ui.Context) {
+func (p *Palette) listBody() {
+	c := ui.Current()
 	p.interact.pressing, p.interact.pressingNow = p.interact.pressingNow, false
 	p.interact.clickedThisFrame = false
 	v := p.cur()
 	loading := p.loadingMore()
 	if len(p.results) == 0 && loading {
-		p.coldLoading(c, v.Grid)
+		p.coldLoading(v.Grid)
 		return
 	}
 	if len(p.results) == 0 && !loading {
@@ -140,11 +146,11 @@ func (p *Palette) listBody(c *ui.Context) {
 		if title == "" {
 			title, sub = "No Results", "Try a different search."
 		}
-		design.EmptyState(c, design.EmptyData{Title: title, Subtitle: sub})
+		design.EmptyState(design.EmptyData{Title: title, Subtitle: sub})
 		return
 	}
 	if g := v.Grid; g != nil {
-		p.gridBody(c, g)
+		p.gridBody(g)
 		return
 	}
 	p.list.Selected = &p.chosen
@@ -164,34 +170,43 @@ func (p *Palette) listBody(c *ui.Context) {
 	}
 	it := p.chosenItem()
 	if it != nil {
-		p.announceSelection(c, it)
+		p.announceSelection(it)
 	}
-	ui.Row(c).Grow(1).MinHeight(0).Children(func() {
-		k := design.Tokens(c)
+	ui.Row().Style(s.Grow(1), s.MinHeight(0)).Children(func() {
+		k := design.Tokens()
 		quiet := *c.Theme()
-		quiet.Background = ui.Transparent
-		quiet.SurfaceHover = ui.Transparent // the cursor plate is the only highlight; a hover plate would be a second one
-		quiet.Accent, quiet.AccentHover, quiet.AccentPressed, quiet.AccentText = ui.Transparent, ui.Transparent, ui.Transparent, k.Strong
+		quiet.Background = s.Transparent
+		quiet.SurfaceHover = s.Transparent // the cursor plate is the only highlight; a hover plate would be a second one
+		quiet.Accent, quiet.AccentHover, quiet.AccentPressed, quiet.AccentText = s.Transparent, s.Transparent, s.Transparent, k.Strong
 		previousChoice := p.chosen
 		var list ui.Element
-		ui.Themed(c, &quiet).Grow(1).FillHeight().Children(func() {
-			list = ui.List(c, &p.list, len(p.results), func(i int) { p.drawListRow(c, i) }).Grow(1).FillHeight().Padding(6, 6, 6+p.footerOverlayClearance(), 6)
-			p.prepareFooterReveal(c, list, v)
+		// TODO(mygo 1.0): ui.Themed takes a signal in 1.0, not a pointer: keep quiet in a *ui.Signal and pass it
+		ui.Themed(&quiet).Style(s.Grow(1), s.Height(s.Fill)).Children(func() {
+			// TODO(mygo 1.0): ui.List takes the items and a key in 1.0, not a *ListState: ui.List(items, func(it T) K { … }, func(it T, r ui.ListRow) { … }); what ListState held are the list's methods (.Select, .SelectMany, .FollowEnd, .RowHeight…)
+			// TODO(mygo 1.0): .Padding(6 + p.footerOverlayClearance()) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.Padding(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+			list = ui.List(&p.list, len(p.results), func(i int) { p.drawListRow(i) }).Style(s.Grow(1), s.Height(s.Fill), s.Padding(6, 6, 6+p.footerOverlayClearance(), 6))
+			p.prepareFooterReveal(list, v)
 		})
 		if p.chosen != previousChoice {
 			p.choicePinned = true
 		}
-		p.focusListIfRequested(c)
+		p.focusListIfRequested()
+		// TODO(mygo 1.0): Submitted() is gone: run the code in .OnSubmit(func() { … })
 		if list.Submitted() && !p.interact.clickedThisFrame {
 			p.runDefault()
 		}
 		if p.chosen < 0 && len(p.results) > 0 {
 			p.chosen = 0
 		}
+		// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 		if p.showDetail(v, it) {
-			detailColumn(c, v).FillHeight().Padding(8, 8, 8+p.footerOverlayClearance(), 2).Children(func() {
-				ui.Column(c).Grow(1).Padding(14).Radius(12).Background(k.Wash).Border(1, k.Lo.Alpha(0.5)).InsetShadow(0, 1, 4, 0, k.Lo).Children(func() {
-					it.Detail(c, p)
+			// TODO(mygo 1.0): .Padding(8 + p.footerOverlayClearance()) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.Padding(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+			detailColumn(v).Style(s.Height(s.Fill), s.Padding(8, 8, 8+p.footerOverlayClearance(), 2)).Children(func() {
+				// TODO(mygo 1.0): .Background(k.Wash) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.Background(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+				// TODO(mygo 1.0): .Border(k.Lo.Alpha(0.5)) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.BorderWidth(func() … {…}), s.BorderColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+				// TODO(mygo 1.0): .InsetShadow(k.Lo) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.Shadow(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+				ui.Column().Style(s.Grow(1), s.Padding(14), s.Radius(12), s.Background(k.Wash), s.BorderWidth(1), s.BorderColor(k.Lo.Alpha(0.5)), s.Shadow(s.BoxShadow{X: 0, Y: 1, Blur: 4, Spread: 0, Color: k.Lo, Inset: true})).Children(func() {
+					it.Detail(p)
 				})
 			})
 		}
@@ -233,12 +248,12 @@ func listRowLabel(results []search.Item, i int) string {
 
 // drawListRow draws result i, or the loading row after the results while a batch arrives. The loading row is not a
 // result: no choice or click reaches it.
-func (p *Palette) drawListRow(c *ui.Context, i int) {
+func (p *Palette) drawListRow(i int) {
 	if i >= len(p.results) {
-		design.LoadingRow(c)
+		design.LoadingRow()
 		return
 	}
-	p.row(c, i)
+	p.row(i)
 }
 
 // sidePreviewMinWidth and sidePreviewWidthPercent size the detail of a side-preview list, as 1.x's side-preview card
@@ -251,11 +266,12 @@ const (
 
 // detailColumn is the column of a chosen row's detail. A side-preview list sizes the detail beside its rows, and any
 // other list keeps the detail at its narrow width.
-func detailColumn(c *ui.Context, v *View) ui.Element {
+func detailColumn(v *View) ui.Element {
+	// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 	if v.Presentation == SidePreview {
-		return ui.Column(c).WidthPercent(sidePreviewWidthPercent).MinWidth(sidePreviewMinWidth)
+		return ui.Column().Style(s.Width(s.Percent(sidePreviewWidthPercent)), s.MinWidth(sidePreviewMinWidth))
 	}
-	return ui.Column(c).Width(narrowDetailWidth)
+	return ui.Column().Style(s.Width(narrowDetailWidth))
 }
 
 // selection identifies the row a keyboard user is on: the view, the query it came from, and the cursor.
@@ -268,7 +284,8 @@ type selection struct {
 
 // announceSelection tells assistive technology the title of the chosen row whenever the choice moves, so a
 // keyboard user hears what is selected (PLAN.md J27). It announces only on a change.
-func (p *Palette) announceSelection(c *ui.Context, it *search.Item) {
+func (p *Palette) announceSelection(it *search.Item) {
+	c := ui.Current()
 	now := selection{view: p.shownView, query: p.shownQuery, chosen: p.chosen, id: it.ID, kind: it.Kind, title: it.Title}
 	if now == p.announced {
 		return
@@ -288,7 +305,8 @@ func (p *Palette) hasStrongSearchMatch() bool {
 }
 
 // row draws result i. A section header goes above the first row of each run of one section.
-func (p *Palette) row(c *ui.Context, i int) {
+func (p *Palette) row(i int) {
+	c := ui.Current()
 	it := p.results[i]
 	sel := i == p.chosen
 	data := design.RowData{
@@ -308,10 +326,10 @@ func (p *Palette) row(c *ui.Context, i int) {
 	if it.Section != "" && (i == 0 || p.results[i-1].Section != it.Section) {
 		data.Section = it.Section
 	}
-	row := ui.Column(c)
-	row.Children(func() { p.listRow(c, i, func() { design.Row(c, data) }) })
+	row := ui.Column()
+	row.Children(func() { p.listRow(i, func() { design.Row(data) }) })
 	if sel {
-		p.revealFooterRow(c, row)
+		p.revealFooterRow(row)
 	}
 }
 

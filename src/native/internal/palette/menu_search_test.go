@@ -119,9 +119,14 @@ func keepMenuView(view *View) *View {
 }
 
 func TestMenuSearchRestoresOwnedComposerAndSideFocus(t *testing.T) {
+	// TODO(mygo 1.0): ui.Handle is gone: an ui.Element lasts as long as the element; keep it with .Ref(&el)
 	var input ui.Handle
 	draft := ""
-	page := &View{Title: "Chat", Input: &input, Body: func(c *ui.Context, _ search.Host) { ui.TextInputBase(c, &draft).Bind(&input) }, Actions: func() []search.Action { return []search.Action{{Title: "First"}, {Title: "Secondary"}} }}
+	page := &View{Title: "Chat", Input: &input, Body: func(_ search.Host) {
+		// TODO(mygo 1.0): ui.TextInputBase takes a signal in 1.0, not a pointer: keep draft in a *ui.Signal and pass it
+		// TODO(mygo 1.0): Bind is gone: keep the element with .Ref(&el)
+		ui.TextInputBase(&draft).Bind(&input)
+	}, Actions: func() []search.Action { return []search.Action{{Title: "First"}, {Title: "Secondary"}} }}
 	h := newHarness(t, page, true)
 	h.typeText("draft")
 	h.key(Mod, ui.KeyK)
@@ -174,8 +179,12 @@ func TestCommandKListsAndRunsTheDrawnActionsAfterAResend(t *testing.T) {
 			Dismiss: search.DismissNever, Run: func(search.Host) { ran = append(ran, text) }}
 		return search.Item{ID: "note", Provider: "extensions", Source: "notes", Publication: publication, Title: "Note", Actions: []search.Action{copyText}}
 	}
-	h := newHarness(t, &View{Title: "Notes", Search: func(string) []search.Item { return []search.Item{row("A", 1)} }}, true)
-	h.p.showRows(h.p.cur(), h.p.Query(), []search.Item{row("B", 2)}, true, false)
+	h := newHarness(t, &View{Title: "Notes", Search: func(string) []search.Item {
+		// TODO(mygo 1.0): row reads ui.Current() itself in 1.0, where this call gave it a context taken elsewhere: call it while that window's view, handlers or effects run, or keep the context in a parameter of another type
+		return []search.Item{row(1)}
+	}}, true)
+	// TODO(mygo 1.0): row reads ui.Current() itself in 1.0, where this call gave it a context taken elsewhere: call it while that window's view, handlers or effects run, or keep the context in a parameter of another type
+	h.p.showRows(h.p.cur(), h.p.Query(), []search.Item{row(2)}, true, false)
 	h.key(Mod, ui.KeyK)
 	if !h.p.actionsOpen || len(h.p.menuSnapshot) != 1 || h.p.menuSnapshot[0].Title != "Copy A" {
 		t.Fatalf("menu open=%v lists %+v, want the drawn Copy A", h.p.actionsOpen, h.p.menuSnapshot)

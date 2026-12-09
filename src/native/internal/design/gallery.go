@@ -7,6 +7,7 @@ import (
 	"image/png"
 	"sync"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -19,13 +20,13 @@ const (
 
 // Gallery shows every component of this package, each in the states it has, as one scrollable column. It is a
 // development view: the design goldens render it, and no user ever opens it.
-func Gallery(c *ui.Context) {
-	Pane(c, func() {
-		ui.Scroll(c).Grow(1).Children(func() {
-			ui.Column(c).Padding(16).Gap(12).Children(func() {
-				galleryRows(c)
-				galleryControls(c)
-				galleryStates(c)
+func Gallery() {
+	Pane(func() {
+		ui.ScrollView().Style(s.Grow(1)).Children(func() {
+			ui.Column().Style(s.Padding(16), s.Gap(12)).Children(func() {
+				galleryRows()
+				galleryControls()
+				galleryStates()
 			})
 		})
 	})
@@ -33,16 +34,17 @@ func Gallery(c *ui.Context) {
 
 // galleryPage wraps one page of the gallery in the pane and the scroll view it is shown with, so that a golden
 // renders the page as the palette would hold it.
-func galleryPage(page func(c *ui.Context)) func(c *ui.Context) {
-	return func(c *ui.Context) {
-		Pane(c, func() {
-			ui.Scroll(c).Grow(1).Children(func() {
-				ui.Column(c).Padding(16).Gap(12).Children(func() { page(c) })
+func galleryPage(page func()) func() {
+	return func() {
+		Pane(func() {
+			ui.ScrollView().Style(s.Grow(1)).Children(func() {
+				ui.Column().Style(s.Padding(16), s.Gap(12)).Children(func() { page() })
 			})
 		})
 	}
 }
 
+// TODO(mygo 1.0): ui.Handle is gone: an ui.Element lasts as long as the element; keep it with .Ref(&el)
 // galleryState is what the gallery's inputs show. It is fixed, so every render of the gallery is the same.
 var galleryState = struct {
 	query, blank, single, multiline string

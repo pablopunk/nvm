@@ -4,6 +4,7 @@ import (
 	"strings"
 	"unicode"
 
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 
 	"github.com/pablopunk/nvm/native/internal/ai/commands"
@@ -20,9 +21,10 @@ const (
 )
 
 // Indicator makes the current state primary; the operation remains visible as quieter context.
-func Indicator(c *ui.Context, s commands.Status) {
-	c.Root().Background(ui.Transparent)
-	k := design.Tokens(c)
+func Indicator(s commands.Status) {
+	c := ui.Current()
+	c.Root().Style(style.Background(style.Transparent))
+	k := design.Tokens()
 	tone, icon := k.Accent, "sparkles"
 	switch {
 	case s.Tone == commands.ToneError:
@@ -38,21 +40,25 @@ func Indicator(c *ui.Context, s commands.Status) {
 	active := s.Tone == commands.ToneLoading && s.Activity != commands.ActivityNone
 	phase := float32(0)
 	if active {
-		phase = design.IndicatorActivity(c, string(s.Activity)+":status", c.Preferences().ReduceMotion)
+		phase = design.IndicatorActivity(string(s.Activity)+":status", c.Preferences().ReduceMotion)
 	}
 	pulse := 2 * min(phase, 1-phase)
-	design.IndicatorPane(c, func() {
-		ui.Row(c).Grow(1).Padding(6, 10).Gap(10).AlignItems(ui.Center).Children(func() {
-			ui.Box(c).Size(24, 24).Radius(12).Background(tone.Alpha(0.12)).Center().Children(func() {
+	design.IndicatorPane(func() {
+		ui.Row().Style(style.Grow(1), style.Padding(6, 10), style.Gap(10), style.Align(style.Center)).Children(func() {
+			// TODO(mygo 1.0): .Background(tone.Alpha(0.12)) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.Background(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+			ui.Box().Style(style.Width(24), style.Height(24), style.Radius(12), style.Background(tone.Alpha(0.12)), style.Align(style.Center), style.Justify(style.Center)).Children(func() {
 				source := design.Icon(icon)
 				if active && s.Activity != commands.ActivityRecording {
 					source = design.StatusGlyph("progress")
 				}
-				glyph := ui.Icon(c, source).FontSize(15).TextColor(tone)
+				// TODO(mygo 1.0): .TextColor(tone) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+				glyph := ui.Icon(source).Style(style.FontSize(15), style.TextColor(tone))
 				if active && s.Activity == commands.ActivityRecording && !c.Preferences().ReduceMotion {
-					glyph.Opacity(0.78 + 0.22*pulse)
+					// TODO(mygo 1.0): .Opacity is an attribute now: put s.Opacity(…) in the element's Style, given a signal or a function of the state
+					glyph.Style(ui.LiveOpacity(0.78 + 0.22*pulse))
 				}
 				if active && s.Activity != commands.ActivityRecording && !c.Preferences().ReduceMotion {
+					// TODO(mygo 1.0): transforms are attributes in 1.0 (s.X, s.Y, s.Scale, s.Rotate…, or s.Pose(s.Transform{…})), animated with ui.Animate(…); ui.Transforms([]s.Transform{…}) composes them in the order given, as the calls did
 					glyph.Rotate(360 * phase)
 				}
 			})
@@ -60,24 +66,30 @@ func Indicator(c *ui.Context, s commands.Status) {
 			if primary == "" {
 				primary, context = context, ""
 			}
+			// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 			if compact {
-				ui.Text(c, primary).Grow(1).FontSize(13).FontWeight(500).TextColor(k.Strong).SingleLine().
+				// TODO(mygo 1.0): .TextColor(k.Strong) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+				ui.Text(primary).Style(style.Grow(1), style.FontSize(13), style.FontWeight(500), style.TextColor(k.Strong), style.SingleLine(true)).
 					ContentTransition(design.IndicatorContentTransition())
 				if context != "" {
-					ui.Box(c).Width(1).Height(12).Background(k.EdgeStrong)
-					ui.Text(c, context).FontSize(11).TextColor(k.Muted).SingleLine()
+					// TODO(mygo 1.0): .Background(k.EdgeStrong) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.Background(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+					ui.Box().Style(style.Width(1), style.Height(12), style.Background(k.EdgeStrong))
+					// TODO(mygo 1.0): .TextColor(k.Muted) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+					ui.Text(context).Style(style.FontSize(11), style.TextColor(k.Muted), style.SingleLine(true))
 				}
 			} else {
-				ui.Column(c).Grow(1).MinWidth(0).Gap(2).Children(func() {
+				ui.Column().Style(style.Grow(1), style.MinWidth(0), style.Gap(2)).Children(func() {
 					if context != "" {
-						ui.Text(c, context).FontSize(11).TextColor(k.Muted).SingleLine()
+						// TODO(mygo 1.0): .TextColor(k.Muted) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+						ui.Text(context).Style(style.FontSize(11), style.TextColor(k.Muted), style.SingleLine(true))
 					}
-					ui.Text(c, primary).FontSize(13).FontWeight(500).TextColor(k.Strong).
+					// TODO(mygo 1.0): .TextColor(k.Strong) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+					ui.Text(primary).Style(style.FontSize(13), style.FontWeight(500), style.TextColor(k.Strong)).
 						ContentTransition(design.IndicatorContentTransition())
 				})
 			}
 			if s.Activity == commands.ActivityRecording {
-				waveform(c, s.Waveform, tone, c.Preferences().ReduceMotion)
+				waveform(s.Waveform, tone, c.Preferences().ReduceMotion)
 			}
 		})
 	})
@@ -124,14 +136,15 @@ func indicatorColumns(text string) int {
 }
 
 // waveform renders recent microphone levels around a common baseline. Silence stays visible as a fine trace.
-func waveform(c *ui.Context, samples [commands.WaveformSamples]float64, tone ui.Color, reduceMotion bool) {
-	ui.Row(c).Gap(1).AlignItems(ui.Center).Children(func() {
+func waveform(samples [commands.WaveformSamples]float64, tone style.Color, reduceMotion bool) {
+	ui.Row().Style(style.Gap(1), style.Align(style.Center)).Children(func() {
 		for _, level := range samples {
 			if reduceMotion {
 				level = 0.3
 			}
 			height := max(float32(1), float32(min(1, max(0, level)))*20)
-			ui.Box(c).Width(1).Height(height).Radius(1).Background(tone)
+			// TODO(mygo 1.0): .Height(height) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.Height(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+			ui.Box().Style(style.Width(1), style.Height(height), style.Radius(1), style.Background(tone))
 		}
 	})
 }

@@ -1,6 +1,7 @@
 package extview
 
 import (
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 
 	"github.com/pablopunk/nvm/native/internal/design"
@@ -17,45 +18,46 @@ func (s *Session) previewPage() *palette.View {
 	}
 	return &palette.View{
 		Title: s.view.Title, HideInput: true,
-		Body: func(c *ui.Context, _ search.Host) { s.drawPreview(c) },
+		Body: func(_ search.Host) { s.drawPreview() },
 	}
 }
 
-func (s *Session) drawPreview(c *ui.Context) {
+func (s *Session) drawPreview() {
 	preview := s.view.Preview
-	drawReadingBody(c, func() {
+	drawReadingBody(func() {
 		if preview != nil && preview.Image != nil {
-			s.drawPreviewImage(c, preview.Image)
+			s.drawPreviewImage(preview.Image)
 		}
 		switch {
 		case preview != nil && preview.Markdown != "":
-			drawMarkdown(c, preview.Markdown, s.markdown)
+			drawMarkdown(preview.Markdown, s.markdown)
 		case preview != nil && preview.Text != "":
-			drawPlainText(c, preview.Text)
+			drawPlainText(preview.Text)
 		default:
-			drawPlainText(c, s.view.Subtitle)
+			drawPlainText(s.view.Subtitle)
 		}
 	})
 }
 
 // drawReadingBody scrolls the content of a page that is read, inset from the pane like the text of a control. Its text
 // is selectable, so part of it can be copied.
-func drawReadingBody(c *ui.Context, content func()) {
-	ui.Scroll(c).Grow(1).Children(func() {
-		ui.Column(c).Gap(design.Inset).Padding(design.Inset, design.ReadingInset).Selectable().Children(content)
+func drawReadingBody(content func()) {
+	ui.ScrollView().Style(style.Grow(1)).Children(func() {
+		ui.Column().Style(style.Gap(design.Inset), style.Padding(design.Inset, design.ReadingInset)).Selectable().Children(content)
 	})
 }
 
 // drawNotice is the one-line body of a page the palette cannot fill.
-func drawNotice(c *ui.Context, text string) {
-	t := design.Tokens(c)
-	ui.Column(c).Grow(1).Padding(14).Children(func() {
-		ui.Text(c, text).FontSize(11).TextColor(t.Secondary)
+func drawNotice(text string) {
+	t := design.Tokens()
+	ui.Column().Style(style.Grow(1), style.Padding(14)).Children(func() {
+		// TODO(mygo 1.0): .TextColor(t.Secondary) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+		ui.Text(text).Style(style.FontSize(11), style.TextColor(t.Secondary))
 	})
 }
 
 // drawPreviewImage draws the preview's image, or a short note while it loads or when it cannot be loaded.
-func (s *Session) drawPreviewImage(c *ui.Context, image *api.Image) {
+func (s *Session) drawPreviewImage(image *api.Image) {
 	ref := imageRef(image)
 	if ref == "" {
 		return
@@ -63,12 +65,13 @@ func (s *Session) drawPreviewImage(c *ui.Context, image *api.Image) {
 	s.guard.Lock()
 	bm, loaded := s.images[ref]
 	s.guard.Unlock()
+	// TODO(mygo 1.0): this switch runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 	switch {
 	case bm != nil:
-		ui.Image(c, bm).Grow(1)
+		ui.Image(bm).Style(style.Grow(1))
 	case loaded:
-		drawPlainText(c, "This image could not be loaded.")
+		drawPlainText("This image could not be loaded.")
 	default:
-		drawPlainText(c, "Loading the image…")
+		drawPlainText("Loading the image…")
 	}
 }

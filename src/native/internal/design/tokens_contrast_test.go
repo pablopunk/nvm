@@ -6,6 +6,7 @@ import (
 	"sort"
 	"testing"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -37,7 +38,7 @@ type knownFailure struct {
 
 type contrastPair struct {
 	name   string
-	fg, bg ui.Color
+	fg, bg s.Color
 }
 
 // TestTokenTextPairsMeetWCAGAA checks every text color the palette draws on a surface it draws on, in both
@@ -87,7 +88,7 @@ func checkPairAgainstWaivers(t *testing.T, pair contrastPair) {
 func tokensAsRendered(t *testing.T, dark bool) *TokenSet {
 	t.Helper()
 	var rendered *TokenSet
-	tt := ui.NewTester(func(c *ui.Context) { rendered = Tokens(c) }, 64, 64)
+	tt := ui.NewTester(func() { rendered = Tokens() }, 64, 64)
 	tt.SetDark(dark)
 	tt.Frame()
 	if rendered == nil {
@@ -103,11 +104,11 @@ func tokensAsRendered(t *testing.T, dark bool) *TokenSet {
 func textOnSurfacePairs(mode string, k *TokenSet) []contrastPair {
 	surfaces := []struct {
 		name  string
-		color ui.Color
+		color s.Color
 	}{{"panel", k.Panel}, {"raised", k.Raised}, {"interactive", k.Interactive}, {"selected", k.Selected}}
 	texts := []struct {
 		name  string
-		color ui.Color
+		color s.Color
 	}{{"strong", k.Strong}, {"primary", k.Primary}, {"secondary", k.Secondary}, {"tertiary", k.Tertiary}, {"muted", k.Muted}}
 
 	var pairs []contrastPair
@@ -124,7 +125,7 @@ func textOnSurfacePairs(mode string, k *TokenSet) []contrastPair {
 	for _, tone := range sortedToneNames(k) {
 		for _, surface := range []struct {
 			name  string
-			color ui.Color
+			color s.Color
 		}{{"panel", k.Panel}, {"selected", k.Selected}} {
 			pairs = append(pairs, contrastPair{
 				name: fmt.Sprintf("%s %s tone on %s", mode, tone, surface.name),
@@ -146,6 +147,6 @@ func sortedToneNames(k *TokenSet) []string {
 	return names
 }
 
-func toDesignColor(c ui.Color) Color {
+func toDesignColor(c s.Color) Color {
 	return Color{R: c.R, G: c.G, B: c.B, A: c.A}
 }

@@ -4,6 +4,7 @@ import (
 	"encoding/base64"
 	"fmt"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 
 	"github.com/pablopunk/nvm/native/internal/ai/chat"
@@ -45,16 +46,20 @@ func thumbnailKey(data string) string {
 }
 
 // picture draws image at width by height, or a placeholder where it does not decode.
-func picture(c *ui.Context, image chat.Image, width, height float32) {
-	k := design.Tokens(c)
+func picture(image chat.Image, width, height float32) {
+	k := design.Tokens()
 	src := thumbnail(image)
+	// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 	if src == nil {
-		ui.Column(c).Width(width).Height(height).Radius(6).Background(k.Interactive).Border(1, k.EdgeSubtle).Center().Children(func() {
-			ui.Icon(c, design.Icon("image")).FontSize(14).TextColor(k.Muted)
+		// TODO(mygo 1.0): .Background(k.Interactive) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.Background(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+		// TODO(mygo 1.0): .Border(k.EdgeSubtle) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.BorderWidth(func() … {…}), s.BorderColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+		ui.Column().Style(s.Width(width), s.Height(height), s.Radius(6), s.Background(k.Interactive), s.BorderWidth(1), s.BorderColor(k.EdgeSubtle), s.Align(s.Center), s.Justify(s.Center)).Children(func() {
+			// TODO(mygo 1.0): .TextColor(k.Muted) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+			ui.Icon(design.Icon("image")).Style(s.FontSize(14), s.TextColor(k.Muted))
 		})
 		return
 	}
-	ui.Image(c, src).Width(width).Height(height).Radius(6)
+	ui.Image(src).Style(s.Width(width), s.Height(height), s.Radius(6))
 }
 
 // fittedPicture is the size a picture of its own shape takes when it must fit a box of maxWidth by maxHeight.
@@ -72,13 +77,13 @@ func fittedPicture(image chat.Image, maxWidth, maxHeight float32) (float32, floa
 }
 
 // messagePictures draws the pictures of a user message, right-aligned above its text as the desktop app's are.
-func messagePictures(c *ui.Context, images []chat.Image) {
-	ui.Row(c).Gap(6).Children(func() {
-		ui.Spacer(c)
-		ui.Row(c).Gap(6).Wrap().MaxWidth(440).Children(func() {
+func messagePictures(images []chat.Image) {
+	ui.Row().Style(s.Gap(6)).Children(func() {
+		ui.Spacer()
+		ui.Row().Style(s.Gap(6), s.Wrap(true), s.MaxWidth(440)).Children(func() {
 			for _, image := range images {
 				width, height := fittedPicture(image, 200, 160)
-				picture(c, image, width, height)
+				picture(image, width, height)
 			}
 		})
 	})

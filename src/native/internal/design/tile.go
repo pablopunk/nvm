@@ -3,6 +3,7 @@ package design
 import (
 	"strings"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -38,42 +39,49 @@ func ImageRadius(shape string, size float32) float32 {
 }
 
 // Tile draws a row's icon: a 32 by 32 tile, either a picture or a small raised key with a tinted symbol.
-func Tile(c *ui.Context, d TileData) {
-	k := Tokens(c)
+func Tile(d TileData) {
+	k := Tokens()
 	switch {
 	case d.Image != nil:
-		ui.Image(c, d.Image).Size(TileSize, TileSize).Fit(ui.Cover).Radius(ImageRadius(d.ImageShape, TileSize)).Clip()
+		// TODO(mygo 1.0): .Radius(ImageRadius(d.ImageShape, TileSize)) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.Radius(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+		ui.Image(d.Image).Fit(ui.Cover).Style(s.Width(TileSize), s.Height(TileSize), s.Radius(ImageRadius(d.ImageShape, TileSize)), s.Overflow(s.Clip))
 	case d.FileIcon != nil:
 		// The icon is larger than the tile; negative margins keep its layout box at the tile's size, so it stays centred
 		// on the keys above and below instead of spilling right and down.
 		bleed := float32(FileIconSize-TileSize) / -2
-		ui.Row(c).Size(TileSize, TileSize).Center().Children(func() {
-			ui.Image(c, d.FileIcon).Size(FileIconSize, FileIconSize).Margin(bleed)
+		ui.Row().Style(s.Width(TileSize), s.Height(TileSize), s.Align(s.Center), s.Justify(s.Center)).Children(func() {
+			ui.Image(d.FileIcon).Style(s.Width(FileIconSize), s.Height(FileIconSize), s.Margin(bleed))
 		})
 	default:
 		fg := k.Secondary
 		if col, ok := k.Tones[d.Tone]; ok {
 			fg = col
 		}
-		key := ui.Row(c).Size(TileSize, TileSize).Center()
+		key := ui.Row().Style(s.Width(TileSize), s.Height(TileSize), s.Align(s.Center), s.Justify(s.Center))
 		if d.Prominent {
 			Glossy(key, k.AccentFill, 8, 0)
 			fg = k.AccentContrast
 		} else {
+			// TODO(mygo 1.0): .InsetShadow is an attribute now: put s.Shadow(s.BoxShadow{X, Y, Blur, Spread, Color, Inset: true}) in the element's Style, given a signal or a function of the state; an element's shadows, outer and inset, are one s.Shadow(first, more…), in their order
+			// TODO(mygo 1.0): .Border is an attribute now: put s.BorderWidth(…), s.BorderColor(…) in the element's Style, given a signal or a function of the state
+			// TODO(mygo 1.0): .Background is an attribute now: put s.Background(…) in the element's Style, given a signal or a function of the state
+			// TODO(mygo 1.0): .Radius is an attribute now: put s.Radius(…) in the element's Style, given a signal or a function of the state
 			key.Radius(8).Background(k.Interactive).Border(1, k.EdgeSubtle).InsetShadow(0, 1, 0, 0, k.Hi)
 		}
-		key.Children(func() { tileSymbol(c, d, fg) })
+		key.Children(func() { tileSymbol(d, fg) })
 	}
 }
 
 // tileSymbol draws the icon of a key, or its letters when it has none.
-func tileSymbol(c *ui.Context, d TileData, fg ui.Color) {
+func tileSymbol(d TileData, fg s.Color) {
+	c := ui.Current()
+	// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 	if d.Busy && !c.Preferences().ReduceMotion {
-		ui.Spinner(c)
+		ui.Spinner()
 		return
 	}
 	if d.Icon != "" {
-		ui.Icon(c, Icon(d.Icon)).FontSize(17).TextColor(fg)
+		ui.Icon(Icon(d.Icon)).Style(s.FontSize(17), s.TextColor(fg))
 		return
 	}
 	glyph := d.Glyph
@@ -81,5 +89,5 @@ func tileSymbol(c *ui.Context, d TileData, fg ui.Color) {
 		glyph = d.Title
 	}
 	runes := []rune(strings.ToUpper(glyph))
-	ui.Text(c, string(runes[:min(2, len(runes))])).FontSize(12).FontWeight(700).TextColor(fg)
+	ui.Text(string(runes[:min(2, len(runes))])).Style(s.FontSize(12), s.FontWeight(700), s.TextColor(fg))
 }

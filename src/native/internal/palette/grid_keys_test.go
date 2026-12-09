@@ -12,7 +12,7 @@ import (
 // actions rowsView gives them, so a test can tell whether a key reached the list's own menu shortcut.
 func gridView(title string, ran *[]string, titles ...string) *View {
 	v := rowsView(title, ran, titles...)
-	v.Grid = &Grid{Columns: 3, CellHeight: 40, Cell: func(*ui.Context, search.Item) {}}
+	v.Grid = &Grid{Columns: 3, CellHeight: 40, Cell: func(search.Item) {}}
 	return v
 }
 

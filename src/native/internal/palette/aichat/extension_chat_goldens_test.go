@@ -4,6 +4,7 @@ import (
 	"testing"
 	"time"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 
 	"github.com/pablopunk/nvm/native/internal/ai/chat"
@@ -40,7 +41,7 @@ func extensionChatFixture(t *testing.T) (ExtensionChatSpec, *palette.View) {
 func TestExtensionChatGoldens(t *testing.T) {
 	r := newRig(t, nil)
 	spec, _ := extensionChatFixture(t)
-	x := NewExtensionChat(func(c *ui.Context, src string, _ bool) { ui.Text(c, src).FontSize(13) }, func() time.Time { return goldenNow })
+	x := NewExtensionChat(func(src string, _ bool) { ui.Text(src).Style(s.FontSize(13)) }, func() time.Time { return goldenNow })
 	x.SetSpec(spec)
 	x.attached.Images = []chat.Image{testPicture(t, "shot.png", 64, 48, 200)}
 	x.attached.Files = []chat.File{chat.NewFile("/home/u/report.pdf")}

@@ -3,6 +3,7 @@ package aichat
 import (
 	"strings"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 
 	"github.com/pablopunk/nvm/native/internal/ai/chat"
@@ -63,16 +64,18 @@ func presentChatInto(messages []chat.Message, visible []int) chatPresentation {
 	return out
 }
 
-func (x *ExtensionChat) transcript(c *ui.Context) {
+func (x *ExtensionChat) transcript() {
 	visible := x.presentation.visible
+	// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 	if len(visible) == 0 {
-		ui.Column(c).Grow(1)
+		ui.Column().Style(s.Grow(1))
 		return
 	}
-	ui.List(c, &x.page.list, len(visible), func(i int) {
+	// TODO(mygo 1.0): ui.List takes the items and a key in 1.0, not a *ListState: ui.List(items, func(it T) K { … }, func(it T, r ui.ListRow) { … }); what ListState held are the list's methods (.Select, .SelectMany, .FollowEnd, .RowHeight…)
+	ui.List(&x.page.list, len(visible), func(i int) {
 		index := visible[i]
-		ui.Column(c).Key(index).Padding(6, 4).Children(func() {
-			renderMessage(c, x.page, index, x.spec.Messages[index], index == len(x.spec.Messages)-1)
+		ui.Column().Key(index).Style(s.Padding(6, 4)).Children(func() {
+			renderMessage(x.page, index, x.spec.Messages[index], index == len(x.spec.Messages)-1)
 		})
-	}).Grow(1)
+	}).Style(s.Grow(1))
 }

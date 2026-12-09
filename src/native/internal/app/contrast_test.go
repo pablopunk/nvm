@@ -23,7 +23,7 @@ func TestPaletteReadsDesignTokens(t *testing.T) {
 func renderedTokens(t *testing.T, dark bool) *design.TokenSet {
 	t.Helper()
 	var rendered *design.TokenSet
-	tt := ui.NewTester(func(c *ui.Context) { rendered = design.Tokens(c) }, 64, 64)
+	tt := ui.NewTester(func() { rendered = design.Tokens() }, 64, 64)
 	tt.SetDark(dark)
 	tt.Frame()
 	if rendered == nil {

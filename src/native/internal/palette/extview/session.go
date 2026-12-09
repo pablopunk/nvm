@@ -370,8 +370,8 @@ func (s *Session) isLoading() bool {
 func (s *Session) unsupportedPage() *palette.View {
 	return &palette.View{
 		Title: s.view.Title, HideInput: true,
-		Body: func(c *ui.Context, _ search.Host) {
-			drawNotice(c, "This view type is not available in this build yet.")
+		Body: func(_ search.Host) {
+			drawNotice("This view type is not available in this build yet.")
 		},
 	}
 }

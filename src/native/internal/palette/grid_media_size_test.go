@@ -1,6 +1,7 @@
 package palette
 
 import (
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/pablopunk/nvm/native/internal/search"
 	"math"
@@ -25,10 +26,11 @@ func TestMediaGridResizeKeepsImageAndLabelInsideCell(t *testing.T) {
 	for _, ratio := range []float32{16.0 / 9, 1, 4.0 / 3} {
 		var ran []string
 		view := rowsView("Grid", &ran, "A", "B", "C", "D")
-		view.Grid = &Grid{Columns: 3, CellHeight: 180, ImageAspectRatio: ratio, Cell: func(c *ui.Context, item search.Item) {
-			ui.Column(c).FillWidth().Children(func() {
-				ui.Box(c).FillWidth().AspectRatio(ratio).Label("image-" + item.Title)
-				ui.Text(c, "caption-"+item.Title).FontSize(13)
+		view.Grid = &Grid{Columns: 3, CellHeight: 180, ImageAspectRatio: ratio, Cell: func(item search.Item) {
+			ui.Column().Style(s.Width(s.Fill)).Children(func() {
+				// TODO(mygo 1.0): .AspectRatio(ratio) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.AspectRatio(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+				ui.Box().Style(s.Width(s.Fill), s.AspectRatio(ratio)).Label("image-" + item.Title)
+				ui.Text("caption-" + item.Title).Style(s.FontSize(13))
 			})
 		}}
 		h := newSizedHarness(t, view, true, 420, 700)

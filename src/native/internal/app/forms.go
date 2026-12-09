@@ -3,6 +3,7 @@ package app
 import (
 	"runtime"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 
 	"github.com/pablopunk/nvm/native/internal/design"
@@ -39,20 +40,24 @@ func (p *App) formView(title string, fields []*FormField, onSubmit func(vals []s
 	}
 	return &palette.View{
 		Title: title, HideInput: true, Hint: formFooterHintOn(runtime.GOOS),
-		OnKey: func(c *ui.Context, h search.Host) bool {
+		OnKey: func(h search.Host) bool {
+			c := ui.Current()
+			// TODO(mygo 1.0):  (left as it is: the if has an init, an else, or leaves the function)
+			// TODO(mygo 1.0): c.Shortcut(mods, key) is gone: use ui.Shortcut(mods, key, func() { … })
+			// TODO(mygo 1.0): c.Shortcut is gone: use ui.Shortcut(mods, key, func() { … })
 			if c.Shortcut(mod, ui.KeyEnter) {
 				submit()
 				return true
 			}
 			return false
 		},
-		Body: func(c *ui.Context, h search.Host) {
-			ui.Column(c).Padding(18).Gap(10).Grow(1).Children(func() {
+		Body: func(h search.Host) {
+			ui.Column().Style(s.Padding(18), s.Gap(10), s.Grow(1)).Children(func() {
 				for i, f := range fields {
-					design.FormField(c, design.FieldData{Label: f.Label, Placeholder: f.Placeholder, Value: &f.Value, Multiline: f.Multiline, Focus: i == 0})
+					design.FormField(design.FieldData{Label: f.Label, Placeholder: f.Placeholder, Value: &f.Value, Multiline: f.Multiline, Focus: i == 0})
 				}
 				if errText != "" {
-					design.FormError(c, errText)
+					design.FormError(errText)
 				}
 			})
 		},

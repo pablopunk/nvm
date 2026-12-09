@@ -127,7 +127,9 @@ func (f *formState) saveTitle() string {
 }
 
 // key handles Escape while a field is edited (it stops editing and keeps the form open) and Command-Enter (save).
-func (f *formState) key(c *ui.Context, h search.Host) bool {
+func (f *formState) key(h search.Host) bool {
+	c := ui.Current()
+	// TODO(mygo 1.0): c.Shortcut is gone: use ui.Shortcut(mods, key, func() { … })
 	switch {
 	case f.editing != "" && c.Shortcut(0, ui.KeyEscape):
 		f.stopEditing(h)

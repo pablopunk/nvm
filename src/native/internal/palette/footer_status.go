@@ -1,13 +1,11 @@
 package palette
 
 import (
-	"github.com/egoist/mygo/ui"
-
 	"github.com/pablopunk/nvm/native/internal/design"
 )
 
 // footer is the status bar: where you are, and what Enter and the action menu do.
-func (p *Palette) footer(c *ui.Context, v *View) {
+func (p *Palette) footer(v *View) {
 	name := v.Title
 	if v.TitleFn != nil {
 		name = v.TitleFn()
@@ -54,7 +52,7 @@ func (p *Palette) footer(c *ui.Context, v *View) {
 	if data.Secondary != nil && data.Secondary.Title == actionsKeyHint().Title {
 		data.SecondaryAction = p.openActionsFromFooter
 	}
-	design.Footer(c, data)
+	design.Footer(data)
 }
 
 // bodyFooterKeys says what the primary control of a Body page does and that its action menu opens with Command-K, as
@@ -75,9 +73,9 @@ func actionsKeyHint() *design.KeyHint {
 
 // filterControl is the footer button of a view's filter: the current option, and a menu of the options to choose from.
 // A view has no control in its search field; the filter lives here, beside the footer's other buttons.
-func (p *Palette) filterControl(filter *Accessory) func(*ui.Context) {
-	return func(c *ui.Context) {
-		choice := design.Select(c, design.SelectData{Options: filter.Titles(), Selected: filter.SelectedIndex()})
+func (p *Palette) filterControl(filter *Accessory) func() {
+	return func() {
+		choice := design.Select(design.SelectData{Options: filter.Titles(), Selected: filter.SelectedIndex()})
 		if choice >= 0 {
 			filter.Choose(choice)
 			p.search()

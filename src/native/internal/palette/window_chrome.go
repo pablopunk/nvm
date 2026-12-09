@@ -1,6 +1,7 @@
 package palette
 
 import (
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 
 	"github.com/pablopunk/nvm/native/internal/design"
@@ -33,19 +34,23 @@ func (p *Palette) dragsWindowFromStrip() bool {
 
 // windowHeader is the header of an extension window: the view's title over its subtitle, as 1.x's window header is.
 // The row drags the window when the title bar is hidden.
-func (p *Palette) windowHeader(c *ui.Context, v *View) {
-	k := design.Tokens(c)
+func (p *Palette) windowHeader(v *View) {
+	k := design.Tokens()
 	title := v.Title
 	if v.TitleFn != nil {
 		title = v.TitleFn()
 	}
+	// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 	if p.dragsWindowFromStrip() {
-		ui.Row(c).Height(companionDragStrip).FillWidth().DragWindow()
+		ui.Row().Style(s.Height(companionDragStrip), s.Width(s.Fill)).DragWindow()
 	}
-	ui.Row(c).Padding(0, 14, 6, 14).Gap(10).AlignItems(ui.Baseline).DragWindow().Children(func() {
-		ui.Text(c, title).FontSize(13).FontWeight(600).TextColor(k.Primary).SingleLine().Grow(1)
+	ui.Row().Style(s.Padding(0, 14, 6, 14), s.Gap(10), s.Align(s.Baseline)).DragWindow().Children(func() {
+		// TODO(mygo 1.0): .TextColor(k.Primary) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+		ui.Text(title).Style(s.FontSize(13), s.FontWeight(600), s.TextColor(k.Primary), s.SingleLine(true), s.Grow(1))
+		// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 		if v.Subtitle != "" {
-			ui.Text(c, v.Subtitle).FontSize(12).TextColor(k.Muted).SingleLine()
+			// TODO(mygo 1.0): .TextColor(k.Muted) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+			ui.Text(v.Subtitle).Style(s.FontSize(12), s.TextColor(k.Muted), s.SingleLine(true))
 		}
 	})
 }

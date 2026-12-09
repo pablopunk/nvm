@@ -23,10 +23,13 @@ func ticketFormSpec() api.FormSpec {
 func TestArrowsAfterSettingAFieldKeepTheirOrderWhateverFramesFallBetween(t *testing.T) {
 	for mask := range 1 << 4 {
 		f := openFormInPalette(t, ticketFormSpec())
-		f.key(0, ui.KeyEnter)
+		// TODO(mygo 1.0): key reads ui.Current() itself in 1.0, where this call gave it a context taken elsewhere: call it while that window's view, handlers or effects run, or keep the context in a parameter of another type
+		f.key(ui.KeyEnter)
 		f.typeText("Ada")
-		f.key(0, ui.KeyEnter)
-		f.key(0, ui.KeyEnter)
+		// TODO(mygo 1.0): key reads ui.Current() itself in 1.0, where this call gave it a context taken elsewhere: call it while that window's view, handlers or effects run, or keep the context in a parameter of another type
+		f.key(ui.KeyEnter)
+		// TODO(mygo 1.0): key reads ui.Current() itself in 1.0, where this call gave it a context taken elsewhere: call it while that window's view, handlers or effects run, or keep the context in a parameter of another type
+		f.key(ui.KeyEnter)
 		f.tt.Type(" Lovelace")
 		step := 0
 		frameIfAsked := func() {

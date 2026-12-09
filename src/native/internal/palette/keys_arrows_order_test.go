@@ -51,7 +51,7 @@ func TestOneArrowKeyMovesOneRow(t *testing.T) {
 
 func TestArrowsStepWholeGridRowsAndLeaveBodiesAlone(t *testing.T) {
 	var ran string
-	view := &View{Title: "Grid", Grid: &Grid{Columns: 2, Cell: func(*ui.Context, search.Item) {}}, Search: func(string) []search.Item { return arrowRows(&ran) }}
+	view := &View{Title: "Grid", Grid: &Grid{Columns: 2, Cell: func(search.Item) {}}, Search: func(string) []search.Item { return arrowRows(&ran) }}
 	h := newHarness(t, view, false)
 	h.frame()
 	h.p.stepWithArrow(ui.KeyDown)
@@ -59,7 +59,7 @@ func TestArrowsStepWholeGridRowsAndLeaveBodiesAlone(t *testing.T) {
 		t.Fatalf("Down in a two-column grid chose %q", got)
 	}
 	h.p.cur().Grid = nil
-	h.p.cur().Body = func(*ui.Context, search.Host) {}
+	h.p.cur().Body = func(search.Host) {}
 	if h.p.stepWithArrow(ui.KeyDown) {
 		t.Fatal("a page that draws its own body lost its arrow")
 	}

@@ -84,37 +84,46 @@ func prefilledName(value string) api.Field {
 func TestPrefilledFieldEditTypesAfterItsValue(t *testing.T) {
 	f := openFormInPalette(t, api.FormSpec{Fields: []api.Field{prefilledName("A")}})
 
-	f.key(0, ui.KeyEnter)
+	// TODO(mygo 1.0): key reads ui.Current() itself in 1.0, where this call gave it a context taken elsewhere: call it while that window's view, handlers or effects run, or keep the context in a parameter of another type
+	f.key(ui.KeyEnter)
 	f.expectQuery("A")
 	f.typeText("da Lovelace")
 	f.expectQuery("Ada Lovelace")
-	f.key(0, ui.KeyEnter)
+	// TODO(mygo 1.0): key reads ui.Current() itself in 1.0, where this call gave it a context taken elsewhere: call it while that window's view, handlers or effects run, or keep the context in a parameter of another type
+	f.key(ui.KeyEnter)
 	f.expectValue("name", "Ada Lovelace")
 }
 
 func TestAppendingToAPrefilledFieldKeepsItsValueAndAddsAtTheEnd(t *testing.T) {
 	f := openFormInPalette(t, api.FormSpec{Fields: []api.Field{prefilledName("Ada")}})
 
-	f.key(0, ui.KeyEnter)
+	// TODO(mygo 1.0): key reads ui.Current() itself in 1.0, where this call gave it a context taken elsewhere: call it while that window's view, handlers or effects run, or keep the context in a parameter of another type
+	f.key(ui.KeyEnter)
 	f.typeText(" Lovelace")
-	f.key(0, ui.KeyEnter)
-	f.key(0, ui.KeyEnter)
+	// TODO(mygo 1.0): key reads ui.Current() itself in 1.0, where this call gave it a context taken elsewhere: call it while that window's view, handlers or effects run, or keep the context in a parameter of another type
+	f.key(ui.KeyEnter)
+	// TODO(mygo 1.0): key reads ui.Current() itself in 1.0, where this call gave it a context taken elsewhere: call it while that window's view, handlers or effects run, or keep the context in a parameter of another type
+	f.key(ui.KeyEnter)
 	f.expectQuery("Ada Lovelace")
 	f.typeText("!")
-	f.key(0, ui.KeyEnter)
+	// TODO(mygo 1.0): key reads ui.Current() itself in 1.0, where this call gave it a context taken elsewhere: call it while that window's view, handlers or effects run, or keep the context in a parameter of another type
+	f.key(ui.KeyEnter)
 	f.expectValue("name", "Ada Lovelace!")
 }
 
 func TestClearingAPrefilledFieldAndRetypingReplacesIt(t *testing.T) {
 	f := openFormInPalette(t, api.FormSpec{Fields: []api.Field{prefilledName("Ada")}})
 
-	f.key(0, ui.KeyEnter)
+	// TODO(mygo 1.0): key reads ui.Current() itself in 1.0, where this call gave it a context taken elsewhere: call it while that window's view, handlers or effects run, or keep the context in a parameter of another type
+	f.key(ui.KeyEnter)
 	for range 3 {
-		f.key(0, ui.KeyBackspace)
+		// TODO(mygo 1.0): key reads ui.Current() itself in 1.0, where this call gave it a context taken elsewhere: call it while that window's view, handlers or effects run, or keep the context in a parameter of another type
+		f.key(ui.KeyBackspace)
 	}
 	f.expectQuery("")
 	f.typeText("Grace")
-	f.key(0, ui.KeyEnter)
+	// TODO(mygo 1.0): key reads ui.Current() itself in 1.0, where this call gave it a context taken elsewhere: call it while that window's view, handlers or effects run, or keep the context in a parameter of another type
+	f.key(ui.KeyEnter)
 	f.expectValue("name", "Grace")
 }
 
@@ -125,18 +134,23 @@ func TestValidationRetryEditsTheRejectedValueAtItsEnd(t *testing.T) {
 	email.Value = api.TextValue("not-an-email")
 	f := openFormInPalette(t, api.FormSpec{Fields: []api.Field{email}, Submit: &api.Action{Kind: api.ActionRun, Ref: &api.ActionRef{ID: "create"}}})
 
-	f.key(palette.Mod, ui.KeyEnter)
+	// TODO(mygo 1.0): key reads ui.Current() itself in 1.0, where this call gave it a context taken elsewhere: call it while that window's view, handlers or effects run, or keep the context in a parameter of another type
+	f.key(ui.KeyEnter)
 	if len(f.r.invokes) != 0 {
 		t.Fatal("an invalid email was submitted")
 	}
-	f.key(0, ui.KeyEnter)
+	// TODO(mygo 1.0): key reads ui.Current() itself in 1.0, where this call gave it a context taken elsewhere: call it while that window's view, handlers or effects run, or keep the context in a parameter of another type
+	f.key(ui.KeyEnter)
 	f.expectQuery("not-an-email")
 	for range len("not-an-email") {
-		f.key(0, ui.KeyBackspace)
+		// TODO(mygo 1.0): key reads ui.Current() itself in 1.0, where this call gave it a context taken elsewhere: call it while that window's view, handlers or effects run, or keep the context in a parameter of another type
+		f.key(ui.KeyBackspace)
 	}
 	f.typeText("ada@example.test")
-	f.key(0, ui.KeyEnter)
-	f.key(palette.Mod, ui.KeyEnter)
+	// TODO(mygo 1.0): key reads ui.Current() itself in 1.0, where this call gave it a context taken elsewhere: call it while that window's view, handlers or effects run, or keep the context in a parameter of another type
+	f.key(ui.KeyEnter)
+	// TODO(mygo 1.0): key reads ui.Current() itself in 1.0, where this call gave it a context taken elsewhere: call it while that window's view, handlers or effects run, or keep the context in a parameter of another type
+	f.key(ui.KeyEnter)
 	f.expectSubmitted("email", "ada@example.test")
 }
 
@@ -150,8 +164,10 @@ func TestFormShortcutSavesTheCurrentDraftAndKeepsItsCTAVisible(t *testing.T) {
 	if hint := f.r.page.Primary(); hint.Title != "Create Ticket" || hint.Key != palette.KeyLabel("⌃↵") {
 		t.Fatalf("persistent form action = %+v", hint)
 	}
-	f.key(0, ui.KeyEnter)
+	// TODO(mygo 1.0): key reads ui.Current() itself in 1.0, where this call gave it a context taken elsewhere: call it while that window's view, handlers or effects run, or keep the context in a parameter of another type
+	f.key(ui.KeyEnter)
 	f.typeText(" Lovelace")
-	f.key(palette.Mod, ui.KeyEnter)
+	// TODO(mygo 1.0): key reads ui.Current() itself in 1.0, where this call gave it a context taken elsewhere: call it while that window's view, handlers or effects run, or keep the context in a parameter of another type
+	f.key(ui.KeyEnter)
 	f.expectSubmitted("name", "Ada Lovelace")
 }

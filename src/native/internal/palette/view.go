@@ -20,6 +20,7 @@ const (
 	SidePreview
 )
 
+// TODO(mygo 1.0): ui.Handle is gone: an ui.Element lasts as long as the element; keep it with .Ref(&el)
 // View is one level of the navigation stack. Either Search (answered on the UI thread, for views that read live
 // state) or Providers (answered off the UI thread, through the view's coordinator) supplies the rows; a View
 // with Body draws its own content in place of the list.
@@ -39,7 +40,7 @@ type View struct {
 	coord     *search.Coordinator
 
 	// Body replaces the result list (chat, editor, emoji grid, forms).
-	Body func(c *ui.Context, h search.Host)
+	Body func(h search.Host)
 	// FitBody keeps a short custom input and its footer together in the launcher.
 	FitBody       bool
 	fitBodyHeight int
@@ -99,7 +100,7 @@ type View struct {
 	// SelectID names the row to choose once the view's rows first show, such as an item the extension selected.
 	SelectID string
 	// OnKey sees the keys before the list and the action menu do; it returns true when it used one.
-	OnKey func(c *ui.Context, h search.Host) bool
+	OnKey func(h search.Host) bool
 	// OnEscape sees Escape before the palette clears the query, leaves the page or hides. It returns true when the page
 	// used the key, such as to stop a reply in flight.
 	OnEscape func() bool
@@ -120,7 +121,7 @@ type View struct {
 	// Forms use it for submission while Enter continues to edit the selected field. Nil leaves the footer to Hint.
 	Primary func() *design.KeyHint
 	// FooterControl draws an optional control in the footer, and FooterPrimary runs its primary action on click.
-	FooterControl        func(*ui.Context)
+	FooterControl        func()
 	FooterControlVisible func() bool
 	FooterPrimary        func()
 	// Side, when it returns a side, draws that page beside this one as a split: this page's body on one half, the side on
@@ -144,7 +145,7 @@ type Grid struct {
 	CellHeight float32
 	// ImageAspectRatio sizes media cells from the measured grid width.
 	ImageAspectRatio float32
-	Cell             func(c *ui.Context, it search.Item)
+	Cell             func(it search.Item)
 }
 
 // Accessory is a view's filter: a footer button that opens a native popup menu of the options, with a check mark on the

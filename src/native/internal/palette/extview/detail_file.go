@@ -6,6 +6,7 @@ import (
 	"strconv"
 	"time"
 
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 
 	"github.com/pablopunk/nvm/native/internal/design"
@@ -20,41 +21,48 @@ type filePreviewText struct {
 
 // drawFileDetail draws a file's preview above its metadata, as the Files view's side pane does. It runs on the UI thread
 // and reads only what the session has already read; the first draw of a file reads its leading bytes.
-func (s *Session) drawFileDetail(c *ui.Context, file api.FileRef) {
-	t := design.Tokens(c)
-	ui.Column(c).Grow(1).MinHeight(0).Children(func() {
-		s.drawFilePreview(c, file, t)
+func (s *Session) drawFileDetail(file api.FileRef) {
+	t := design.Tokens()
+	ui.Column().Style(style.Grow(1), style.MinHeight(0)).Children(func() {
+		s.drawFilePreview(file, t)
 	})
-	ui.Divider(c)
+	ui.Divider()
+	// TODO(mygo 1.0): this loop runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 	for _, line := range fileMetadataLines(file) {
-		ui.Text(c, line).FontSize(11).TextColor(t.Tertiary)
+		// TODO(mygo 1.0): .TextColor(t.Tertiary) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+		ui.Text(line).Style(style.FontSize(11), style.TextColor(t.Tertiary))
 	}
 }
 
-func (s *Session) drawFilePreview(c *ui.Context, file api.FileRef, t *design.TokenSet) {
+func (s *Session) drawFilePreview(file api.FileRef, t *design.TokenSet) {
 	switch file.Kind {
 	case "image":
 		s.requestImage(file.Path)
+		// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 		if bm := s.images[file.Path]; bm != nil {
-			ui.Image(c, bm).Fill().Fit(ui.Contain)
+			ui.Image(bm).Fit(ui.Contain).Style(style.Width(style.Fill), style.Height(style.Fill))
 			return
 		}
-		ui.Text(c, "Loading preview…").FontSize(12).TextColor(t.Tertiary)
+		// TODO(mygo 1.0): .TextColor(t.Tertiary) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+		ui.Text("Loading preview…").Style(style.FontSize(12), style.TextColor(t.Tertiary))
 	case "video":
-		ui.Text(c, "No picture preview for this video.").FontSize(12).TextColor(t.Secondary)
+		// TODO(mygo 1.0): .TextColor(t.Secondary) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+		ui.Text("No picture preview for this video.").Style(style.FontSize(12), style.TextColor(t.Secondary))
 	default:
-		s.drawLeadingText(c, s.leadingText(file), t)
+		s.drawLeadingText(s.leadingText(file), t)
 	}
 }
 
-func (s *Session) drawLeadingText(c *ui.Context, preview filePreviewText, t *design.TokenSet) {
+func (s *Session) drawLeadingText(preview filePreviewText, t *design.TokenSet) {
 	if preview.text != "" {
-		ui.Scroll(c).Grow(1).Children(func() {
-			ui.Text(c, preview.text).FontSize(13).TextColor(t.Primary).Selectable()
+		ui.ScrollView().Style(style.Grow(1)).Children(func() {
+			// TODO(mygo 1.0): .TextColor(t.Primary) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+			ui.Text(preview.text).Style(style.FontSize(13), style.TextColor(t.Primary)).Selectable()
 		})
 	}
 	if preview.note != "" {
-		ui.Text(c, preview.note).FontSize(12).TextColor(t.Secondary)
+		// TODO(mygo 1.0): .TextColor(t.Secondary) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+		ui.Text(preview.note).Style(style.FontSize(12), style.TextColor(t.Secondary))
 	}
 }
 

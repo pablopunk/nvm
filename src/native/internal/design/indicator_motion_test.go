@@ -10,8 +10,8 @@ import (
 func TestIndicatorEntrySettlesAndStatusUpdatesDoNotReplayIt(t *testing.T) {
 	sequence := uint64(1)
 	status := "Listening"
-	tester := ui.NewTester(func(c *ui.Context) {
-		IndicatorEntrance(c, sequence, func() { ui.Text(c, status) })
+	tester := ui.NewTester(func() {
+		IndicatorEntrance(sequence, func() { ui.Text(status) })
 	}, 320, 64)
 	tester.Frame()
 	if !tester.FramePending() {
@@ -38,8 +38,8 @@ func TestIndicatorEntrySettlesAndStatusUpdatesDoNotReplayIt(t *testing.T) {
 }
 
 func TestIndicatorEntryRespectsReducedMotion(t *testing.T) {
-	tester := ui.NewTester(func(c *ui.Context) {
-		IndicatorEntrance(c, 1, func() { ui.Text(c, "Listening") })
+	tester := ui.NewTester(func() {
+		IndicatorEntrance(1, func() { ui.Text("Listening") })
 	}, 320, 64)
 	tester.SetPreferences(ui.Preferences{ReduceMotion: true})
 	tester.Frame()
@@ -50,9 +50,10 @@ func TestIndicatorEntryRespectsReducedMotion(t *testing.T) {
 
 func TestIndicatorActivityLoopsWhileMountedAndStopsWhenIdle(t *testing.T) {
 	active := true
-	tester := ui.NewTester(func(c *ui.Context) {
+	tester := ui.NewTester(func() {
+		c := ui.Current()
 		if active {
-			IndicatorActivity(c, "recording", c.Preferences().ReduceMotion)
+			IndicatorActivity("recording", c.Preferences().ReduceMotion)
 		}
 	}, 40, 40)
 	tester.Frame()
@@ -71,7 +72,7 @@ func TestIndicatorActivityLoopsWhileMountedAndStopsWhenIdle(t *testing.T) {
 }
 
 func TestIndicatorActivityRespectsReducedMotion(t *testing.T) {
-	tester := ui.NewTester(func(c *ui.Context) { IndicatorActivity(c, "transcribing", c.Preferences().ReduceMotion) }, 40, 40)
+	tester := ui.NewTester(func() { c := ui.Current(); IndicatorActivity("transcribing", c.Preferences().ReduceMotion) }, 40, 40)
 	tester.SetPreferences(ui.Preferences{ReduceMotion: true})
 	tester.Frame()
 	if tester.FramePending() {

@@ -1,6 +1,7 @@
 package palette
 
 import (
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 
 	"github.com/pablopunk/nvm/native/internal/design"
@@ -73,7 +74,9 @@ func (s *Side) Refresh() {
 
 // keys routes the keyboard to the side while it has the focus. Escape is the side's own: it pops a page, or gives the
 // focus back at its first page, and never hides the palette.
-func (s *Side) keys(c *ui.Context) {
+func (s *Side) keys() {
+	c := ui.Current()
+	// TODO(mygo 1.0): c.Shortcut is gone: use ui.Shortcut(mods, key, func() { … })
 	if !s.shell.actionsOpen && c.Shortcut(0, ui.KeyEscape) {
 		if len(s.shell.stack) > 1 {
 			s.shell.Pop()
@@ -82,7 +85,7 @@ func (s *Side) keys(c *ui.Context) {
 		}
 		return
 	}
-	s.shell.keys(c, s.shell.cur())
+	s.shell.keys(s.shell.cur())
 }
 
 // replaceRoot leaves every page and makes v the first page, searched again. It is how a side swaps its page.
@@ -117,34 +120,34 @@ func (s *Side) bind(host *Palette) {
 
 // draw draws the side's chrome and its page: the title or search row, the notices and the rows or body. It paints no
 // surface of its own, so the side shares the glass of the page beside it.
-func (s *Side) draw(c *ui.Context, host *Palette) {
+func (s *Side) draw(host *Palette) {
 	if s.root == nil {
 		return
 	}
 	s.bind(host)
-	ui.Row(c).Grow(1).FillHeight().MinHeight(0).Clip().Children(func() {
-		s.focusEdge(c)
-		ui.Column(c).Grow(1).FillHeight().MinHeight(0).Clip().Children(func() {
+	ui.Row().Style(style.Grow(1), style.Height(style.Fill), style.MinHeight(0), style.Overflow(style.Clip)).Children(func() {
+		s.focusEdge()
+		ui.Column().Style(style.Grow(1), style.Height(style.Fill), style.MinHeight(0), style.Overflow(style.Clip)).Children(func() {
 			v := s.shell.cur()
-			s.shell.header(c, v)
-			ui.Column(c).Grow(1).MinHeight(0).Clip().Children(func() {
+			s.shell.header(v)
+			ui.Column().Style(style.Grow(1), style.MinHeight(0), style.Overflow(style.Clip)).Children(func() {
 				if v.Body != nil {
-					v.Body(c, s.shell)
+					v.Body(s.shell)
 					return
 				}
-				s.shell.listBody(c)
+				s.shell.listBody()
 			})
 		})
 	})
 }
 
 // focusEdge marks the side that has the focus with a thin accent edge on its left, as 1.x's focused preview pane does.
-func (s *Side) focusEdge(c *ui.Context) {
-	color := ui.Transparent
+func (s *Side) focusEdge() {
+	color := style.Transparent
 	if s.focused {
-		color = design.Tokens(c).AccentEmphasis
+		color = design.Tokens().AccentEmphasis
 	}
-	ui.Column(c).Width(2).FillHeight().Background(color).Children(func() {})
+	ui.Column().Style(style.Width(2), style.Height(style.Fill), style.Background(color)).Children(func() {})
 }
 
 // sideWindow is the window of a side: the window of the palette that holds it. Its updates redraw that window, and its

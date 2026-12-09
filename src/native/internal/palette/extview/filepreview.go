@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"strings"
 
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 
 	"github.com/pablopunk/nvm/native/internal/ext/api"
@@ -29,17 +30,18 @@ func (s *Session) filePreviewPage() *palette.View {
 	source := s.fileMarkdown(file)
 	return &palette.View{
 		Title: s.view.Title, HideInput: true,
-		Body: func(c *ui.Context, _ search.Host) {
-			drawReadingBody(c, func() {
+		Body: func(_ search.Host) {
+			drawReadingBody(func() {
+				// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 				if bm := s.images[file.Path]; file.Kind == "image" && bm != nil {
-					ui.Image(c, bm).Grow(1)
+					ui.Image(bm).Style(style.Grow(1))
 					return
 				}
 				if file.Kind == "image" {
-					drawPlainText(c, "Loading the image…")
+					drawPlainText("Loading the image…")
 					return
 				}
-				drawMarkdown(c, source, s.markdown)
+				drawMarkdown(source, s.markdown)
 			})
 		},
 	}

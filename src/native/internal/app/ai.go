@@ -4,8 +4,6 @@ import (
 	"context"
 	"log"
 
-	"github.com/egoist/mygo/ui"
-
 	"github.com/pablopunk/nvm/native/internal/ai/chat"
 	"github.com/pablopunk/nvm/native/internal/ai/commands"
 	"github.com/pablopunk/nvm/native/internal/backend"
@@ -121,8 +119,8 @@ func (p *App) chatSettled(id string, outcome chat.Outcome) {
 }
 
 // drawReply draws a chat reply as Markdown with the app's reply options.
-func (p *App) drawReply(c *ui.Context, src string, streaming bool) {
-	replyMarkdown(c, src, streaming, &p.md)
+func (p *App) drawReply(src string, streaming bool) {
+	replyMarkdown(src, streaming, &p.md)
 }
 
 // startedChatView starts a chat of kind, prompted when prompt is not empty and bound to extension when it is not empty,

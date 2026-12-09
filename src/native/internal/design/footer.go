@@ -1,8 +1,11 @@
 package design
 
-import "github.com/egoist/mygo/ui"
+import (
+	s "github.com/egoist/mygo/style"
+	"github.com/egoist/mygo/ui"
+	// FooterClearance keeps fixed controls clear of the floating footer: a control and the inset on each side of it.
+)
 
-// FooterClearance keeps fixed controls clear of the floating footer: a control and the inset on each side of it.
 const FooterClearance = Inset + ControlHeight + Inset
 
 // KeyHint is an action named with the key that runs it, as the footer shows it.
@@ -23,7 +26,7 @@ type KeyHint struct {
 type FooterData struct {
 	Name          string
 	HideName      bool
-	Control       func(*ui.Context)
+	Control       func()
 	PrimaryAction func()
 	// SecondaryAction runs on a click of the Secondary hint, which opens the action menu.
 	SecondaryAction func()
@@ -36,74 +39,77 @@ type FooterData struct {
 
 // Footer draws the status bar of a view along the bottom edge of the pane: the context group on the left (where the user
 // is and the view's value picker) and the actions group on the right (Actions, then the action Enter runs, last).
-func Footer(c *ui.Context, d FooterData) {
-	k := Tokens(c)
-	ui.Row(c).Absolute().Bottom(Inset).Left(Inset).Right(Inset).Gap(Inset).AlignItems(ui.Center).Children(func() {
-		footerContext(c, k, d)
-		ui.Box(c).Grow(1)
-		footerActions(c, d)
+func Footer(d FooterData) {
+	k := Tokens()
+	ui.Row().Style(s.Position(s.Absolute), s.Bottom(Inset), s.Left(Inset), s.Right(Inset), s.Gap(Inset), s.Align(s.Center)).Children(func() {
+		footerContext(k, d)
+		ui.Box().Style(s.Grow(1))
+		footerActions(d)
 	})
 }
 
 // footerContext is the left group: the view's name and its control in one pill. It draws nothing when it has neither.
-func footerContext(c *ui.Context, k *TokenSet, d FooterData) {
+func footerContext(k *TokenSet, d FooterData) {
 	showName := !d.HideName && d.Name != ""
 	if !showName && d.Control == nil {
 		return
 	}
-	footerGroup(c).Children(func() {
+	footerGroup().Children(func() {
 		if showName {
-			ui.Row(c).Height(InnerHeight).Gap(6).Padding(0, ControlPad-InnerInset).AlignItems(ui.Center).Children(func() {
-				ui.Icon(c, BrandBolt(13)).FontSize(13).TextColor(k.Secondary)
-				ui.Text(c, d.Name).FontSize(12).TextColor(k.Secondary).SingleLine()
+			ui.Row().Style(s.Height(InnerHeight), s.Gap(6), s.Padding(0, ControlPad-InnerInset), s.Align(s.Center)).Children(func() {
+				// TODO(mygo 1.0): .TextColor(k.Secondary) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+				ui.Icon(BrandBolt(13)).Style(s.FontSize(13), s.TextColor(k.Secondary))
+				// TODO(mygo 1.0): .TextColor(k.Secondary) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+				ui.Text(d.Name).Style(s.FontSize(12), s.TextColor(k.Secondary), s.SingleLine(true))
 			})
 		}
 		if d.Control != nil {
-			d.Control(c)
+			d.Control()
 		}
 	})
 }
 
 // footerActions is the right group: the secondary action, then the primary one last, where Enter's action belongs. With
 // neither, the view's hint takes the group.
-func footerActions(c *ui.Context, d FooterData) {
+func footerActions(d FooterData) {
 	if d.Primary == nil && d.Secondary == nil {
 		if d.Hint != "" {
-			k := Tokens(c)
-			footerGroup(c).Children(func() {
-				ui.Text(c, d.Hint).FontSize(12).TextColor(k.Secondary).Padding(0, ControlPad-InnerInset).SingleLine()
+			k := Tokens()
+			footerGroup().Children(func() {
+				// TODO(mygo 1.0): .TextColor(k.Secondary) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+				ui.Text(d.Hint).Style(s.FontSize(12), s.TextColor(k.Secondary), s.Padding(0, ControlPad-InnerInset), s.SingleLine(true))
 			})
 		}
 		return
 	}
-	footerGroup(c).Children(func() {
+	footerGroup().Children(func() {
 		if d.Secondary != nil {
-			footerButton(c, d.Secondary, d.SecondaryAction)
+			footerButton(d.Secondary, d.SecondaryAction)
 		}
 		if d.Primary != nil {
-			footerButton(c, d.Primary, d.PrimaryAction)
+			footerButton(d.Primary, d.PrimaryAction)
 		}
 	})
 }
 
 // footerGroup is one footer pill in the floating lens, which blurs the rows that scroll under it. Its edge is a border
 // that takes layout space, so the padding gives it up and the nested pills sit one inner inset in from the curve.
-func footerGroup(c *ui.Context) ui.Element {
-	e := ui.Row(c).Height(ControlHeight).Radius(ControlRadius).Padding(0, InnerInset-1).Gap(2).AlignItems(ui.Center)
-	return FloatingLens(e, Tokens(c))
+func footerGroup() ui.Element {
+	e := ui.Row().Style(s.Height(ControlHeight), s.Radius(ControlRadius), s.Padding(0, InnerInset-1), s.Gap(2), s.Align(s.Center))
+	return FloatingLens(e, Tokens())
 }
 
 // footerButton draws a footer hint as a nested pill, title then key cap, that lights up under the pointer and runs
 // action on a click. The emphasized hint wears gold glass. With no action it keeps the same shape without the hover.
 // A click leaves the keyboard where it is: a hint is the pointer's way to a key of the field that types, and its button
 // often goes away with the click, as Allow does once its question is answered.
-func footerButton(c *ui.Context, hint *KeyHint, action func()) {
-	k := Tokens(c)
+func footerButton(hint *KeyHint, action func()) {
+	k := Tokens()
 	right := float32(10)
 	if hint.Key != "" {
 		right = InnerInset
 	}
-	button := ui.ButtonBase(c).Height(InnerHeight).Radius(InnerRadius).Padding(0, right, 0, 10).KeepFocus()
+	button := ui.ButtonBase().Style(s.Height(InnerHeight), s.Radius(InnerRadius), s.Padding(0, right, 0, 10)).KeepFocus()
 	if hint.Identity != "" {
 		button = button.Key(hint.Identity)
 	}
@@ -111,6 +117,7 @@ func footerButton(c *ui.Context, hint *KeyHint, action func()) {
 		action = nil
 		button.Disabled(true)
 	}
+	// TODO(mygo 1.0): Hovered() is gone: style the hover with s.Hover(…), or follow it with .OnHover(func(in bool) { … })
 	hovered := action != nil && button.Hovered()
 	color := k.Strong
 	if hint.Disabled {
@@ -119,19 +126,23 @@ func footerButton(c *ui.Context, hint *KeyHint, action func()) {
 		GoldGlass(button, k)
 		color = k.GoldGlassText
 		if hovered {
+			// TODO(mygo 1.0): .Border is an attribute now: put s.BorderWidth(…), s.BorderColor(…) in the element's Style, given a signal or a function of the state
 			button.Border(1, k.Accent)
 		}
 	} else if hovered {
+		// TODO(mygo 1.0): .Background is an attribute now: put s.Background(…) in the element's Style, given a signal or a function of the state
 		button.Background(k.Fill)
 	}
 	button.Children(func() {
-		ui.Row(c).Height(InnerHeight).Gap(8).AlignItems(ui.Center).Children(func() {
-			ui.Text(c, hint.Title).FontSize(12).FontWeight(500).TextColor(color).SingleLine()
+		ui.Row().Style(s.Height(InnerHeight), s.Gap(8), s.Align(s.Center)).Children(func() {
+			// TODO(mygo 1.0): .TextColor(color) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+			ui.Text(hint.Title).Style(s.FontSize(12), s.FontWeight(500), s.TextColor(color), s.SingleLine(true))
 			if hint.Key != "" {
-				footerKeycap(c, hint.Key, color)
+				footerKeycap(hint.Key, color)
 			}
 		})
 	})
+	// TODO(mygo 1.0): Clicked() is gone: run the code in .OnClick(func() { … })
 	if action != nil && button.Clicked() {
 		action()
 	}

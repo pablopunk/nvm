@@ -1,8 +1,11 @@
 package design
 
-import "github.com/egoist/mygo/ui"
+import (
+	s "github.com/egoist/mygo/style"
+	"github.com/egoist/mygo/ui"
+	// SelectData is a popup button, drawn as a pill nested in a group: the title of the selected option, then up and down chevrons.
+)
 
-// SelectData is a popup button, drawn as a pill nested in a group: the title of the selected option, then up and down chevrons.
 type SelectData struct {
 	// Options are the titles, in order. Selected is the index of the current one, checked in the menu.
 	Options  []string
@@ -14,26 +17,31 @@ type SelectData struct {
 // Select draws a popup button. A press opens the platform's menu below it, as a select's does: the options in order,
 // a check mark on the selected one. It returns the index of the option chosen in that menu this frame, or -1 when none
 // was. Escape and a click elsewhere close the menu with no choice.
-func Select(c *ui.Context, d SelectData) int {
-	k := Tokens(c)
+func Select(d SelectData) int {
+	k := Tokens()
 	color := k.Strong
 	if d.Disabled {
 		color = k.Faint
 	}
 	chosen := -1
-	button := ui.ButtonBase(c).Height(InnerHeight).Padding(0, 8, 0, 10).Radius(InnerRadius).Disabled(d.Disabled)
+	button := ui.ButtonBase().Style(s.Height(InnerHeight), s.Padding(0, 8, 0, 10), s.Radius(InnerRadius)).Disabled(d.Disabled)
 	InnerPill(button, k)
+	// TODO(mygo 1.0): Hovered() is gone: style the hover with s.Hover(…), or follow it with .OnHover(func(in bool) { … })
 	if !d.Disabled && button.Hovered() {
+		// TODO(mygo 1.0): .Background is an attribute now: put s.Background(…) in the element's Style, given a signal or a function of the state
 		button.Background(k.LensEdge)
 	}
 	button.Children(func() {
-		ui.Row(c).Gap(4).AlignItems(ui.Center).Children(func() {
-			ui.Text(c, selectedTitle(d)).FontSize(12).FontWeight(500).TextColor(color).SingleLine()
-			ui.Icon(c, Icon("chevrons-up-down")).FontSize(11).TextColor(k.Secondary)
+		ui.Row().Style(s.Gap(4), s.Align(s.Center)).Children(func() {
+			// TODO(mygo 1.0): .TextColor(color) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+			ui.Text(selectedTitle(d)).Style(s.FontSize(12), s.FontWeight(500), s.TextColor(color), s.SingleLine(true))
+			// TODO(mygo 1.0): .TextColor(k.Secondary) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+			ui.Icon(Icon("chevrons-up-down")).Style(s.FontSize(11), s.TextColor(k.Secondary))
 		})
 	})
 	button.Menu(func(m *ui.Menu) {
 		chosen = fillSelectMenu(d.Options, d.Selected, func(title string, checked bool) bool {
+			// TODO(mygo 1.0): Chosen() is gone: run the code in .OnClick(func() { … })
 			return m.Item(title).Checked(checked).Chosen()
 		})
 	})

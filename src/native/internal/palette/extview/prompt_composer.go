@@ -3,6 +3,7 @@ package extview
 import (
 	"strings"
 
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 
 	"github.com/pablopunk/nvm/native/internal/design"
@@ -11,6 +12,7 @@ import (
 	"github.com/pablopunk/nvm/native/internal/search"
 )
 
+// TODO(mygo 1.0): ui.Handle is gone: an ui.Element lasts as long as the element; keep it with .Ref(&el)
 type promptComposer struct {
 	session              *Session
 	host                 search.Host
@@ -45,43 +47,55 @@ func (s *Session) promptComposerPage() *palette.View {
 	}
 }
 
-func (p *promptComposer) draw(c *ui.Context, h search.Host) {
+func (p *promptComposer) draw(h search.Host) {
+	c := ui.Current()
 	p.host = h
-	k := design.Tokens(c)
-	ui.Column(c).Padding(design.ControlPad, design.ControlPad, design.InnerInset).Gap(design.Inset).Children(func() {
+	k := design.Tokens()
+	// TODO(mygo 1.0): .Padding is an attribute now: put s.Padding(…) in the element's Style, given a signal or a function of the state
+	ui.Column().Padding(design.ControlPad, design.ControlPad, design.InnerInset).Style(style.Gap(design.Inset)).Children(func() {
+		// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 		if p.message != "" {
-			ui.Text(c, p.message).FontSize(13).TextColor(k.Secondary).MaxLines(3)
+			// TODO(mygo 1.0): .TextColor(k.Secondary) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+			ui.Text(p.message).Style(style.FontSize(13), style.TextColor(k.Secondary), style.MaxLines(3))
 		}
-		card := ui.Column(c).MinHeight(design.ControlHeight).Radius(design.ControlRadius)
+		card := ui.Column().Style(style.MinHeight(design.ControlHeight), style.Radius(design.ControlRadius))
 		design.Lens(card, k).Children(func() {
-			input := p.textInput(c).Bind(&p.input).
-				Placeholder(fieldPlaceholder(p.field)).PlaceholderColor(k.Tertiary).FontSize(13).TextColor(k.Strong).
-				Padding(design.Inset, design.ControlPad).OnTextKey(p.key).Label(fieldName(p.field))
+			// TODO(mygo 1.0): .PlaceholderColor(k.Tertiary) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.PlaceholderColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+			// TODO(mygo 1.0): .TextColor(k.Strong) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+			// TODO(mygo 1.0): Bind is gone: keep the element with .Ref(&el)
+			input := p.textInput().Bind(&p.input).
+				Placeholder(fieldPlaceholder(p.field)).Style(style.PlaceholderColor(k.Tertiary), style.FontSize(13), style.TextColor(k.Strong), style.Padding(design.Inset, design.ControlPad)).OnTextKey(p.key).Label(fieldName(p.field))
 			p.composing = input.Composing()
 			if p.draft != p.errorDraft {
 				p.error = ""
 			}
-			p.drawHint(c, k)
+			p.drawHint(k)
 		})
 	})
 	if p.drawnDraft != p.draft || p.drawnErr != p.error {
 		p.drawnDraft, p.drawnErr = p.draft, p.error
+		// TODO(mygo 1.0): c.AnimationFrame is gone: an animated value (ui.NewAnimated, ui.Spring) or ui.OnFrame asks for frames while it moves; in a Draw, p.RepaintNext()
 		c.AnimationFrame()
 	}
 }
 
-func (p *promptComposer) textInput(c *ui.Context) ui.Element {
+func (p *promptComposer) textInput() ui.Element {
+	// TODO(mygo 1.0): this switch runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 	switch p.field.Type {
 	case api.FieldTextarea:
-		return ui.TextAreaBase(c, &p.draft).Lines(max(1, min(p.field.Rows, 6)), 6).Scrollbars(false)
+		// TODO(mygo 1.0): ui.TextAreaBase takes a signal in 1.0, not a pointer: keep p.draft in a *ui.Signal and pass it
+		return ui.TextAreaBase(&p.draft).Lines(max(1, min(p.field.Rows, 6)), 6).Scrollbars(false)
 	case api.FieldPassword:
-		return ui.TextInputBase(c, &p.draft).Password()
+		// TODO(mygo 1.0): ui.TextInputBase takes a signal in 1.0, not a pointer: keep p.draft in a *ui.Signal and pass it
+		return ui.TextInputBase(&p.draft).Password(true)
 	default:
-		return ui.TextInputBase(c, &p.draft)
+		// TODO(mygo 1.0): ui.TextInputBase takes a signal in 1.0, not a pointer: keep p.draft in a *ui.Signal and pass it
+		return ui.TextInputBase(&p.draft)
 	}
 }
 
-func (p *promptComposer) drawHint(c *ui.Context, k *design.TokenSet) {
+func (p *promptComposer) drawHint(k *design.TokenSet) {
+	c := ui.Current()
 	var hint string
 	color := k.Secondary
 	if p.error != "" {
@@ -94,7 +108,9 @@ func (p *promptComposer) drawHint(c *ui.Context, k *design.TokenSet) {
 	} else {
 		return
 	}
-	ui.Text(c, hint).FontSize(11).TextColor(color).MaxLines(2).
+	// TODO(mygo 1.0): .TextColor(color) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+	// TODO(mygo 1.0): .Margin is an attribute now: put s.Margin(…) in the element's Style, given a signal or a function of the state
+	ui.Text(hint).Style(style.FontSize(11), style.TextColor(color), style.MaxLines(2)).
 		Margin(0, design.ControlPad, design.Inset)
 }
 

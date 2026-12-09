@@ -1,8 +1,6 @@
 package extview
 
 import (
-	"github.com/egoist/mygo/ui"
-
 	"github.com/pablopunk/nvm/native/internal/ext/api"
 	"github.com/pablopunk/nvm/native/internal/platform"
 )
@@ -42,10 +40,10 @@ func (s *Session) requestDeclaredAccess(declared []api.WebviewPermission) {
 }
 
 // drawWebview places the webview's page, or the notice of a system that has no web view.
-func (s *Session) drawWebview(c *ui.Context) {
+func (s *Session) drawWebview() {
 	if s.page == nil {
-		drawNotice(c, webViewUnavailableMessage)
+		drawNotice(webViewUnavailableMessage)
 		return
 	}
-	drawPage(c, s.page, nil)
+	drawPage(s.page, nil)
 }

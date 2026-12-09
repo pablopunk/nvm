@@ -10,20 +10,21 @@ import (
 	"strings"
 	"testing"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 )
 
 var (
-	paper    = ui.Hex("#f5f2eb")
-	inkBlack = ui.Hex("#101010")
+	paper    = s.Hex("#f5f2eb")
+	inkBlack = s.Hex("#101010")
 )
 
 // markerView draws a paper window and, when marked, one pixel at (10, 10) in mark.
-func markerView(marked bool, mark ui.Color) func(c *ui.Context) {
-	return func(c *ui.Context) {
-		ui.Box(c).Size(320, 240).Background(paper).Children(func() {
+func markerView(marked bool, mark s.Color) func() {
+	return func() {
+		ui.Box().Style(s.Width(320), s.Height(240), s.Background(paper)).Children(func() {
 			if marked {
-				ui.Box(c).Absolute().Left(10).Top(10).Size(1, 1).Background(mark)
+				ui.Box().Style(s.Position(s.Absolute), s.Left(10), s.Top(10), s.Width(1), s.Height(1), s.Background(mark))
 			}
 		})
 	}
@@ -49,7 +50,7 @@ func setUpdate(t *testing.T, value bool) {
 	t.Cleanup(func() { *update = previous })
 }
 
-func checkWith(t *testing.T, name string, view func(c *ui.Context), opts Options) (outcome, error) {
+func checkWith(t *testing.T, name string, view func(), opts Options) (outcome, error) {
 	t.Helper()
 	return check(name, view, withDefaults(opts), t.Name())
 }
@@ -108,9 +109,9 @@ func TestChannelChangesWithinThresholdAreIgnored(t *testing.T) {
 	useTempRoot(t)
 	writeBaseline(t)
 	exactish := harnessOptions
-	exactish.Tolerance = 1e-9  // any differing pixel fails; the threshold decides what differs
-	small := ui.Hex("#f2f2eb") // 3 out of 255 on red, within the default threshold of 4
-	large := ui.Hex("#f0f2eb") // 5 out of 255 on red, over it
+	exactish.Tolerance = 1e-9 // any differing pixel fails; the threshold decides what differs
+	small := s.Hex("#f2f2eb") // 3 out of 255 on red, within the default threshold of 4
+	large := s.Hex("#f0f2eb") // 5 out of 255 on red, over it
 	if _, err := checkWith(t, "base", markerView(true, small), exactish); err != nil {
 		t.Fatalf("a 3/255 change is within the threshold: %v", err)
 	}

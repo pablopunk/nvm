@@ -10,9 +10,10 @@ import (
 // keys routes the keyboard for the view on top, in the order the contract fixes: the action menu first, then the
 // view's own keys, then the menu's toggle and Tab, then Escape, then Backspace, then the list, and the shortcuts of the
 // actions. Command-K never strands focus: it toggles the menu, and the menu closes on Escape or Command-K.
-func (p *Palette) keys(c *ui.Context, v *View) {
+func (p *Palette) keys(v *View) {
+	c := ui.Current()
 	if side := v.sideNow(); side.Focused() {
-		side.keys(c)
+		side.keys()
 		return
 	}
 	if edge := p.takeSearchEdge(); edge != edgeNone {
@@ -20,8 +21,9 @@ func (p *Palette) keys(c *ui.Context, v *View) {
 		return
 	}
 	if p.actionsOpen {
+		// TODO(mygo 1.0): c.Shortcut is gone: use ui.Shortcut(mods, key, func() { … })
 		switch {
-		case p.menuCloseShortcut(c):
+		case p.menuCloseShortcut():
 			p.closeActionMenu()
 		case c.Shortcut(0, ui.KeyDown):
 			p.moveMenuChoice(1)
@@ -29,11 +31,11 @@ func (p *Palette) keys(c *ui.Context, v *View) {
 			p.moveMenuChoice(-1)
 		case c.Shortcut(0, ui.KeyTab):
 		default:
-			p.runActionShortcut(c)
+			p.runActionShortcut()
 		}
 		return
 	}
-	if v.OnKey != nil && v.OnKey(c, p) {
+	if v.OnKey != nil && v.OnKey(p) {
 		return
 	}
 	if c.Shortcut(Mod, ui.KeyK) && len(p.menuActions()) > 0 {
@@ -45,6 +47,8 @@ func (p *Palette) keys(c *ui.Context, v *View) {
 		p.push(p.opts.AskAI(strings.TrimSpace(p.queryText()), p.queryTypedByHuman()))
 		return
 	}
+	// TODO(mygo 1.0):  (left as it is: the if has an init, an else, or leaves the function)
+	// TODO(mygo 1.0): c.Shortcut(mods, key) is gone: use ui.Shortcut(mods, key, func() { … })
 	if c.Shortcut(0, ui.KeyEscape) {
 		p.escape(v)
 		return
@@ -53,17 +57,18 @@ func (p *Palette) keys(c *ui.Context, v *View) {
 		p.Pop()
 		return
 	}
-	if v.Body == nil && p.navigateRows(c, v) {
+	if v.Body == nil && p.navigateRows(v) {
 		return
 	}
-	p.runActionShortcut(c)
+	p.runActionShortcut()
 }
 
 // navigateRows moves the cursor of a list or grid by the arrows. It reports whether the root's query history took the
 // keys, which ends the keys of the frame.
-func (p *Palette) navigateRows(c *ui.Context, v *View) bool {
+func (p *Palette) navigateRows(v *View) bool {
+	c := ui.Current()
 	if v.Grid != nil {
-		p.moveGridChoice(c, v.Grid)
+		p.moveGridChoice(v.Grid)
 		return false
 	}
 	if p.searchFocused && p.searchFocusedLast {
@@ -71,6 +76,7 @@ func (p *Palette) navigateRows(c *ui.Context, v *View) bool {
 		// would claim them, and they would wait for the next frame behind an Enter that acts at once.
 		return false
 	}
+	// TODO(mygo 1.0): c.Shortcut is gone: use ui.Shortcut(mods, key, func() { … })
 	down, up := c.Shortcut(0, ui.KeyDown), c.Shortcut(0, ui.KeyUp)
 	if p.stepRootHistory(up, down) {
 		return true
@@ -86,12 +92,14 @@ func (p *Palette) navigateRows(c *ui.Context, v *View) bool {
 
 // runActionShortcut runs the first action whose key was pressed: the chosen row's, then the page's own, as a row's
 // shortcut does.
-func (p *Palette) runActionShortcut(c *ui.Context) {
+func (p *Palette) runActionShortcut() {
+	c := ui.Current()
 	before := p.chosen
 	admitted := p.admitPresentedChoice()
 	if !admitted {
 		if v := p.cur(); v.Actions != nil {
 			for _, action := range v.Actions() {
+				// TODO(mygo 1.0): c.Shortcut is gone: use ui.Shortcut(mods, key, func() { … })
 				if action.Key != 0 && c.Shortcut(action.Mods, action.Key) {
 					if p.actionsOpen {
 						p.closeActionMenu()
@@ -161,9 +169,11 @@ func (p *Palette) escape(v *View) {
 // the field holds it, no shortcut is registered for them: a registered shortcut claims the key, so the field's
 // OnTextKey (menuTextKey) never sees it and the menu closes only in the next frame, after a key typed right behind it
 // has already gone into the closing menu's field and been lost with it.
-func (p *Palette) menuCloseShortcut(c *ui.Context) bool {
-	if p.menuInput.Focused(c) {
+func (p *Palette) menuCloseShortcut() bool {
+	c := ui.Current()
+	if p.menuInput.Focused() {
 		return false
 	}
+	// TODO(mygo 1.0): c.Shortcut is gone: use ui.Shortcut(mods, key, func() { … })
 	return c.Shortcut(0, ui.KeyEscape) || c.Shortcut(Mod, ui.KeyK)
 }

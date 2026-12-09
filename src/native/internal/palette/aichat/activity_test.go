@@ -5,6 +5,7 @@ import (
 	"testing"
 	"time"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/pablopunk/nvm/native/internal/ai/chat"
 	"github.com/pablopunk/nvm/native/internal/design/golden"
@@ -50,7 +51,7 @@ func TestCurrentToolReplacesEarlierActivityAndApprovalRemainsActionable(t *testi
 func TestLiveActivityTransitionsSettleAndRespectReducedMotion(t *testing.T) {
 	for _, reduced := range []bool{false, true} {
 		x := NewExtensionChat(nil, func() time.Time { return goldenNow })
-		tester := ui.NewTester(func(c *ui.Context) { ui.Column(c).Fill().Children(func() { x.activity(c) }) }, 360, 100)
+		tester := ui.NewTester(func() { ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill)).Children(func() { x.activity() }) }, 360, 100)
 		tester.SetPreferences(ui.Preferences{ReduceMotion: reduced})
 		x.SetSpec(ExtensionChatSpec{Messages: []chat.Message{activityTool("read_extension_api", chat.StatusAwaiting)}})
 		tester.Frame()
@@ -82,7 +83,7 @@ func TestLiveActivityChatGoldens(t *testing.T) {
 	for _, state := range []string{"running", "approval", "settled"} {
 		t.Run(state, func(t *testing.T) {
 			r := newRig(t, nil)
-			x := NewExtensionChat(func(c *ui.Context, text string, _ bool) { ui.Text(c, text).FontSize(13) }, func() time.Time { return goldenNow })
+			x := NewExtensionChat(func(text string, _ bool) { ui.Text(text).Style(s.FontSize(13)) }, func() time.Time { return goldenNow })
 			messages := []chat.Message{user("Build a Tailscale toggle"), {Author: chat.AuthorAssistant, Text: "I’ll use the current settings for the toggle.", Status: chat.StatusComplete}, activityTool("read_extension_api", chat.StatusComplete), activityTool("write_extension", chat.StatusRunning)}
 			if state == "approval" {
 				messages[3].Status = chat.StatusAwaiting

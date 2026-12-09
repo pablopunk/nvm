@@ -55,14 +55,14 @@ func (x *ExtensionChat) allowHint(token string) design.KeyHint {
 
 // allowButton is the activity row's Allow, bound to the question the row shows this frame. ⌘Enter answers the question
 // this button was last drawn for.
-func (x *ExtensionChat) allowButton(c *ui.Context) {
+func (x *ExtensionChat) allowButton() {
 	if !x.canAllow() {
 		return
 	}
 	token := x.waitingQuestionToken()
 	x.drawnAllowToken = token
-	design.HintButton(c, x.allowHint(token), func() { x.allowQuestion(x.host, token) })
-	x.lastingAllowButtons(c, token)
+	design.HintButton(x.allowHint(token), func() { x.allowQuestion(x.host, token) })
+	x.lastingAllowButtons(token)
 }
 
 // lastingAllowTitles name the lasting answers a question may offer besides Allow.
@@ -70,7 +70,7 @@ var lastingAllowTitles = map[string]string{"chat": "Allow for This Chat", "alway
 
 // lastingAllowButtons draws one button per lasting answer the waiting row offers, keyed by the question token. They
 // have no shortcut: only Allow, which allows once, does.
-func (x *ExtensionChat) lastingAllowButtons(c *ui.Context, token string) {
+func (x *ExtensionChat) lastingAllowButtons(token string) {
 	if x.spec.AllowLasting == nil {
 		return
 	}
@@ -80,7 +80,7 @@ func (x *ExtensionChat) lastingAllowButtons(c *ui.Context, token string) {
 			continue
 		}
 		hint := design.KeyHint{Title: title, Identity: "lasting-" + scope + ":" + token}
-		design.HintButton(c, hint, func() {
+		design.HintButton(hint, func() {
 			x.page.list.ScrollToEnd()
 			x.spec.AllowLasting(x.host, token, scope)
 		})
@@ -105,7 +105,9 @@ func (x *ExtensionChat) composerIsEmpty() bool {
 // view offers the shortcut and the composer is empty, and does nothing while something is typed or attached, when the
 // footer offers Send. The auto-repeat of a held ⌘Enter is no press, so it never allows the question that waits next.
 // It runs only while the action menu is closed.
-func (x *ExtensionChat) allowShortcut(c *ui.Context, h search.Host) bool {
+func (x *ExtensionChat) allowShortcut(h search.Host) bool {
+	c := ui.Current()
+	// TODO(mygo 1.0): c.ShortcutPress is not in 1.0's *ui.Context
 	if !c.ShortcutPress(palette.Mod, ui.KeyEnter) {
 		return false
 	}

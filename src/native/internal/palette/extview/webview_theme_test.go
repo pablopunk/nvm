@@ -4,7 +4,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/egoist/mygo/ui"
+	s "github.com/egoist/mygo/style"
 )
 
 // TestWithWebviewThemeInsertsAfterTheHeadStartTag proves the style goes inside the head, after a doctype, so the
@@ -58,10 +58,10 @@ func TestWebviewThemeDeclarationsFollowTheAppearance(t *testing.T) {
 
 // TestCSSColorWritesOpaqueAsHexAndTranslucentAsRGBA proves the colors a page reads are valid CSS.
 func TestCSSColorWritesOpaqueAsHexAndTranslucentAsRGBA(t *testing.T) {
-	if got := cssColor(ui.RGB(0x8a, 0x6a, 0x00)); got != "#8a6a00" {
+	if got := cssColor(s.RGB(0x8a, 0x6a, 0x00)); got != "#8a6a00" {
 		t.Errorf("opaque = %q", got)
 	}
-	if got := cssColor(ui.RGBA(0x36, 0x31, 0x29, 0.5)); !strings.HasPrefix(got, "rgba(54,49,41,0.") {
+	if got := cssColor(s.RGBA(0x36, 0x31, 0x29, 0.5)); !strings.HasPrefix(got, "rgba(54,49,41,0.") {
 		t.Errorf("translucent = %q", got)
 	}
 }

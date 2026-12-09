@@ -33,7 +33,7 @@ func TestIndicatorGoldens(t *testing.T) {
 		t.Run(entry.name, func(t *testing.T) {
 			status := entry.status
 			options := golden.Options{Group: "aicommands", Width: Width(status), Height: Height(status)}
-			golden.AssertMatrix(t, entry.name, func(c *ui.Context) { Indicator(c, status) }, options)
+			golden.AssertMatrix(t, entry.name, func() { Indicator(status) }, options)
 		})
 	}
 }
@@ -51,7 +51,7 @@ func TestRecordingReducedMotionGoldens(t *testing.T) {
 		status.Waveform[i] = 0.8
 	}
 	options := golden.Options{Group: "aicommands", Width: Width(status), Height: Height(status), Interact: reduceIndicatorMotion}
-	golden.AssertMatrix(t, "indicator-dictation-reduced-motion", func(c *ui.Context) { Indicator(c, status) }, options)
+	golden.AssertMatrix(t, "indicator-dictation-reduced-motion", func() { Indicator(status) }, options)
 }
 
 func reduceIndicatorMotion(tester *ui.Tester) {

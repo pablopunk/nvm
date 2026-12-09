@@ -55,7 +55,7 @@ type outcome struct {
 // Assert renders view in the window opts describes and compares the frame with the golden for name.
 // With -update it writes the golden instead of comparing. It fails the test on a mismatch, a missing
 // golden or a size mismatch, and writes the actual frame and a diff image under testdata/golden/_failures/.
-func Assert(t *testing.T, name string, view func(c *ui.Context), opts Options) {
+func Assert(t *testing.T, name string, view func(), opts Options) {
 	t.Helper()
 	requireGoldenHost(t)
 	result, err := check(name, view, withDefaults(opts), t.Name())
@@ -69,7 +69,7 @@ func Assert(t *testing.T, name string, view func(c *ui.Context), opts Options) {
 
 // AssertMatrix runs Assert for the light and the dark appearance at 1x and 2x, as the subtests
 // light-1x, light-2x, dark-1x and dark-2x. The Dark and Scale fields of opts are replaced.
-func AssertMatrix(t *testing.T, name string, view func(c *ui.Context), opts Options) {
+func AssertMatrix(t *testing.T, name string, view func(), opts Options) {
 	t.Helper()
 	requireGoldenHost(t)
 	for _, dark := range []bool{false, true} {
@@ -130,7 +130,7 @@ func withDefaults(opts Options) Options {
 
 // check renders view and compares it with the golden for name. testName is the test's name, for the hint
 // that tells how to create a missing golden.
-func check(name string, view func(c *ui.Context), opts Options, testName string) (outcome, error) {
+func check(name string, view func(), opts Options, testName string) (outcome, error) {
 	if name == "" || strings.ContainsAny(name, `/\`) || strings.Contains(name, "..") {
 		return outcome{}, fmt.Errorf("golden name %q must be a plain file name", name)
 	}
@@ -171,7 +171,7 @@ func check(name string, view func(c *ui.Context), opts Options, testName string)
 		werr)
 }
 
-func render(view func(c *ui.Context), opts Options) *image.RGBA {
+func render(view func(), opts Options) *image.RGBA {
 	tt := ui.NewTester(view, opts.Width, opts.Height)
 	tt.SetScale(opts.Scale)
 	tt.SetDark(opts.Dark)

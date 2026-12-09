@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"testing"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 
 	"github.com/pablopunk/nvm/native/internal/design"
@@ -13,10 +14,10 @@ import (
 func TestFloatingFooterKeepsBodyControlsClear(t *testing.T) {
 	view := &View{
 		Title: "Editor",
-		Body: func(c *ui.Context, _ search.Host) {
-			ui.Column(c).Grow(1).FillHeight().Children(func() {
-				ui.Box(c).Grow(1)
-				ui.Text(c, "Bottom control")
+		Body: func(_ search.Host) {
+			ui.Column().Style(s.Grow(1), s.Height(s.Fill)).Children(func() {
+				ui.Box().Style(s.Grow(1))
+				ui.Text("Bottom control")
 			})
 		},
 		Primary: func() *design.KeyHint { return &design.KeyHint{Title: "Save", Key: "↵"} },
