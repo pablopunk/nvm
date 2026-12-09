@@ -25,7 +25,7 @@ func TestTheRequestReaderKeepsTheComposersKeyboard(t *testing.T) {
 		user("open it"),
 		{Author: chat.AuthorTool, Status: chat.StatusAwaiting, Tool: &chat.ToolRun{CallID: "c1", Name: "open_url", Label: "open_url", Input: request}},
 	}})
-	x.draft = requestDraft
+	x.draft.Set(requestDraft)
 	r := newRig(t, nil)
 	r.open(x.View())
 	tester := ui.NewTester(r.palette.View, goldenWidth, goldenHeight)
@@ -45,8 +45,8 @@ func TestTheRequestReaderKeepsTheComposersKeyboard(t *testing.T) {
 	tester.Key(0, ui.KeyEscape)
 	tester.Frame()
 	expectFocused(t, tester, composerLabel, "Escape from the reader")
-	if x.draft != requestDraft {
-		t.Fatalf("the draft is %q after the reader; want %q", x.draft, requestDraft)
+	if x.draft.Peek() != requestDraft {
+		t.Fatalf("the draft is %q after the reader; want %q", x.draft.Peek(), requestDraft)
 	}
 }
 
@@ -116,7 +116,7 @@ func expectTypingReachesTheComposerAsTheReplyRuns(t *testing.T, q *questionChat,
 	expectFocused(t, tester, composerLabel, "the reply Allow started")
 	tester.Type(followUpDraft)
 	tester.Frame()
-	if q.x.draft != followUpDraft {
-		t.Fatalf("typing after Allow left the draft %q; want %q", q.x.draft, followUpDraft)
+	if q.x.draft.Peek() != followUpDraft {
+		t.Fatalf("typing after Allow left the draft %q; want %q", q.x.draft.Peek(), followUpDraft)
 	}
 }

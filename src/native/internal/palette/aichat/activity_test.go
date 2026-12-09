@@ -63,17 +63,17 @@ func TestLiveActivityTransitionsSettleAndRespectReducedMotion(t *testing.T) {
 		if !tester.HasText("Writing the extension") {
 			t.Fatal("next activity did not replace the previous one")
 		}
-		if reduced && tester.FramePending() {
+		if reduced && tester.FrameRequested() {
 			t.Fatal("reduced-motion tool status kept animating")
 		}
 		tester.Advance(300 * time.Millisecond)
-		if tester.FramePending() {
+		if tester.FrameRequested() {
 			t.Fatal("status replacement did not settle")
 		}
 		x.SetSpec(ExtensionChatSpec{Messages: []chat.Message{activityTool("write_extension", chat.StatusComplete)}})
 		tester.Frame()
 		tester.Advance(300 * time.Millisecond)
-		if tester.HasText("Writing the extension") || tester.FramePending() {
+		if tester.HasText("Writing the extension") || tester.FrameRequested() {
 			t.Fatal("completed activity or its frame loop remained")
 		}
 	}

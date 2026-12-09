@@ -11,19 +11,19 @@ func TestTheComposerTakesTheViewsDraftOnce(t *testing.T) {
 	x := NewExtensionChat(nil, time.Now)
 	x.SetSpec(ExtensionChatSpec{})
 	x.SetSpec(ExtensionChatSpec{Draft: "a pomodoro timer"})
-	if x.draft != "a pomodoro timer" {
-		t.Fatalf("draft = %q; want the view's draft", x.draft)
+	if x.draft.Peek() != "a pomodoro timer" {
+		t.Fatalf("draft = %q; want the view's draft", x.draft.Peek())
 	}
-	x.draft = "a pomodoro timer with sounds"
+	x.draft.Set("a pomodoro timer with sounds")
 	x.SetSpec(ExtensionChatSpec{Draft: "a pomodoro timer"})
 	x.SetSpec(ExtensionChatSpec{})
-	if x.draft != "a pomodoro timer with sounds" {
-		t.Fatalf("draft = %q; a refresh replaced what the user typed", x.draft)
+	if x.draft.Peek() != "a pomodoro timer with sounds" {
+		t.Fatalf("draft = %q; a refresh replaced what the user typed", x.draft.Peek())
 	}
 	typed := NewExtensionChat(nil, time.Now)
-	typed.draft = "mine"
+	typed.draft.Set("mine")
 	typed.SetSpec(ExtensionChatSpec{Draft: "theirs"})
-	if typed.draft != "mine" {
-		t.Fatalf("draft = %q; the view's draft overwrote typed text", typed.draft)
+	if typed.draft.Peek() != "mine" {
+		t.Fatalf("draft = %q; the view's draft overwrote typed text", typed.draft.Peek())
 	}
 }

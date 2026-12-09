@@ -71,6 +71,7 @@ func (x *ExtensionChat) openRequestReader(h search.Host, shown requestReader) {
 		return
 	}
 	x.readRequestToken = current.token
+	x.touch()
 	h.Push(current.view())
 }
 
@@ -101,13 +102,10 @@ func (x *ExtensionChat) storeStillWaitsOn(token string) bool {
 // view is a read-only editor holding the whole request, as the palette shows long text. The editor is the page's
 // input, so the palette gives it the keyboard on open and back after Command-K closes.
 func (r requestReader) view() *palette.View {
-	text := r.text
-	// TODO(mygo 1.0): ui.Handle is gone: an ui.Element lasts as long as the element; keep it with .Ref(&el)
-	editor := new(ui.Handle)
+	editor := new(ui.Element)
+	text := ui.NewSignal(r.text)
 	return &palette.View{Title: r.title, HideInput: true, Input: editor, Body: func(_ search.Host) {
-		// TODO(mygo 1.0): ui.TextArea takes a signal in 1.0, not a pointer: keep text in a *ui.Signal and pass it
-		// TODO(mygo 1.0): Bind is gone: keep the element with .Ref(&el)
-		ui.TextArea(&text).Bind(editor).Style(s.Grow(1), s.Margin(12), s.Padding(10), s.FontSize(13)).ReadOnly(true).Value(r.text).Label(requestReaderLabel)
+		ui.TextArea(text).ReadOnly(true).Style(s.Grow(1), s.Margin(12), s.Padding(10), s.FontSize(13)).Value(r.text).Label(requestReaderLabel).Ref(editor)
 	}}
 }
 

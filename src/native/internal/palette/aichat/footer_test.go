@@ -44,12 +44,12 @@ func TestChatFooterStopCancelsTheReply(t *testing.T) {
 func TestChatInputClearsFloatingFooterAfterResize(t *testing.T) {
 	x := NewExtensionChat(func(text string, _ bool) { ui.Text(text) }, func() time.Time { return goldenNow })
 	x.SetSpec(ExtensionChatSpec{Title: "Chat", Attach: true, PickFiles: func(bool, func(chat.Attachments)) {}})
-	x.draft = "a message, so the footer offers Send"
+	x.draft.Set("a message, so the footer offers Send")
 	r := newRig(t, nil)
 	r.open(x.View())
 	tester := ui.NewTester(r.palette.View, goldenWidth, goldenHeight)
 	for _, height := range []int{goldenHeight, 250} {
-		tester.SetSize(goldenWidth, height)
+		tester.Resize(goldenWidth, float32(height))
 		tester.Frame()
 		input, ok := tester.Find("Attach files")
 		footer, footerOK := tester.Find("Send")

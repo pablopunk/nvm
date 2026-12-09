@@ -30,6 +30,10 @@ func (p *Palette) revision() uint64 {
 	return p.rev.Get()
 }
 
+// Revision reads the palette's revision for a Body, in a binding or a ui.Watch: what reads it follows every change of
+// the palette, such as the Refresh or Redraw an owner calls after the state its page shows changed.
+func (p *Palette) Revision() uint64 { return p.revision() }
+
 // post runs fn on the UI thread through the window and touches the view after it. It is safe from any goroutine.
 func (p *Palette) post(fn func()) {
 	p.win.Update(func() {

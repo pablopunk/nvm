@@ -47,19 +47,20 @@ func thumbnailKey(data string) string {
 
 // picture draws image at width by height, or a placeholder where it does not decode.
 func picture(image chat.Image, width, height float32) {
-	k := design.Tokens()
 	src := thumbnail(image)
-	// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 	if src == nil {
-		// TODO(mygo 1.0): .Background(k.Interactive) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.Background(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
-		// TODO(mygo 1.0): .Border(k.EdgeSubtle) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.BorderWidth(func() … {…}), s.BorderColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
-		ui.Column().Style(s.Width(width), s.Height(height), s.Radius(6), s.Background(k.Interactive), s.BorderWidth(1), s.BorderColor(k.EdgeSubtle), s.Align(s.Center), s.Justify(s.Center)).Children(func() {
-			// TODO(mygo 1.0): .TextColor(k.Muted) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
-			ui.Icon(design.Icon("image")).Style(s.FontSize(14), s.TextColor(k.Muted))
-		})
+		picturePlaceholder(width, height)
 		return
 	}
-	ui.Image(src).Style(s.Width(width), s.Height(height), s.Radius(6))
+	ui.Image(func() ui.ImageSource { return src }).Style(s.Width(width), s.Height(height), s.Radius(6))
+}
+
+// picturePlaceholder stands in for a picture whose bytes do not decode.
+func picturePlaceholder(width, height float32) {
+	k := design.Tokens()
+	ui.Column().Style(s.Width(width), s.Height(height), s.Radius(6), s.Background(k.Interactive), s.BorderWidth(1), s.BorderColor(k.EdgeSubtle), s.Align(s.Center), s.Justify(s.Center)).Children(func() {
+		ui.Icon(design.Icon("image")).Style(s.FontSize(14), s.TextColor(k.Muted))
+	})
 }
 
 // fittedPicture is the size a picture of its own shape takes when it must fit a box of maxWidth by maxHeight.

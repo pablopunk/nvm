@@ -17,16 +17,9 @@ const shownReasoningBytes = 4000
 // opens it, and while it is open it shows the newest part of the reasoning.
 func reasoningBlock(p *page, index int, reasoning string) {
 	k := design.Tokens()
-	open := p.thinkingOpen[index]
-	// TODO(mygo 1.0): ui.Collapsible takes a signal in 1.0, not a pointer: keep open in a *ui.Signal and pass it
-	// TODO(mygo 1.0): Changed() is gone: .OnChange(fn) runs after the user changes the widget's value; ui.Watch or ui.Effect on its signal follow the app's writes too
-	// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
-	if ui.Collapsible("Thinking", &open, func() {
-		// TODO(mygo 1.0): .TextColor(k.Muted) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+	ui.Collapsible("Thinking", p.thinkingSignal(index), func() {
 		ui.Text(reasoningTail(reasoning)).Style(s.FontSize(12), s.TextColor(k.Muted))
-	}).Changed() {
-		p.thinkingOpen[index] = open
-	}
+	})
 }
 
 // reasoningTail is the newest part of reasoning, at most shownReasoningBytes, cut on a whole rune and marked when cut.

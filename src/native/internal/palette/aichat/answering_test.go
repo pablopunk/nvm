@@ -29,13 +29,13 @@ func TestTheComposerWaitsWhileTheTurnAnswersBeforeTheToolRow(t *testing.T) {
 	stopped := false
 	x := NewExtensionChat(nil, func() time.Time { return goldenNow })
 	x.SetSpec(answeringGapSpec(&sent, &stopped))
-	x.draft = "and the next one?"
+	x.draft.Set("and the next one?")
 	if hint := x.primaryKey(); hint == nil || hint.Title != "Stop" {
 		t.Fatalf("the footer offers %+v; want Stop", hint)
 	}
 	x.footerPrimary()
-	if x.send(x.draft) || len(sent) != 0 || x.draft != "and the next one?" || !stopped {
-		t.Fatalf("sent %q, draft %q, stopped %v; want no send, the draft kept and Stop run", sent, x.draft, stopped)
+	if x.send(x.draft.Peek()) || len(sent) != 0 || x.draft.Peek() != "and the next one?" || !stopped {
+		t.Fatalf("sent %q, draft %q, stopped %v; want no send, the draft kept and Stop run", sent, x.draft.Peek(), stopped)
 	}
 }
 
@@ -62,12 +62,12 @@ func TestADraftTypedWhileTheCallPreparesStaysWhenTheQuestionAppears(t *testing.T
 	spec.Answering = true
 	x := NewExtensionChat(nil, func() time.Time { return goldenNow })
 	x.SetSpec(spec)
-	x.draft = "and the next one?"
+	x.draft.Set("and the next one?")
 	if hint := x.primaryKey(); hint == nil || hint.Title != allowTitle {
 		t.Fatalf("the footer offers %+v over a draft while the question waits; want Allow", hint)
 	}
-	if x.send(x.draft) || len(sent) != 0 || x.draft != "and the next one?" {
-		t.Fatalf("sent %q, draft %q; want no send and the draft kept", sent, x.draft)
+	if x.send(x.draft.Peek()) || len(sent) != 0 || x.draft.Peek() != "and the next one?" {
+		t.Fatalf("sent %q, draft %q; want no send and the draft kept", sent, x.draft.Peek())
 	}
 }
 
@@ -76,9 +76,10 @@ func TestAMessageTheOwnerCouldNotSendComesBack(t *testing.T) {
 	x := NewExtensionChat(nil, func() time.Time { return goldenNow })
 	x.SetSpec(ExtensionChatSpec{Send: func(_ search.Host, _ string, _ chat.Attachments, failed func()) { failed() }})
 	picture := chat.Image{Name: "shot.png", MimeType: "image/png", Data: "AA=="}
-	x.draft, x.attached.Images = "describe it", []chat.Image{picture}
-	x.send(x.draft)
-	if x.draft != "describe it" || len(x.attached.Images) != 1 {
-		t.Fatalf("draft %q, %d pictures after a failed send; want both kept", x.draft, len(x.attached.Images))
+	x.draft.Set("describe it")
+	x.attached.Set(chat.Attachments{Images: []chat.Image{picture}})
+	x.send(x.draft.Peek())
+	if x.draft.Peek() != "describe it" || len(x.attached.Peek().Images) != 1 {
+		t.Fatalf("draft %q, %d pictures after a failed send; want both kept", x.draft.Peek(), len(x.attached.Peek().Images))
 	}
 }

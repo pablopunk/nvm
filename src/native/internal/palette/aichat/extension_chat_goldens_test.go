@@ -43,8 +43,7 @@ func TestExtensionChatGoldens(t *testing.T) {
 	spec, _ := extensionChatFixture(t)
 	x := NewExtensionChat(func(src string, _ bool) { ui.Text(src).Style(s.FontSize(13)) }, func() time.Time { return goldenNow })
 	x.SetSpec(spec)
-	x.attached.Images = []chat.Image{testPicture(t, "shot.png", 64, 48, 200)}
-	x.attached.Files = []chat.File{chat.NewFile("/home/u/report.pdf")}
+	x.attached.Set(chat.Attachments{Images: []chat.Image{testPicture(t, "shot.png", 64, 48, 200)}, Files: []chat.File{chat.NewFile("/home/u/report.pdf")}})
 	r.open(x.View())
 	golden.AssertMatrix(t, "extension-chat", r.palette.View, pageGoldens)
 }
@@ -82,12 +81,12 @@ func TestExtensionChatSendCarriesTextAndPictures(t *testing.T) {
 	}
 	x := NewExtensionChat(nil, func() time.Time { return goldenNow })
 	x.SetSpec(spec)
-	x.attached.Images = []chat.Image{testPicture(t, "shot.png", 8, 8, 10)}
-	x.draft = "  describe it  "
-	if !x.send(x.draft) || gotText != "describe it" || len(gotImages) != 1 {
+	x.attached.Set(chat.Attachments{Images: []chat.Image{testPicture(t, "shot.png", 8, 8, 10)}})
+	x.draft.Set("  describe it  ")
+	if !x.send(x.draft.Peek()) || gotText != "describe it" || len(gotImages) != 1 {
 		t.Fatalf("send gave text %q and %d pictures", gotText, len(gotImages))
 	}
-	if len(x.attached.Images) != 0 || x.draft != "" {
+	if len(x.attached.Peek().Images) != 0 || x.draft.Peek() != "" {
 		t.Fatalf("composer kept its text or pictures after send")
 	}
 }

@@ -1,6 +1,7 @@
 package aichat
 
 import (
+	"slices"
 	"strings"
 
 	s "github.com/egoist/mygo/style"
@@ -16,41 +17,40 @@ const composerLabel = "Message"
 // composer is the lens under the transcript: what the next message attaches, then one row with the attach control
 // before the input.
 func (x *ExtensionChat) composer(k *design.TokenSet) {
-	placeholder := x.spec.Placeholder
-	if placeholder == "" {
-		placeholder = "Message AI"
-	}
 	card := ui.Column().Key("chat-composer").Style(s.MinHeight(design.ControlHeight), s.Radius(design.ControlRadius))
 	design.Lens(card, k).Children(func() {
-		if !x.attached.Empty() {
-			attachmentsRow(x.attached, x.removeAttachment)
-		}
+		x.attachmentsRow()
 		// The input comes first so it is the composer's first focusable, the one the page's keyboard lands on; the row
 		// is reversed to show the attach control before it.
 		ui.Row().Style(s.Reverse(true), s.Align(s.End)).Children(func() {
-			left := float32(design.ControlPad)
-			if x.attaches() {
-				left = 4
-			}
-			// TODO(mygo 1.0): ui.TextAreaBase takes a signal in 1.0, not a pointer: keep x.draft in a *ui.Signal and pass it
-			// TODO(mygo 1.0): .PlaceholderColor(k.Tertiary) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.PlaceholderColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
-			// TODO(mygo 1.0): .TextColor(k.Strong) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
-			// TODO(mygo 1.0): Bind is gone: keep the element with .Ref(&el)
-			input := ui.TextAreaBase(&x.draft).Lines(1, 6).Placeholder(placeholder).
-				OnTextKey(x.composerKey).Bind(&x.input).
-				Style(s.PlaceholderColor(k.Tertiary), s.FontSize(13), s.TextColor(k.Strong), s.Padding(8, design.ControlPad, 8, left), s.Grow(1)).Label(composerLabel)
-			if x.pastesImages() {
-				input.OnPaste(x.pasteImages)
-			}
-			x.composing = input.Composing()
-			// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
-			if x.attaches() {
+			area := ui.TextAreaBase(x.draft).Lines(1, 6).Placeholder(x.placeholder).OnTextKey(x.composerKey).OnPaste(x.pasteImages)
+			x.composerArea = area
+			area.Style(s.PlaceholderColor(k.Tertiary), s.FontSize(13), s.TextColor(k.Strong), s.Padding(8, design.ControlPad),
+				s.PaddingLeft(x.composerLeftInset), s.Grow(1)).Label(composerLabel).Ref(&x.input)
+			ui.Show(x.attachesNow, func() {
 				ui.Row().Style(s.Height(design.ControlHeight), s.Padding(0, 0, 0, 6), s.Align(s.Center)).Children(func() {
 					attachButton(x.pickAttachments)
 				})
-			}
+			})
 		})
 	})
+}
+
+// placeholder is the composer's prompt: the view's, or Message AI.
+func (x *ExtensionChat) placeholder() string {
+	x.follow()
+	if x.spec.Placeholder == "" {
+		return "Message AI"
+	}
+	return x.spec.Placeholder
+}
+
+// composerLeftInset is the room before the composer's text: less beside the attach control.
+func (x *ExtensionChat) composerLeftInset() float64 {
+	if x.attachesNow() {
+		return 4
+	}
+	return design.ControlPad
 }
 
 // attaches reports whether the composer offers its attach control: the view takes pictures or files and the host can
@@ -59,9 +59,17 @@ func (x *ExtensionChat) attaches() bool {
 	return (x.spec.Attach || x.spec.AttachFiles) && x.spec.PickFiles != nil
 }
 
+// attachesNow is attaches for a binding: it follows the chat.
+func (x *ExtensionChat) attachesNow() bool {
+	x.follow()
+	return x.attaches()
+}
+
 // pickAttachments opens the chooser; pictures stay pictures only where the view takes them.
 func (x *ExtensionChat) pickAttachments() {
-	x.spec.PickFiles(x.spec.Attach, x.addAttachments)
+	if x.attaches() {
+		x.spec.PickFiles(x.spec.Attach, x.addAttachments)
+	}
 }
 
 // pastesImages reports whether a paste may attach the clipboard's picture: the view takes pictures and the host reads them.
@@ -72,7 +80,7 @@ func (x *ExtensionChat) pastesImages() bool {
 // pasteImages takes a paste that carries no text when the clipboard holds a picture, and attaches it to the next message.
 // A paste with text, or with nothing the host can read, goes on as typed text.
 func (x *ExtensionChat) pasteImages(text string) bool {
-	if text != "" {
+	if text != "" || !x.pastesImages() {
 		return false
 	}
 	images, problem := x.spec.PasteImages()
@@ -89,10 +97,11 @@ func (x *ExtensionChat) pasteImages(text string) bool {
 // addAttachments attaches pictures and files to the next message, as many as the limits allow, and says which limit
 // refused the rest. The composer takes the keyboard back, as the chooser that picked them took it away.
 func (x *ExtensionChat) addAttachments(incoming chat.Attachments) {
-	images, problem := chat.AddImages(x.attached.Images, incoming.Images)
-	files, fileProblem := chat.AddFiles(x.attached.Files, incoming.Files)
-	x.attached = chat.Attachments{Images: images, Files: files}
-	x.input.Focus()
+	attached := x.attached.Peek()
+	images, problem := chat.AddImages(attached.Images, incoming.Images)
+	files, fileProblem := chat.AddFiles(attached.Files, incoming.Files)
+	x.attached.Set(chat.Attachments{Images: images, Files: files})
+	x.focusComposer()
 	if problem == "" {
 		problem = fileProblem
 	}
@@ -103,13 +112,16 @@ func (x *ExtensionChat) addAttachments(incoming chat.Attachments) {
 
 // removeAttachment takes an attachment off the next message: the picture at index, or past the pictures, the file.
 func (x *ExtensionChat) removeAttachment(index int) {
-	images, files := x.attached.Images, x.attached.Files
+	attached := x.attached.Peek()
+	images, files := attached.Images, attached.Files
 	if index < len(images) {
-		x.attached.Images = append(images[:index:index], images[index+1:]...)
+		x.attached.Set(chat.Attachments{Images: slices.Delete(slices.Clone(images), index, index+1), Files: files})
 		return
 	}
 	index -= len(images)
-	x.attached.Files = append(files[:index:index], files[index+1:]...)
+	if index < len(files) {
+		x.attached.Set(chat.Attachments{Images: images, Files: slices.Delete(slices.Clone(files), index, index+1)})
+	}
 }
 
 // composerKey answers the composer's text: Enter sends what is typed, Shift+Enter breaks the line. Enter never allows a
@@ -128,15 +140,16 @@ func (x *ExtensionChat) composerKey(key ui.TextKey) bool {
 // composer sends nothing and answers nothing.
 func (x *ExtensionChat) send(typed string) bool {
 	text := strings.TrimSpace(typed)
-	if text == "" && x.attached.Empty() {
+	attached := x.attached.Peek()
+	if text == "" && attached.Empty() {
 		return false
 	}
 	if x.spec.Send == nil || x.sendBlocked() {
 		return false
 	}
-	attached := x.attached
-	x.page.list.ScrollToEnd()
-	x.draft, x.attached = "", chat.Attachments{}
+	x.page.scrollToEnd()
+	x.draft.Set("")
+	x.attached.Set(chat.Attachments{})
 	x.spec.Send(x.host, text, attached, func() { x.restoreUnsent(typed, attached) })
 	return true
 }
@@ -149,11 +162,13 @@ func (x *ExtensionChat) sendBlocked() bool {
 
 // restoreUnsent puts a message the owner could not send back in the composer, unless the user started another one.
 func (x *ExtensionChat) restoreUnsent(typed string, attached chat.Attachments) {
-	if x.draft == "" && x.attached.Empty() {
-		x.draft, x.attached = typed, attached
+	if x.draft.Peek() == "" && x.attached.Peek().Empty() {
+		x.draft.Set(typed)
+		x.attached.Set(attached)
 	}
 }
 
+// canSend reports whether text or an attachment makes a message. A binding calling it follows the attachments.
 func (x *ExtensionChat) canSend(text string) bool {
-	return text != "" || !x.attached.Empty()
+	return text != "" || !x.attached.Get().Empty()
 }
