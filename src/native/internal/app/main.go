@@ -292,6 +292,7 @@ func (p *App) ready() {
 	p.Attach(p.panel)
 	p.panel.OnClose(p.hidePanelUnlessQuitting)
 	p.panel.OnBlur(p.DismissOnBlur)
+	placeAgainAsItShows(p.panel, p.placementOption())
 	mygo.App.OnDidResignActive(func() { p.panel.Update(p.DismissOnBlur) })
 
 	p.startShortcuts()
