@@ -53,7 +53,6 @@ func heldKeyLabels(labeler shortcuts.Labeler, names []string) []string {
 
 // stageCaption is the line under the keys of a stage.
 func stageCaption(text string) {
-	// TODO(mygo 1.0): .TextColor(design.Tokens().Muted) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
 	ui.Text(text).Style(s.FontSize(13), s.TextColor(design.Tokens().Muted))
 }
 
@@ -61,9 +60,7 @@ func stageCaption(text string) {
 func shortcutPrompt() {
 	k := design.Tokens()
 	ui.Column().Style(s.Gap(4), s.Align(s.Center), s.Justify(s.Center)).Children(func() {
-		// TODO(mygo 1.0): .TextColor(k.Strong) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
 		ui.Text("Press a keyboard shortcut").Style(s.FontSize(15), s.FontWeight(600), s.TextColor(k.Strong))
-		// TODO(mygo 1.0): .TextColor(k.Muted) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
 		ui.Text("Use at least one modifier, then press Enter").Style(s.FontSize(12), s.TextColor(k.Muted))
 	})
 }

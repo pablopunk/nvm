@@ -23,8 +23,9 @@ type aiIndicator struct {
 	status             commands.Status
 	width              int
 	height             int
-	entry              uint64
 	recordingOperation string
+	shown              *ui.Signal[commands.Status]
+	entry              *ui.Signal[uint64]
 }
 
 // aiPanelFor returns the app's AI indicator, created on first use.
@@ -41,10 +42,11 @@ func (i *aiIndicator) show(status commands.Status) {
 	entering := !w.IsVisible()
 	w.Update(func() {
 		if entering {
-			i.entry++
+			i.entry.Set(i.entry.Peek() + 1)
 		}
 		i.recordingOperation = ""
 		i.status = status
+		i.publishStatus()
 	})
 	if width, height := aicommands.Width(status), aicommands.Height(status); width != i.width || height != i.height {
 		i.width, i.height = width, height
@@ -69,7 +71,15 @@ func (i *aiIndicator) appendLevel(take func() (float64, string, bool)) {
 			return
 		}
 		i.appendRecordingSample(operation, level)
+		i.publishStatus()
 	})
+}
+
+// publishStatus hands the panel's view the status the model holds now; it runs on the UI thread.
+func (i *aiIndicator) publishStatus() {
+	if i.shown != nil {
+		i.shown.Set(i.status)
+	}
 }
 
 // hide closes the panel when it is open.
@@ -84,6 +94,8 @@ func (i *aiIndicator) windowFor() *mygo.Window {
 	if i.window != nil {
 		return i.window
 	}
+	i.shown = ui.NewSignal(i.status)
+	i.entry = ui.NewSignal[uint64](0)
 	i.height = aicommands.BaseHeight
 	i.width = aicommands.BaseWidth
 	x, y := aiPanelOrigin(i.app.cursorWorkArea(), i.width, i.height)
@@ -106,7 +118,9 @@ func (i *aiIndicator) windowFor() *mygo.Window {
 		DisableMaximize:   true,
 		DisableFullScreen: true,
 		Content: ui.View(func() {
-			design.IndicatorEntrance(i.entry, func() { aicommands.Indicator(i.status) })
+			ui.DynamicOn(i.entry.Get, func(entry uint64) {
+				design.IndicatorEntrance(entry, func() { aicommands.Indicator(i.shown.Get) })
+			})
 		}),
 	})
 	applyIndicatorAppearance(i.window)

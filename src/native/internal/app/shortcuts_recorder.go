@@ -9,18 +9,17 @@ import (
 	"github.com/pablopunk/nvm/native/internal/shortcuts"
 )
 
-// TODO(mygo 1.0): ui.Handle is gone: an ui.Element lasts as long as the element; keep it with .Ref(&el)
 // shortcutRecorder holds the shortcut the last key press made for entry, until Enter saves it. A hyper recorder takes
 // modifiers alone, as 1.x does for the Hyper key; keyed is set once a key joins them, and then held modifiers stop
-// changing the recording.
+// changing the recording. version is bumped after every change, so the stage shows the recording.
 type shortcutRecorder struct {
 	entry       shortcuts.Entry
 	accelerator string
-	focus       ui.Handle
 	labels      shortcuts.Labeler
 	hyper       bool
 	keyed       bool
 	held        shortcuts.Modifiers
+	version     *ui.Signal[uint64]
 }
 
 // shortcutRecorderView records the next key press as the shortcut of entry. Enter saves it and Escape goes back.
@@ -38,7 +37,7 @@ func (p *App) recorderView(recorder *shortcutRecorder) *palette.View {
 		HideInput: true,
 		Hint:      "↵ Save   esc Back",
 		Body:      func(h search.Host) { recorder.draw() },
-		OnKey:     func(h search.Host) bool { return p.recorderKeys(h, recorder) },
+		OnKey:     func(h search.Host, k ui.KeyEvent) bool { return p.recorderKeys(h, recorder, k) },
 		OnLeave: func() {
 			if manager.Suspended() {
 				manager.Resume()
@@ -47,17 +46,18 @@ func (p *App) recorderView(recorder *shortcutRecorder) *palette.View {
 	}
 }
 
-// recorderKeys takes the keys the input does not: Escape goes back and Enter saves what was recorded.
-func (p *App) recorderKeys(h search.Host, recorder *shortcutRecorder) bool {
-	c := ui.Current()
-	// TODO(mygo 1.0): c.Shortcut is gone: use ui.Shortcut(mods, key, func() { … })
+// recorderKeys takes the keys while the recorder is on top: Escape goes back, Enter saves what was recorded, and any
+// other key press is recorded with the modifiers held. Enter and Escape with modifiers go on to the palette.
+func (p *App) recorderKeys(h search.Host, recorder *shortcutRecorder, k ui.KeyEvent) bool {
 	switch {
-	case c.Shortcut(0, ui.KeyEscape):
+	case k.Mods == 0 && k.Key == ui.KeyEscape:
 		h.Pop()
-	case c.Shortcut(0, ui.KeyEnter):
+	case k.Mods == 0 && k.Key == ui.KeyEnter:
 		p.saveRecorded(h, recorder)
-	default:
+	case k.Key == ui.KeyEscape || k.Key == ui.KeyEnter:
 		return false
+	default:
+		recorder.record(k)
 	}
 	return true
 }
@@ -91,45 +91,52 @@ func (p *App) saveRecorded(h search.Host, recorder *shortcutRecorder) {
 	h.Toast("Shortcut set: " + recorder.labels.Label(recorder.accelerator))
 }
 
-// draw centres the page's stage in the body: the recorded keys, or the prompt for them. The element takes the keys
-// while it is focused. The palette moves focus to its search field when a view is pushed, so the element asks for
-// focus on every frame it does not have it.
+// draw centres the page's stage in the body: the recorded keys, or the prompt for them. The page hides the search
+// field, so the palette's root keeps the keyboard and hands every key to recorderKeys. The Hyper recorder also follows
+// the modifiers held, which reach the window as modifier changes, not as key presses.
 func (r *shortcutRecorder) draw() {
-	c := ui.Current()
+	r.version = ui.NewSignal[uint64](0)
 	if r.hyper {
-		r.holdModifiers(recordedModifiers(c.Modifiers()))
+		r.followHeldModifiers()
 	}
-	// TODO(mygo 1.0): HandleInput is gone: use OnPointer, OnPointerMove, OnKey, OnScroll and OnTouch
-	// TODO(mygo 1.0): Bind is gone: keep the element with .Ref(&el)
-	ui.Column().Bind(&r.focus).Focusable().HandleInput(r.handleInput).Style(s.Grow(1), s.Padding(24), s.Gap(18), s.Align(s.Center), s.Justify(s.Center)).Children(func() {
-		r.stage()
+	ui.Column().Style(s.Grow(1), s.Padding(24), s.Gap(18), s.Align(s.Center), s.Justify(s.Center)).Children(func() {
+		ui.Dynamic(func() {
+			r.version.Get()
+			r.stage()
+		})
 	})
-	// TODO(mygo 1.0): c.Focused(h) is gone: el.Focused() in a binding, or .OnFocus(fn), on the ui.Element itself
-	if !c.Focused(r.focus) {
-		r.focus.Focus()
-	}
 }
 
-// handleInput records the key a press makes, with the modifiers held. Enter and Escape go on to the palette.
-func (r *shortcutRecorder) handleInput(ev ui.InputEvent) bool {
-	if ev.Kind != ui.InputKeyDown {
-		return false
-	}
-	key := ev.Key
+// followHeldModifiers records each modifier pressed while the Hyper recorder is open.
+func (r *shortcutRecorder) followHeldModifiers() {
+	c := ui.Current()
+	ui.Watch(func() shortcuts.Modifiers { return recordedModifiers(c.Modifiers()) }, func(mods, _ shortcuts.Modifiers) {
+		r.holdModifiers(mods)
+		r.changed()
+	})
+}
+
+// record keeps the shortcut a key press makes with the modifiers held. A modifier pressed alone has no key name; the
+// key in its place on the keyboard stands in for a key the layout does not name.
+func (r *shortcutRecorder) record(k ui.KeyEvent) {
+	key := k.Key
 	if key == ui.KeyUnknown {
-		key = ev.PhysicalKey
+		key = k.Physical
 	}
-	if key == ui.KeyEnter || key == ui.KeyEscape {
-		return false
-	}
-	if accelerator := shortcuts.Capture(recordedModifiers(ev.Mods), palette.KeyName(key)); accelerator != "" {
+	if accelerator := shortcuts.Capture(recordedModifiers(k.Mods), palette.KeyName(key)); accelerator != "" {
 		r.accelerator, r.keyed = accelerator, true
+		r.changed()
 	}
-	return true
 }
 
-// holdModifiers records the modifiers held as the hyper key: each one pressed joins the recording. Modifier presses
-// reach the view as modifier changes, not as key presses, so the frame reads them.
+// changed shows the recording as it is now.
+func (r *shortcutRecorder) changed() {
+	if r.version != nil {
+		r.version.Set(r.version.Peek() + 1)
+	}
+}
+
+// holdModifiers records the modifiers held as the hyper key: each one pressed joins the recording.
 func (r *shortcutRecorder) holdModifiers(mods shortcuts.Modifiers) {
 	if r.keyed {
 		return

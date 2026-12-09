@@ -13,6 +13,8 @@ type FieldData struct {
 	Value       *ui.Signal[string]
 	Multiline   bool
 	Focus       bool
+	// Ref, when set, keeps the field's input, so a page can name it as the input its palette focuses.
+	Ref *ui.Element
 }
 
 // FormField draws a labelled input: a bold label over a single-line field, or over a multi-line editor that
@@ -22,14 +24,22 @@ func FormField(d FieldData) {
 	ui.Text(d.Label).Style(s.FontSize(12), s.FontWeight(s.Bold), s.TextColor(k.Secondary))
 	if d.Multiline {
 		editor := ui.TextArea(d.Value).Placeholder(d.Placeholder).Style(s.Grow(1), s.FontSize(13))
+		keepFieldRef(editor, d.Ref)
 		if d.Focus {
 			editor.AutoFocus(focusInPlace)
 		}
 		return
 	}
 	field := ui.TextInput(d.Value).Placeholder(d.Placeholder)
+	keepFieldRef(field.Element, d.Ref)
 	if d.Focus {
 		field.AutoFocus(focusInPlace)
+	}
+}
+
+func keepFieldRef(el ui.Element, ref *ui.Element) {
+	if ref != nil {
+		*ref = el
 	}
 }
 
