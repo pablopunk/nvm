@@ -46,14 +46,14 @@ jobs:
         working-directory: /
         run: |
           apt-get update
-          # MyGo draws text through Pango and GTK, loaded at run time with purego, so the goldens need the same
+          # MyGo draws text through Pango and GTK 4, loaded at run time with purego, so the goldens need the same
           # runtime libraries as the rig image (scripts/rig/Dockerfile) and the test box, not only the fonts.
+          # Tests render on the CPU, so Vulkan needs only its loader, not Mesa's drivers.
           DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \
             ca-certificates git curl tar unzip jq gcc libc6-dev fontconfig \
             fonts-dejavu fonts-liberation fonts-noto-color-emoji fonts-urw-base35 \
-            libgtk-3-0t64 libcairo2 libpango-1.0-0 libpangocairo-1.0-0 libpangoft2-1.0-0 libatk1.0-0t64 \
-            libepoxy0 libgdk-pixbuf-2.0-0 librsvg2-2 libsecret-1-0 libayatana-appindicator3-1 \
-            libdbusmenu-gtk3-4 libgtk-layer-shell0 libwebkit2gtk-4.1-0
+            libgtk-4-1 libcairo2 libpango-1.0-0 libpangocairo-1.0-0 libpangoft2-1.0-0 \
+            libgdk-pixbuf-2.0-0 libsecret-1-0 libgtk4-layer-shell0 libwebkitgtk-6.0-4 libvulkan1
 
       # The checkout is owned by another user inside the container; Go's VCS stamping needs git to trust it.
       - name: Trust the checkout
