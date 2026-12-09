@@ -32,7 +32,9 @@ func (s *Session) filePreviewPage() *palette.View {
 		Title: s.view.Title, HideInput: true,
 		Body: func(h search.Host) {
 			s.showsOn(h, func() {
-				drawnOn(h, func() *ui.Bitmap { bm, _ := s.loadedImage(file.Path); return bm }, s.fileBody(file, source))
+				drawReadingBody(func() {
+					drawnOn(h, func() *ui.Bitmap { bm, _ := s.loadedImage(file.Path); return bm }, s.fileBody(file, source))
+				})
 			})
 		},
 	}
@@ -41,17 +43,14 @@ func (s *Session) filePreviewPage() *palette.View {
 // fileBody draws a previewed file: its picture once it has loaded, or the Markdown of its leading text.
 func (s *Session) fileBody(file api.FileRef, source string) func(bm *ui.Bitmap) {
 	return func(bm *ui.Bitmap) {
-		drawReadingBody(func() {
-			if file.Kind == "image" && bm != nil {
-				ui.Image(bm).Style(style.Grow(1))
-				return
-			}
-			if file.Kind == "image" {
-				drawPlainText("Loading the image…")
-				return
-			}
+		switch {
+		case file.Kind == "image" && bm != nil:
+			ui.Image(bm).Style(style.Grow(1))
+		case file.Kind == "image":
+			drawPlainText("Loading the image…")
+		default:
 			drawMarkdown(source, s.markdown)
-		})
+		}
 	}
 }
 

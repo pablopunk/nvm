@@ -18,12 +18,14 @@ func (s *Session) previewPage() *palette.View {
 	}
 	return &palette.View{
 		Title: s.view.Title, HideInput: true,
-		Body: func(h search.Host) { s.showsOn(h, func() { drawnOn(h, s.previewLook, s.drawPreview) }) },
+		Body: func(h search.Host) {
+			s.showsOn(h, func() { drawReadingBody(func() { drawnOn(h, s.previewLook, s.drawPreview) }) })
+		},
 	}
 }
 
 // previewLook is what a preview page shows: the view's preview and subtitle, which a refresh replaces, and its picture
-// once it has loaded.
+// once it has loaded. A new look remakes the content inside the scroll view, which keeps its place.
 type previewLook struct {
 	preview  *api.PreviewSpec
 	subtitle string
@@ -49,19 +51,17 @@ func (s *Session) loadedImage(ref string) (*ui.Bitmap, bool) {
 
 func (s *Session) drawPreview(look previewLook) {
 	preview := look.preview
-	drawReadingBody(func() {
-		if preview != nil && preview.Image != nil {
-			drawPreviewImage(imageRef(preview.Image), look)
-		}
-		switch {
-		case preview != nil && preview.Markdown != "":
-			drawMarkdown(preview.Markdown, s.markdown)
-		case preview != nil && preview.Text != "":
-			drawPlainText(preview.Text)
-		default:
-			drawPlainText(look.subtitle)
-		}
-	})
+	if preview != nil && preview.Image != nil {
+		drawPreviewImage(imageRef(preview.Image), look)
+	}
+	switch {
+	case preview != nil && preview.Markdown != "":
+		drawMarkdown(preview.Markdown, s.markdown)
+	case preview != nil && preview.Text != "":
+		drawPlainText(preview.Text)
+	default:
+		drawPlainText(look.subtitle)
+	}
 }
 
 // drawReadingBody scrolls the content of a page that is read, inset from the pane like the text of a control. Its text

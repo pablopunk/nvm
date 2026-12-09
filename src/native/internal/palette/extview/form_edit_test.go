@@ -155,3 +155,30 @@ func TestFormShortcutSavesTheCurrentDraftAndKeepsItsCTAVisible(t *testing.T) {
 	f.key(palette.Mod, ui.KeyEnter)
 	f.expectSubmitted("name", "Ada Lovelace")
 }
+
+// TestEditingAPasswordFieldMasksTheSearchFieldAndNamesTheField checks the search field follows the field being edited:
+// its hint names the field, a secret is masked while it is typed, and both go back once the field is set.
+func TestEditingAPasswordFieldMasksTheSearchFieldAndNamesTheField(t *testing.T) {
+	f := openFormInPalette(t, api.FormSpec{Fields: []api.Field{api.FieldOf("token", api.FieldPassword, "API token")}})
+
+	f.key(0, ui.KeyEnter)
+	f.typeText("hunter2")
+	if field := f.searchField(); field.Placeholder != "Enter API token" || !field.Password {
+		t.Fatalf("while the secret is typed the search field reads %+v; want its hint naming the field, masked", field)
+	}
+	f.key(0, ui.KeyEnter)
+	f.expectValue("token", "hunter2")
+	if field := f.searchField(); field.Placeholder != formPlaceholder || field.Password {
+		t.Fatalf("once the field is set the search field reads %+v; want the form's hint, unmasked", field)
+	}
+}
+
+// searchField is what assistive technology reads of the palette's search field.
+func (f *formInPalette) searchField() ui.AccessInfo {
+	f.t.Helper()
+	field, ok := f.tt.AccessNamed("Search")
+	if !ok {
+		f.t.Fatal("the palette shows no search field")
+	}
+	return field
+}
