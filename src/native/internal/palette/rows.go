@@ -18,7 +18,8 @@ type listItem struct {
 	accessory, icon, iconFallback string
 	glyph, tone, iconPath         string
 	imageShape, drag, dragImage   string
-	image                         *ui.Bitmap
+	image, fileIcon               *ui.Bitmap
+	filePicture                   bool
 	tintTitle, prominent, busy    bool
 	disabled, contextual, enters  bool
 }
@@ -44,8 +45,18 @@ func (p *Palette) listItems(dark bool) []listItem {
 		if it.Section != "" && (i == 0 || p.results[i-1].Section != it.Section) {
 			items[i].section = it.Section
 		}
+		items[i].fileIcon, items[i].filePicture = p.filePicture(items[i])
 	}
 	return items
+}
+
+// filePicture is the picture the host has now for a row's file: a thumbnail (picture) or the system icon of its kind.
+// It is part of the row's item, so a picture that arrives after the row showed makes the row again on the next redraw.
+func (p *Palette) filePicture(it listItem) (*ui.Bitmap, bool) {
+	if it.image != nil || it.iconPath == "" || p.opts.Icon == nil {
+		return nil, false
+	}
+	return p.opts.Icon(it.iconPath)
 }
 
 // listRowKey keeps an identified result mounted when its title or rank changes. Anonymous rows use their position
@@ -141,12 +152,10 @@ func (p *Palette) drawRow(it listItem) {
 // letters the design tile draws.
 func (p *Palette) tileData(it listItem) design.TileData {
 	data := design.TileData{Image: it.image, ImageShape: it.imageShape, Icon: it.icon, Glyph: it.glyph, Busy: it.busy}
-	if it.image == nil && it.iconPath != "" && p.opts.Icon != nil {
-		if bitmap, picture := p.opts.Icon(it.iconPath); picture {
-			data.Image = bitmap
-		} else {
-			data.FileIcon = bitmap
-		}
+	if it.filePicture {
+		data.Image = it.fileIcon
+	} else if it.fileIcon != nil {
+		data.FileIcon = it.fileIcon
 	}
 	if data.Icon == "" {
 		data.Icon = it.iconFallback

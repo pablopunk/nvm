@@ -77,6 +77,7 @@ func (h popoverHost) create(key string, tray platform.Tray, popover api.Popover,
 	}
 	open := &menuPopover{palette: pal}
 	h.p.popovers[key] = open
+	h.p.otherPalettes.add(pal)
 	return open
 }
 

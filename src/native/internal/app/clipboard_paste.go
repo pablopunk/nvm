@@ -181,13 +181,16 @@ func (p *App) copyText(h search.Host, text string) {
 	}
 }
 
-// redraw runs fn on the palette's UI thread and redraws. Before the window exists there is nothing to draw, so
-// the call does nothing.
+// redraw runs fn on the palette's UI thread, then the palettes show the host state fn changed. Before the window
+// exists there is nothing to draw, so the call does nothing.
 func (p *App) redraw(fn func()) {
 	if p.panel == nil {
 		return
 	}
-	p.panel.Update(fn)
+	p.panel.Update(func() {
+		fn()
+		p.redrawPalettes()
+	})
 }
 
 // feedbackFromBackground shows f from a background goroutine, under the field or in the HUD, as the palette is up.

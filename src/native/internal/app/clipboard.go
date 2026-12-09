@@ -40,15 +40,17 @@ type clipEngine struct {
 
 // clipDeps are what a clipboard engine is built from. Ports come from the composition root (the real set at
 // launch, the fakes in tests). Dir is the app's local data folder, where the picture files go. Store is the app's one
-// store (nil keeps the history in memory). Redraw runs a function on the palette's UI thread and redraws.
+// store (nil keeps the history in memory). Redraw runs a function on the palette's UI thread and redraws. RefreshShown
+// makes the page on top anew, so a detail pane shows the link preview that settled; nil leaves it as it is.
 type clipDeps struct {
-	ports   platform.Ports
-	dir     string
-	limit   int
-	store   *store.Store
-	redraw  func(fn func())
-	log     *logx.Logger
-	noLinks bool
+	ports        platform.Ports
+	dir          string
+	limit        int
+	store        *store.Store
+	redraw       func(fn func())
+	refreshShown func()
+	log          *logx.Logger
+	noLinks      bool
 }
 
 // newClipEngine builds the engine. The history is a document of the given store; without a store, or when the
@@ -74,7 +76,7 @@ func newClipEngine(deps clipDeps) *clipEngine {
 	})
 	links := clipboard.NewLinkService(clipboard.LinkDeps{
 		Fetcher: clipboard.NewLinkFetcher(ports.PublicHTTP, ports.Resolver), Images: images, Store: history,
-		Clock: ports.Clock, OnSettled: func(string) { deps.redraw(func() {}) },
+		Clock: ports.Clock, OnSettled: func(string) { deps.showSettledLink() },
 	})
 	engine := &clipEngine{
 		history: history,
@@ -91,6 +93,13 @@ func newClipEngine(deps clipDeps) *clipEngine {
 	}
 	engine.files = newClipImageFiles(engine, deps.dir)
 	return engine
+}
+
+// showSettledLink shows a link preview that settled in the detail pane on top, which reads the preview as it is made.
+func (deps clipDeps) showSettledLink() {
+	if deps.refreshShown != nil {
+		deps.refreshShown()
+	}
 }
 
 // clipRetention is the policy of the history for a limit of unpinned entries. Entries never expire by age, as
@@ -158,13 +167,14 @@ func (p *App) openClipboard() *clipEngine {
 		st = p.userStore
 	}
 	e := newClipEngine(clipDeps{
-		ports:   p.ports,
-		dir:     dataDir(),
-		limit:   p.S.ClipLimit,
-		store:   st,
-		redraw:  p.redraw,
-		log:     logx.Default(),
-		noLinks: p.S.ClipNoLinks,
+		ports:        p.ports,
+		dir:          dataDir(),
+		limit:        p.S.ClipLimit,
+		store:        st,
+		redraw:       p.redraw,
+		refreshShown: p.refreshShownPage,
+		log:          logx.Default(),
+		noLinks:      p.S.ClipNoLinks,
 	})
 	e.setEnabled(!p.S.ClipOff && !p.userReadOnly)
 	return e

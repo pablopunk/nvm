@@ -99,6 +99,8 @@ func (o extWindowOpener) Open(spec extwindow.Spec) extwindow.Surface {
 	}
 	window := mygo.NewWindow(options)
 	pal.Attach(window)
+	o.p.otherPalettes.add(pal)
+	window.OnClosed(func() { o.p.otherPalettes.remove(pal) })
 	surface := extWindowSurface{pal: pal, window: window}
 	surface.Reconfigure(spec)
 	return surface
