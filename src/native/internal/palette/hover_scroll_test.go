@@ -27,7 +27,7 @@ func movePointerOver(h *harness, title string) {
 	if !ok {
 		h.t.Fatalf("row %q is not on screen", title)
 	}
-	h.tt.Move(rect.X+rect.W/2, rect.Y+rect.H/2)
+	h.tt.MoveTo(ui.Point{X: rect.X + rect.W/2, Y: rect.Y + rect.H/2})
 	h.frame()
 	h.frame()
 }

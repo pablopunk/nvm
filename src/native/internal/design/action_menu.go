@@ -13,6 +13,9 @@ type MenuRow struct {
 	// Enter draws the return glyph in place of a key: the default action of the row.
 	Enter    bool
 	Selected bool
+	// IsSelected, when set, is asked instead of Selected, so the selection plate follows the menu's choice without the
+	// row being made again.
+	IsSelected func() bool
 	// Disabled draws the action muted, with Subtitle beneath it as the reason it cannot run. Choosing it does nothing.
 	Disabled bool
 	Subtitle string
@@ -44,7 +47,7 @@ type MenuSearch struct {
 	// Input, when set, receives the search field, for the caller to focus it or read its selection.
 	Input  **ui.TextInputElement
 	Scroll *ui.ScrollState
-	// Reveal reports, as the rows are made, whether the selected row scrolls into view.
+	// Reveal reports, as a row is made selected or becomes selected, whether it scrolls into view.
 	Reveal func() bool
 	// MaxHeight is the tallest the list of rows grows before it scrolls; it may follow the window.
 	MaxHeight func() float32
@@ -130,15 +133,20 @@ func menuHeader(k *TokenSet, r MenuRow) {
 }
 
 func menuRow(k *TokenSet, i int, r MenuRow, on MenuActions, look menuLook) {
-	rowEl := PlatePadding(ui.Row().Style(s.Radius(8), s.Align(s.Center), s.Gap(8)), r.Selected, 6, 10)
-	switch {
-	case r.Selected:
-		SelectedFill(rowEl, k, false)
-	case look.hoverWash:
-		rowEl.Style(s.Hover(s.Background(k.Wash)))
-	}
-	if r.Selected && look.reveal != nil && look.reveal() {
-		rowEl.ScrollIntoView(ui.ScrollIntoViewOptions{})
+	var rowEl ui.Element
+	if r.IsSelected != nil {
+		rowEl = followedMenuRow(k, r.IsSelected, look)
+	} else {
+		rowEl = PlatePadding(ui.Row().Style(s.Radius(8), s.Align(s.Center), s.Gap(8)), r.Selected, 6, 10)
+		switch {
+		case r.Selected:
+			SelectedFill(rowEl, k, false)
+		case look.hoverWash:
+			rowEl.Style(s.Hover(s.Background(k.Wash)))
+		}
+		if r.Selected && look.reveal != nil && look.reveal() {
+			rowEl.ScrollIntoView(ui.ScrollIntoViewOptions{})
+		}
 	}
 	if on.OnPointerMove != nil {
 		rowEl.OnPointerMove(func(x, y float32) { on.OnPointerMove(i) })
@@ -159,6 +167,21 @@ func menuRow(k *TokenSet, i int, r MenuRow, on MenuActions, look menuLook) {
 			ui.Icon(Icon("corner-down-left")).Style(s.FontSize(12), s.TextColor(k.Muted))
 		}
 	})
+}
+
+// followedMenuRow is a menu row whose plate follows isSelected, and which scrolls into view as it becomes selected
+// when the host asks.
+func followedMenuRow(k *TokenSet, isSelected func() bool, look menuLook) ui.Element {
+	rowEl := ui.Row().Style(s.Radius(8), s.Align(s.Center), s.Gap(8), platePadding(6, 10),
+		s.When(isSelected, selectedPlatePadding(6, 10), selectedFillStyle(k, false)))
+	if look.reveal != nil {
+		ui.Watch(isSelected, func(selected, _ bool) {
+			if selected && look.reveal() {
+				rowEl.ScrollIntoView(ui.ScrollIntoViewOptions{})
+			}
+		})
+	}
+	return rowEl
 }
 
 // describedMenuContent keeps descriptive or disabled text beneath the action title.

@@ -146,13 +146,13 @@ func TestColdLoadingReducedMotionAndSettling(t *testing.T) {
 		h := newHarness(t, loadingView(grid, &pending, &titles), true)
 		h.tt.SetPreferences(ui.Preferences{ReduceMotion: true})
 		h.frame()
-		if h.tt.FramePending() {
+		if h.tt.FrameRequested() {
 			t.Fatal("reduced-motion loading kept requesting frames")
 		}
 		pending = false
 		h.p.Refresh()
 		h.frame()
-		if h.p.loadingMore() || h.tt.FramePending() {
+		if h.p.loadingMore() || h.tt.FrameRequested() {
 			t.Fatal("settled loading kept requesting frames")
 		}
 	}

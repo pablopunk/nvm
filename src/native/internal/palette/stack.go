@@ -11,6 +11,7 @@ func (p *Palette) SetStack(views ...*View) {
 	p.stack = append([]*View(nil), views...)
 	p.entryBoundary = 0
 	p.shownView = nil
+	p.touch()
 }
 
 func (p *Palette) cur() *View { return p.stack[len(p.stack)-1] }
@@ -105,6 +106,7 @@ func (p *Palette) hide() {
 	if p.opts.OnHide != nil {
 		p.opts.OnHide()
 	}
+	p.touch()
 }
 
 // Refresh runs the current search again and keeps the cursor where it is. It is safe from any goroutine.
@@ -112,7 +114,7 @@ func (p *Palette) Refresh() {
 	if p.win == nil {
 		return
 	}
-	p.win.Update(func() {
+	p.post(func() {
 		p.syncPresentation()
 		p.search()
 	})
@@ -124,7 +126,7 @@ func (p *Palette) RefreshTop(pred func(*View) bool) {
 	if p.win == nil {
 		return
 	}
-	p.win.Update(func() {
+	p.post(func() {
 		if !p.win.IsVisible() || !pred(p.cur()) {
 			return
 		}
@@ -137,7 +139,7 @@ func (p *Palette) NotifyTopDataChanged(extensionID string) {
 	if p.win == nil {
 		return
 	}
-	p.win.Update(func() {
+	p.post(func() {
 		if !p.win.IsVisible() || len(p.stack) == 0 {
 			return
 		}
@@ -194,6 +196,7 @@ func (p *Palette) RunChosenAction() bool {
 		return false
 	}
 	p.onEnter()
+	p.touch()
 	return true
 }
 

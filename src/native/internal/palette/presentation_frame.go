@@ -18,7 +18,7 @@ func (p *Palette) revealRenderedWindow() {
 	}
 	shows := p.revealFrame
 	p.revealFrame = 0
-	p.win.Update(func() {
+	p.post(func() {
 		if shows == p.shows && p.win.IsVisible() {
 			p.win.(windowOpacity).SetOpacity(1)
 			p.revealWaiting = false

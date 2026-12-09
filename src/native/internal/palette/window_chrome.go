@@ -36,20 +36,12 @@ func (p *Palette) dragsWindowFromStrip() bool {
 // The row drags the window when the title bar is hidden.
 func (p *Palette) windowHeader(v *View) {
 	k := design.Tokens()
-	title := v.Title
-	if v.TitleFn != nil {
-		title = v.TitleFn()
-	}
-	// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 	if p.dragsWindowFromStrip() {
 		ui.Row().Style(s.Height(companionDragStrip), s.Width(s.Fill)).DragWindow()
 	}
 	ui.Row().Style(s.Padding(0, 14, 6, 14), s.Gap(10), s.Align(s.Baseline)).DragWindow().Children(func() {
-		// TODO(mygo 1.0): .TextColor(k.Primary) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
-		ui.Text(title).Style(s.FontSize(13), s.FontWeight(600), s.TextColor(k.Primary), s.SingleLine(true), s.Grow(1))
-		// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
+		ui.Text(func() string { p.revision(); return viewTitle(v) }).Style(s.FontSize(13), s.FontWeight(600), s.TextColor(k.Primary), s.SingleLine(true), s.Grow(1))
 		if v.Subtitle != "" {
-			// TODO(mygo 1.0): .TextColor(k.Muted) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
 			ui.Text(v.Subtitle).Style(s.FontSize(12), s.TextColor(k.Muted), s.SingleLine(true))
 		}
 	})

@@ -84,53 +84,66 @@ type DragSource struct {
 	Image string
 }
 
-// TODO(mygo 1.0): ui.ListState is gone: List takes items, a key and a row function; selection is a *ui.Signal[K] or a *ui.Set[K]
-// TODO(mygo 1.0): ui.Selection is gone: a multiple selection is a *ui.Set[K] (ui.NewSet[K]()) given to the collection's .SelectMany, one row a *ui.Signal[K] given to .Select
-// TODO(mygo 1.0): ui.Handle is gone: an ui.Element lasts as long as the element; keep it with .Ref(&el)
-// TODO(mygo 1.0): a ui.ScrollState is made with ui.NewScrollState() and bound with .TrackScroll(state); read its X(), Y(), MaxX() and MaxY(), and scroll with state.ScrollTo(x, y) (math.MaxFloat32 is the end)
-// Palette is the shell: one window, a stack of views, the search of the view on top, and the action menu.
+// Palette is the shell: one window, a stack of views, the search of the view on top, and the action menu. Its model is
+// plain Go fields written on the UI thread; every change bumps rev (touch), which the view's bindings read.
 type Palette struct {
-	gridWindowWidth float32
-	gridPaneWidth   float32
-	defaultEnter    *defaultEnterIntent
-	presented       presentedChoice
-	actionSequence  uint64
-	activation      *activation // the row activation whose action is running now, or nil
-	actionPending   bool
-	openingView     *View
-	actionQuery     string
-	opts            Options
-	navigation      navigationState
-	win             Window
+	defaultEnter   *defaultEnterIntent
+	presented      presentedChoice
+	actionSequence uint64
+	activation     *activation // the row activation whose action is running now, or nil
+	actionPending  bool
+	openingView    *View
+	actionQuery    string
+	opts           Options
+	navigation     navigationState
+	win            Window
 	// refresh holds the queries background sources asked the palette to search again.
 	refresh searchRefresher
+	// rev is the revision of the model, bumped by touch; frameLoop runs the bookkeeping of a frame after a change.
+	rev       *ui.Signal[uint64]
+	frameLoop *ui.FrameLoop
+	// parent is the palette a side's palette is drawn in: it shares its revision and frames.
+	parent *Palette
+	side   *Side
 
 	stack []*View
 	// entryBoundary is the first view opened by an independent shortcut. Escape at that view
 	// returns focus instead of exposing the root underneath it.
 	entryBoundary int
 	query         queryState
-	// draftTainted is the field's taint when a history walk began, so ending the walk restores it.
-	draftTainted  bool
-	results       []search.Item
-	chosen        int
-	choicePinned  bool
-	choiceLost    bool
-	rowsVersion   uint64
-	choiceVersion uint64
-	// pointerChose is set when the pointer moved the cursor in this frame, so the footer reveal leaves the scroll alone.
+	// draftTainted is the field's taint when a history walk began, so ending the walk restores it. hostWroteQuery is set
+	// from the host putting text in the field until the next frame shows the rows of that text.
+	draftTainted   bool
+	hostWroteQuery bool
+	results        []search.Item
+	resultsGen     uint64
+	keys           []string
+	chosen         int
+	choicePinned   bool
+	choiceLost     bool
+	rowsVersion    uint64
+	choiceVersion  uint64
+	// pointerChose is set while the row chosen last is one the pointer chose, which needs no scrolling to show.
 	pointerChose bool
-	list         ui.ListState
-	footerReveal footerRevealState
-	listChoice   ui.Selection[string]
-	input        ui.Handle
-	interact     interactionState // pointer and click state of rows and cells, see interact.go
-	// focusList is set while the view on top hides its field and its list must take the keyboard when it is built.
+	// chosenKey follows the key of the chosen row, and chosenRow tells each row whether it is the one.
+	chosenKey *ui.Memo[string]
+	chosenRow *ui.Selector[string]
+	// list is the list or grid of the page listView, root the element holding the palette's view, and searchView the
+	// page whose search field query.input is.
+	list       *ui.ListElement[listItem, string]
+	grid       *ui.ListElement[gridLine, string]
+	listView   *View
+	root       ui.Element
+	searchView *View
+	// wantFocus asks the next frame to give the keyboard to the input of the page on top (entry_focus.go).
+	wantFocus bool
+	// focusList is set while the view on top hides its field and its list must take the keyboard.
 	focusList bool
 
 	actionsOpen  bool
 	actChosen    int
 	menuQuery    string
+	menuQueryIn  *ui.Signal[string]
 	menuSnapshot []search.Action
 	// menuSource is the action set the open menu was built from, hidden actions included. The menu lists it and its
 	// shortcuts resolve against it, so a key runs the action the menu shows.
@@ -140,10 +153,9 @@ type Palette struct {
 	menuActionsVersion string
 	menuRanked         []search.Action
 	menuRankedQuery    string
-	menuInput          ui.Handle
-	menuScroll         ui.ScrollState
+	menuInput          *ui.TextInputElement
 	menuReveal         bool
-	menuPointer        pointerAt
+	menuBuild          uint64
 
 	notice *Notice
 	// returnTo is the window the keyboard goes back to when the palette hides, captured when it was shown.
@@ -177,15 +189,6 @@ type Palette struct {
 	running string
 	// announced is the selection assistive technology was last told about.
 	announced selection
-	// searchSpan is the search field's selection as the last frame drew it, and edge the arrow the field let go of
-	// at its end, which the next frame acts on (keys_arrows.go).
-	searchSpan [2]int
-	// searchSpanVersion is the query buffer's version that frame read: the span holds only while it is current.
-	searchSpanVersion uint64
-	// searchFocused is whether the search field has the keyboard focus in the frame being built, and searchFocusedLast
-	// whether it had it in the frame before.
-	searchFocused, searchFocusedLast bool
-	edge                             searchEdge
 	// blurred is set from a focus loss until its grace passes (blur.go). dialogs counts the native dialogs that have the
 	// keyboard for the palette (dialog.go); the palette stays open while one does.
 	blurred bool
@@ -225,7 +228,8 @@ type defaultEnterIntent struct {
 
 // New returns a palette whose stack holds only the root. Attach gives it its window before it is shown.
 func New(opts Options) *Palette {
-	return &Palette{opts: opts, stack: []*View{opts.Root}, navigation: navigationState{generation: 1}}
+	return &Palette{opts: opts, stack: []*View{opts.Root}, navigation: navigationState{generation: 1}, rev: ui.NewSignal(uint64(0)),
+		menuQueryIn: ui.NewSignal("")}
 }
 
 // Attach gives the palette the window it draws into and shows.
@@ -241,16 +245,19 @@ func (p *Palette) queryText() string { return p.query.text() }
 func (p *Palette) SetQuery(q string) {
 	p.replaceQuery(q)
 	p.search()
+	p.touch()
 }
 
 // replaceQuery puts text the palette did not type into the search field, with the caret after its last rune. The
 // text is there to be continued, as a field's value is in Electron, so typing appends to it.
 func (p *Palette) replaceQuery(q string) {
+	p.hostWroteQuery = p.hostWroteQuery || p.queryText() != q
 	p.query.setByHost(q)
 }
 
 // clearQuery empties the search field as navigation and reopening do: what the human types next is theirs.
 func (p *Palette) clearQuery() {
+	p.hostWroteQuery = p.hostWroteQuery || p.queryText() != ""
 	p.query.setByHost("")
 	p.draftTainted = false
 }
@@ -261,11 +268,15 @@ func (p *Palette) queryTypedByHuman() bool {
 }
 
 // Choose moves the cursor to row i, clamped to the rows that exist.
-func (p *Palette) Choose(i int) { p.choose(i) }
+func (p *Palette) Choose(i int) {
+	p.choose(i)
+	p.touch()
+}
 
 // OpenActionMenu opens the action menu of the chosen row with the action at index chosen selected.
 func (p *Palette) OpenActionMenu(chosen int) {
 	p.openActionMenu(chosen)
+	p.touch()
 }
 
 // Settled reports whether the rows on screen are the complete answer to the shown query.
@@ -282,6 +293,7 @@ func (p *Palette) Chosen() int { return p.chosen }
 
 // choose moves the cursor to row i from the keyboard or a program, and scrolls the row into view.
 func (p *Palette) choose(i int) {
+	p.pointerChose = false
 	p.defaultEnter = nil
 	p.choicePinned = true
 	p.choiceVersion = p.rowsVersion
@@ -305,7 +317,7 @@ func (p *Palette) clampChoice(i int) {
 
 func (p *Palette) scrollChoiceIntoView() {
 	if len(p.results) > 0 {
-		p.list.ScrollIntoView(p.rowOf(p.chosen))
+		p.revealRow(p.rowOf(p.chosen))
 	}
 }
 

@@ -9,16 +9,13 @@ import (
 )
 
 func TestPreviewChangesKeepTheComposerMountedAndFocused(t *testing.T) {
-	// TODO(mygo 1.0): ui.Handle is gone: an ui.Element lasts as long as the element; keep it with .Ref(&el)
-	var input ui.Handle
+	var input ui.Element
 	var side *Side
-	draft := ""
+	draft := ui.NewSignal("")
 	view := &View{
 		Title: "Chat", Input: &input,
 		Body: func(_ search.Host) {
-			// TODO(mygo 1.0): ui.TextAreaBase takes a signal in 1.0, not a pointer: keep draft in a *ui.Signal and pass it
-			// TODO(mygo 1.0): Bind is gone: keep the element with .Ref(&el)
-			ui.TextAreaBase(&draft).Bind(&input)
+			ui.TextAreaBase(draft).Ref(&input)
 		},
 		Side: func() *Side { return side },
 	}
@@ -35,12 +32,13 @@ func TestPreviewChangesKeepTheComposerMountedAndFocused(t *testing.T) {
 		{"preview returns", preview, " returns"},
 	} {
 		t.Run(step.title, func(t *testing.T) {
-			want := draft + step.text
+			want := draft.Peek() + step.text
 			side = step.side
+			h.p.Redraw()
 			h.frame()
 			h.typeText(step.text)
-			if draft != want {
-				t.Fatalf("composer draft = %q, want %q", draft, want)
+			if draft.Peek() != want {
+				t.Fatalf("composer draft = %q, want %q", draft.Peek(), want)
 			}
 		})
 	}

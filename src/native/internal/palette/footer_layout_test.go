@@ -78,6 +78,7 @@ func TestRootFooterShowsPendingStatusWithoutIdentity(t *testing.T) {
 				t.Fatal("root identity pill was restored")
 			}
 			pending = false
+			h.p.Redraw()
 			h.frame()
 			if _, ok := h.tt.Find("Loading…"); ok {
 				t.Fatal("completed load kept loading status")
@@ -98,7 +99,7 @@ func TestListViewportExtendsUnderFooterAndRevealsAfterViewSwitch(t *testing.T) {
 	if !ok {
 		t.Fatal("footer action is missing")
 	}
-	viewport := h.p.footerReveal.viewport
+	viewport := h.p.list.Bounds()
 	if viewport.H <= 0 || viewport.Y+viewport.H <= footer.Y {
 		t.Fatalf("list does not extend under footer: viewport=%v footer=%v", viewport, footer)
 	}

@@ -22,15 +22,14 @@ func (p *Palette) openActionMenu(chosen int) {
 	p.menuOwner = p.menuOwnerKey()
 	p.menuActionsVersion = p.pageActionsVersion()
 	p.actionsOpen, p.actChosen = true, chosen
-	p.menuQuery = ""
+	p.setMenuQuery("")
 	p.menuRanked = nil
-	// TODO(mygo 1.0): a ui.ScrollState is made with ui.NewScrollState() and bound with .TrackScroll(state); read its X(), Y(), MaxX() and MaxY(), and scroll with state.ScrollTo(x, y) (math.MaxFloat32 is the end)
-	p.menuScroll = ui.ScrollState{}
+	p.clampMenuChoice()
 	p.menuReveal = true
-	p.menuPointer = pointerAt{}
 	p.choicePinned = true
 	p.focusList = false
-	p.menuInput.Focus()
+	p.wantFocus = false
+	p.touch()
 }
 
 func (p *Palette) closeActionMenu() {
@@ -67,11 +66,13 @@ func (p *Palette) rebuildMenuWhenPageActionsChange() {
 	}
 	p.menuActionsVersion = version
 	p.buildMenuFrom(p.actions())
+	p.clampMenuChoice()
 }
 
 // buildMenuFrom makes the open menu from source: the drawn row's actions when keys run what was drawn, the live ones
 // otherwise. The menu lists the visible ones, and the shortcuts of all of them resolve against the same set.
 func (p *Palette) buildMenuFrom(source []search.Action) {
+	p.menuBuild++
 	p.menuSource = append([]search.Action(nil), source...)
 	p.menuSnapshot = menuActionsFrom(p.menuSource)
 	p.menuRanked = nil
@@ -93,9 +94,31 @@ func (p *Palette) moveMenuChoice(delta int) {
 	p.menuReveal = true
 }
 
-func (p *Palette) menuChanged() { p.actChosen = 0; p.menuReveal = true }
+// clampMenuChoice keeps the menu's choice on one of the actions the menu lists.
+func (p *Palette) clampMenuChoice() {
+	p.actChosen = max(0, min(p.actChosen, len(p.filteredMenuActions())-1))
+}
 
+// onMenuQueryChange follows an edit of the user's in the menu's search field: the rows filter, and the first is chosen.
+func (p *Palette) onMenuQueryChange() {
+	p.menuQuery = p.menuQueryIn.Peek()
+	p.actChosen = 0
+	p.menuReveal = true
+	p.touch()
+}
+
+// setMenuQuery puts text in the menu's search field, as opening the menu clears it.
+func (p *Palette) setMenuQuery(text string) {
+	p.menuQuery = text
+	if p.menuQueryIn != nil {
+		p.menuQueryIn.Set(text)
+	}
+}
+
+// menuTextKey sees the keys of the menu's search field before the field takes them, so the menu acts on them as they
+// arrive, in order with the keys typed after them.
 func (p *Palette) menuTextKey(key ui.TextKey) bool {
+	defer p.touch()
 	if key.Mods == 0 && key.Key == ui.KeyEnter && !p.actionsOpen {
 		p.onEnter() // the menu closed before this key arrived, while its field still held focus: the key is the page's
 		return true
@@ -119,38 +142,87 @@ func (p *Palette) menuTextKey(key ui.TextKey) bool {
 	return false
 }
 
-func (p *Palette) actionPanel() {
-	c := ui.Current()
-	p.rebuildMenuWhenPageActionsChange()
-	var rowAction []int
-	_, height := p.desiredSize()
-	if viewport := c.Root().Bounds(); viewport.H > 0 {
-		height = int(viewport.H)
-	}
-	events := design.SearchableActionMenu(design.MenuSearch{
-		Query: &p.menuQuery, Input: &p.menuInput, Scroll: &p.menuScroll, Reveal: &p.menuReveal,
-		Changed: p.menuChanged, OnKey: p.menuTextKey, MaxHeight: float32(max(48, min(300, height-100))),
-	}, func() []design.MenuRow {
-		acts := p.filteredMenuActions()
-		p.actChosen = min(p.actChosen, len(acts)-1)
-		var rows []design.MenuRow
-		rows, rowAction = actionMenuRows(acts, p.actChosen, p.menuQuery)
-		return rows
-	})
-	p.menuReveal = false
-	if events.Hovered >= 0 && rowAction[events.Hovered] >= 0 {
-		pointer := pointerAt{x: events.X, y: events.Y, known: true}
-		if !p.menuPointer.known || pointer.x != p.menuPointer.x || pointer.y != p.menuPointer.y {
-			p.actChosen = rowAction[events.Hovered]
+// actionPanels draws the open action menu: the palette's, or its focused side's.
+func (p *Palette) actionPanels() {
+	ui.DynamicOn(p.openMenuOwner, func(owner *Palette) {
+		if owner != nil {
+			owner.actionPanel()
 		}
-		p.menuPointer = pointer
+	})
+}
+
+// openMenuOwner is the palette whose action menu is open, or nil.
+func (p *Palette) openMenuOwner() *Palette {
+	p.revision()
+	if side := p.cur().sideNow(); side.Focused() && side.shell != nil && side.shell.actionsOpen {
+		return side.shell
 	}
-	if events.Clicked >= 0 && rowAction[events.Clicked] >= 0 {
-		p.runMenuAction(rowAction[events.Clicked])
+	if p.actionsOpen {
+		return p
 	}
-	if events.Submitted {
-		p.runMenuAction(p.actChosen)
+	return nil
+}
+
+// menuShape is what makes the menu's rows anew: the actions it was built from and the query filtering them. The choice
+// moving only moves the plate.
+type menuShape struct {
+	build uint64
+	query string
+}
+
+// actionPanel draws the action menu of the chosen row or the page: its search field over the actions it filters. The
+// field takes the keyboard as the menu opens.
+func (p *Palette) actionPanel() {
+	size := ui.Current().Size()
+	chosen := ui.NewMemo(func() int { p.revision(); return p.actChosen })
+	isChosen := ui.NewSelector[int](chosen)
+	shape := ui.NewMemo(func() menuShape {
+		p.revision()
+		p.rebuildMenuWhenPageActionsChange()
+		return menuShape{build: p.menuBuild, query: p.menuQuery}
+	})
+	var rowAction []int
+	design.SearchableActionMenu(design.MenuSearch{
+		Query: p.menuQueryIn, Input: &p.menuInput, Reveal: p.revealsMenuChoice,
+		MaxHeight: func() float32 { return max(48, min(300, size.Get().Height-100)) },
+		OnChange:  p.onMenuQueryChange, OnSubmit: p.submitMenu, OnKey: p.menuTextKey,
+	}, func() []design.MenuRow {
+		shape.Get()
+		var rows []design.MenuRow
+		rows, rowAction = actionMenuRows(p.filteredMenuActions(), -1, p.menuQuery)
+		for i, action := range rowAction {
+			if action >= 0 {
+				rows[i].IsSelected = func() bool { return isChosen.Is(action) }
+			}
+		}
+		return rows
+	}, design.MenuActions{
+		OnClick: func(row int) {
+			if action := rowAction[row]; action >= 0 {
+				p.runMenuAction(action)
+				p.touch()
+			}
+		},
+		OnPointerMove: func(row int) {
+			if action := rowAction[row]; action >= 0 && action != p.actChosen {
+				p.actChosen, p.menuReveal = action, false
+				p.touch()
+			}
+		},
+	})
+	if p.menuInput != nil {
+		p.menuInput.AutoFocus()
 	}
+}
+
+// revealsMenuChoice reports whether the row the choice moves to scrolls into view: after the keys or the query moved
+// the choice, not after the pointer did.
+func (p *Palette) revealsMenuChoice() bool { return p.menuReveal }
+
+// submitMenu is Enter in the menu's search field: the chosen action runs.
+func (p *Palette) submitMenu() {
+	p.runMenuAction(p.actChosen)
+	p.touch()
 }
 
 func (p *Palette) menuOwnerKey() string {
@@ -162,7 +234,7 @@ func (p *Palette) menuOwnerKey() string {
 
 func (p *Palette) resetActionMenu() {
 	p.actionsOpen = false
-	p.menuQuery = ""
+	p.setMenuQuery("")
 	p.menuSnapshot = nil
 	p.menuSource = nil
 	p.menuRanked = nil

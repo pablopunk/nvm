@@ -15,6 +15,7 @@ func (p *Palette) LendKeyboard() (Lease, bool) {
 	}
 	p.resetActionMenu()
 	p.win.Hide()
+	p.touch()
 	return Lease{shows: p.shows, hides: p.hides, ok: true}, true
 }
 

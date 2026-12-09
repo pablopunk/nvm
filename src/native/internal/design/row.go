@@ -27,7 +27,8 @@ type RowData struct {
 	// Disabled draws the row muted with no plate; Contextual draws it as a wrapped guidance line.
 	Disabled   bool
 	Contextual bool
-	// ShowEnter draws the return glyph at the end of a selected row that has actions.
+	// ShowEnter draws the return glyph at the end of a selected row that has actions: with IsSelected, it shows while
+	// the row is selected.
 	ShowEnter bool
 	// NoHoverWash leaves a plain row under the pointer undrawn. A list whose pointer movement chooses the row under it
 	// shows that choice as the selection, so a second plate on a row the pointer merely rests on would be a second
@@ -66,10 +67,20 @@ func Row(d RowData) {
 				Keycap(d.Key)
 			}
 			if d.ShowEnter {
-				ui.Icon(Icon("corner-down-left")).Style(s.FontSize(13), s.TextColor(k.Muted))
+				rowEnterGlyph(k, d)
 			}
 		})
 	})
+}
+
+// rowEnterGlyph is the return glyph of a row with actions: while the row is selected, when the row follows IsSelected.
+func rowEnterGlyph(k *TokenSet, d RowData) {
+	glyph := func() { ui.Icon(Icon("corner-down-left")).Style(s.FontSize(13), s.TextColor(k.Muted)) }
+	if d.IsSelected == nil {
+		glyph()
+		return
+	}
+	ui.Show(d.IsSelected, glyph)
 }
 
 func contextualRow(k *TokenSet, d RowData) {

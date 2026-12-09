@@ -120,7 +120,7 @@ func newSizedHarness(t *testing.T, root *View, synchronous bool, width, height i
 	win := newFakeWindow()
 	p.Attach(win)
 	h := &harness{t: t, p: p, win: win, clock: clock}
-	h.tt = ui.NewTester(p.View, width, height)
+	h.tt = ui.NewTester(p.View, float32(width), float32(height))
 	p.Show()
 	h.frame()
 	return h

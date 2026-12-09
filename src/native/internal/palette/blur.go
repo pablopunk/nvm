@@ -14,7 +14,7 @@ func (p *Palette) DismissOnBlur() {
 	p.blurred = true
 	go func() {
 		<-p.opts.Clock.After(blurDismissGrace)
-		p.win.Update(func() {
+		p.post(func() {
 			p.blurred = false
 			if p.shows == shows && p.win.IsVisible() && p.dialogs.Load() == 0 {
 				p.hideAfterFocusMovedAway()

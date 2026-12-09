@@ -28,14 +28,13 @@ func TestMediaGridResizeKeepsImageAndLabelInsideCell(t *testing.T) {
 		view := rowsView("Grid", &ran, "A", "B", "C", "D")
 		view.Grid = &Grid{Columns: 3, CellHeight: 180, ImageAspectRatio: ratio, Cell: func(item search.Item) {
 			ui.Column().Style(s.Width(s.Fill)).Children(func() {
-				// TODO(mygo 1.0): .AspectRatio(ratio) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.AspectRatio(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
 				ui.Box().Style(s.Width(s.Fill), s.AspectRatio(ratio)).Label("image-" + item.Title)
 				ui.Text("caption-" + item.Title).Style(s.FontSize(13))
 			})
 		}}
 		h := newSizedHarness(t, view, true, 420, 700)
 		for _, width := range []int{420, 720, 900} {
-			h.tt.SetSize(width, 700)
+			h.tt.Resize(float32(width), 700)
 			h.tt.Frame()
 			image, ok := h.tt.Find("image-A")
 			if !ok {

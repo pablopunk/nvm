@@ -43,7 +43,7 @@ func TestWheelScrollPersistsUntilKeyboardSelectionChanges(t *testing.T) {
 	if !initialOK {
 		t.Fatal("wheel anchor missing before scrolling")
 	}
-	h.tt.Wheel(350, 180, 0, 100)
+	h.tt.Wheel(ui.Point{X: 350, Y: 180}, 0, 100, true, 0)
 	h.tt.Advance(500 * time.Millisecond)
 	h.frame()
 	before, beforeOK := h.tt.Find("Cell 09")
@@ -88,7 +88,7 @@ func TestFooterRevealRefreshesAfterPopulationAndResize(t *testing.T) {
 	if !ok || !footerOK || selected.Y+selected.H > footer.Y {
 		t.Fatalf("populated selection overlaps footer: row=%v found=%t footer=%v found=%t", selected, ok, footer, footerOK)
 	}
-	h.tt.SetSize(DefaultWidth, 250)
+	h.tt.Resize(DefaultWidth, 250)
 	h.frame()
 	selected, ok = h.tt.Find("Result 17")
 	footer, footerOK = h.tt.Find("Primary")
@@ -101,7 +101,7 @@ func TestGridSelectionRevealedAfterResize(t *testing.T) {
 	h := newSizedHarness(t, footerGrid("Grid", 60), true, DefaultWidth, 470)
 	h.p.choose(59)
 	h.frame()
-	h.tt.SetSize(DefaultWidth, 250)
+	h.tt.Resize(DefaultWidth, 250)
 	h.frame()
 	cell, ok := h.tt.Find("Cell 59")
 	footer, footerOK := h.tt.Find("Primary")
