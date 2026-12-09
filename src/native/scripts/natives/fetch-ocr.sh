@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Downloads the pinned ONNX Runtime and PP-OCR models into resources/<goos>-<goarch>/, where mygo build ships them.
-# usage: scripts/natives/fetch-ocr.sh <goos> <goarch>   (needs curl and unzip)
+# usage: scripts/natives/fetch-ocr.sh <goos> <goarch>   (needs curl, and unzip or Python)
 set -euo pipefail
 
 root="$(cd "$(dirname "$0")/../.." && pwd)"
@@ -34,10 +34,30 @@ fetch() { # url, destination, sha256
   fi
 }
 
+# extract_zip unpacks the named members of a zip archive into a folder. Windows runner images stopped shipping unzip,
+# so Python's zipfile, present on every runner, extracts the whole archive there instead.
+extract_zip() {
+  local archive="$1" into="$2"
+  shift 2
+  if command -v unzip >/dev/null 2>&1; then
+    unzip -q -o "$archive" "$@" -d "$into"
+    return
+  fi
+  local python
+  for python in python3 python py; do
+    if "$python" -c 'import zipfile' >/dev/null 2>&1; then
+      "$python" -m zipfile -e "$archive" "$into"
+      return
+    fi
+  done
+  echo "neither unzip nor Python is available to extract $archive" >&2
+  return 1
+}
+
 work="$(mktemp -d)"
 trap 'rm -rf "$work"' EXIT
 fetch "$ORT_PACKAGE" "$work/onnxruntime.nupkg" "$ORT_PACKAGE_SUM"
-unzip -q -o "$work/onnxruntime.nupkg" "runtimes/$rid/native/$library" LICENSE ThirdPartyNotices.txt -d "$work/package"
+extract_zip "$work/onnxruntime.nupkg" "$work/package" "runtimes/$rid/native/$library" LICENSE ThirdPartyNotices.txt
 
 out="$root/resources/$goos-$goarch"
 mkdir -p "$out/lib" "$out/ocr"
