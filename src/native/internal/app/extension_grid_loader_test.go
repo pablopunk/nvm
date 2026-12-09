@@ -87,10 +87,11 @@ func TestLoaderBackedGridRendersThroughHostEvidenceAndWarmSnapshot(t *testing.T)
 	if rows := warm.Search(""); len(rows) != 1 {
 		t.Fatal("warm source grid lost its immediate row")
 	}
-	nextUI()
-	nextUI()
-	if warm.Search("")[0].Image == nil {
-		t.Fatal("warm snapshot did not reauthorize its thumbnail")
+	for turns := 0; warm.Search("")[0].Image == nil; turns++ {
+		if turns == 8 {
+			t.Fatal("warm snapshot did not reauthorize its thumbnail")
+		}
+		nextUI()
 	}
 	warm.OnLeave()
 	p.settleExtensionCalls()

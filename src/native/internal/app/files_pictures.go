@@ -12,9 +12,9 @@ import (
 	"github.com/pablopunk/nvm/native/internal/platform"
 )
 
-// gridPictureEntries bounds the decoded grid pictures kept between opens. At GridEdge one costs about 2 MB, so this keeps
-// the first screens of recent grids, about 100 MB at most; any other tile decodes its small stored picture from disk.
-const gridPictureEntries = 48
+// gridPictureEntries bounds the decoded grid pictures kept between opens. At GridEdge one costs about 1.25 MB, so this
+// keeps every tile of the largest grid, about 120 MB at most, and reopening a grid paints at once.
+const gridPictureEntries = 96
 
 // A grid picture is made ahead of time by this many workers, and this many files are remembered as already made.
 const (
@@ -22,7 +22,8 @@ const (
 	gridWarmEntries = 2000
 )
 
-// gridPicturePermits is how many grid pictures are made at once.
+// gridPicturePermits is how many grid pictures are drawn or decoded at once. Opening and authorizing a source, and
+// serving a picture already in memory, take no permit, so a grid that is already drawn reappears at once.
 var gridPicturePermits = make(chan struct{}, 4)
 
 // rowPicture returns the bitmap a row draws for path. For an image it is the thumbnail, and while that is being made
@@ -88,13 +89,6 @@ func (s *fileService) systemIcon(path string) *ui.Bitmap {
 // reopening a grid paints at once; after a launch it comes from the disk cache, and only a file never seen is scaled. It
 // runs on a worker and answers nil when the file has no picture.
 func (s *fileService) gridPicture(ctx context.Context, path string) *ui.Bitmap {
-	select {
-	case gridPicturePermits <- struct{}{}:
-	case <-ctx.Done():
-		return nil
-	}
-	defer func() { <-gridPicturePermits }()
-
 	sources, ok := s.fsys.(platform.FileSources)
 	if !ok {
 		return nil
@@ -121,6 +115,12 @@ func (s *fileService) gridPictureResult(ctx context.Context, path string, source
 	if bm, ok := s.gridPictures.Peek(version.memoryKey()); ok {
 		return bm, nil
 	}
+	select {
+	case gridPicturePermits <- struct{}{}:
+	case <-ctx.Done():
+		return nil, ctx.Err()
+	}
+	defer func() { <-gridPicturePermits }()
 	data, err := s.storedGridPicture(ctx, path, source, version)
 	if err != nil {
 		return nil, err
@@ -203,38 +203,13 @@ func (s *fileService) drawGridPicture(ctx context.Context, source platform.ReadS
 }
 
 // prepareGridPicture makes the picture of a file ahead of time, so a grid that lists the file later finds it ready. It
-// returns at once; each version of a file is prepared once. The picture is only stored on disk: a background run, with
-// no palette open, holds no decoded pixels.
+// returns at once; each version of a file is prepared once. The decoded picture joins the bounded memory cache, so the
+// first open of a grid after launch paints its tiles at once.
 func (s *fileService) prepareGridPicture(path string) {
 	info, err := s.fsys.Lstat(path)
 	if err != nil || !info.Mode().IsRegular() {
 		return
 	}
 	key := path + "\x00" + strconv.FormatInt(info.ModTime().UnixMilli(), 10) + "\x00" + strconv.FormatInt(info.Size(), 10)
-	s.gridWarmups.Get(key, func() bool { return s.storeGridPicture(s.ctx, path) })
-}
-
-// storeGridPicture draws a file's grid picture into the disk cache, through the same authorized source a grid opens.
-func (s *fileService) storeGridPicture(ctx context.Context, path string) bool {
-	select {
-	case gridPicturePermits <- struct{}{}:
-	case <-ctx.Done():
-		return false
-	}
-	defer func() { <-gridPicturePermits }()
-	sources, ok := s.fsys.(platform.FileSources)
-	if !ok {
-		return false
-	}
-	source, err := sources.OpenReadNoFollow(path)
-	if err != nil {
-		return false
-	}
-	defer source.Close()
-	version, err := gridPictureVersionOf(ctx, path, source)
-	if err != nil {
-		return false
-	}
-	_, err = s.storedGridPicture(ctx, path, source, version)
-	return err == nil
+	s.gridWarmups.Get(key, func() bool { return s.gridPicture(s.ctx, path) != nil })
 }

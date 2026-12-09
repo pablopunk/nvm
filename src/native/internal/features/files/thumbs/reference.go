@@ -2,8 +2,9 @@ package thumbs
 
 import "net/url"
 
-// GridEdge bounds extension grid pictures. The widest grid tile, two columns of the 720-point palette, is about 700
-// pixels on a Retina display, so 768 stays sharp there while a decoded picture costs about half the memory of preview size.
+// GridEdge bounds extension grid pictures. A tile of a three-column wide grid in the large, 1080-point palette is about
+// 690 pixels on a Retina display, so 768 stays sharp there while a decoded picture costs about half the memory of preview
+// size, and a whole grid fits in memory.
 const GridEdge = 768
 
 // RowEdge bounds the picture an extension row draws in its 32-point tile, as Edge does for the Files list.

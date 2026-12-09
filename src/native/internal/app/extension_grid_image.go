@@ -19,12 +19,6 @@ type gridPictureSources interface {
 
 func (p *App) loadScopedGridImage(ctx context.Context, m gridPictureSources, request extview.GridImageRequest, done func(extview.GridImageResult)) {
 	go func() {
-		select {
-		case gridPicturePermits <- struct{}{}:
-		case <-ctx.Done():
-			return
-		}
-		defer func() { <-gridPicturePermits }()
 		grant, err := m.OpenGridPictureSource(ctx, request.Scope, request.Binding(), request.Source)
 		result := extview.GridImageResult{Authorized: grant.Current}
 		switch {

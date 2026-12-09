@@ -90,6 +90,7 @@ func (s *Session) bitmapOf(ref string) *ui.Bitmap {
 	}
 	s.guard.Lock()
 	bm, loaded := s.images[ref]
+	reloading := s.reloadingImages[ref]
 	authorized := s.imageAuthority[ref]
 	generation := s.imageGeneration
 	version := s.imageSnapshotVersions[ref]
@@ -104,7 +105,7 @@ func (s *Session) bitmapOf(ref string) *ui.Bitmap {
 		return bm
 	}
 	s.requestImage(ref)
-	return nil
+	return reloading
 }
 
 // requestImage starts decoration once and binds its completion to the current view generation.
@@ -158,6 +159,7 @@ func (s *Session) requestImage(ref string) {
 				}
 				s.guard.Lock()
 				s.images[ref] = result.Bitmap
+				delete(s.reloadingImages, ref)
 				if s.imageAuthority == nil {
 					s.imageAuthority = make(map[string]func() bool)
 				}
@@ -167,7 +169,7 @@ func (s *Session) requestImage(ref string) {
 				}
 				s.imageSnapshotVersions[ref] = version
 				s.guard.Unlock()
-				s.refreshHost()
+				s.refreshForLoadedImages()
 			})
 		})
 		return
@@ -184,7 +186,23 @@ func (s *Session) requestImage(ref string) {
 			}
 			s.images[ref] = bm
 			s.guard.Unlock()
-			s.refreshHost()
+			s.refreshForLoadedImages()
 		})
 	})
+}
+
+// refreshForLoadedImages redraws the view once for every burst of images that land together. Each refresh rebuilds
+// every row, so refreshing per image made a grid of n pictures rebuild its rows n times as they arrived. It runs on the
+// UI thread, which is also where the queued refresh runs, after the completions already waiting there.
+func (s *Session) refreshForLoadedImages() {
+	if s.imageRefreshQueued {
+		return
+	}
+	s.imageRefreshQueued = true
+	s.onUI(s.refreshQueuedForImages)
+}
+
+func (s *Session) refreshQueuedForImages() {
+	s.imageRefreshQueued = false
+	s.refreshHost()
 }
