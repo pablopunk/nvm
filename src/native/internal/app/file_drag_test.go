@@ -75,10 +75,10 @@ func (h *dragHarness) center(title string) (float32, float32) {
 func (h *dragHarness) pressDrag(title string) {
 	h.t.Helper()
 	x, y := h.center(title)
-	h.tt.Press(x, y)
-	h.tt.Move(x+30, y+2)
+	h.tt.Press(ui.Point{X: x, Y: y}, 0)
+	h.tt.MoveTo(ui.Point{X: x + 30, Y: y + 2})
 	h.tt.Frame()
-	h.tt.Release(x+30, y+2)
+	h.tt.Release(ui.Point{X: x + 30, Y: y + 2})
 	h.tt.Frame()
 }
 
@@ -144,16 +144,16 @@ func TestPressDraggingAnImageRowDragsTheImageAsItsPicture(t *testing.T) {
 	}
 }
 
-// TestPressDraggingARowChoosesNothing checks that a drag leaves the choice where it was: the first row stays chosen
-// while a later file row is dragged out.
-func TestPressDraggingARowChoosesNothing(t *testing.T) {
+// TestPressDraggingARowRunsNothing checks that a drag runs no row: the row the pointer reached is chosen, as hovering
+// chooses it, and the drag that follows neither runs it nor moves the choice.
+func TestPressDraggingARowRunsNothing(t *testing.T) {
 	h := newDragHarness(t,
 		search.Item{Title: "Safari"},
 		search.Item{Title: "plan.md", DragPaths: pathsOf("/Users/alice/Notes/plan.md")},
 	)
 	h.pressDrag("plan.md")
-	if got := h.chosenTitle(); got != "Safari" {
-		t.Fatalf("chosen = %q after a drag, want the first row kept", got)
+	if got := h.chosenTitle(); got != "plan.md" {
+		t.Fatalf("chosen = %q after a drag, want the row the pointer stood on", got)
 	}
 	if len(*h.ran) != 0 {
 		t.Fatalf("a drag ran a row: %v", *h.ran)
@@ -201,9 +201,9 @@ func TestEachClickOfADoubleClickRunsTheRow(t *testing.T) {
 func TestPointerMovementChoosesTheRowUnderIt(t *testing.T) {
 	h := newDragHarness(t, search.Item{Title: "Alpha"}, search.Item{Title: "Beta"})
 	x, y := h.center("Beta")
-	h.tt.Move(x, y)
+	h.tt.MoveTo(ui.Point{X: x, Y: y})
 	h.tt.Frame()
-	h.tt.Move(x+4, y)
+	h.tt.MoveTo(ui.Point{X: x + 4, Y: y})
 	h.tt.Frame()
 	if got := h.chosenTitle(); got != "Beta" {
 		t.Fatalf("chosen = %q after the pointer moved onto Beta, want Beta", got)
@@ -218,9 +218,9 @@ func TestPointerMovementChoosesTheRowUnderIt(t *testing.T) {
 func TestAStillPointerDoesNotUndoKeyboardMovement(t *testing.T) {
 	h := newDragHarness(t, search.Item{Title: "Alpha"}, search.Item{Title: "Beta"})
 	x, y := h.center("Alpha")
-	h.tt.Move(x, y)
+	h.tt.MoveTo(ui.Point{X: x, Y: y})
 	h.tt.Frame()
-	h.tt.Move(x, y)
+	h.tt.MoveTo(ui.Point{X: x, Y: y})
 	h.tt.Frame()
 	h.pal.Choose(1)
 	h.tt.Frame()
@@ -231,7 +231,7 @@ func TestAStillPointerDoesNotUndoKeyboardMovement(t *testing.T) {
 }
 
 // TestAPressThatDragsChoosesNothingEvenOverOtherRows checks a drag over other rows: the pointer's moves while the
-// press drags choose no row, so the choice stays where it was.
+// press drags choose no row, so the row the press began on stays chosen.
 func TestAPressThatDragsChoosesNothingEvenOverOtherRows(t *testing.T) {
 	h := newDragHarness(t,
 		search.Item{Title: "Alpha"},
@@ -239,16 +239,16 @@ func TestAPressThatDragsChoosesNothingEvenOverOtherRows(t *testing.T) {
 		search.Item{Title: "Gamma"},
 	)
 	x, y := h.center("Beta")
-	h.tt.Press(x, y)
-	h.tt.Move(x+30, y+2)
+	h.tt.Press(ui.Point{X: x, Y: y}, 0)
+	h.tt.MoveTo(ui.Point{X: x + 30, Y: y + 2})
 	h.tt.Frame()
 	gx, gy := h.center("Gamma")
-	h.tt.Move(gx, gy)
+	h.tt.MoveTo(ui.Point{X: gx, Y: gy})
 	h.tt.Frame()
-	h.tt.Release(gx, gy)
+	h.tt.Release(ui.Point{X: gx, Y: gy})
 	h.tt.Frame()
-	if got := h.chosenTitle(); got != "Alpha" {
-		t.Fatalf("chosen = %q after a drag over other rows, want the first kept", got)
+	if got := h.chosenTitle(); got != "Beta" {
+		t.Fatalf("chosen = %q after a drag over other rows, want Beta, where the press began", got)
 	}
 	if len(*h.ran) != 0 {
 		t.Fatalf("a drag ran a row: %v", *h.ran)
