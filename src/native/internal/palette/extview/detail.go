@@ -43,7 +43,7 @@ func (s *Session) drawDetailBody(detail api.Detail, image *ui.Bitmap, withMetada
 	t := design.Tokens()
 	ui.Column().Style(style.Gap(8)).Selectable().Children(func() {
 		if image != nil {
-			ui.Image(image).Style(style.Height(120))
+			ui.Image(image).Style(style.Width(detailImageHeight*bitmapAspect(image)), style.Height(detailImageHeight), style.AlignSelf(style.Center))
 		}
 		if detail.Title != "" {
 			ui.Text(detail.Title).Style(style.FontSize(13), style.TextColor(t.Strong))
@@ -130,4 +130,16 @@ func drawMetadata(row api.Metadata) {
 		value = row.URL
 	}
 	ui.Text(value).Style(style.FontSize(12), style.TextColor(t.Secondary))
+}
+
+// detailImageHeight is the height of a detail's picture; its width keeps the picture's shape.
+const detailImageHeight = 120
+
+// bitmapAspect is a picture's width over its height, so an image sized by one side keeps its shape.
+func bitmapAspect(bm *ui.Bitmap) float32 {
+	w, h := bm.Size()
+	if w <= 0 || h <= 0 {
+		return 1
+	}
+	return float32(w) / float32(h)
 }
