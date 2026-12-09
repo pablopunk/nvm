@@ -124,6 +124,10 @@ func (s *Session) invoke(h search.Host, r route) {
 			child := s.navigationChild(r.extID, *result.View, result.Navigation, result.SnapshotEvidence)
 			child.snapshotRef, child.snapshotIdentity = &in.Ref, identity
 			child.snapshotSourcePaths = verifiedSnapshotPaths(result.View.Items, result.SnapshotEvidence)
+			if pending != nil {
+				pending.lendShownGridImagesTo(child)
+			}
+			child.rememberVerifiedSnapshot(result.SnapshotEvidence)
 			h.Push(child.Open(h))
 			return
 		}

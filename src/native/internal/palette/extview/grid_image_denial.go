@@ -2,6 +2,7 @@ package extview
 
 import (
 	"context"
+	"github.com/egoist/mygo/ui"
 	"github.com/pablopunk/nvm/native/internal/ext/api"
 	"github.com/pablopunk/nvm/native/internal/features/files/thumbs"
 	"github.com/pablopunk/nvm/native/internal/platform"
@@ -14,8 +15,39 @@ func (s *Session) resetGridImages() {
 	s.guard.Lock()
 	s.snapshotDenials = nil
 	s.pictureEvidence = nil
+	shown := s.gridImagesShownLocked()
 	s.guard.Unlock()
 	s.advanceImages(func(ref string) bool { return thumbs.IsGridReference(ref) })
+	s.guard.Lock()
+	s.reloadingImages = shown
+	s.guard.Unlock()
+}
+
+// lendShownGridImagesTo has child, the page of a command's fresh result, draw the pictures this snapshot page already
+// shows until child has loaded and authorized its own, so replacing the snapshot does not blank every tile.
+func (s *Session) lendShownGridImagesTo(child *Session) {
+	s.guard.Lock()
+	shown := s.gridImagesShownLocked()
+	s.guard.Unlock()
+	child.guard.Lock()
+	child.reloadingImages = shown
+	child.guard.Unlock()
+}
+
+// gridImagesShownLocked is every grid picture a tile draws now, including ones still waiting for their reload. A
+// refreshed result reloads and re-authorizes each of them, and its tile keeps drawing the old picture meanwhile
+// instead of flashing blank. Any denial drops them all. The caller holds guard.
+func (s *Session) gridImagesShownLocked() map[string]*ui.Bitmap {
+	shown := make(map[string]*ui.Bitmap, len(s.images))
+	for ref, bm := range s.reloadingImages {
+		shown[ref] = bm
+	}
+	for ref, bm := range s.images {
+		if bm != nil && thumbs.IsGridReference(ref) {
+			shown[ref] = bm
+		}
+	}
+	return shown
 }
 
 // advanceImages makes every older completion inert before changing images or action routes.
@@ -25,6 +57,7 @@ func (s *Session) advanceImages(remove func(string) bool) {
 	s.gridScope = nil
 	cancel := s.cancelImages
 	s.imageContext, s.cancelImages = context.WithCancel(context.Background())
+	s.reloadingImages = nil
 	for ref := range s.images {
 		if remove(ref) || thumbs.IsGridReference(ref) {
 			delete(s.images, ref)

@@ -101,10 +101,7 @@ func (s *Session) actionBody(action api.Action) search.Action {
 			break
 		}
 		path := action.Path
-		var identity any
-		if s.deps.CommandSnapshotIdentity != nil {
-			identity = s.deps.CommandSnapshotIdentity(s.extID)
-		}
+		identity := s.currentInstallationIdentity()
 		return search.Action{Title: title, Run: func(h search.Host) { s.deps.CopyImage(h, s.extID, path, identity) }}
 	case api.ActionPasteText, api.ActionPaste, api.ActionTypeText:
 		return s.pasteOperation(action, title)

@@ -22,7 +22,7 @@ func (s *Session) detailPane(detail *api.Detail) func(h search.Host) {
 			s.drawFileDetail(*detail.File)
 			return
 		}
-		s.drawDetail(*detail, s.images[imageRef(detail.Image)], pinned)
+		s.drawDetail(*detail, s.bitmap(detail.Image), pinned)
 	}
 }
 

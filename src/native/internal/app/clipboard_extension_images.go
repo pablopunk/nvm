@@ -16,12 +16,13 @@ import (
 )
 
 // Folder and limits of the pictures extensions see. Handles are the PNG files a read picture is written to. Previews are
-// the size a detail pane draws, and the memory keeps a few hundred of them.
+// the size a detail pane draws; one is a megabyte or two of data URL, so the memory keeps them up to a byte budget, enough
+// for the entries recently looked at.
 const (
-	clipHandleDirName  = "clipboard-handles"
-	clipPreviewEdge    = 1024
-	clipPictureMemoMax = 256
-	pngDataURLPrefix   = "data:image/png;base64,"
+	clipHandleDirName    = "clipboard-handles"
+	clipPreviewEdge      = 1024
+	clipPictureMemoBytes = 24 << 20
+	pngDataURLPrefix     = "data:image/png;base64,"
 )
 
 // clipImageFiles is the picture side of the clipboard engine: it names the stored pictures for the extension services,
@@ -33,6 +34,7 @@ type clipImageFiles struct {
 	mu       sync.Mutex
 	pictures map[string]string
 	order    []string
+	bytes    int
 }
 
 // newClipImageFiles returns the picture side of an engine, writing handles under the data folder.
@@ -77,7 +79,7 @@ func (c *clipImageFiles) render(ref string, edge int) string {
 	return pngDataURLPrefix + base64.StdEncoding.EncodeToString(png)
 }
 
-// cached returns the data URL under key, rendering it once. The memory holds clipPictureMemoMax of them, and drops the
+// cached returns the data URL under key, rendering it once. The memory holds clipPictureMemoBytes of them, and drops the
 // oldest first.
 func (c *clipImageFiles) cached(key string, render func() string) string {
 	c.mu.Lock()
@@ -89,11 +91,15 @@ func (c *clipImageFiles) cached(key string, render func() string) string {
 	value = render()
 	c.mu.Lock()
 	defer c.mu.Unlock()
-	if _, ok := c.pictures[key]; !ok {
+	if previous, ok := c.pictures[key]; ok {
+		c.bytes -= len(previous)
+	} else {
 		c.order = append(c.order, key)
 	}
 	c.pictures[key] = value
-	for len(c.order) > clipPictureMemoMax {
+	c.bytes += len(value)
+	for c.bytes > clipPictureMemoBytes && len(c.order) > 1 {
+		c.bytes -= len(c.pictures[c.order[0]])
 		delete(c.pictures, c.order[0])
 		c.order = c.order[1:]
 	}

@@ -59,12 +59,38 @@ func (s *Session) darkBitmap(image *api.Image) *ui.Bitmap {
 	return s.bitmapOf(dark)
 }
 
+// rowBitmap is the picture of an item's row. A list row draws it in a small tile, so a local file is decoded at tile
+// size rather than preview size: a long list holds a few kilobytes per row, not megabytes. Other views draw item
+// pictures larger and keep the reference as it is.
+func (s *Session) rowBitmap(image *api.Image) *ui.Bitmap {
+	return s.bitmapOf(s.rowRef(imageRef(image)))
+}
+
+// darkRowBitmap is darkBitmap at row size.
+func (s *Session) darkRowBitmap(image *api.Image) *ui.Bitmap {
+	dark := imageRefFor(image, true)
+	if dark == imageRef(image) {
+		return nil
+	}
+	return s.bitmapOf(s.rowRef(dark))
+}
+
+// rowRef is the reference a row draws ref from: its tile-size variant, or ref itself in a grid or collection, whose
+// tiles can draw a picture far larger than a row's.
+func (s *Session) rowRef(ref string) string {
+	if s.view.Kind == api.ViewGrid || s.view.Kind == api.ViewCollection {
+		return ref
+	}
+	return thumbs.RowReference(ref)
+}
+
 func (s *Session) bitmapOf(ref string) *ui.Bitmap {
 	if ref == "" {
 		return nil
 	}
 	s.guard.Lock()
 	bm, loaded := s.images[ref]
+	reloading := s.reloadingImages[ref]
 	authorized := s.imageAuthority[ref]
 	generation := s.imageGeneration
 	version := s.imageSnapshotVersions[ref]
@@ -79,7 +105,7 @@ func (s *Session) bitmapOf(ref string) *ui.Bitmap {
 		return bm
 	}
 	s.requestImage(ref)
-	return nil
+	return reloading
 }
 
 // requestImage starts decoration once and binds its completion to the current view generation.
@@ -133,6 +159,7 @@ func (s *Session) requestImage(ref string) {
 				}
 				s.guard.Lock()
 				s.images[ref] = result.Bitmap
+				delete(s.reloadingImages, ref)
 				if s.imageAuthority == nil {
 					s.imageAuthority = make(map[string]func() bool)
 				}
@@ -142,7 +169,7 @@ func (s *Session) requestImage(ref string) {
 				}
 				s.imageSnapshotVersions[ref] = version
 				s.guard.Unlock()
-				s.refreshHost()
+				s.refreshForLoadedImages()
 			})
 		})
 		return
@@ -159,7 +186,23 @@ func (s *Session) requestImage(ref string) {
 			}
 			s.images[ref] = bm
 			s.guard.Unlock()
-			s.refreshHost()
+			s.refreshForLoadedImages()
 		})
 	})
+}
+
+// refreshForLoadedImages redraws the view once for every burst of images that land together. Each refresh rebuilds
+// every row, so refreshing per image made a grid of n pictures rebuild its rows n times as they arrived. It runs on the
+// UI thread, which is also where the queued refresh runs, after the completions already waiting there.
+func (s *Session) refreshForLoadedImages() {
+	if s.imageRefreshQueued {
+		return
+	}
+	s.imageRefreshQueued = true
+	s.onUI(s.refreshQueuedForImages)
+}
+
+func (s *Session) refreshQueuedForImages() {
+	s.imageRefreshQueued = false
+	s.refreshHost()
 }

@@ -59,6 +59,25 @@ func loadExtensionBitmapContext(ctx context.Context, files platform.FS, ref stri
 	return bitmap
 }
 
+// loadExtensionFileBitmap decodes the picture of a local file URL at the size its reference asks for: a row's tile or a
+// detail's preview. It comes from the thumbnail cache on disk, so reopening a long list or moving through its details
+// decodes small stored pictures rather than every full-size source.
+func loadExtensionFileBitmap(ctx context.Context, files *fileService, ref string) *ui.Bitmap {
+	select {
+	case extensionImagePermits <- struct{}{}:
+	case <-ctx.Done():
+		return nil
+	}
+	defer func() { <-extensionImagePermits }()
+	return files.storedPicture(localImagePath(ref), thumbs.ReferenceEdge(ref))
+}
+
+// isLocalFileURL reports whether ref names a local file by a file: URL.
+func isLocalFileURL(ref string) bool {
+	parsed, err := url.Parse(ref)
+	return err == nil && strings.EqualFold(parsed.Scheme, "file")
+}
+
 func imageBytes(files platform.FS, ref string) ([]byte, bool) {
 	if rest, found := strings.CutPrefix(ref, "data:"); found {
 		_, payload, hasPayload := strings.Cut(rest, "base64,")
