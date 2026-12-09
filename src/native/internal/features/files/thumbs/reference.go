@@ -2,11 +2,17 @@ package thumbs
 
 import "net/url"
 
-// GridEdge bounds extension grid pictures. A tile of a large grid is wider than 600 pixels on a Retina display, so a grid
-// picture is rendered at preview size: anything smaller looks soft.
-const GridEdge = PreviewEdge
+// GridEdge bounds extension grid pictures. The widest grid tile, two columns of the 720-point palette, is about 700
+// pixels on a Retina display, so 768 stays sharp there while a decoded picture costs about half the memory of preview size.
+const GridEdge = 768
 
-const thumbnailFragment = "nevermind-thumbnail"
+// RowEdge bounds the picture an extension row draws in its 32-point tile, as Edge does for the Files list.
+const RowEdge = Edge
+
+const (
+	thumbnailFragment = "nevermind-thumbnail"
+	rowFragment       = "nevermind-row"
+)
 
 // GridReference marks a file URL for thumbnail rendering. The fragment changes
 // the image-cache identity, never the filesystem path or access permissions.
@@ -25,10 +31,28 @@ func IsGridReference(ref string) bool {
 	return err == nil && u.Scheme == "file" && u.Fragment == thumbnailFragment
 }
 
+// RowReference marks a file URL for drawing in a row's tile, so a row never holds the pixels of a preview-size picture.
+// Like GridReference it changes only the image-cache identity. Any other reference is returned unchanged.
+func RowReference(ref string) string {
+	u, err := url.Parse(ref)
+	if err != nil || u.Scheme != "file" || u.Fragment != "" {
+		return ref
+	}
+	u.Fragment = rowFragment
+	return u.String()
+}
+
 // ReferenceEdge is the size a file reference is rendered at.
 func ReferenceEdge(ref string) int {
-	if IsGridReference(ref) {
+	u, err := url.Parse(ref)
+	if err != nil || u.Scheme != "file" {
+		return PreviewEdge
+	}
+	switch u.Fragment {
+	case thumbnailFragment:
 		return GridEdge
+	case rowFragment:
+		return RowEdge
 	}
 	return PreviewEdge
 }

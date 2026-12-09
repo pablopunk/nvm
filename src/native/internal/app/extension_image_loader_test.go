@@ -27,6 +27,7 @@ func TestImageReferencesPreserveSmallSources(t *testing.T) {
 	}{
 		{thumbs.GridReference("file:///image%20%231.png"), 512},
 		{"file:///image%20%231.png", 512},
+		{thumbs.RowReference("file:///image%20%231.png"), thumbs.RowEdge},
 		{"/image #1.png", 512},
 	} {
 		data, ok := imageBytes(fsys, tc.ref)

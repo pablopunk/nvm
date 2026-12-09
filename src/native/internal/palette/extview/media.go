@@ -59,6 +59,31 @@ func (s *Session) darkBitmap(image *api.Image) *ui.Bitmap {
 	return s.bitmapOf(dark)
 }
 
+// rowBitmap is the picture of an item's row. A list row draws it in a small tile, so a local file is decoded at tile
+// size rather than preview size: a long list holds a few kilobytes per row, not megabytes. Other views draw item
+// pictures larger and keep the reference as it is.
+func (s *Session) rowBitmap(image *api.Image) *ui.Bitmap {
+	return s.bitmapOf(s.rowRef(imageRef(image)))
+}
+
+// darkRowBitmap is darkBitmap at row size.
+func (s *Session) darkRowBitmap(image *api.Image) *ui.Bitmap {
+	dark := imageRefFor(image, true)
+	if dark == imageRef(image) {
+		return nil
+	}
+	return s.bitmapOf(s.rowRef(dark))
+}
+
+// rowRef is the reference a row draws ref from: its tile-size variant, or ref itself in a grid or collection, whose
+// tiles can draw a picture far larger than a row's.
+func (s *Session) rowRef(ref string) string {
+	if s.view.Kind == api.ViewGrid || s.view.Kind == api.ViewCollection {
+		return ref
+	}
+	return thumbs.RowReference(ref)
+}
+
 func (s *Session) bitmapOf(ref string) *ui.Bitmap {
 	if ref == "" {
 		return nil
