@@ -713,6 +713,28 @@ WP3.11 to WP3.17 (extension API parity with 1.x: ledger, gaps, ignored fields, r
 - **Depends on:** all.
 - **Do:** two-week beta on the `next` channel with the owner and volunteers; telemetry on crashes and budgets (within privacy rules); full J01-J30 on all OS; parity review of every checklist box (accepted differences listed); data-loss bug count must be zero; budgets B1-B8 met; go/no-go meeting; cutover or extend.
 
+## M6 Framework
+
+### WP6.1 Port to MyGo 1.0  `[XL]` (one PR per stage)
+- **Goal:** run on MyGo 1.0 (retained, signal-based `ui`) with every journey and budget we have on 0.7, and keep the fork to the fixes upstream lacks.
+- **Why:** 1.0 builds a view once and updates only what changed signals touch. Upstream measures 3.6x to 500x less work per frame for lists, labels and long text, and a smaller retained heap. 0.7 gets no more fixes.
+- **Depends on:** nothing new; it touches WP0.8, WP1.1, WP2.3, WP3.3 code.
+- **Read first:** MyGo `docs/ui/migration.md` (silent changes first), `docs/ui/{views,data,styling,testing}.md`, `docs/distribution.md` (Linux), this repo's `docs/mygo-practices.md`.
+- **Fork:** `pablopunk/mygo` branch `nvm-1.0` is `v1.0.0-beta.10` plus the one fork fix 1.0 lacks: the macOS tray item is made visible again in `SetID`. The other seven fork commits are covered by 1.0: key repeat is `ui.Current().ShortcutRepeated()` and `Tester.KeyRepeat`; a program's text and selection go through `ReplaceText(...).SetTextSelection(a, b)` in a handler, since `TextBuffer.Set` there is batched and clamps the selection to the old text; `Tester.Batch` is gone because each tester event applies before the next. Send the tray fix upstream, and drop the `replace` once it is released.
+- **Size:** `mygo migrate-ui` rewrites 122 files and leaves 386 `TODO(mygo 1.0)`: 214 in `internal/palette`, 148 in `internal/design`, 24 in `internal/app`. About 12k lines of view code and 11k lines of UI tests import `ui`. The raw tool output is on branch `investigate-nvm-upgrade-mygo-1-0-beta-box-benchmarks` (commit "Run mygo migrate-ui for MyGo 1.0"); it does not build.
+- **Stages, lowest layer first** (each stage builds, passes its own and lower layers' tests, and merges before the next):
+  1. **Measure first, on 0.7.** Merge palette render benchmarks (first frame, frame at rest, arrow keys, typing over 1,000 rows) and record them with `-count 6` on the test box. They are the "before" the port is judged against.
+  2. **Platform and CI.** GTK 4.14, WebKitGTK 6.0 (only if a page is shown), `libgtk4-layer-shell0` and Vulkan in the CI image, rig Dockerfile, test box and `mygo.json` `depends`. The Linux tray becomes a StatusNotifierItem over D-Bus, so AppIndicator leaves the dependencies.
+  3. **`internal/design`.** Components take signals or reader functions instead of pointers, and hover, pressed and focus states become `s.Hover`/`s.Pressed`/`s.Focused` attributes instead of polled branches. The gallery and the design goldens are re-rendered and reviewed side by side with 0.7's.
+  4. **Palette core** (`internal/palette` root package). The query, the view stack, the chosen row, the footer and the action panel become signals that the view reads in bindings; window-local shortcuts become `ui.Shortcut`; `el.Focus()` in a view becomes `AutoFocus` or a handler call. This stage holds the Command-K contract: opening and dismissing it keeps window-local shortcuts and never strands focus.
+  5. **Palette subviews:** `extview` (24 files), `aichat` (11), `aicommands`, `feedback`, `aliasview`, `extwindow`.
+  6. **`internal/app` and `cmd`.** The menu bar popover, extension windows and views, shortcut recorder, files and forms.
+  7. **Measure again** with the same benchmarks and box, and compare with `benchstat`. Release binary size and first-frame allocations are part of the result.
+- **Rules for the port:** do not translate frame-by-frame code line by line. If a view polled state each frame, move that state into a signal its owner writes. Keep payloads crossing process boundaries as they are; only views change. Port the tests that assert behavior; delete tests that asserted the old frame model.
+- **Risks:** silent changes the compiler misses (palette tokens blending as black with `.Mix`/`.Over`, `style.Color{}` literals drawing nothing, `ui.Auto` vs `s.AutoMargin`, a `Watch` or `Effect` that reads no signal and never runs again); goldens that shift because of the new Linux renderer, so review them against the 0.7 images and do not just accept them; a beta framework, so pin one beta and move up deliberately.
+- **Acceptance:** `go vet`, `go test` and `mygo vet` are clean on the box and in CI; no `TODO(mygo 1.0)` is left; goldens are reviewed; the benchmarks from stage 1 are no worse anywhere and better for frames at rest and long lists; J01, J02, J27 and J29 pass on the rig; the tray, hotkey and paste are checked by hand on macOS.
+- **Rungs:** L1-L5. **UX:** J01, J02, J27, J29. **UI:** design and palette goldens.
+
 ---
 
 ## Risk register
