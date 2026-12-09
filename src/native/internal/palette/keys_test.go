@@ -78,11 +78,18 @@ func TestBackspaceNeverPopsWhileItEditsAQueryOrHidesItsInput(t *testing.T) {
 	}
 }
 
-// TestBackspacePopsOnAnEmptyQuery is the pop itself. MyGo's search field takes Backspace even when it is empty
-// (its leaveEmptyBackspace flag is internal to ui and only the combobox sets it), so the shortcut never sees the
-// key. The prototype routes it the same way; the gap is recorded in the Stage C report, not hidden here.
+// TestBackspacePopsOnAnEmptyQuery is the pop itself: the search field's key handler sees Backspace on an empty query
+// before the field takes it.
 func TestBackspacePopsOnAnEmptyQuery(t *testing.T) {
-	t.Skip("MyGo's search field takes Backspace on an empty query before the palette's shortcut; see the Stage C report")
+	var ran []string
+	root := rowsView("Root", &ran, "Alpha")
+	h := newHarness(t, root, true)
+	h.p.Push(rowsView("Sub", &ran, "Gamma"))
+	h.frame()
+	h.key(0, ui.KeyBackspace)
+	if h.p.Top() != root {
+		t.Fatal("Backspace on an empty query should go back a page")
+	}
 }
 
 func TestCommandKOpensTheMenuAndEscapeClosesOnlyTheMenu(t *testing.T) {
