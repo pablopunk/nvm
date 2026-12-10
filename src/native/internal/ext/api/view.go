@@ -89,6 +89,10 @@ type View struct {
 	// text as Invocation.Value, and the value of Filter as Ref.Args under the filter's id. It runs off the
 	// UI thread under the search budget, so it must answer quickly. Only list and grid views carry it.
 	Search *ActionRef `json:"search,omitempty"`
+	// OnReorder lets the user reorder a plain list by dragging rows or with the host's Move actions. The handler gets
+	// every item id in the new order as Invocation.ItemIDs and the moved one as SelectedItemID; save the order and answer
+	// with the items in it. A failure puts the rows back.
+	OnReorder *ActionRef `json:"onReorder,omitempty"`
 	// Hint is the right footer text of a list or grid view, such as the keys it answers. Empty shows the host's default.
 	Hint string `json:"hint,omitempty"`
 
@@ -154,6 +158,9 @@ func (v View) Validate() error {
 	if v.OnSearchChange != nil && v.Kind != ViewList && v.Kind != ViewGrid {
 		return fmt.Errorf("view %q: onSearchChange needs a list or grid view, not %q", v.Title, v.Kind)
 	}
+	if err := v.validateReorder(); err != nil {
+		return err
+	}
 	for kind, present := range v.specKinds() {
 		if present != (kind == v.Kind) {
 			return fmt.Errorf("view kind %q must set exactly its own spec (found spec for %q)", v.Kind, kind)
@@ -200,6 +207,23 @@ func validateItems(items []Item) error {
 		seen[item.ID] = true
 		if err := item.validateDragImage(); err != nil {
 			return fmt.Errorf("item %q: %w", item.ID, err)
+		}
+	}
+	return nil
+}
+
+// validateReorder checks that only a plain list carries OnReorder: its rows must be the view's items, one after the
+// other, so a drag or a move names a place among them, and none may drag files out, which takes the row's drag.
+func (v View) validateReorder() error {
+	if v.OnReorder == nil {
+		return nil
+	}
+	if v.Kind != ViewList || len(v.Sections) != 0 || v.Source != nil || v.Search != nil || v.Pagination != nil {
+		return fmt.Errorf("view %q: onReorder needs a plain list, with no sections, source, search or pagination", v.Title)
+	}
+	for _, item := range v.Items {
+		if len(DragPaths(item)) > 0 {
+			return fmt.Errorf("view %q: onReorder cannot move item %q, which drags files out", v.Title, item.ID)
 		}
 	}
 	return nil

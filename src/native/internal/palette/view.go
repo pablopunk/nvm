@@ -97,6 +97,9 @@ type View struct {
 	// Accessory is the view's filter, such as a category: a button in the footer that names the current option and opens
 	// a menu of the options. The search field has no control of its own. Its change is passed to OnChange.
 	Accessory *Accessory
+	// Reorder, when set, lets the user drag a list's rows to another place while the search field is empty. It gets
+	// the ids of the rows in their new order and the id of the row dragged; the page puts its rows in that order.
+	Reorder func(order []string, moved string)
 	// SelectID names the row to choose once the view's rows first show, such as an item the extension selected.
 	SelectID string
 	// OnKey sees the keys the focused element left before the list and the action menu do; it returns true when it used

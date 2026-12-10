@@ -291,15 +291,20 @@ func (s *Session) invokeInPlace(ref api.ActionRef, value string) {
 			s.toast(failure.Message)
 			return
 		}
-		if result.Patch != nil {
-			s.applyPicturePatch(*result.Patch, result.SnapshotEvidence)
-		}
-		if view := result.View; view != nil && result.Navigation == api.NavReplace && view.Kind == s.view.Kind {
-			s.replaceInPlace(*view)
-			s.pictureEvidence = copyPictureEvidence(result.SnapshotEvidence)
-		}
-		s.refreshHost()
+		s.applyInPlace(result)
 	})
+}
+
+// applyInPlace takes a handler's patch, or its replacing view of the same kind, into the open view and redraws it.
+func (s *Session) applyInPlace(result api.Result) {
+	if result.Patch != nil {
+		s.applyPicturePatch(*result.Patch, result.SnapshotEvidence)
+	}
+	if view := result.View; view != nil && result.Navigation == api.NavReplace && view.Kind == s.view.Kind {
+		s.replaceInPlace(*view)
+		s.pictureEvidence = copyPictureEvidence(result.SnapshotEvidence)
+	}
+	s.refreshHost()
 }
 
 func (s *Session) toast(message string) {
