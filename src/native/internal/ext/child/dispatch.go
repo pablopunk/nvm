@@ -64,6 +64,8 @@ func (e *extension) dispatch(req protocol.Request) (json.RawMessage, error) {
 		return e.encode(protocol.MethodMenuBars, e.contextArgument(api.LaunchContext{}))
 	case protocol.MethodMenuBarTriggers:
 		return e.encode(protocol.MethodMenuBarTriggers)
+	case protocol.MethodWidgets:
+		return e.encode(protocol.MethodWidgets, e.contextArgument(api.LaunchContext{}))
 	case protocol.MethodRestoreWindow:
 		return e.restoreWindow(req.Invocation)
 	case protocol.MethodAITool, protocol.MethodDescribeAITool:

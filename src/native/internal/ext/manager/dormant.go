@@ -20,6 +20,7 @@ var warmEntryPoints = []string{
 	protocol.EntryPoints[protocol.MethodSearch],
 	protocol.EntryPoints[protocol.MethodMenuBars],
 	protocol.EntryPoints[protocol.MethodMenuBarTriggers],
+	protocol.EntryPoints[protocol.MethodWidgets],
 }
 
 const commandSnapshotsFile = ".command-snapshots.json"

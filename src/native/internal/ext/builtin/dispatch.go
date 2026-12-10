@@ -27,6 +27,8 @@ func (r *Runner) dispatch(ctx context.Context, method, query string, invocation 
 		return r.menuBars(ctx)
 	case protocol.MethodMenuBarTriggers:
 		return r.menuBarTriggers()
+	case protocol.MethodWidgets:
+		return r.widgets(ctx)
 	case protocol.MethodRestoreWindow:
 		return r.restoreWindow(ctx, invocation)
 	case protocol.MethodRowActions:
@@ -107,6 +109,15 @@ func (r *Runner) menuBars(ctx context.Context) (json.RawMessage, error) {
 	}
 	out, err := provider.MenuBars(r.context.For(ctx, api.LaunchContext{}))
 	return encode(protocol.MethodMenuBars, out, err)
+}
+
+func (r *Runner) widgets(ctx context.Context) (json.RawMessage, error) {
+	provider, ok := r.ext.(api.WidgetProvider)
+	if !ok {
+		return nil, notImplemented(protocol.MethodWidgets)
+	}
+	out, err := provider.Widgets(r.context.For(ctx, api.LaunchContext{}))
+	return encode(protocol.MethodWidgets, out, err)
 }
 
 func (r *Runner) rowActions(ctx context.Context, invocation *api.Invocation) (json.RawMessage, error) {

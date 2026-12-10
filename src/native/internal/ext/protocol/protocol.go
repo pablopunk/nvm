@@ -21,6 +21,7 @@ const (
 
 	MethodMenuBars        = "menubars"         // MenuBarProvider.MenuBars
 	MethodMenuBarTriggers = "menubar-triggers" // MenuBarProvider.MenuBarTriggers
+	MethodWidgets         = "widgets"          // WidgetProvider.Widgets
 	// MethodRestoreWindow asks for the fresh view of a persistent window, with Invocation.Ref.ID as the restore key.
 	MethodRestoreWindow = "restore-window" // WindowRestorer.RestoreWindow
 	MethodRowActions    = "row-actions"    // RowActionProvider.RowActions, with the row in Invocation.Ref.Args

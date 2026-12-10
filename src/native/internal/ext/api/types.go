@@ -73,6 +73,8 @@ func SerializableTypes() []reflect.Type {
 		reflect.TypeFor[MenuSection](),
 		reflect.TypeFor[MenuRow](),
 		reflect.TypeFor[Popover](),
+		reflect.TypeFor[Widget](),
+		reflect.TypeFor[WidgetRow](),
 		reflect.TypeFor[FileRef](),
 		reflect.TypeFor[IndexedFile](),
 		reflect.TypeFor[WindowOptions](),

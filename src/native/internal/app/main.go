@@ -206,6 +206,8 @@ type App struct {
 	compositorReported problemReporter
 	// compositorReady turns on once startup knows which actions can run; sync requests before that are the startup's job.
 	compositorReady atomic.Bool
+	// widgets are the cards of the root's widget strip.
+	widgets *rootWidgets
 }
 
 // newPalette builds the shell over the app's root view. The window is attached by ready; the goldens render

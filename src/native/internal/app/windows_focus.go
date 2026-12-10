@@ -57,6 +57,9 @@ func (p *App) onPaletteShown() {
 	p.showApps()
 	p.warmAIOnShow()
 	p.reconcileExtensionEnablement()
+	if p.widgets != nil {
+		p.widgets.onShown()
+	}
 }
 
 // captureWindowFocus records the frontmost app before the palette appears. It runs only where the palette has no focus
