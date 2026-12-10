@@ -132,13 +132,13 @@ func (h *Host) Render() {
 		ctx, cancel := context.WithTimeout(ctx, renderTimeout)
 		defer cancel()
 		ids := h.shownExtensions(source)
-		h.deps.OnUI(func() { h.list(ids) })
+		h.redrawIf(h.list(ids))
 		var wg sync.WaitGroup
 		for _, id := range ids {
 			wg.Go(func() {
 				widgets, failure, err := source.Widgets(ctx, id)
 				if failure == nil && err == nil {
-					h.deps.OnUI(func() { h.apply(id, widgets) })
+					h.redrawIf(h.apply(id, widgets))
 				}
 			})
 		}
@@ -159,13 +159,21 @@ func (h *Host) shownExtensions(source Source) []string {
 // LayoutChanged redraws the strip in the user's new order at once, then renders an extension just shown.
 func (h *Host) LayoutChanged() {
 	if source := h.deps.Source(); source != nil {
-		h.list(h.shownExtensions(source))
+		h.redrawIf(h.list(h.shownExtensions(source)))
 	}
 	h.Render()
 }
 
-// list keeps the cards of the shown extensions in the user's order, and drops the rest.
-func (h *Host) list(ids []string) {
+// redrawIf draws the strip again on the UI thread, only when its cards changed: a hop to the UI thread redraws every
+// palette, so a render that changed nothing never makes one.
+func (h *Host) redrawIf(changed bool) {
+	if changed {
+		h.deps.OnUI(h.bump)
+	}
+}
+
+// list keeps the cards of the shown extensions in the user's order, drops the rest, and reports whether that changed.
+func (h *Host) list(ids []string) bool {
 	h.mu.Lock()
 	changed := !slices.Equal(h.order, ids)
 	kept := make(map[string][]api.Widget, len(ids))
@@ -177,22 +185,19 @@ func (h *Host) list(ids []string) {
 	changed = changed || len(kept) != len(h.byExt)
 	h.order, h.byExt = ids, kept
 	h.mu.Unlock()
-	if changed {
-		h.bump()
-	}
+	return changed
 }
 
-// apply shows an extension's new cards, and redraws only when they changed. A render that failed never gets here, so
-// the extension keeps the cards it showed before.
-func (h *Host) apply(id string, widgets []api.Widget) {
+// apply keeps an extension's new cards and reports whether they changed. A render that failed never gets here, so the
+// extension keeps the cards it showed before.
+func (h *Host) apply(id string, widgets []api.Widget) bool {
 	h.mu.Lock()
+	defer h.mu.Unlock()
 	if !slices.Contains(h.order, id) || reflect.DeepEqual(h.byExt[id], widgets) {
-		h.mu.Unlock()
-		return
+		return false
 	}
 	h.byExt[id] = widgets
-	h.mu.Unlock()
-	h.bump()
+	return true
 }
 
 func (h *Host) bump() {
