@@ -160,17 +160,6 @@
     ]
   },
   {
-    "interface": "Calendar",
-    "kind": "service",
-    "package": "child",
-    "implementation": "remoteCalendar",
-    "methods": [
-      "Access",
-      "Events",
-      "RequestAccess"
-    ]
-  },
-  {
     "interface": "ClipboardHistory",
     "kind": "service",
     "package": "child",
@@ -274,11 +263,9 @@
     "implementation": "remoteDesktop",
     "methods": [
       "Apps",
-      "Calendar",
       "Clipboard",
       "Files",
       "Keyboard",
-      "Media",
       "Menus",
       "Selection",
       "Shell",
@@ -436,16 +423,6 @@
     "methods": [
       "Log",
       "Recent"
-    ]
-  },
-  {
-    "interface": "Media",
-    "kind": "service",
-    "package": "child",
-    "implementation": "remoteMedia",
-    "methods": [
-      "NowPlaying",
-      "TogglePlayPause"
     ]
   },
   {

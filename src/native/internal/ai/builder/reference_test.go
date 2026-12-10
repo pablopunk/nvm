@@ -71,9 +71,8 @@ func TestReferenceNamesTheEntryPointsAndTheirContext(t *testing.T) {
 // payload types, the mcp capability and the host-owned request-access action RequestMCPToolAccess) added 1390. The
 // host-owned OAuth sign-in actions of remote MCP servers (SignInToolServer, SetToolServerClientID and their credential
 // kinds) added 340. SettingRow.ChoiceImages, a choice's picture in its row's list, added 75. The root's widget strip
-// (WidgetProvider, Widget, WidgetRow, Fraction) with the media and calendar services that feed its built-in cards
-// (Media, NowPlaying, Calendar, CalendarEvent and the desktop.media and calendar capabilities) added 2419.
-const maxReferenceBytes = 63<<10 + 1536 + 1574 + 30 + 232 + 31 + 100 + 159 + 131 + 42 + 97 + 20 + 220 + 848 + 673 + 73 + 730 + 501 + 372 + 1390 + 340 + 75 + 2419
+// (WidgetProvider, Widget, WidgetRow, Fraction) added 1780.
+const maxReferenceBytes = 63<<10 + 1536 + 1574 + 30 + 232 + 31 + 100 + 159 + 131 + 42 + 97 + 20 + 220 + 848 + 673 + 73 + 730 + 501 + 372 + 1390 + 340 + 75 + 1780
 
 func TestReferenceStaysWithinItsSizeBudget(t *testing.T) {
 	if len(apiReference) > maxReferenceBytes {
@@ -93,8 +92,8 @@ func TestReferenceStaysWithinItsSizeBudget(t *testing.T) {
 // MCP server secret-entry action added 218, and the MCP server config action 138. Chat files attached by path added 106.
 // The MCP tools extensions call (MCPTools.List, Tools and Call, their payloads, the mcp capability and
 // RequestMCPToolAccess) added 704. The MCP server sign-in actions (SignInToolServer, SetToolServerClientID) added 113.
-// SettingRow.ChoiceImages added 30. The widget strip with the media and calendar services added 930.
-const maxCompactReferenceBytes = 39<<10 + 100 + 96 + 14 + 294 + 19 + 218 + 138 + 106 + 704 + 113 + 30 + 930
+// SettingRow.ChoiceImages added 30. The widget strip added 389.
+const maxCompactReferenceBytes = 39<<10 + 100 + 96 + 14 + 294 + 19 + 218 + 138 + 106 + 704 + 113 + 30 + 389
 
 func TestCompactReferenceStaysWithinItsSizeBudget(t *testing.T) {
 	if len(apiReferenceCompact) > maxCompactReferenceBytes {

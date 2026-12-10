@@ -12,8 +12,6 @@ type Desktop interface {
 	WindowManagement() WindowManagement
 	Files() Files
 	Shell() Shell
-	Media() Media
-	Calendar() Calendar
 }
 
 // TypeOptions tunes typing into the frontmost app.

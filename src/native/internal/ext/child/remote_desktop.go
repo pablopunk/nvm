@@ -40,14 +40,6 @@ func (d remoteDesktop) Shell() api.Shell {
 	return remoteShell{link: d.link}
 }
 
-func (d remoteDesktop) Media() api.Media {
-	return remoteMedia{link: d.link}
-}
-
-func (d remoteDesktop) Calendar() api.Calendar {
-	return remoteCalendar{link: d.link}
-}
-
 func (d remoteDesktop) WindowManagement() api.WindowManagement {
 	return remoteWindowManagement(d)
 }

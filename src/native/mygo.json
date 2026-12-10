@@ -16,10 +16,8 @@
     "infoPlist": {
       "LSUIElement": true,
       "NSMicrophoneUsageDescription": "Nevermind needs the microphone for local voice dictation.",
-      "NSCalendarsUsageDescription": "Nevermind shows your next events in the palette.",
-      "NSCalendarsFullAccessUsageDescription": "Nevermind shows your next events in the palette.",
       "NSCameraUsageDescription": "Nevermind needs camera access for extensions that show a live camera view.",
-      "NSAppleEventsUsageDescription": "Nevermind sends copy and paste keystrokes to the app in front of it, and asks Spotify and Music what plays, and runs System Events actions for the extensions you turn on, such as switching light and dark mode."
+      "NSAppleEventsUsageDescription": "Nevermind sends copy and paste keystrokes to the app in front of it, and runs System Events actions for the extensions you turn on, such as switching light and dark mode."
     }
   },
   "linux": {

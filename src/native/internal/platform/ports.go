@@ -73,7 +73,4 @@ type Ports struct {
 	DirectoryAccess DirectoryAccess
 	// SystemShortcuts lists the shortcuts the OS has turned on. It is nil where the OS has no live source for them.
 	SystemShortcuts SystemShortcuts
-	// NowPlaying reads the track a media app plays; Calendars reads the user's events. Each is nil where the OS has none.
-	NowPlaying NowPlaying
-	Calendars  Calendars
 }

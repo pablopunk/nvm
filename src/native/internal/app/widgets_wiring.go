@@ -14,9 +14,6 @@ import (
 
 	"github.com/pablopunk/nvm/native/internal/design"
 	"github.com/pablopunk/nvm/native/internal/ext/api"
-	agendabuiltin "github.com/pablopunk/nvm/native/internal/ext/builtins/agenda"
-	nowplayingbuiltin "github.com/pablopunk/nvm/native/internal/ext/builtins/nowplaying"
-	weatherbuiltin "github.com/pablopunk/nvm/native/internal/ext/builtins/weather"
 	"github.com/pablopunk/nvm/native/internal/palette"
 	"github.com/pablopunk/nvm/native/internal/palette/extview"
 	"github.com/pablopunk/nvm/native/internal/safego"
@@ -108,7 +105,7 @@ func (w *rootWidgets) render() {
 		defer w.rendering.Store(false)
 		ctx, cancel := context.WithTimeout(ctx, widgetRenderTimeout)
 		defer cancel()
-		ids := orderWidgetExtensions(m.WidgetExtensions())
+		ids := m.WidgetExtensions()
 		w.p.onUI(func() { w.list(ids) })
 		var wg sync.WaitGroup
 		for _, id := range ids {
@@ -254,23 +251,4 @@ func widgetImageAllowed(ref string) bool {
 	}
 	parsed, err := url.Parse(ref)
 	return err == nil && strings.EqualFold(parsed.Scheme, "https") && parsed.Host != ""
-}
-
-// leadingWidgets are the built-in cards in the order the strip shows them, before every other extension's cards.
-var leadingWidgets = []string{weatherbuiltin.ID, nowplayingbuiltin.ID, agendabuiltin.ID}
-
-// orderWidgetExtensions puts the built-in cards first, in leadingWidgets order, and keeps the rest in their order.
-func orderWidgetExtensions(ids []string) []string {
-	ordered := make([]string, 0, len(ids))
-	for _, id := range leadingWidgets {
-		if slices.Contains(ids, id) {
-			ordered = append(ordered, id)
-		}
-	}
-	for _, id := range ids {
-		if !slices.Contains(leadingWidgets, id) {
-			ordered = append(ordered, id)
-		}
-	}
-	return ordered
 }

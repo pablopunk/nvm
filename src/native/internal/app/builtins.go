@@ -7,7 +7,6 @@ import (
 
 	"github.com/pablopunk/nvm/native/internal/ai/charsearch"
 	"github.com/pablopunk/nvm/native/internal/ext/api"
-	agendabuiltin "github.com/pablopunk/nvm/native/internal/ext/builtins/agenda"
 	"github.com/pablopunk/nvm/native/internal/ext/builtins/aichats"
 	"github.com/pablopunk/nvm/native/internal/ext/builtins/aicommands"
 	"github.com/pablopunk/nvm/native/internal/ext/builtins/appcommands"
@@ -24,7 +23,6 @@ import (
 	learningsbuiltin "github.com/pablopunk/nvm/native/internal/ext/builtins/learnings"
 	menusbuiltin "github.com/pablopunk/nvm/native/internal/ext/builtins/menus"
 	notesbuiltin "github.com/pablopunk/nvm/native/internal/ext/builtins/notes"
-	nowplayingbuiltin "github.com/pablopunk/nvm/native/internal/ext/builtins/nowplaying"
 	permissionsbuiltin "github.com/pablopunk/nvm/native/internal/ext/builtins/permissions"
 	placesbuiltin "github.com/pablopunk/nvm/native/internal/ext/builtins/places"
 	"github.com/pablopunk/nvm/native/internal/ext/builtins/quicklinks"
@@ -36,7 +34,6 @@ import (
 	timersbuiltin "github.com/pablopunk/nvm/native/internal/ext/builtins/timers"
 	toolserversbuiltin "github.com/pablopunk/nvm/native/internal/ext/builtins/toolservers"
 	updatesbuiltin "github.com/pablopunk/nvm/native/internal/ext/builtins/updates"
-	weatherbuiltin "github.com/pablopunk/nvm/native/internal/ext/builtins/weather"
 	"github.com/pablopunk/nvm/native/internal/ext/builtins/websearch"
 	windowmanagementbuiltin "github.com/pablopunk/nvm/native/internal/ext/builtins/windowmanagement"
 	"github.com/pablopunk/nvm/native/internal/features/calc"
@@ -75,7 +72,6 @@ func builtInExtensions(in builtInInputs) []api.Extension {
 		calculatorbuiltin.New(in.Rates, in.Zone), classifyimage.Extension{}, aicommands.New(), aichats.New(), learningsbuiltin.New(), toolserversbuiltin.New(),
 		quicklinks.New(in.Quicklinks), snippetsbuiltin.New(in.Snippets), dictationbuiltin.New(in.Dictation), gettingstarted.New(in.GuideDone), websearch.New(in.SearchEngine),
 		timersbuiltin.New(), notesbuiltin.New(), menusbuiltin.New(in.MenusAvailable),
-		weatherbuiltin.New(), nowplayingbuiltin.New(), agendabuiltin.New(),
 		appsbuiltin.New(), emojibuiltin.New(in.Clock, in.EmojiSkinTone).WithDecider(in.EmojiDecider), filesbuiltin.New(),
 		clipboardbuiltin.New(in.Clipboard), windowmanagementbuiltin.New(in.WindowSettings),
 		settingsbuiltin.New(), permissionsbuiltin.New(), updatesbuiltin.New(), diagnosticsbuiltin.New(), backgroundtasksbuiltin.New(), shortcutsbuiltin.New(),

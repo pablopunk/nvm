@@ -69,9 +69,6 @@ const (
 	// CapabilityKeyPressApartFromRepeat tells a key pressed anew from the auto-repeat of a key held down, even one held
 	// before the window took focus, so a held shortcut can never answer a question asked after it went down.
 	CapabilityKeyPressApartFromRepeat Capability = "keyboard.press-apart-from-repeat"
-	// CapabilityNowPlaying reads and plays or pauses the track of a media app; CapabilityCalendarEvents reads events.
-	CapabilityNowPlaying     Capability = "media.now-playing"
-	CapabilityCalendarEvents Capability = "calendar.events"
 )
 
 // AllCapabilities lists every capability, sorted by name.
@@ -88,7 +85,7 @@ func AllCapabilities() []Capability {
 		CapabilityWebView, CapabilityCameraPreview, CapabilityCameraDevices, CapabilityKeyboardTypeText, CapabilityKeyPressApartFromRepeat, CapabilityAppRunning, CapabilityAppQuit, CapabilityAppHide,
 		CapabilityAppLifecycle,
 		CapabilityAppForceQuit, CapabilityAppUninstall, CapabilityWindowAlwaysOnTop, CapabilityWindowAllSpaces, CapabilityWindowFrameRestore,
-		CapabilityWindowDisplayRecovery, CapabilityNowPlaying, CapabilityCalendarEvents,
+		CapabilityWindowDisplayRecovery,
 	}
 	slices.Sort(list)
 	return list
