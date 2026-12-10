@@ -1,6 +1,7 @@
 package extview
 
 import (
+	"path/filepath"
 	"slices"
 	"testing"
 
@@ -74,7 +75,7 @@ func TestOneMoveRunsAtATime(t *testing.T) {
 }
 
 func TestAViewWithRowsThatDragFilesOutIsNotReorderable(t *testing.T) {
-	view := reorderableView(api.Item{ID: "a", Title: "A", File: &api.FileRef{Path: "/tmp/a.txt"}})
+	view := reorderableView(api.Item{ID: "a", Title: "A", File: &api.FileRef{Path: filepath.Join(t.TempDir(), "a.txt")}})
 	page := NewSession(Deps{Files: fake.NewFS()}, "acme", view).Open(&fakeHost{})
 	if page.Reorder != nil {
 		t.Fatal("a list whose rows drag files out is reorderable")
