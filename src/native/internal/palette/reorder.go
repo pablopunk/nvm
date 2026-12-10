@@ -7,7 +7,7 @@ import "github.com/egoist/mygo/ui"
 // rows on screen are no longer those, when the page is not on top, when the search field holds text, since the rows
 // are then a filtered few, or when a row has no id to name it by.
 func (p *Palette) reorderRows(v *View, shown []string, rows []int, to int) {
-	if v.Reorder == nil || len(p.stack) == 0 || p.cur() != v || p.query.text() != "" || len(rows) == 0 {
+	if !p.reorderableNow(v) || len(rows) == 0 {
 		return
 	}
 	keys := p.resultKeys()
@@ -22,4 +22,14 @@ func (p *Palette) reorderRows(v *View, shown []string, rows []int, to int) {
 		ids[i] = it.ID
 	}
 	v.Reorder(ui.MoveItems(ids, rows, to), ids[rows[0]])
+}
+
+// reorderableNow says whether the user can drag v's rows now: v reorders, is on top, and its search field is empty.
+func (p *Palette) reorderableNow(v *View) bool {
+	return v != nil && v.Reorder != nil && len(p.stack) > 0 && p.cur() == v && p.query.text() == ""
+}
+
+// rowsReorderable says whether the rows on screen can be dragged now, so they draw their handle and the footer says so.
+func (p *Palette) rowsReorderable() bool {
+	return len(p.stack) > 0 && p.reorderableNow(p.cur())
 }

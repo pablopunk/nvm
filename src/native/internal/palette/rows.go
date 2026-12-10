@@ -22,6 +22,7 @@ type listItem struct {
 	filePicture                   bool
 	tintTitle, prominent, busy    bool
 	disabled, contextual, enters  bool
+	grip                          bool
 }
 
 // listItems are the rows of the results as the list shows them. A query fallback is prominent while it is chosen or no
@@ -29,6 +30,7 @@ type listItem struct {
 func (p *Palette) listItems(dark bool) []listItem {
 	strong := p.hasStrongSearchMatch()
 	keys := p.resultKeys()
+	grip := p.rowsReorderable()
 	items := make([]listItem, len(p.results))
 	for i, it := range p.results {
 		items[i] = listItem{
@@ -38,6 +40,7 @@ func (p *Palette) listItems(dark bool) []listItem {
 			image: imageForAppearance(it, dark), tintTitle: it.TintTitle, busy: it.Busy, disabled: it.Disabled,
 			contextual: it.Contextual, enters: hasDefaultAction(it) && !it.Disabled,
 			prominent: it.Prominent && (!it.QueryFallback || i == p.chosen || !strong),
+			grip:      grip && !it.Disabled,
 		}
 		if it.Section != "" && (i == 0 || p.results[i-1].Section != it.Section) {
 			items[i].section = it.Section
@@ -136,7 +139,7 @@ func (p *Palette) drawRow(it listItem) {
 		Section: it.section, Title: it.title, Subtitle: it.subtitle, Accessory: it.accessory,
 		Tile: p.tileData(it), Tone: it.tone, TintTitle: it.tintTitle, Prominent: it.prominent,
 		IsSelected: func() bool { return p.isChosen(it.key) }, NoHoverWash: true,
-		Disabled: it.disabled, Contextual: it.contextual, ShowEnter: it.enters,
+		Disabled: it.disabled, Contextual: it.contextual, ShowEnter: it.enters, Grip: it.grip,
 	}
 	if it.disabled {
 		design.Row(data)

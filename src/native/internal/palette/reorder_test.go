@@ -2,6 +2,7 @@ package palette
 
 import (
 	"slices"
+	"strings"
 	"testing"
 
 	"github.com/pablopunk/nvm/native/internal/search"
@@ -36,5 +37,22 @@ func TestADropOnRowsThatChangedOrWhileFilteringIsRefused(t *testing.T) {
 	p.reorderRows(view, p.resultKeys(), []int{1}, 0)
 	if len(*got) != 0 {
 		t.Fatalf("orders %v, want none", *got)
+	}
+}
+
+func TestReorderableRowsShowTheirHandleAndTheFooterSaysTheyDrag(t *testing.T) {
+	p, view, _ := reorderHarness(t)
+	if items := p.listItems(true); !items[0].grip {
+		t.Fatal("a reorderable row draws no handle")
+	}
+	if name := p.footerLook(view).name; !strings.Contains(name, dragToReorderHint) {
+		t.Fatalf("footer %q does not say the rows drag", name)
+	}
+	p.query.setByHost("a")
+	if items := p.listItems(true); len(items) > 0 && items[0].grip {
+		t.Fatal("a filtered row draws a handle though it cannot be dragged")
+	}
+	if name := p.footerLook(view).name; strings.Contains(name, dragToReorderHint) {
+		t.Fatalf("footer %q says filtered rows drag", name)
 	}
 }
