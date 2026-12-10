@@ -88,12 +88,3 @@ func aiAvailable(ctx api.Context) bool {
 	available, err := ctx.AI().IsAvailable()
 	return err == nil && available
 }
-
-// A host that cannot list the microphones lists none.
-func devicesOf(ctx api.Context) []api.DictationDevice {
-	devices, err := ctx.Dictation().Devices()
-	if err != nil {
-		return nil
-	}
-	return devices
-}

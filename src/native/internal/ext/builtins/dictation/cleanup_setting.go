@@ -11,9 +11,3 @@ const cleanupDescription = "Send the transcript to Fast AI to correct punctuatio
 func cleanupRow() api.SettingRow {
 	return toggleRow(SettingCleanup, "Clean with AI", "sparkles", cleanupDescription)
 }
-
-func (e Extension) settingsPageWithError(ctx api.Context, message string) api.Result {
-	result := replaceView(ctx, e.settingsView(ctx))
-	result.Toast = errorToast(message)
-	return result
-}
