@@ -26,8 +26,8 @@ func (e Extension) toggle(ctx api.Context) (api.Result, error) {
 	return e.stop(ctx)
 }
 
-// start opens the microphone with the chosen device, muting the output while it records. The indicator says so while
-// the microphone opens, and names the device once its title is known.
+// start opens the first microphone of the order that works, muting the output while it records. The indicator says so
+// while the microphone opens, and names the one it expects once the microphones are listed.
 func (e Extension) start(ctx api.Context) (api.Result, error) {
 	settings := readSettings(ctx)
 	if settings.EngineUnreadable != nil {
@@ -52,8 +52,9 @@ func (e Extension) start(ctx api.Context) (api.Result, error) {
 		return api.Result{}, nil
 	}
 	deferred := newDeferredIndicator(ctx.Indicators())
-	go nameMicrophone(ctx, settings.DeviceID, deferred)
-	err := ctx.Dictation().Start(api.DictationStartOptions{IndicatorID: IndicatorID, DeviceID: settings.DeviceID, MuteSystemAudioWhileRecord: true, Engine: engine})
+	go e.nameMicrophone(ctx, deferred)
+	err := ctx.Dictation().Start(api.DictationStartOptions{IndicatorID: IndicatorID, DeviceIDs: microphoneIDs(settings.Microphones),
+		MuteSystemAudioWhileRecord: true, Engine: engine})
 	if err != nil {
 		deferred.cancel()
 		showFailure(ctx, err)
@@ -122,13 +123,15 @@ func frontmostAppID(ctx api.Context) string {
 	return app.ID
 }
 
-// nameMicrophone shows the device a waiting dictation waits for, once the device list is read.
-func nameMicrophone(ctx api.Context, deviceID string, deferred *deferredIndicator) {
+// nameMicrophone shows the microphone a waiting dictation expects, the first connected one of the order, once the
+// device list is read. The list also saves the microphones dictation has not seen, for the next dictation.
+func (e Extension) nameMicrophone(ctx api.Context, deferred *deferredIndicator) {
 	devices, err := ctx.Dictation().Devices()
 	if err != nil {
 		return
 	}
-	if title := deviceTitle(devices, deviceID); title != "" {
+	saved := e.learnMicrophones(ctx, devices)
+	if title := deviceTitle(devices, nextMicrophone(saved, devices).ID); title != "" {
 		deferred.refine(waitingIndicator(title))
 	}
 }

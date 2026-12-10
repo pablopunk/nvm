@@ -81,6 +81,9 @@ func (p *Palette) listRows(v *View) {
 			list.KeepFocus()
 		}
 		list.OnKey(p.onListKey)
+		if v.Reorder != nil {
+			list.Reorder(func(rows []int, to int) { p.reorderRows(v, items.Peek().keys, rows, to) })
+		}
 		p.list, p.listView = list, v
 		p.revealChoiceAsItMovesOrResizes(list.Element)
 		p.detail(v)

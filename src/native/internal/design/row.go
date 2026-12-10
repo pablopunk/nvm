@@ -34,6 +34,8 @@ type RowData struct {
 	// shows that choice as the selection, so a second plate on a row the pointer merely rests on would be a second
 	// highlight beside the cursor.
 	NoHoverWash bool
+	// Grip draws the drag handle at the end of a row the user can drag to another place in its list.
+	Grip bool
 }
 
 // Row draws one list row: tile, title over subtitle, an accessory at the end. A selected row sits on the warm
@@ -68,6 +70,9 @@ func Row(d RowData) {
 			}
 			if d.ShowEnter {
 				rowEnterGlyph(k, d)
+			}
+			if d.Grip {
+				ui.Icon(Icon("grip-vertical")).Style(s.FontSize(13), s.TextColor(k.Faint))
 			}
 		})
 	})

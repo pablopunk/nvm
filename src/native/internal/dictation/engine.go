@@ -133,7 +133,7 @@ func (e *Engine) StartWithLevel(options api.DictationStartOptions, sink func(flo
 		e.restoreMute()
 		return e.failure("start", err)
 	}
-	if err := e.service.StartOn(transcriber, microphoneID(options.DeviceID), sink); err != nil {
+	if err := e.service.StartOn(transcriber, microphoneOrderOf(options), sink); err != nil {
 		e.restoreMute()
 		return e.failure("start", err)
 	}
@@ -249,6 +249,14 @@ func (e *Engine) failure(stage string, err error) error {
 		e.cfg.Warn("dictation.failed", map[string]any{"stage": stage, "error": err.Error(), "message": FailureMessage(err)})
 	}
 	return userFailure(err)
+}
+
+// microphoneOrderOf is the microphones a start asks for by priority: its DeviceIDs, else its one DeviceID.
+func microphoneOrderOf(options api.DictationStartOptions) []string {
+	if len(options.DeviceIDs) > 0 {
+		return options.DeviceIDs
+	}
+	return []string{options.DeviceID}
 }
 
 // microphoneID maps the extension API's default-device spellings onto the platform's: "" and "default" are the

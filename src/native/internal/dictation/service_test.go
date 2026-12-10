@@ -368,6 +368,7 @@ func TestLevelFollowsTheCapturedSignal(t *testing.T) {
 
 func TestDeviceChoiceReachesTheMicrophone(t *testing.T) {
 	h := newHarness(t)
+	withUSBMicrophone(h)
 	h.mic.Queue(frames(1, 0)...)
 	if err := h.service.Start("usb-mic"); err != nil {
 		t.Fatalf("Start: %v", err)

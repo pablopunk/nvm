@@ -31,7 +31,7 @@ func runDevice(library, modelsRoot string, speech []int16, runs int, release tim
 				fmt.Fprintln(stderr, "warn:", event, fields)
 			},
 		})
-		if err := service.StartOn(device, "", nil); err != nil {
+		if err := service.StartOn(device, nil, nil); err != nil {
 			return err
 		}
 		time.Sleep(time.Duration(seconds(len(speech))*float64(time.Second)) + release)

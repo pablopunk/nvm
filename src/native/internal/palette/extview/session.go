@@ -53,6 +53,7 @@ type Session struct {
 	failure               *api.Failure
 	hasMore               bool
 	selectID              string
+	reordering            bool
 	images                map[string]*ui.Bitmap
 	reloadingImages       map[string]*ui.Bitmap
 	imageRefreshQueued    bool
@@ -239,6 +240,7 @@ func (s *Session) listPage() *palette.View {
 		page.OnReveal = s.refreshNow
 	}
 	page.Accessory = s.searchAccessory()
+	page.Reorder = s.reorderHook()
 	page.Actions = s.pageActions
 	page.OnKey = s.tabCyclesAccessory(page.Accessory)
 	page.Footer = s.footerName

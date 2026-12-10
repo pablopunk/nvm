@@ -64,6 +64,9 @@ type session struct {
 	target      string
 	optIns      privacyOptIns
 	microphones microphoneList
+	// orderMu serializes the changes of the microphones setting, so a microphone learned while the user reorders them
+	// is not lost.
+	orderMu sync.Mutex
 }
 
 // New returns the dictation built-in with the legacy state it reads until it saves its own.
@@ -87,10 +90,16 @@ func (Extension) Manifest() api.Manifest {
 }
 
 // Commands lists Dictate and Dictation History at the root. Their shortcuts are keyed by the command ids, which the host
-// maps to the 1.x keys, so the shortcuts a user set in 1.x keep working. Loading them publishes the microphone's title
-// for the Settings page's Dictation row.
+// maps to the 1.x keys, so the shortcuts a user set in 1.x keep working. Loading them saves the microphones dictation
+// has not seen and publishes the next one's title for the Settings page's Dictation row; when the host cannot list
+// them, the first of the order, which it then tries first.
 func (e Extension) Commands(ctx api.Context) ([]api.Command, error) {
-	publishDeviceTitle(ctx, readSettings(ctx).DeviceID)
+	devices, err := ctx.Dictation().Devices()
+	if err != nil {
+		_ = ctx.Settings().PublishDisplay(SettingDevice, readSettings(ctx).Microphones[0].Title)
+	} else {
+		publishNextMicrophone(ctx, e.learnMicrophones(ctx, devices), devices)
+	}
 	return []api.Command{dictateCommand(), historyCommand()}, nil
 }
 
@@ -134,8 +143,14 @@ func (e Extension) RunAction(ctx api.Context, in api.Invocation) (api.Result, er
 		return e.refreshSettings(ctx)
 	case refListMicrophones:
 		return e.listMicrophones(ctx)
-	case refUseSystemMicrophone:
-		return e.useSystemMicrophone(ctx)
+	case refOpenMicrophones:
+		return e.openMicrophones(ctx)
+	case refListMicrophoneOrder:
+		return e.listMicrophoneOrder(ctx)
+	case refReorderMicrophones:
+		return e.reorderMicrophones(ctx, in.ItemIDs)
+	case refForgetMicrophone:
+		return e.forgetMicrophone(ctx, args[argID])
 	case refRetry:
 		return e.retry(ctx, args[argID])
 	case refRetryOnCloud:

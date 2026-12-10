@@ -6,37 +6,31 @@ import (
 
 // The actions of the settings page that the host's rows do not run themselves.
 const (
-	refEditDictionary      = "edit-dictionary"
-	refSaveDictionary      = "save-dictionary"
-	refInstallModel        = "install-device-model"
-	refRefreshSettings     = "refresh-settings"
-	refUseSystemMicrophone = "use-system-microphone"
-	refListMicrophones     = "list-microphones"
-	dictionaryHint         = "One preferred term per line"
-	settingsSearchHint     = "Search Dictation Settings"
-	downloadRefreshMs      = 1000
+	refEditDictionary  = "edit-dictionary"
+	refSaveDictionary  = "save-dictionary"
+	refInstallModel    = "install-device-model"
+	refRefreshSettings = "refresh-settings"
+	refListMicrophones = "list-microphones"
+	dictionaryHint     = "One preferred term per line"
+	settingsSearchHint = "Search Dictation Settings"
+	downloadRefreshMs  = 1000
 )
 
 // openSettings shows the settings page at once, with the microphones last listed. Listing them again runs after the
-// first paint, as the page's immediate refresh, and also publishes the microphone's title for the Settings page's
-// Dictation row.
+// first paint, and each time the page shows again, as the page's refresh; it also publishes the next microphone's title
+// for the Settings page's Dictation row.
 func (e Extension) openSettings(ctx api.Context) (api.Result, error) {
-	view := e.settingsView(ctx)
-	view.Refresh = listMicrophonesAfterFirstPaint()
-	return pushView(ctx, view), nil
-}
-
-func listMicrophonesAfterFirstPaint() *api.Refresh {
-	return &api.Refresh{Immediate: true, Ref: &api.ActionRef{ID: refListMicrophones}}
+	return pushView(ctx, e.settingsView(ctx)), nil
 }
 
 // settingsView is the Dictation settings page, with the microphones last listed and the model and the AI state read
-// now. The host draws each row over its declared setting and saves each change. While the model downloads, the page
-// refreshes, so its row follows the download to the end or the failure; those refreshes never list the microphones.
+// now. The host draws each row over its declared setting and saves each change. Its refresh lists the microphones;
+// while the model downloads, the page refreshes every second instead, so its row follows the download to the end or
+// the failure, and those refreshes never list the microphones.
 func (e Extension) settingsView(ctx api.Context) api.View {
 	model := deviceModelOrFailure(ctx)
 	settings := readSettings(ctx)
-	rows := microphoneRows(e.session.lastListedMicrophones(), settings.DeviceID)
+	rows := microphoneRows(e.session.lastListedMicrophones(), settings.Microphones)
 	rows = append(rows,
 		engineRow(model),
 		cleanupRow(),
@@ -46,6 +40,7 @@ func (e Extension) settingsView(ctx api.Context) api.View {
 	)
 	view := api.SettingsView(settingsTitle, rows...)
 	view.Placeholder = settingsSearchHint
+	view.Refresh = &api.Refresh{Immediate: true, Ref: &api.ActionRef{ID: refListMicrophones}}
 	if model.Status == api.DictationModelDownloading {
 		view.Refresh = &api.Refresh{IntervalMs: downloadRefreshMs, Ref: &api.ActionRef{ID: refRefreshSettings}}
 	}
@@ -58,13 +53,10 @@ func (e Extension) refreshSettings(ctx api.Context) (api.Result, error) {
 	return api.Result{View: &view}, nil
 }
 
-// listMicrophones lists the microphones again, remembers them for the next pages, publishes the chosen one's title
+// listMicrophones lists the microphones again, saves the ones dictation has not seen, publishes the next one's title
 // and answers the settings page with them.
 func (e Extension) listMicrophones(ctx api.Context) (api.Result, error) {
-	listed := e.session.rememberMicrophones(ctx.Dictation().Devices())
-	if listed.known {
-		_ = ctx.Settings().PublishDisplay(SettingDevice, displayTitleOf(listed.devices, readSettings(ctx).DeviceID))
-	}
+	e.listAndLearn(ctx)
 	return e.refreshSettings(ctx)
 }
 

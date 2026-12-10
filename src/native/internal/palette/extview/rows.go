@@ -78,6 +78,7 @@ func (s *Session) itemActions(item api.Item) []search.Action {
 		out = append(out, mapped)
 	}
 	out = s.withAccessoryActions(out)
+	out = append(out, s.moveActions(item)...)
 	if item.ActionPanelVisibility == api.PanelHidden {
 		return HideFromMenu(out)
 	}

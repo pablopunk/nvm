@@ -30,27 +30,10 @@ func TestEveryRowOfTheSettingsPageStoresADeclaredSetting(t *testing.T) {
 		}
 		stored[row.Setting] = true
 	}
-	for _, id := range []string{SettingDeviceID, SettingEngine, SettingClipboard, SettingScreen} {
+	for _, id := range []string{SettingEngine, SettingClipboard, SettingScreen} {
 		if !stored[id] {
 			t.Errorf("no row stores %q", id)
 		}
-	}
-}
-
-func TestTheMicrophoneRowOffersTheSystemMicrophoneAndEachListedOne(t *testing.T) {
-	rows := microphoneRows(microphoneList{devices: []api.DictationDevice{{ID: "mic-1", Title: "USB Mic", IsDefault: true}, {ID: "mic-2", Title: "Desk Mic"}}, known: true}, defaultDeviceID)
-	want := []api.SettingChoice{{Value: defaultDeviceID, Title: systemDefaultTitle}, {Value: "mic-1", Title: "USB Mic"}, {Value: "mic-2", Title: "Desk Mic"}}
-	if len(rows) != 1 || len(rows[0].Choices) != len(want) {
-		t.Fatalf("rows %+v; want one row with %v", rows, want)
-	}
-	row := rows[0]
-	for i := range want {
-		if row.Choices[i] != want[i] {
-			t.Fatalf("choice %d = %+v; want %+v", i, row.Choices[i], want[i])
-		}
-	}
-	if rows := microphoneRows(microphoneList{known: true}, defaultDeviceID); len(rows) != 0 {
-		t.Fatal("a microphone row was offered with no microphone to choose")
 	}
 }
 
@@ -67,9 +50,8 @@ func TestTheEngineSettingRefusesAnUnknownEngine(t *testing.T) {
 
 func TestANewInstallStartsOnTheCloudWithTheSystemMicrophoneAndNoCleaning(t *testing.T) {
 	got := readSettings(newContext())
-	want := Settings{DeviceID: defaultDeviceID, Engine: api.DictationEngineCloud}
-	if got != want {
-		t.Fatalf("settings %+v; want %+v", got, want)
+	if len(got.Microphones) != 1 || got.Microphones[0].ID != defaultDeviceID || got.Engine != api.DictationEngineCloud || got.CleanupWithAI {
+		t.Fatalf("settings %+v; want the system microphone alone, the cloud and no cleaning", got)
 	}
 }
 
