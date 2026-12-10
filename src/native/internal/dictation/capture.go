@@ -1,6 +1,7 @@
 package dictation
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
@@ -29,7 +30,9 @@ type operation struct {
 	endOnce     sync.Once
 	stream      platform.MicrophoneStream
 	restart     bool
-	// reopen opens the microphone again after its stream failed; retry bounds how often, and onRetry hears each try.
+	// order is the microphones by priority and which of them failed; reopen opens one again after its stream failed,
+	// retry bounds how often, and onRetry hears each try.
+	order   *microphoneOrder
 	reopen  func(ctx context.Context) (platform.MicrophoneStream, error)
 	retry   RetryPolicy
 	onRetry func(attempt int, err error)
@@ -70,7 +73,9 @@ type operation struct {
 // capture reads the microphone until the dictation stops, frames its samples, encodes each frame and cuts the packets
 // into segments, which the journal writes to disk as they grow. A stream that fails for a passing reason, or ends
 // while the readiness wait still needs sound, is opened again under the retry policy, so the words after a hiccup are
-// recorded too. A partial frame at the end is padded with silence so the last words are kept.
+// recorded too. A stream that fails or ends before its first frame gives way at once to the next microphone of the
+// order, when one is left. All of it goes into the one recording. A partial frame at the end is padded with silence so
+// the last words are kept.
 func (op *operation) capture() {
 	defer close(op.done)
 	frame := make([]int16, samplesPerFrame)
@@ -86,6 +91,17 @@ func (op *operation) capture() {
 			failures = 0
 		}
 		restart := op.takeRestart()
+		if !restart && op.frames == before && (err == nil || transientFailure(err)) && op.order.hasAlternative() {
+			if failures++; failures >= op.retry.attempts() {
+				op.failure = cmp.Or(err, errStreamEnded)
+				break
+			}
+			op.order.failCurrent()
+			if !op.reopenStream(err, true, &failures) {
+				break
+			}
+			continue
+		}
 		if err == nil && !restart && op.tracker == nil {
 			break
 		}
