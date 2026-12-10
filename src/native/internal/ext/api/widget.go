@@ -30,7 +30,7 @@ type Widget struct {
 	// Icon is a Lucide icon name drawn beside Detail, or beside Title without a Detail.
 	Icon  string `json:"icon,omitempty"`
 	Image *Image `json:"image,omitempty"`
-	// Header titles Rows, such as "Today 10 Dec".
+	// Header titles Rows, such as "Today 10 Dec". Without Rows it is a small caption over Title.
 	Header string      `json:"header,omitempty"`
 	Rows   []WidgetRow `json:"rows,omitempty"`
 	// Progress is a fraction from 0 to 1, such as the time played of a track. Nil draws no bar.

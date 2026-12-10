@@ -50,7 +50,7 @@ func WidgetCard(d WidgetCardData) {
 		if d.Image != nil {
 			ui.Image(d.Image).Fit(ui.Cover).Style(s.Width(widgetArtSize), s.Height(widgetArtSize), s.Radius(8), s.Overflow(s.Clip))
 		}
-		if len(d.Rows) > 0 || d.Header != "" {
+		if len(d.Rows) > 0 {
 			widgetList(d, k)
 		} else {
 			widgetHeadline(d, k)
@@ -66,14 +66,20 @@ func widgetTint(tone string, k *TokenSet) s.Color {
 	return k.Secondary
 }
 
-// widgetHeadline is the headline card: the big title and its line on the left, the detail column on the right, and the
-// progress bar under both.
+// widgetHeadline is the headline card: the header as a caption, the big title and its line on the left, the detail
+// column on the right, and the progress bar under both.
 func widgetHeadline(d WidgetCardData, k *TokenSet) {
 	ui.Column().Style(s.Grow(1), s.MinWidth(0), s.Gap(4), s.Justify(s.Center)).Children(func() {
+		if d.Header != "" {
+			ui.Text(d.Header).Style(s.FontSize(11), s.FontWeight(600), s.TextColor(k.Muted), s.SingleLine(true), s.MinWidth(0))
+		}
 		ui.Row().Style(s.Gap(10), s.Align(s.Center)).Children(func() {
 			ui.Column().Style(s.Grow(1), s.MinWidth(0), s.Gap(2)).Children(func() {
 				titleSize := float32(13)
-				if d.Image == nil {
+				switch {
+				case d.Image == nil && d.Header != "":
+					titleSize = 17
+				case d.Image == nil:
 					titleSize = 22
 				}
 				ui.Row().Style(s.Gap(6), s.Align(s.Center)).Children(func() {

@@ -34,7 +34,8 @@ docker_common_flags() {
     -e RIG_ARTIFACTS=/artifacts/services \
     -e NVM_RIG_ARTIFACTS=/artifacts/tests \
     -e NVM_RIG_BIN=/tmp/nvm-rig \
-    -e NVM_RIG_LIVE
+    -e NVM_RIG_LIVE \
+    -e NVM_RIG_LIVE_REUSE
 }
 
 build_image() {
