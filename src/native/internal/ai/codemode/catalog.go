@@ -27,7 +27,7 @@ func serviceGuides() []serviceGuide {
 		{protocol.ServiceNotes, "Notes", "notes", "Create a note", createNoteExample},
 		{protocol.ServiceShortcuts, "Shortcuts", "global shortcuts and command aliases", "Set a shortcut (asks the user)", setShortcutExample},
 		{protocol.ServiceJobs, "Jobs", "background jobs", "Turn off a background job (asks the user)", turnOffJobExample},
-		{protocol.ServiceExtensions, "Extensions", "installed extensions", "List the enabled extensions", listEnabledExtensionsExample},
+		{protocol.ServiceExtensions, "Extensions", "installed extensions and their widgets", "List the enabled extensions", listEnabledExtensionsExample},
 		{protocol.ServicePreferences, "Preferences", "every extension's settings, Nevermind's own included", "Change a setting found by words (asks the user)", changeSettingExample},
 		{protocol.ServiceClipboardHistory, "Clipboard", "clipboard history", "Copy a found item back (asks the user)", copyClipboardItemExample},
 		{protocol.ServiceTools, "Tools", "the AI tools extensions add, such as snippets and quicklinks", "Call an extension's tool", callExtensionToolExample},

@@ -30,3 +30,13 @@ func (e remoteExtensions) OpenReview(id string) error {
 func (e remoteExtensions) SetMenuBarItem(id string, shown bool) error {
 	return e.link.Call(protocol.ServiceExtensions, protocol.OpSetMenuBarItem, protocol.ExtensionMenuBarArgs{ID: id, Shown: shown}, nil)
 }
+
+// SetWidgets asks the host to show or hide an extension's cards under the root search field.
+func (e remoteExtensions) SetWidgets(id string, shown bool) error {
+	return e.link.Call(protocol.ServiceExtensions, protocol.OpSetWidgets, protocol.ExtensionWidgetsArgs{ID: id, Shown: shown}, nil)
+}
+
+// OrderWidgets asks the host to put the named extensions' cards first, in that order.
+func (e remoteExtensions) OrderWidgets(ids []string) error {
+	return e.link.Call(protocol.ServiceExtensions, protocol.OpOrderWidgets, protocol.ExtensionWidgetOrderArgs{IDs: ids}, nil)
+}

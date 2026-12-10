@@ -19,6 +19,7 @@ var entryPointSignatures = map[string]reflect.Type{
 	protocol.MethodLoad:            interfaceMethodType((*api.DataLoader)(nil), "LoadItems"),
 	protocol.MethodMenuBars:        interfaceMethodType((*api.MenuBarProvider)(nil), "MenuBars"),
 	protocol.MethodMenuBarTriggers: interfaceMethodType((*api.MenuBarProvider)(nil), "MenuBarTriggers"),
+	protocol.MethodWidgets:         interfaceMethodType((*api.WidgetProvider)(nil), "Widgets"),
 	protocol.MethodRestoreWindow:   interfaceMethodType((*api.WindowRestorer)(nil), "RestoreWindow"),
 	protocol.MethodAITool:          interfaceMethodType((*api.AIToolHandler)(nil), "CallAITool"),
 	protocol.MethodDescribeAITool:  interfaceMethodType((*api.AIToolDescriber)(nil), "DescribeAITool"),

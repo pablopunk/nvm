@@ -10,6 +10,7 @@ var EntryPoints = map[string]string{
 
 	MethodMenuBars:        "MenuBars",
 	MethodMenuBarTriggers: "MenuBarTriggers",
+	MethodWidgets:         "Widgets",
 	MethodRestoreWindow:   "RestoreWindow",
 
 	MethodAITool:         "CallAITool",

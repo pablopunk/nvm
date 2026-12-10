@@ -88,6 +88,7 @@ func (p *Palette) header(v *View) {
 	if v.ContextLine != "" {
 		listContext(v.ContextLine)
 	}
+	p.widgetStrip(v)
 	design.Etched()
 }
 

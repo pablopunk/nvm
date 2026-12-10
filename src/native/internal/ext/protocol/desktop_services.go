@@ -109,6 +109,8 @@ const (
 	OpOpenReview         = "open-review"
 	OpOpenWithPrompt     = "open-with-prompt"
 	OpSetMenuBarItem     = "set-menu-bar-item"
+	OpSetWidgets         = "set-widgets"
+	OpOrderWidgets       = "order-widgets"
 	OpPermissions        = "permissions"
 	OpRequestPermission  = "request-permission"
 	OpOpenPermissionPane = "open-permission-pane"

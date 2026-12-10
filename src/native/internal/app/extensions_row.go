@@ -47,6 +47,9 @@ func extensionRowActions(p *App, ctl extensionController, l manager.Listing) []s
 	if l.Enabled && p.declaresMenuBar(l.ID) {
 		actions = append(actions, p.menuBarVisibilityAction(l.ID))
 	}
+	if l.Enabled {
+		actions = append(actions, p.widgetActions(l.ID)...)
+	}
 	return append(actions,
 		search.Action{Title: "Show in Folder", Label: palette.KeyLabel("⌃↵"), Mods: mod, Key: ui.KeyEnter, Run: func(h search.Host) {
 			h.Hide()

@@ -58,6 +58,14 @@ type MenuBarProvider interface {
 	MenuBars(ctx Context) ([]MenuBar, error)
 }
 
+// WidgetProvider contributes glanceable cards to the strip under the root search field (see Widget). The host renders
+// them each time the palette shows, every few seconds while the root is on top, and after a card's action runs; it
+// draws the cards it has while a render is in flight, so keep Widgets cheap and keep slow data, such as a forecast, in
+// Cache.
+type WidgetProvider interface {
+	Widgets(ctx Context) ([]Widget, error)
+}
+
 // RowActionProvider adds actions to the menu of an installed extension's row, such as Tweak with AI. The host asks each
 // built-in that implements it, after the actions it lists itself. Only built-in extensions may implement it.
 type RowActionProvider interface {

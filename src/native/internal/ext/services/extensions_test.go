@@ -3,6 +3,7 @@ package services
 import (
 	"context"
 	"encoding/json"
+	"strings"
 	"testing"
 
 	"github.com/pablopunk/nvm/native/internal/ext/api"
@@ -30,6 +31,16 @@ func (e *recordingExtensions) OpenReview(id string) error {
 
 func (e *recordingExtensions) SetMenuBarItem(id string, shown bool) error {
 	e.calls = append(e.calls, "menubar "+id)
+	return nil
+}
+
+func (e *recordingExtensions) SetWidgets(id string, shown bool) error {
+	e.calls = append(e.calls, "widgets "+id)
+	return nil
+}
+
+func (e *recordingExtensions) OrderWidgets(ids []string) error {
+	e.calls = append(e.calls, "order "+strings.Join(ids, ","))
 	return nil
 }
 
@@ -64,7 +75,9 @@ func TestExtensionChangesNeedTheWriteCapabilityAndAPaletteRun(t *testing.T) {
 	mustOK(t, serveExtensionsCall(writer, protocol.MethodRun, protocol.OpDisable, clock))
 	mustOK(t, serveExtensionsCall(writer, protocol.MethodProgram, protocol.OpOpenReview, clock))
 	mustOK(t, serveExtensionsCall(writer, protocol.MethodRun, protocol.OpSetMenuBarItem, protocol.ExtensionMenuBarArgs{ID: "acme.clock"}))
-	want := []string{"disable acme.clock", "review acme.clock", "menubar acme.clock"}
+	mustOK(t, serveExtensionsCall(writer, protocol.MethodRun, protocol.OpSetWidgets, protocol.ExtensionWidgetsArgs{ID: "acme.clock"}))
+	mustOK(t, serveExtensionsCall(writer, protocol.MethodRun, protocol.OpOrderWidgets, protocol.ExtensionWidgetOrderArgs{IDs: []string{"acme.clock"}}))
+	want := []string{"disable acme.clock", "review acme.clock", "menubar acme.clock", "widgets acme.clock", "order acme.clock"}
 	if len(editor.calls) != len(want) {
 		t.Fatalf("calls = %v; want %v", editor.calls, want)
 	}

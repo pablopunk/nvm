@@ -339,7 +339,9 @@
       "Disable",
       "List",
       "OpenReview",
-      "SetMenuBarItem"
+      "OrderWidgets",
+      "SetMenuBarItem",
+      "SetWidgets"
     ]
   },
   {
@@ -758,6 +760,13 @@
       "Refresh",
       "RefreshMenuBar",
       "RefreshSearch"
+    ]
+  },
+  {
+    "interface": "WidgetProvider",
+    "kind": "extension-callback",
+    "methods": [
+      "Widgets"
     ]
   },
   {

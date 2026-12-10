@@ -211,6 +211,7 @@ func init() {
 		"FormList":                        reflect.ValueOf(api.FormList),
 		"FormText":                        reflect.ValueOf(api.FormText),
 		"FormView":                        reflect.ValueOf(api.FormView),
+		"Fraction":                        reflect.ValueOf(api.Fraction),
 		"GridView":                        reflect.ValueOf(api.GridView),
 		"HostToggleMenuBar":               reflect.ValueOf(constant.MakeFromLiteral("\"toggle-menu-bar\"", token.STRING, 0)),
 		"IndicatorError":                  reflect.ValueOf(api.IndicatorError),
@@ -456,6 +457,7 @@ func init() {
 		"UpdateStatusUnsupported":         reflect.ValueOf(constant.MakeFromLiteral("\"unsupported\"", token.STRING, 0)),
 		"ValidateFieldValue":              reflect.ValueOf(api.ValidateFieldValue),
 		"ValidateScheduleKey":             reflect.ValueOf(api.ValidateScheduleKey),
+		"ValidateWidgets":                 reflect.ValueOf(api.ValidateWidgets),
 		"ViewCamera":                      reflect.ValueOf(api.ViewCamera),
 		"ViewChat":                        reflect.ValueOf(api.ViewChat),
 		"ViewCollection":                  reflect.ValueOf(api.ViewCollection),
@@ -749,6 +751,9 @@ func init() {
 		"Views":                   reflect.ValueOf((*api.Views)(nil)),
 		"WebviewPermission":       reflect.ValueOf((*api.WebviewPermission)(nil)),
 		"WebviewSpec":             reflect.ValueOf((*api.WebviewSpec)(nil)),
+		"Widget":                  reflect.ValueOf((*api.Widget)(nil)),
+		"WidgetProvider":          reflect.ValueOf((*api.WidgetProvider)(nil)),
+		"WidgetRow":               reflect.ValueOf((*api.WidgetRow)(nil)),
 		"WindowHandle":            reflect.ValueOf((*api.WindowHandle)(nil)),
 		"WindowInfo":              reflect.ValueOf((*api.WindowInfo)(nil)),
 		"WindowLayout":            reflect.ValueOf((*api.WindowLayout)(nil)),
@@ -823,6 +828,7 @@ func init() {
 		"_Tools":             reflect.ValueOf((*_github_com_pablopunk_nvm_native_internal_ext_api_Tools)(nil)),
 		"_Updates":           reflect.ValueOf((*_github_com_pablopunk_nvm_native_internal_ext_api_Updates)(nil)),
 		"_Views":             reflect.ValueOf((*_github_com_pablopunk_nvm_native_internal_ext_api_Views)(nil)),
+		"_WidgetProvider":    reflect.ValueOf((*_github_com_pablopunk_nvm_native_internal_ext_api_WidgetProvider)(nil)),
 		"_WindowManagement":  reflect.ValueOf((*_github_com_pablopunk_nvm_native_internal_ext_api_WindowManagement)(nil)),
 		"_WindowRestorer":    reflect.ValueOf((*_github_com_pablopunk_nvm_native_internal_ext_api_WindowRestorer)(nil)),
 		"_Windows":           reflect.ValueOf((*_github_com_pablopunk_nvm_native_internal_ext_api_Windows)(nil)),
@@ -1557,7 +1563,9 @@ type _github_com_pablopunk_nvm_native_internal_ext_api_Extensions struct {
 	WDisable        func(id string) error
 	WList           func() []api.ExtensionRecord
 	WOpenReview     func(id string) error
+	WOrderWidgets   func(ids []string) error
 	WSetMenuBarItem func(id string, shown bool) error
+	WSetWidgets     func(id string, shown bool) error
 }
 
 func (W _github_com_pablopunk_nvm_native_internal_ext_api_Extensions) Disable(id string) error {
@@ -1569,8 +1577,14 @@ func (W _github_com_pablopunk_nvm_native_internal_ext_api_Extensions) List() []a
 func (W _github_com_pablopunk_nvm_native_internal_ext_api_Extensions) OpenReview(id string) error {
 	return W.WOpenReview(id)
 }
+func (W _github_com_pablopunk_nvm_native_internal_ext_api_Extensions) OrderWidgets(ids []string) error {
+	return W.WOrderWidgets(ids)
+}
 func (W _github_com_pablopunk_nvm_native_internal_ext_api_Extensions) SetMenuBarItem(id string, shown bool) error {
 	return W.WSetMenuBarItem(id, shown)
+}
+func (W _github_com_pablopunk_nvm_native_internal_ext_api_Extensions) SetWidgets(id string, shown bool) error {
+	return W.WSetWidgets(id, shown)
 }
 
 // _github_com_pablopunk_nvm_native_internal_ext_api_Files is an interface wrapper for Files type
@@ -2409,6 +2423,16 @@ func (W _github_com_pablopunk_nvm_native_internal_ext_api_Views) RefreshMenuBar(
 }
 func (W _github_com_pablopunk_nvm_native_internal_ext_api_Views) RefreshSearch(query string) {
 	W.WRefreshSearch(query)
+}
+
+// _github_com_pablopunk_nvm_native_internal_ext_api_WidgetProvider is an interface wrapper for WidgetProvider type
+type _github_com_pablopunk_nvm_native_internal_ext_api_WidgetProvider struct {
+	IValue   interface{}
+	WWidgets func(ctx api.Context) ([]api.Widget, error)
+}
+
+func (W _github_com_pablopunk_nvm_native_internal_ext_api_WidgetProvider) Widgets(ctx api.Context) ([]api.Widget, error) {
+	return W.WWidgets(ctx)
 }
 
 // _github_com_pablopunk_nvm_native_internal_ext_api_WindowManagement is an interface wrapper for WindowManagement type

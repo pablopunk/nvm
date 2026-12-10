@@ -6,6 +6,7 @@ import (
 	"github.com/pablopunk/nvm/native/internal/ext/api"
 	"github.com/pablopunk/nvm/native/internal/ext/manager"
 	"github.com/pablopunk/nvm/native/internal/ext/services"
+	"github.com/pablopunk/nvm/native/internal/palette/widgetstrip"
 )
 
 // extensionsEditor is the host port of the extensions service, for extensions and conversation programs. It turns
@@ -21,12 +22,15 @@ type extensionsEditor struct {
 	openReview func(ctl extensionController, l manager.Listing)
 	// menuBarChanged brings the menu bar items in line with the visibility. It runs on the UI thread.
 	menuBarChanged func()
+	// widgets is the root's widget strip, which holds the user's widget layout.
+	widgets func() *widgetstrip.Host
 }
 
 func (p *App) extensionsEditor() services.ExtensionsEditor {
 	return extensionsEditor{
 		controller: p.currentExtensionController, builtIn: p.extensionIsBuiltIn, menuBars: p.runningMenuBarExtensions,
 		visibility: &p.visibility, onUI: p.onUI, openReview: p.openExtensionReview, menuBarChanged: p.syncMenuBarItems,
+		widgets: p.widgetHost,
 	}
 }
 
@@ -54,7 +58,7 @@ func (e extensionsEditor) List() []api.ExtensionRecord {
 				HasMenuBar: true, MenuBarShown: e.visibility.shown(extension.ID)})
 		}
 	}
-	return records
+	return e.withWidgets(records)
 }
 
 // Disable turns a folder extension off, as the row's Disable does.

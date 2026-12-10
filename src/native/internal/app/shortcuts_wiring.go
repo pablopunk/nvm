@@ -73,6 +73,7 @@ func (p *App) onPaletteHide() {
 	}
 	p.hideApps()
 	p.resumeShortcutsIfSuspended()
+	p.widgetHost().OnHidden()
 }
 
 // resumeShortcutsIfSuspended binds the shortcuts again when the palette hides while a recorder is open, so the palette

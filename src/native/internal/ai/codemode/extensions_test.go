@@ -20,8 +20,9 @@ type fakeExtensions struct {
 
 func newFakeExtensions() *fakeExtensions {
 	return &fakeExtensions{records: []api.ExtensionRecord{
-		{ID: "acme.clock", Title: "Clock", Enabled: true, HasMenuBar: true, MenuBarShown: true},
+		{ID: "acme.clock", Title: "Clock", Enabled: true, HasMenuBar: true, MenuBarShown: true, HasWidgets: true, WidgetsShown: true, WidgetPlace: 1},
 		{ID: "acme.weather", Title: "Weather"},
+		{ID: "acme.music", Title: "Music", Enabled: true, HasWidgets: true, WidgetPlace: 2},
 		{ID: "nevermind.dictation", Title: "Dictation", Enabled: true, BuiltIn: true, HasMenuBar: true, MenuBarShown: true},
 	}}
 }
@@ -45,6 +46,17 @@ func (f *fakeExtensions) OpenReview(id string) error {
 
 func (f *fakeExtensions) SetMenuBarItem(id string, shown bool) error {
 	return f.change("menubar "+id, id, func(r *api.ExtensionRecord) { r.MenuBarShown = shown })
+}
+
+func (f *fakeExtensions) SetWidgets(id string, shown bool) error {
+	return f.change("widgets "+id, id, func(r *api.ExtensionRecord) { r.WidgetsShown = shown })
+}
+
+func (f *fakeExtensions) OrderWidgets(ids []string) error {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.calls = append(f.calls, "order "+strings.Join(ids, ","))
+	return nil
 }
 
 func (f *fakeExtensions) change(call, id string, apply func(*api.ExtensionRecord)) error {
@@ -82,6 +94,7 @@ func extensionsFixture(t *testing.T) (*fixture, *fakeExtensions) {
 func TestExtensionOperationsAreClassifiedByEffect(t *testing.T) {
 	want := map[string]Class{
 		protocol.OpList: ClassRead, protocol.OpDisable: ClassSetting, protocol.OpOpenReview: ClassWrite, protocol.OpSetMenuBarItem: ClassSetting,
+		protocol.OpSetWidgets: ClassSetting, protocol.OpOrderWidgets: ClassSetting,
 	}
 	rules := extensionRules()
 	if len(rules) != len(want) {
@@ -135,6 +148,11 @@ func TestAnExtensionChangeTheHostRefusesFailsWithoutAsking(t *testing.T) {
 		"review enabled":    {`return nil, ctx.Extensions().OpenReview("acme.clock")`, "is already on"},
 		"no menu bar":       {`return nil, ctx.Extensions().SetMenuBarItem("acme.weather", true)`, "has no menu bar item"},
 		"menu bar as it is": {`return nil, ctx.Extensions().SetMenuBarItem("acme.clock", true)`, "is already shown"},
+		"no widgets":        {`return nil, ctx.Extensions().SetWidgets("acme.weather", true)`, "has no widgets"},
+		"widgets as is":     {`return nil, ctx.Extensions().SetWidgets("acme.clock", true)`, "are already shown"},
+		"order no widgets":  {`return nil, ctx.Extensions().OrderWidgets([]string{"acme.weather"})`, "has no widgets"},
+		"order twice":       {`return nil, ctx.Extensions().OrderWidgets([]string{"acme.music", "acme.music"})`, "named twice"},
+		"order unknown":     {`return nil, ctx.Extensions().OrderWidgets([]string{"nope"})`, "no extension has the id"},
 	}
 	for name, c := range cases {
 		t.Run(name, func(t *testing.T) {
@@ -178,7 +196,29 @@ func TestOpeningAReviewNeverEnablesTheExtension(t *testing.T) {
 func TestListingExtensionsDoesNotAsk(t *testing.T) {
 	f, _ := extensionsFixture(t)
 	result := f.run(`return len(ctx.Extensions().List()), nil`)
-	if result.Failed || !strings.Contains(result.Text, "Result: 3") {
+	if result.Failed || !strings.Contains(result.Text, "Result: 4") {
 		t.Fatalf("result = %+v", result)
 	}
+}
+
+// Showing an extension's widgets and reordering them ask with the extensions' titles, and run once allowed.
+func TestWidgetChangesAskWithTitlesAndRunWhenAllowed(t *testing.T) {
+	f, extensions := extensionsFixture(t)
+	f.steps.decide = allow
+	shown := f.run(`return nil, ctx.Extensions().SetWidgets("acme.music", true)`)
+	if shown.Failed || !extensions.record("acme.music").WidgetsShown {
+		t.Fatalf("show: result = %+v", shown)
+	}
+	if row := lastRow(t, f, "Changing widgets"); !row.asked || row.detail != "Show the widgets of “Music” under the search field" {
+		t.Fatalf("row = %+v", row)
+	}
+	ordered := f.run(`return nil, ctx.Extensions().OrderWidgets([]string{"acme.music", "acme.clock"})`)
+	if ordered.Failed || extensions.calls[len(extensions.calls)-1] != "order acme.music,acme.clock" {
+		t.Fatalf("order: result = %+v, calls %v", ordered, extensions.calls)
+	}
+	row := lastRow(t, f, "Reordering widgets")
+	if !row.asked || row.detail != "Put these widgets first under the search field, in order: “Music”, “Clock”" {
+		t.Fatalf("row = %+v", row)
+	}
+	contains(t, ordered.Text, "put these widgets first, in order: “Music”, “Clock” (the user allowed it)")
 }

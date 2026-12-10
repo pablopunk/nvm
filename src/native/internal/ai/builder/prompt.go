@@ -46,7 +46,7 @@ var instructionsText = fence(strings.NewReplacer(
 // capabilityRulesText lists the services that need a capability, from the rules the host checks a reply against.
 func capabilityRulesText() string {
 	lines := []string{
-		"Capabilities: the manifest's \"capabilities\" list must name every capability the source uses. A reply that calls a service without declaring its capability is refused before it is installed, and the extension would be refused at run time too. Declare what the source uses and nothing more. The services and the capability each one needs:",
+		"Capabilities: the manifest's \"capabilities\" list must name every capability the source uses. A reply that calls a service without declaring its capability is refused before it is installed, and the extension would be refused at run time too. Declare what the source uses and nothing more. A declared capability is always granted: never probe it with System().HasCapability, which only names OS features. The services and the capability each one needs:",
 	}
 	for _, rule := range sourcecheck.Rules() {
 		lines = append(lines, fmt.Sprintf("- ctx.%s() needs %s", strings.Join(rule.Path, "()."), quotedNeeds(rule)))
