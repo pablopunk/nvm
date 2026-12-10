@@ -67,6 +67,8 @@ type ExtensionsEditor interface {
 	Disable(id string) error
 	OpenReview(id string) error
 	SetMenuBarItem(id string, shown bool) error
+	SetWidgets(id string, shown bool) error
+	OrderWidgets(ids []string) error
 }
 
 // PreferenceEditor reads and changes the declared settings of every installed extension for the user, as their

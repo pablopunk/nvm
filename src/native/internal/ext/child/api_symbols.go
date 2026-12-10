@@ -1563,7 +1563,9 @@ type _github_com_pablopunk_nvm_native_internal_ext_api_Extensions struct {
 	WDisable        func(id string) error
 	WList           func() []api.ExtensionRecord
 	WOpenReview     func(id string) error
+	WOrderWidgets   func(ids []string) error
 	WSetMenuBarItem func(id string, shown bool) error
+	WSetWidgets     func(id string, shown bool) error
 }
 
 func (W _github_com_pablopunk_nvm_native_internal_ext_api_Extensions) Disable(id string) error {
@@ -1575,8 +1577,14 @@ func (W _github_com_pablopunk_nvm_native_internal_ext_api_Extensions) List() []a
 func (W _github_com_pablopunk_nvm_native_internal_ext_api_Extensions) OpenReview(id string) error {
 	return W.WOpenReview(id)
 }
+func (W _github_com_pablopunk_nvm_native_internal_ext_api_Extensions) OrderWidgets(ids []string) error {
+	return W.WOrderWidgets(ids)
+}
 func (W _github_com_pablopunk_nvm_native_internal_ext_api_Extensions) SetMenuBarItem(id string, shown bool) error {
 	return W.WSetMenuBarItem(id, shown)
+}
+func (W _github_com_pablopunk_nvm_native_internal_ext_api_Extensions) SetWidgets(id string, shown bool) error {
+	return W.WSetWidgets(id, shown)
 }
 
 // _github_com_pablopunk_nvm_native_internal_ext_api_Files is an interface wrapper for Files type

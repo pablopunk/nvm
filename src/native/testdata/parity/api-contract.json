@@ -339,7 +339,9 @@
       "Disable",
       "List",
       "OpenReview",
-      "SetMenuBarItem"
+      "OrderWidgets",
+      "SetMenuBarItem",
+      "SetWidgets"
     ]
   },
   {

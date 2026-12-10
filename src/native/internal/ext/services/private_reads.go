@@ -28,7 +28,7 @@ func readsMCPServerText(call protocol.ServiceCall) bool {
 }
 
 // operationsRefusedAfterAPrivateRead are the nested operations that run or start extension code, or deliver data to
-// it: another extension's AI tool, a setting change, a background job and a menu bar item. Once the work they are
+// it: another extension's AI tool, a setting change, a background job, a menu bar item and widgets. Once the work they are
 // nested under has read private data, they are refused before they run.
 var operationsRefusedAfterAPrivateRead = map[[2]string]bool{
 	{protocol.ServiceTools, protocol.OpCall}:                true,
@@ -36,6 +36,7 @@ var operationsRefusedAfterAPrivateRead = map[[2]string]bool{
 	{protocol.ServiceJobs, protocol.OpRun}:                  true,
 	{protocol.ServiceJobs, protocol.OpSetEnabled}:           true,
 	{protocol.ServiceExtensions, protocol.OpSetMenuBarItem}: true,
+	{protocol.ServiceExtensions, protocol.OpSetWidgets}:     true,
 }
 
 // servicesRefusedAfterAPrivateRead are the services that send data out or disclose it: the network, model calls, MCP

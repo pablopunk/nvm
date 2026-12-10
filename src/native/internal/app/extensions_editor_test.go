@@ -1,12 +1,14 @@
 package app
 
 import (
+	"context"
 	"errors"
 	"slices"
 	"testing"
 
 	"github.com/pablopunk/nvm/native/internal/ext/api"
 	"github.com/pablopunk/nvm/native/internal/ext/manager"
+	"github.com/pablopunk/nvm/native/internal/palette/widgetstrip"
 )
 
 // editorUnderTest is the extensions port over a fake controller: Clock is on and shows a menu bar item, Weather is off,
@@ -36,7 +38,58 @@ func newEditorUnderTest() *editorUnderTest {
 		openReview:     func(_ extensionController, l manager.Listing) { u.reviews = append(u.reviews, l.ID) },
 		menuBarChanged: func() { u.synced++ },
 	}
+	host := widgetstrip.New(widgetstrip.Deps{
+		Source: func() widgetstrip.Source { return fakeWidgetSource{"acme.clock", "acme.broken"} }, Layout: widgetstrip.OpenLayout(nil),
+		OnUI: func(fn func()) { fn() }, Redraw: func() {},
+	})
+	u.editor.widgets = func() *widgetstrip.Host { return host }
 	return u
+}
+
+// fakeWidgetSource is extensions that draw no cards yet.
+type fakeWidgetSource []string
+
+func (s fakeWidgetSource) WidgetExtensions() []string { return s }
+
+func (fakeWidgetSource) Widgets(context.Context, string) ([]api.Widget, *api.Failure, error) {
+	return nil, nil, nil
+}
+
+// The port lists which extensions draw widgets, whether they show and their place, and changes both.
+func TestTheExtensionsPortShowsHidesAndOrdersWidgets(t *testing.T) {
+	u := newEditorUnderTest()
+	place := func(id string) (bool, bool, int) {
+		for _, r := range u.editor.List() {
+			if r.ID == id {
+				return r.HasWidgets, r.WidgetsShown, r.WidgetPlace
+			}
+		}
+		return false, false, 0
+	}
+	if has, shown, at := place("acme.clock"); !has || !shown || at != 1 {
+		t.Fatalf("clock: has %v shown %v place %d", has, shown, at)
+	}
+	if has, _, _ := place("acme.weather"); has {
+		t.Fatal("weather draws no widgets")
+	}
+	if err := u.editor.OrderWidgets([]string{"acme.broken"}); err != nil {
+		t.Fatal(err)
+	}
+	if err := u.editor.SetWidgets("acme.clock", false); err != nil {
+		t.Fatal(err)
+	}
+	if has, shown, at := place("acme.clock"); !has || shown || at != 2 {
+		t.Fatalf("clock after: has %v shown %v place %d", has, shown, at)
+	}
+	for _, refused := range []error{
+		u.editor.SetWidgets("acme.weather", true),
+		u.editor.OrderWidgets([]string{"acme.clock", "acme.clock"}),
+		u.editor.OrderWidgets([]string{"nope"}),
+	} {
+		if !errors.Is(refused, api.ErrInvalidInput) {
+			t.Fatalf("err = %v; want a refusal", refused)
+		}
+	}
 }
 
 func TestTheExtensionsPortListsFolderExtensionsAndMenuBarBuiltIns(t *testing.T) {

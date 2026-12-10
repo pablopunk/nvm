@@ -14,8 +14,9 @@ import (
 // words, its accessor in the handles rule and its API's mention; its methods and types ride in the index too. Job.AlwaysOn
 // added 14, so the model can see that the update check cannot be turned off before it asks the user. Apps and windows
 // added 104: their reach words (23) and their accessors in the index pointer (81); their methods and types ride in
-// the index.
-const MaxGuidanceBytes = 4480 + 30 + 41 + 14 + 104
+// the index. Widget show, hide and order added 143: the Extensions reach words, SetWidgets, OrderWidgets and the
+// ExtensionRecord widget fields, so "reorder my widgets" reaches a program.
+const MaxGuidanceBytes = 4480 + 30 + 41 + 14 + 104 + 143
 
 // contract is the part of the guidance that is not the api: what a program is, what it can use, and how it ends.
 const contract = `Runs a short Go program that reads or changes the user's Nevermind data: REACH. Use it for any request about them.

@@ -16,7 +16,7 @@ type extensionPlan struct {
 }
 
 // extensionRules are the operations of the extensions service a program may use. Turning an extension off or changing
-// its menu bar item changes how Nevermind behaves, so both ask every time. Opening the review only shows a screen the
+// its menu bar item or widgets changes how Nevermind behaves, so each asks every time. Opening the review only shows a screen the
 // user leaves with Cancel and enables nothing, so it is a write that runs without asking and shows a row.
 func extensionRules() map[key]rule {
 	op := func(name string) key { return key{protocol.ServiceExtensions, name} }
@@ -28,6 +28,10 @@ func extensionRules() map[key]rule {
 			describe: describeExtensionReview, journal: journalExtensionReviewOpened},
 		op(protocol.OpSetMenuBarItem): {class: ClassSetting, label: "Changing a menu bar item", prepare: prepareExtensionMenuBar,
 			describe: describeExtensionMenuBar, journal: journalExtensionMenuBar, startsExtensionCode: showsAnExtensionMenuBarItem},
+		op(protocol.OpSetWidgets): {class: ClassSetting, label: "Changing widgets", prepare: prepareExtensionWidgets,
+			describe: describeExtensionWidgets, journal: journalExtensionWidgets, startsExtensionCode: showsExtensionWidgets},
+		op(protocol.OpOrderWidgets): {class: ClassSetting, label: "Reordering widgets", prepare: prepareWidgetOrder,
+			describe: describeWidgetOrder, journal: journalWidgetOrder},
 	}
 }
 

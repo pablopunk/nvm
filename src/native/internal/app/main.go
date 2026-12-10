@@ -41,6 +41,7 @@ import (
 	"github.com/pablopunk/nvm/native/internal/palette/extview"
 	"github.com/pablopunk/nvm/native/internal/palette/extwindow"
 	"github.com/pablopunk/nvm/native/internal/palette/feedback"
+	"github.com/pablopunk/nvm/native/internal/palette/widgetstrip"
 	"github.com/pablopunk/nvm/native/internal/platform"
 	"github.com/pablopunk/nvm/native/internal/platform/instance"
 	"github.com/pablopunk/nvm/native/internal/platform/real"
@@ -207,7 +208,10 @@ type App struct {
 	// compositorReady turns on once startup knows which actions can run; sync requests before that are the startup's job.
 	compositorReady atomic.Bool
 	// widgets are the cards of the root's widget strip.
-	widgets *rootWidgets
+	widgets     *widgetstrip.Host
+	widgetsOnce sync.Once
+	// widgetLayout is which extensions show widgets and in what order, as stored.
+	widgetLayout *widgetstrip.Layout
 }
 
 // newPalette builds the shell over the app's root view. The window is attached by ready; the goldens render

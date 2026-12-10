@@ -109,6 +109,17 @@ type ExtensionMenuBarArgs struct {
 	Shown bool   `json:"shown"`
 }
 
+// ExtensionWidgetsArgs names the extension whose widgets are shown or hidden.
+type ExtensionWidgetsArgs struct {
+	ID    string `json:"id"`
+	Shown bool   `json:"shown"`
+}
+
+// ExtensionWidgetOrderArgs lists the extensions whose widgets come first, in order.
+type ExtensionWidgetOrderArgs struct {
+	IDs []string `json:"ids"`
+}
+
 // PaletteOpenArgs names the palette item an open acts on, by the ref a search returned, and the builder prompt.
 type PaletteOpenArgs struct {
 	Ref    string `json:"ref"`

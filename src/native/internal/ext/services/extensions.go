@@ -9,7 +9,7 @@ import (
 )
 
 // serveExtensions lists the installed extensions with the extensions declaration and, with extensions.write and from a
-// palette action, turns one off, opens its review or shows or hides its menu bar item. No operation enables an
+// palette action, turns one off, opens its review, shows or hides its menu bar item or widgets, or orders the widgets. No operation enables an
 // extension: the review it opens waits for the user. Capabilities are review metadata, so letting any extension open a
 // review is safe; the user still reads the capabilities and decides.
 func (h *Handler) serveExtensions(ctx context.Context, call protocol.ServiceCall) (any, error) {
@@ -50,6 +50,24 @@ func (h *Handler) serveExtensions(ctx context.Context, call protocol.ServiceCall
 			return nil, invalid("a menu bar change needs an extension id")
 		}
 		return nil, h.deps.Extensions.SetMenuBarItem(args.ID, args.Shown)
+	case protocol.OpSetWidgets:
+		var args protocol.ExtensionWidgetsArgs
+		if err := decodeArgs(call.Args, &args); err != nil {
+			return nil, err
+		}
+		if args.ID == "" {
+			return nil, invalid("a widgets change needs an extension id")
+		}
+		return nil, h.deps.Extensions.SetWidgets(args.ID, args.Shown)
+	case protocol.OpOrderWidgets:
+		var args protocol.ExtensionWidgetOrderArgs
+		if err := decodeArgs(call.Args, &args); err != nil {
+			return nil, err
+		}
+		if len(args.IDs) == 0 {
+			return nil, invalid("a widget order needs at least one extension id")
+		}
+		return nil, h.deps.Extensions.OrderWidgets(args.IDs)
 	}
 	return nil, invalid("extensions has no operation %q", call.Op)
 }
