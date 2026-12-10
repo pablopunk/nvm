@@ -288,6 +288,7 @@ type SystemLabels struct {
 // instead of duplicating platform checks. Names are dotted: "windows.always-on-top", "ocr",
 // "keyboard.type-text", "quick-look", "window-management", "windows.switch-desktop".
 // The window-management family does not promise desktop switching; check the operation separately.
+// It asks about OS features, never the manifest: a declared capability such as network is always granted.
 // Probes do not request permissions, and support does not imply current permission.
 // Notify, RequestPermission and OpenPermissionPane act: Notify needs the notify declaration, and the permission
 // prompt and pane need system.

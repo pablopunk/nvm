@@ -33,7 +33,8 @@ docker_common_flags() {
     -v "$artifacts:/artifacts" \
     -e RIG_ARTIFACTS=/artifacts/services \
     -e NVM_RIG_ARTIFACTS=/artifacts/tests \
-    -e NVM_RIG_BIN=/tmp/nvm-rig
+    -e NVM_RIG_BIN=/tmp/nvm-rig \
+    -e NVM_RIG_LIVE
 }
 
 build_image() {
