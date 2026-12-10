@@ -94,7 +94,7 @@ func TestADictationOnTheDeviceIsTranscribedWholeWhenItStops(t *testing.T) {
 	h := newHarness(t)
 	audio := slices.Concat(voice(6), make([]int16, SampleRate*6/10), voice(2))
 	h.mic.Queue(audio...)
-	if err := h.service.StartOn(rig.device, "default", nil); err != nil {
+	if err := h.service.StartOn(rig.device, []string{"default"}, nil); err != nil {
 		t.Fatalf("Start: %v", err)
 	}
 	<-currentOperation(h.service).done
@@ -171,7 +171,7 @@ func TestALongOnDeviceDictationIsReadWholeThenItsEndIsChecked(t *testing.T) {
 	rig := newDeviceRig(t, true)
 	h := newHarness(t)
 	h.mic.Queue(voice(61)...)
-	if err := h.service.StartOn(rig.device, "default", nil); err != nil {
+	if err := h.service.StartOn(rig.device, []string{"default"}, nil); err != nil {
 		t.Fatalf("Start: %v", err)
 	}
 	if _, err := h.service.Stop(); err != nil {

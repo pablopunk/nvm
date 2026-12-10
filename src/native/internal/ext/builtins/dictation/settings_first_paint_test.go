@@ -26,9 +26,8 @@ func (d microphoneCountingDictation) Devices() ([]api.DictationDevice, error) {
 	return d.fakeDictation.Devices()
 }
 
-// The settings page paints without listing the microphones: the first time it names the saved choice while they are
-// listed, and later it shows the last list at once. Only the refresh after the first paint lists them, never a
-// download's progress tick.
+// The settings page paints without listing the microphones: the first time it says it is listing them, and later it
+// shows the last list at once. Only the page's refresh lists them, never a download's progress tick.
 func TestTheSettingsPagePaintsBeforeTheMicrophonesAreListed(t *testing.T) {
 	listings := 0
 	ctx := microphoneCountingContext{newContext(), &listings}
@@ -37,25 +36,22 @@ func TestTheSettingsPagePaintsBeforeTheMicrophonesAreListed(t *testing.T) {
 	if listings != 0 {
 		t.Fatalf("listings = %d before the first paint; want none", listings)
 	}
-	if row := settingsRow(t, opened, SettingDeviceID); row.Kind != api.SettingRowStatus || row.Accessory != systemDefaultTitle {
-		t.Fatalf("row %+v; want a status that names the saved choice while the microphones are listed", row)
+	if row := settingsRow(t, opened, SettingMicrophones); row.Accessory != listingMicrophonesHint {
+		t.Fatalf("row %+v; want it to say the microphones are being listed", row)
 	}
 	if opened.Refresh == nil || !opened.Refresh.Immediate || opened.Refresh.Ref.ID != refListMicrophones {
 		t.Fatalf("refresh %+v; want the microphones listed right after the first paint", opened.Refresh)
 	}
 	listed := run(t, ext, ctx, refListMicrophones, nil, nil).View
-	if listings != 1 || listed.Refresh != nil {
-		t.Fatalf("listings %d, refresh %+v; want one listing and no further refresh", listings, listed.Refresh)
+	if listings != 1 || listed.Refresh == nil || listed.Refresh.Ref.ID != refListMicrophones {
+		t.Fatalf("listings %d, refresh %+v; want one listing, and the page still listing them when it shows again", listings, listed.Refresh)
 	}
-	if row := settingsRow(t, listed, SettingDeviceID); row.Kind != api.SettingRowChoice || len(row.Choices) != 2 {
-		t.Fatalf("row %+v; want the listed microphones to choose from", row)
+	if row := settingsRow(t, listed, SettingMicrophones); row.Accessory != "System Default · USB Mic" {
+		t.Fatalf("row %+v; want the microphone the next dictation records from", row)
 	}
-
-	ctx.dictation.devices = append(ctx.dictation.devices, api.DictationDevice{ID: "mic-2", Title: "Desk Mic"})
-	run(t, ext, ctx, refListMicrophones, nil, nil)
 	reopened := run(t, ext, ctx, RefOpenSettings, nil, nil).View
-	if row := settingsRow(t, reopened, SettingDeviceID); row.Kind != api.SettingRowChoice || len(row.Choices) != 3 {
-		t.Fatalf("row %+v; want the last list, with Desk Mic, shown at once", row)
+	if row := settingsRow(t, reopened, SettingMicrophones); row.Accessory == listingMicrophonesHint {
+		t.Fatalf("row %+v; want the last list shown at once", row)
 	}
 	downloading := run(t, ext, ctx, refInstallModel, nil, nil).View
 	before := listings

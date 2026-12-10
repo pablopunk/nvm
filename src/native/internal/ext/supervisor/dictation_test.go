@@ -2,6 +2,7 @@ package supervisor
 
 import (
 	"context"
+	"reflect"
 	"strings"
 	"testing"
 
@@ -83,7 +84,7 @@ func TestDictationFixtureRunsThroughTheChild(t *testing.T) {
 	if got := rowTitle(t, runtime, "dictate"); got != "transcript: hello from the mic" {
 		t.Fatalf("dictate row %q", got)
 	}
-	if len(engine.started) != 1 || engine.started[0] != (api.DictationStartOptions{DeviceID: "default", MuteSystemAudioWhileRecord: true}) {
+	if len(engine.started) != 1 || !reflect.DeepEqual(engine.started[0], api.DictationStartOptions{DeviceID: "default", MuteSystemAudioWhileRecord: true}) {
 		t.Fatalf("started %+v; want the default microphone with the output muted", engine.started)
 	}
 	if got := rowTitle(t, runtime, "cancel"); got != "cancel: done" || !engine.cancelled {

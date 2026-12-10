@@ -9,8 +9,14 @@ import (
 	"github.com/pablopunk/nvm/native/internal/platform/fake"
 )
 
+// withUSBMicrophone lists a USB microphone beside the built-in default one.
+func withUSBMicrophone(h harness) {
+	h.mic.SetDevices(platform.MicrophoneDevice{ID: "usb-mic", Title: "USB Mic"}, platform.MicrophoneDevice{ID: "built-in", Title: "Built-in", Default: true})
+}
+
 func TestAFailedChosenDeviceFallsBackToTheDefaultAndWarns(t *testing.T) {
 	h := newHarness(t)
+	withUSBMicrophone(h)
 	var warned []string
 	h.service.cfg.Warn = func(event string, _ map[string]any) { warned = append(warned, event) }
 	h.mic.FailNext(fake.OpMicrophoneOpen, platform.ErrNotFound)
@@ -29,6 +35,7 @@ func TestAFailedChosenDeviceFallsBackToTheDefaultAndWarns(t *testing.T) {
 
 func TestAFailedFallbackReportsTheChosenDevicesError(t *testing.T) {
 	h := newHarness(t)
+	withUSBMicrophone(h)
 	h.service.cfg.Retry.Attempts = 1
 	h.mic.FailNext(fake.OpMicrophoneOpen, platform.ErrNotFound)
 	h.mic.FailNext(fake.OpMicrophoneOpen, platform.ErrUnsupported)
@@ -39,6 +46,7 @@ func TestAFailedFallbackReportsTheChosenDevicesError(t *testing.T) {
 
 func TestARefusedMicrophoneIsNotRetriedOnTheDefault(t *testing.T) {
 	h := newHarness(t)
+	withUSBMicrophone(h)
 	h.mic.FailNext(fake.OpMicrophoneOpen, platform.ErrDenied)
 	if err := h.service.Start("usb-mic"); !errors.Is(err, platform.ErrDenied) {
 		t.Fatalf("Start error = %v, want ErrDenied", err)

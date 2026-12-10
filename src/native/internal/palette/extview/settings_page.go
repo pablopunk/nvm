@@ -11,9 +11,11 @@ import (
 )
 
 // settingsPage draws a settings view. The rows are searched by their titles, and each row's values are read on every
-// search, so a change shows on the next frame. Leaving the page stops its refresh.
+// search, so a change shows on the next frame. Its refresh runs again when a page above it is left, so a change made
+// there shows. Leaving the page stops its refresh.
 func (s *Session) settingsPage() *palette.View {
-	return &palette.View{Title: s.view.Title, Placeholder: s.view.Placeholder, Search: s.settingItems, OnLeave: s.close}
+	return &palette.View{Title: s.view.Title, Placeholder: s.view.Placeholder, Search: s.settingItems, OnLeave: s.close,
+		OnReveal: s.refreshNow}
 }
 
 // takeRefreshedViewWhole replaces the open view with a refresh's view when the two change as a whole: a chat, whose

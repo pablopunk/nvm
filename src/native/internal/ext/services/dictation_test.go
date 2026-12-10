@@ -3,6 +3,7 @@ package services
 import (
 	"context"
 	"encoding/json"
+	"reflect"
 	"strings"
 	"testing"
 
@@ -120,7 +121,7 @@ func TestDictationStartPassesTheOptionsThrough(t *testing.T) {
 	if reply.Failure != nil {
 		t.Fatalf("start failed: %+v", *reply.Failure)
 	}
-	if len(engine.started) != 1 || engine.started[0] != (api.DictationStartOptions{DeviceID: "usb", MuteSystemAudioWhileRecord: true}) {
+	if len(engine.started) != 1 || !reflect.DeepEqual(engine.started[0], api.DictationStartOptions{DeviceID: "usb", MuteSystemAudioWhileRecord: true}) {
 		t.Fatalf("started %+v", engine.started)
 	}
 }

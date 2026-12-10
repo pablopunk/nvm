@@ -6,42 +6,34 @@ import (
 	"github.com/pablopunk/nvm/native/internal/ext/api"
 )
 
-func TestLoadingCommandsPublishesTheChosenMicrophoneTitle(t *testing.T) {
+func TestLoadingCommandsPublishesTheNextMicrophoneTitle(t *testing.T) {
 	ctx := newContext()
-	ctx.settings.choose(t, map[string]any{SettingDeviceID: "mic-1"})
+	ctx.settings.choose(t, map[string]any{SettingMicrophones: []savedMicrophone{{ID: "mic-1", Title: "USB Mic"}, {ID: defaultDeviceID}}})
 	if _, err := New(Legacy{}).Commands(ctx); err != nil {
 		t.Fatal(err)
 	}
 	if got := ctx.settings.displays[SettingDevice]; got != "USB Mic" {
-		t.Fatalf("published %q; want the chosen microphone's title", got)
+		t.Fatalf("published %q; want the first connected microphone's title", got)
 	}
 }
 
-func TestTheSystemMicrophoneIsPublishedByItsTitle(t *testing.T) {
+func TestTheSystemMicrophoneIsPublishedWithTheDeviceItStandsFor(t *testing.T) {
 	ctx := newContext()
-	if _, err := New(Legacy{}).Commands(ctx); err != nil {
-		t.Fatal(err)
-	}
-	if got := ctx.settings.displays[SettingDevice]; got != "USB Mic" {
-		t.Fatalf("published %q for the system microphone; want the default device's title", got)
-	}
-}
-
-func TestOpeningSettingsPublishesTheChosenMicrophoneTitle(t *testing.T) {
-	ctx := newContext()
-	ctx.dictation.devices = append(ctx.dictation.devices, api.DictationDevice{ID: "mic-2", Title: "Desk Mic"})
-	ctx.settings.choose(t, map[string]any{SettingDeviceID: "mic-2"})
+	ctx.settings.choose(t, map[string]any{SettingMicrophones: []savedMicrophone{{ID: "mic-gone", Title: "Studio"}, {ID: defaultDeviceID}}})
+	ctx.dictation.devices = []api.DictationDevice{{ID: "built-in", Title: "Built-in", IsDefault: true}}
 	openSettingsAndListMicrophones(t, New(Legacy{}), ctx)
-	if got := ctx.settings.displays[SettingDevice]; got != "Desk Mic" {
-		t.Fatalf("published %q on opening the settings; want the chosen microphone's title", got)
+	if got := ctx.settings.displays[SettingDevice]; got != "System Default · Built-in" {
+		t.Fatalf("published %q; want the system microphone and its device, since Studio is not connected", got)
 	}
 }
 
-func TestAnUnlistedMicrophoneIsPublishedByItsID(t *testing.T) {
-	if got := displayTitleOf(nil, "mic-gone"); got != "mic-gone" {
-		t.Fatalf("title %q; want the id itself", got)
+func TestWithoutAListTheFirstMicrophoneOfTheOrderIsPublished(t *testing.T) {
+	ctx := newContext()
+	ctx.dictation.devicesErr = api.ErrUnsupported
+	if _, err := New(Legacy{}).Commands(ctx); err != nil {
+		t.Fatal(err)
 	}
-	if got := displayTitleOf(nil, defaultDeviceID); got != systemDefaultTitle {
-		t.Fatalf("title %q; want the system default", got)
+	if got := ctx.settings.displays[SettingDevice]; got != systemDefaultTitle {
+		t.Fatalf("published %q; want the first of the order", got)
 	}
 }

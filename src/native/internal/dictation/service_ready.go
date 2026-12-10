@@ -1,32 +1,11 @@
 package dictation
 
-import (
-	"context"
-	"time"
+import "time"
 
-	"github.com/pablopunk/nvm/native/internal/platform"
-)
-
-// needsReadiness reports whether the device has to deliver sound before the dictation counts as started. The device
-// list is read under the retry policy; a list that still cannot be read is logged and the start goes on without the
-// Bluetooth-specific wait. All devices still wait for a captured frame.
-func (s *Service) needsReadiness(ctx context.Context, deviceID string) bool {
-	var devices []platform.MicrophoneDevice
-	err := s.cfg.Retry.do(ctx, func(int) error {
-		var err error
-		devices, err = s.cfg.Microphone.Devices()
-		return err
-	}, s.retryWarning("dictation.devices-retry"))
-	if err != nil {
-		s.warn("dictation.devices-failed", err)
-		return false
-	}
-	return NeedsBluetoothReadiness(DeviceTitle(devices, deviceID))
-}
-
-// awaitReady waits until the capture has heard the microphone. A wait that times out opens the microphone again, under
-// the retry policy; once the tries are spent, or the capture ends first, the start fails with ErrNotReady and any sound
-// it caught stays in the history.
+// awaitReady waits until the capture has heard the microphone. A wait that times out gives way to the next microphone
+// of the order, or opens the same one again when no other is left, under the retry policy; once the tries are spent the
+// start fails with ErrNotReady. A capture that ends first fails the start with ErrNotReady, or with its own failure when
+// that cannot pass. Any sound caught stays in the history.
 func (s *Service) awaitReady(op *operation) error {
 	timeout := s.cfg.ReadyTimeout
 	if timeout == 0 {
@@ -44,14 +23,16 @@ func (s *Service) awaitReady(op *operation) error {
 			}
 			return nil
 		case readyCaptureEnded:
-			return s.abandonStart(op)
+			return s.abandonStart(op, true)
 		}
 		if attempt >= op.retry.attempts() {
-			return s.abandonStart(op)
+			return s.abandonStart(op, false)
 		}
 		onRetry(attempt, ErrNotReady)
-		if op.retry.sleep(op.captureCtx, op.retry.wait(attempt)) != nil {
-			return s.abandonStart(op)
+		if op.order.hasAlternative() {
+			op.order.failCurrent()
+		} else if op.retry.sleep(op.captureCtx, op.retry.wait(attempt)) != nil {
+			return s.abandonStart(op, false)
 		}
 		op.restartStream()
 	}
@@ -85,9 +66,10 @@ func (s *Service) waitReady(op *operation, timeout time.Duration) readyOutcome {
 }
 
 // abandonStart ends a start that never became ready: the capture stops, the preparation is released, the service goes
-// idle, and audio with sound is kept with the reason. When a Cancel got there first, the start reports the
+// idle, and audio with sound is kept with the reason: ErrNotReady, or the capture's own failure when captureEnded and
+// it failed for good, such as a refusal that came while it read. When a Cancel got there first, the start reports the
 // cancellation instead, and the cancel keeps the audio.
-func (s *Service) abandonStart(op *operation) error {
+func (s *Service) abandonStart(op *operation, captureEnded bool) error {
 	s.mu.Lock()
 	if s.cur != op {
 		s.mu.Unlock()
@@ -97,5 +79,9 @@ func (s *Service) abandonStart(op *operation) error {
 	s.phase = PhaseIdle
 	s.mu.Unlock()
 	s.releasePreparation(op, false)
-	return s.closeAbandoned(op, ErrNotReady)
+	cause := ErrNotReady
+	if captureEnded && op.failure != nil && !transientFailure(op.failure) {
+		cause = op.failure
+	}
+	return s.closeAbandoned(op, cause)
 }

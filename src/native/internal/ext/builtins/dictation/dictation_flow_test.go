@@ -2,6 +2,7 @@ package dictation
 
 import (
 	"errors"
+	"slices"
 	"strings"
 	"testing"
 
@@ -9,15 +10,15 @@ import (
 	"github.com/pablopunk/nvm/native/internal/ext/builtins/dictation/cleanup"
 )
 
-func TestDictateStartsWithTheChosenMicrophoneAndMutesTheOutput(t *testing.T) {
+func TestDictateStartsWithTheMicrophonesByPriorityAndMutesTheOutput(t *testing.T) {
 	ctx := newContext()
-	ctx.settings.choose(t, map[string]any{SettingDeviceID: "mic-1"})
+	ctx.settings.choose(t, map[string]any{SettingMicrophones: []savedMicrophone{{ID: "mic-1", Title: "USB Mic"}, {ID: defaultDeviceID}}})
 	dictate(t, New(Legacy{}), ctx)
 	if len(ctx.dictation.starts) != 1 {
 		t.Fatalf("starts = %d; want one", len(ctx.dictation.starts))
 	}
-	if got := ctx.dictation.starts[0]; got.DeviceID != "mic-1" || !got.MuteSystemAudioWhileRecord || got.IndicatorID != IndicatorID {
-		t.Fatalf("start options = %+v; want mic-1 with the output muted", got)
+	if got := ctx.dictation.starts[0]; !slices.Equal(got.DeviceIDs, []string{"mic-1", defaultDeviceID}) || !got.MuteSystemAudioWhileRecord || got.IndicatorID != IndicatorID {
+		t.Fatalf("start options = %+v; want mic-1, then the system microphone, with the output muted", got)
 	}
 	if last := ctx.indicators.last(); last.Subtitle != "Listening" || last.Status != api.IndicatorRecording {
 		t.Fatalf("indicator = %+v; want Listening", last)
@@ -43,7 +44,7 @@ func TestDictateStopPastesTheTranscriptIntoTheAppThatHadFocus(t *testing.T) {
 
 func TestCopyToClipboardKeepsTheTranscriptOnTheClipboard(t *testing.T) {
 	ctx := newContext()
-	ctx.settings.choose(t, map[string]any{SettingDeviceID: "default", SettingClipboard: true})
+	ctx.settings.choose(t, map[string]any{SettingClipboard: true})
 	ext := New(Legacy{})
 	dictate(t, ext, ctx)
 	ctx.dictation.transcript = "keep me"

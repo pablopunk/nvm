@@ -121,11 +121,13 @@ func (s *Service) Start(deviceID string) error {
 
 // StartWithLevel binds a host-owned meter to the admitted recording only.
 func (s *Service) StartWithLevel(deviceID string, sink func(float64, string, func() bool)) error {
-	return s.StartOn(s.cfg.Transcriber, deviceID, sink)
+	return s.StartOn(s.cfg.Transcriber, []string{deviceID}, sink)
 }
 
-// StartOn is StartWithLevel with the transcriber this dictation's segments go to, such as the on-device model.
-func (s *Service) StartOn(transcriber Transcriber, deviceID string, sink func(float64, string, func() bool)) error {
+// StartOn starts a dictation whose segments go to transcriber, such as the on-device model, recording from the first
+// of deviceIDs that works, by priority; the system default always comes last. A microphone that does not open, or
+// ends or fails before its first frame, gives way to the next one, and so does one that never becomes ready.
+func (s *Service) StartOn(transcriber Transcriber, deviceIDs []string, sink func(float64, string, func() bool)) error {
 	s.mu.Lock()
 	if s.phase != PhaseIdle {
 		s.mu.Unlock()
@@ -140,16 +142,14 @@ func (s *Service) StartOn(transcriber Transcriber, deviceID string, sink func(fl
 	op.onLevel = func(level float64) { s.publishOperationLevel(op, level) }
 	op.retry = s.cfg.Retry
 	op.onRetry = s.retryWarning("dictation.capture-retry")
-	op.reopen = func(ctx context.Context) (platform.MicrophoneStream, error) { return s.openMicrophone(ctx, deviceID) }
+	op.order = newMicrophoneOrder(deviceIDs)
+	op.reopen = func(ctx context.Context) (platform.MicrophoneStream, error) { return s.reopenMicrophone(ctx, op) }
 	s.starting = op
 	s.mu.Unlock()
 
 	op.ready = make(chan struct{})
-	if s.needsReadiness(op.ctx, deviceID) {
-		op.tracker = &readinessTracker{}
-	}
 	s.prepare(op)
-	stream, encoder, err := s.openCaptureWithRetry(op, deviceID)
+	stream, encoder, err := s.openCaptureWithRetry(op)
 
 	s.mu.Lock()
 	if s.starting != op {

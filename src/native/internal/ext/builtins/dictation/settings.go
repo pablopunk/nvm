@@ -12,23 +12,24 @@ const storageHistoryKey = "history"
 // SettingDevice is the setting whose display text is the microphone's title. The Settings page shows it on its Dictation row.
 const SettingDevice = "device"
 
-// The declared settings, by the ids 1.x named them.
+// The declared settings, by the ids 1.x named them. SettingMicrophones is the microphones by priority.
 const (
-	SettingDeviceID   = "deviceId"
-	SettingEngine     = "engine"
-	SettingCleanup    = "cleanupWithAi"
-	SettingDictionary = "dictionary"
-	SettingClipboard  = "copyToClipboard"
-	SettingScreen     = "useScreenContext"
-	defaultDeviceID   = "default"
+	SettingMicrophones = "microphones"
+	SettingEngine      = "engine"
+	SettingCleanup     = "cleanupWithAi"
+	SettingDictionary  = "dictionary"
+	SettingClipboard   = "copyToClipboard"
+	SettingScreen      = "useScreenContext"
+	defaultDeviceID    = "default"
 )
 
 // systemDefaultTitle names the system microphone when the host lists no title for it.
 const systemDefaultTitle = "System Default"
 
-// Settings are the dictation choices, read from the declared settings. DeviceID "default" is the system microphone.
+// Settings are the dictation choices, read from the declared settings. Microphones are by priority, the system
+// microphone among them.
 type Settings struct {
-	DeviceID         string
+	Microphones      []savedMicrophone
 	CleanupWithAI    bool
 	Dictionary       string
 	CopyToClipboard  bool
@@ -48,8 +49,8 @@ var engineChoices = []api.SettingChoice{
 func settingDefinitions() []api.SettingDefinition {
 	return []api.SettingDefinition{
 		{ID: SettingDevice, Title: "Microphone", Type: api.SettingString},
-		{ID: SettingDeviceID, Title: "Microphone", Type: api.SettingString, Value: jsonOf(defaultDeviceID),
-			Description: `The id of the microphone dictation records from; "default" is the system microphone.`},
+		{ID: SettingMicrophones, Title: "Microphones", Value: jsonOf(initialMicrophones()),
+			Description: `The microphones dictation has seen, by priority: it records from the first that works. "default" is the system microphone.`},
 		{ID: SettingEngine, Title: "Transcription", Type: api.SettingString, Value: jsonOf(string(api.DictationEngineCloud)),
 			Choices: engineChoices, Description: "Where speech becomes text: the cloud, or the free on-device model."},
 		{ID: SettingCleanup, Title: "Clean with AI", Type: api.SettingBoolean, Value: jsonOf(false),
@@ -70,17 +71,15 @@ func jsonOf(value any) json.RawMessage {
 
 // A setting the host cannot read keeps its default, except the engine; see readEngine.
 func readSettings(ctx api.Context) Settings {
-	settings := Settings{DeviceID: defaultDeviceID}
+	var settings Settings
 	store := ctx.Settings()
 	settings.Engine, settings.EngineUnreadable = readEngine(store)
-	_ = store.Get(SettingDeviceID, &settings.DeviceID)
+	_ = store.Get(SettingMicrophones, &settings.Microphones)
+	settings.Microphones = normalMicrophones(settings.Microphones)
 	_ = store.Get(SettingCleanup, &settings.CleanupWithAI)
 	_ = store.Get(SettingDictionary, &settings.Dictionary)
 	_ = store.Get(SettingClipboard, &settings.CopyToClipboard)
 	_ = store.Get(SettingScreen, &settings.UseScreenContext)
-	if settings.DeviceID == "" {
-		settings.DeviceID = defaultDeviceID
-	}
 	return settings
 }
 
@@ -88,31 +87,4 @@ func readSettings(ctx api.Context) Settings {
 func aiAvailable(ctx api.Context) bool {
 	available, err := ctx.AI().IsAvailable()
 	return err == nil && available
-}
-
-// A host that cannot list the microphones lists none.
-func devicesOf(ctx api.Context) []api.DictationDevice {
-	devices, err := ctx.Dictation().Devices()
-	if err != nil {
-		return nil
-	}
-	return devices
-}
-
-// publishDeviceTitle publishes the title of the microphone the settings choose, for the Settings page's Dictation row.
-// A host that cannot list microphones leaves the row with its own text, so the error is not shown.
-func publishDeviceTitle(ctx api.Context, deviceID string) {
-	_ = ctx.Settings().PublishDisplay(SettingDevice, displayTitleOf(devicesOf(ctx), deviceID))
-}
-
-// displayTitleOf is the microphone's title for the Settings page: its listed title, else the system microphone's name
-// for the default id, else the id itself.
-func displayTitleOf(devices []api.DictationDevice, id string) string {
-	if title := deviceTitle(devices, id); title != "" {
-		return title
-	}
-	if isDefaultDevice(id) {
-		return systemDefaultTitle
-	}
-	return id
 }

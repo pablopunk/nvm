@@ -70,7 +70,7 @@ func (c Command) Validate() error {
 		if v.Kind != ViewList && v.Kind != ViewGrid {
 			return errors.New("an initial view must be a list or grid")
 		}
-		if len(v.Items) != 0 || len(v.Sections) != 0 || v.Source != nil || v.Refresh != nil || len(v.Actions) != 0 || v.ActionPanel != nil || v.Search != nil || v.OnSearchChange != nil || v.OnSelectionChange != nil || v.Pagination != nil {
+		if len(v.Items) != 0 || len(v.Sections) != 0 || v.Source != nil || v.Refresh != nil || len(v.Actions) != 0 || v.ActionPanel != nil || v.Search != nil || v.OnSearchChange != nil || v.OnSelectionChange != nil || v.OnReorder != nil || v.Pagination != nil {
 			return errors.New("an initial view must not contain content or actions")
 		}
 		if err := v.Validate(); err != nil {
@@ -128,6 +128,8 @@ type Invocation struct {
 	Files []ChatFile `json:"files,omitempty"`
 	// Value is the search accessory selection for its onChange action, or the trimmed search text for onSearchChange.
 	Value string `json:"value,omitempty"`
+	// ItemIDs is every item id of the view in the order the user put them in, for onReorder.
+	ItemIDs []string `json:"itemIds,omitempty"`
 	// DraftConflict is injected only into a draft's OnConflict handler.
 	DraftConflict *DraftConflict `json:"draftConflict,omitempty"`
 	Launch        LaunchContext  `json:"launch"`

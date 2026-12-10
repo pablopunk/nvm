@@ -70,8 +70,9 @@ func TestReferenceNamesTheEntryPointsAndTheirContext(t *testing.T) {
 // chat message and a chat action) added 372. The MCP tools extensions call (MCPTools with List, Tools and Call, its four
 // payload types, the mcp capability and the host-owned request-access action RequestMCPToolAccess) added 1390. The
 // host-owned OAuth sign-in actions of remote MCP servers (SignInToolServer, SetToolServerClientID and their credential
-// kinds) added 340. SettingRow.ChoiceImages, a choice's picture in its row's list, added 75.
-const maxReferenceBytes = 63<<10 + 1536 + 1574 + 30 + 232 + 31 + 100 + 159 + 131 + 42 + 97 + 20 + 220 + 848 + 673 + 73 + 730 + 501 + 372 + 1390 + 340 + 75
+// kinds) added 340. SettingRow.ChoiceImages, a choice's picture in its row's list, added 75. Microphones by priority
+// (DictationStartOptions.DeviceIDs) and reorderable lists (View.OnReorder, Invocation.ItemIDs) added 238.
+const maxReferenceBytes = 63<<10 + 1536 + 1574 + 30 + 232 + 31 + 100 + 159 + 131 + 42 + 97 + 20 + 220 + 848 + 673 + 73 + 730 + 501 + 372 + 1390 + 340 + 75 + 238
 
 func TestReferenceStaysWithinItsSizeBudget(t *testing.T) {
 	if len(apiReference) > maxReferenceBytes {
@@ -91,8 +92,8 @@ func TestReferenceStaysWithinItsSizeBudget(t *testing.T) {
 // MCP server secret-entry action added 218, and the MCP server config action 138. Chat files attached by path added 106.
 // The MCP tools extensions call (MCPTools.List, Tools and Call, their payloads, the mcp capability and
 // RequestMCPToolAccess) added 704. The MCP server sign-in actions (SignInToolServer, SetToolServerClientID) added 113.
-// SettingRow.ChoiceImages added 30.
-const maxCompactReferenceBytes = 39<<10 + 100 + 96 + 14 + 294 + 19 + 218 + 138 + 106 + 704 + 113 + 30
+// SettingRow.ChoiceImages added 30. DictationStartOptions.DeviceIDs, View.OnReorder and Invocation.ItemIDs added 57.
+const maxCompactReferenceBytes = 39<<10 + 100 + 96 + 14 + 294 + 19 + 218 + 138 + 106 + 704 + 113 + 30 + 57
 
 func TestCompactReferenceStaysWithinItsSizeBudget(t *testing.T) {
 	if len(apiReferenceCompact) > maxCompactReferenceBytes {

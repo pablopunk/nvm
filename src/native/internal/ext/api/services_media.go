@@ -121,9 +121,12 @@ type DictationStartOptions struct {
 	// IndicatorID binds host-owned microphone levels to this extension’s recording indicator.
 	// Show that indicator with IndicatorRecording first. Levels never cross into extension code;
 	// a replacement indicator or a new recording starts a fresh trace. Empty disables the binding.
-	IndicatorID                string `json:"indicatorId,omitempty"`
-	DeviceID                   string `json:"deviceId,omitempty"`
-	MuteSystemAudioWhileRecord bool   `json:"muteSystemAudioWhileRecording,omitempty"`
+	IndicatorID string `json:"indicatorId,omitempty"`
+	DeviceID    string `json:"deviceId,omitempty"`
+	// DeviceIDs are microphones by priority, used over DeviceID: the host records from the first that works and falls
+	// through to the next. "default", the system default, is always tried last.
+	DeviceIDs                  []string `json:"deviceIds,omitempty"`
+	MuteSystemAudioWhileRecord bool     `json:"muteSystemAudioWhileRecording,omitempty"`
 	// Engine device fails until DeviceModel is ready.
 	Engine DictationEngine `json:"engine,omitempty"`
 }
