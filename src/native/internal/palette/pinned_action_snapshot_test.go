@@ -27,8 +27,7 @@ func TestPinnedActionsRemainPresentedUntilRedraw(t *testing.T) {
 				case "enter":
 					p.onEnter()
 				case "shortcut":
-					tester := ui.NewTester(p.runActionShortcut, DefaultWidth, DefaultHeight)
-					tester.Key(Mod, ui.KeyY)
+					p.runActionShortcut(ui.KeyEvent{Mods: Mod, Key: ui.KeyY})
 				case "menu":
 					p.openActionMenu(0)
 					p.runMenuAction(0)

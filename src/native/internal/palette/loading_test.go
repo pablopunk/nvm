@@ -23,7 +23,7 @@ func loadingView(grid bool, pending *bool, titles *[]string) *View {
 		Pending: func() bool { return *pending },
 	}
 	if grid {
-		v.Grid = &Grid{Columns: 3, CellHeight: 40, Cell: func(*ui.Context, search.Item) {}}
+		v.Grid = &Grid{Columns: 3, CellHeight: 40, Cell: func(search.Item) {}}
 	}
 	return v
 }
@@ -146,13 +146,13 @@ func TestColdLoadingReducedMotionAndSettling(t *testing.T) {
 		h := newHarness(t, loadingView(grid, &pending, &titles), true)
 		h.tt.SetPreferences(ui.Preferences{ReduceMotion: true})
 		h.frame()
-		if h.tt.FramePending() {
+		if h.tt.FrameRequested() {
 			t.Fatal("reduced-motion loading kept requesting frames")
 		}
 		pending = false
 		h.p.Refresh()
 		h.frame()
-		if h.p.loadingMore() || h.tt.FramePending() {
+		if h.p.loadingMore() || h.tt.FrameRequested() {
 			t.Fatal("settled loading kept requesting frames")
 		}
 	}

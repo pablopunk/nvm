@@ -37,6 +37,7 @@ func (p *Palette) search() {
 		p.showRows(v, q, snap.Items, snap.Settled, snap.Pending)
 	} else if p.shownView == v {
 		p.settled, p.pending = false, !v.SingleSnapshot
+		p.touch()
 	}
 }
 
@@ -77,7 +78,7 @@ func (p *Palette) coordinator(v *View) *search.Coordinator {
 			Tiered:         v.Tiered,
 			SingleSnapshot: v.SingleSnapshot,
 			OnSnapshot: func(s search.Snapshot) {
-				p.win.Update(func() { p.applySnapshot(v, s) })
+				p.post(func() { p.applySnapshot(v, s) })
 			},
 		})
 	}
@@ -105,7 +106,7 @@ func (p *Palette) applySnapshot(v *View, s search.Snapshot) {
 // has no row for this query, so its rows are cleared; showRows would otherwise keep the whole old list.
 func (p *Palette) carrySupersededRows(v *View, s search.Snapshot) {
 	if p.shownView == v && p.shownQuery != s.Query {
-		p.results = s.Carried
+		p.setResults(s.Carried)
 	}
 }
 
@@ -119,6 +120,7 @@ func (p *Palette) showRows(v *View, q string, rows []search.Item, settled, pendi
 	// An empty answer for this query is authoritative and must clear rows even while other sources are pending.
 	if p.shownView == v && p.shownQuery != q && len(p.results) > 0 && len(rows) == 0 && !settled {
 		p.settled, p.pending = false, true
+		p.touch()
 		return
 	}
 	newQuery := p.shownView != v || p.shownQuery != q
@@ -142,7 +144,8 @@ func (p *Palette) showRows(v *View, q string, rows []search.Item, settled, pendi
 	if newQuery || !sameRowsAndActions(p.results, rows) {
 		p.rowsVersion++
 	}
-	p.results, p.settled, p.pending = rows, settled, pending
+	p.setResults(rows)
+	p.settled, p.pending = settled, pending
 	p.chooseRequested(v)
 	p.clampChoice(p.chosen)
 	if newQuery || p.chosen != before {
@@ -151,6 +154,7 @@ func (p *Palette) showRows(v *View, q string, rows []search.Item, settled, pendi
 	if p.actionsOpen && p.menuOwner != p.menuOwnerKey() {
 		p.closeActionMenu()
 	}
+	p.touch()
 }
 
 // presentedRowSurvives reports whether the row last drawn chosen is still unambiguously among rows: by its stable

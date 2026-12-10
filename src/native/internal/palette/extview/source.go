@@ -310,6 +310,7 @@ func (s *Session) toast(message string) {
 
 func (s *Session) refreshHost() {
 	if s.host == nil {
+		redrawHost(s.bodyHost)
 		return
 	}
 	if host, ok := s.host.(interface {

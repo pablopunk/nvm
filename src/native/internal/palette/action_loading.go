@@ -52,7 +52,7 @@ func (p *Palette) cancelAction() {
 
 func (p *Palette) requestActionFrame() {
 	if p.win != nil {
-		p.win.Update(func() {})
+		p.post(func() {})
 	}
 }
 

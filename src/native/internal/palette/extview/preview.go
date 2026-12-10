@@ -1,6 +1,7 @@
 package extview
 
 import (
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 
 	"github.com/pablopunk/nvm/native/internal/design"
@@ -17,58 +18,79 @@ func (s *Session) previewPage() *palette.View {
 	}
 	return &palette.View{
 		Title: s.view.Title, HideInput: true,
-		Body: func(c *ui.Context, _ search.Host) { s.drawPreview(c) },
+		Body: func(h search.Host) {
+			s.showsOn(h, func() { drawReadingBody(func() { drawnOn(h, s.previewLook, s.drawPreview) }) })
+		},
 	}
 }
 
-func (s *Session) drawPreview(c *ui.Context) {
-	preview := s.view.Preview
-	drawReadingBody(c, func() {
-		if preview != nil && preview.Image != nil {
-			s.drawPreviewImage(c, preview.Image)
-		}
-		switch {
-		case preview != nil && preview.Markdown != "":
-			drawMarkdown(c, preview.Markdown, s.markdown)
-		case preview != nil && preview.Text != "":
-			drawPlainText(c, preview.Text)
-		default:
-			drawPlainText(c, s.view.Subtitle)
-		}
-	})
+// previewLook is what a preview page shows: the view's preview and subtitle, which a refresh replaces, and its picture
+// once it has loaded. A new look remakes the content inside the scroll view, which keeps its place.
+type previewLook struct {
+	preview  *api.PreviewSpec
+	subtitle string
+	image    *ui.Bitmap
+	loaded   bool
+}
+
+func (s *Session) previewLook() previewLook {
+	look := previewLook{preview: s.view.Preview, subtitle: s.view.Subtitle}
+	if look.preview != nil {
+		look.image, look.loaded = s.loadedImage(imageRef(look.preview.Image))
+	}
+	return look
+}
+
+// loadedImage is the picture of ref and whether its load ended, a nil picture with true when it failed.
+func (s *Session) loadedImage(ref string) (*ui.Bitmap, bool) {
+	s.guard.Lock()
+	defer s.guard.Unlock()
+	bm, loaded := s.images[ref]
+	return bm, loaded
+}
+
+func (s *Session) drawPreview(look previewLook) {
+	preview := look.preview
+	if preview != nil && preview.Image != nil {
+		drawPreviewImage(imageRef(preview.Image), look)
+	}
+	switch {
+	case preview != nil && preview.Markdown != "":
+		drawMarkdown(preview.Markdown, s.markdown)
+	case preview != nil && preview.Text != "":
+		drawPlainText(preview.Text)
+	default:
+		drawPlainText(look.subtitle)
+	}
 }
 
 // drawReadingBody scrolls the content of a page that is read, inset from the pane like the text of a control. Its text
 // is selectable, so part of it can be copied.
-func drawReadingBody(c *ui.Context, content func()) {
-	ui.Scroll(c).Grow(1).Children(func() {
-		ui.Column(c).Gap(design.Inset).Padding(design.Inset, design.ReadingInset).Selectable().Children(content)
+func drawReadingBody(content func()) {
+	ui.ScrollView().Style(style.Grow(1)).Children(func() {
+		ui.Column().Style(style.Gap(design.Inset), style.Padding(design.Inset, design.ReadingInset)).Selectable().Children(content)
 	})
 }
 
 // drawNotice is the one-line body of a page the palette cannot fill.
-func drawNotice(c *ui.Context, text string) {
-	t := design.Tokens(c)
-	ui.Column(c).Grow(1).Padding(14).Children(func() {
-		ui.Text(c, text).FontSize(11).TextColor(t.Secondary)
+func drawNotice(text string) {
+	t := design.Tokens()
+	ui.Column().Style(style.Grow(1), style.Padding(14)).Children(func() {
+		ui.Text(text).Style(style.FontSize(11), style.TextColor(t.Secondary))
 	})
 }
 
 // drawPreviewImage draws the preview's image, or a short note while it loads or when it cannot be loaded.
-func (s *Session) drawPreviewImage(c *ui.Context, image *api.Image) {
-	ref := imageRef(image)
+func drawPreviewImage(ref string, look previewLook) {
 	if ref == "" {
 		return
 	}
-	s.guard.Lock()
-	bm, loaded := s.images[ref]
-	s.guard.Unlock()
 	switch {
-	case bm != nil:
-		ui.Image(c, bm).Grow(1)
-	case loaded:
-		drawPlainText(c, "This image could not be loaded.")
+	case look.image != nil:
+		ui.Image(look.image).Style(style.Grow(1))
+	case look.loaded:
+		drawPlainText("This image could not be loaded.")
 	default:
-		drawPlainText(c, "Loading the image…")
+		drawPlainText("Loading the image…")
 	}
 }

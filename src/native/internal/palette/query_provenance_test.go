@@ -15,14 +15,12 @@ func TestAKeyQueuedAfterArrowDownEditsTheRestoredDraft(t *testing.T) {
 	history := NewQueryHistory([]string{"earlier question"}, nil)
 	h := newHarness(t, rowsView("Root", &ran, "Alpha"), true, func(o *Options) { o.History = history })
 	h.typeText("quit Slack")
-	h.tt.Batch(func() {
-		h.tt.Key(0, ui.KeyUp)
-		if h.p.Query() != "earlier question" {
-			t.Errorf("ArrowUp recalled %q as it arrived; want the earlier question", h.p.Query())
-		}
-		h.tt.Key(0, ui.KeyDown)
-		h.tt.Type("!")
-	})
+	h.tt.Key(0, ui.KeyUp)
+	if h.p.Query() != "earlier question" {
+		t.Errorf("ArrowUp recalled %q as it arrived; want the earlier question", h.p.Query())
+	}
+	h.tt.Key(0, ui.KeyDown)
+	h.tt.Type("!")
 	if h.p.Query() != "quit Slack!" || !h.p.queryTypedByHuman() {
 		t.Fatalf("the field holds %q typed=%v; want the restored draft with the queued key, as the human's", h.p.Query(), h.p.queryTypedByHuman())
 	}
@@ -68,20 +66,19 @@ func TestRetypingAPrefillIsTheHumansText(t *testing.T) {
 }
 
 // TestArrowLeftAfterAHostRewriteStaysInTheField: the host rewrites the field with the same text and a caret elsewhere,
-// and ArrowLeft arrives before a frame. The last frame's span is stale even though the text matches, so the arrow moves
-// the caret, as the letter typed after it shows, instead of leaving the page or being swallowed.
+// and ArrowLeft arrives next. The field's caret, not the one it had before, decides, so the arrow moves the caret, as
+// the letter typed after it shows, instead of leaving the page or being swallowed.
 func TestArrowLeftAfterAHostRewriteStaysInTheField(t *testing.T) {
 	var ran []string
 	h := newHarness(t, rowsView("Root", &ran, "Alpha"), true)
 	h.p.Push(rowsView("Sub", &ran, "Gamma"))
 	h.frame()
-	h.p.query.buffer.SetSelecting("abc", 0, 0)
+	h.p.query.setByHost("abc")
+	h.p.query.input.SetTextSelection(0, 0)
 	h.frame()
-	h.tt.Batch(func() {
-		h.p.query.buffer.SetSelecting("abc", 3, 3)
-		h.tt.Key(0, ui.KeyLeft)
-		h.tt.Type("Z")
-	})
+	h.p.query.setByHost("abc")
+	h.tt.Key(0, ui.KeyLeft)
+	h.tt.Type("Z")
 	if h.p.Top().Title != "Sub" || h.p.Query() != "abZc" {
 		t.Fatalf("top %q, query %q; want the page kept and the arrow to move the caret before Z", h.p.Top().Title, h.p.Query())
 	}

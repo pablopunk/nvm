@@ -42,7 +42,7 @@ this tree and runs the command there. Use a slot named for your work, for exampl
 src/native/scripts/boxgo.sh wp55 'go vet ./... && go build ./...'
 ```
 
-The module needs Go 1.27 and MyGo v0.7.4 (`go.mod`). Packaged builds use `go tool mygo build` with the release flags; see
+The module needs Go 1.27 and MyGo 1.0 beta (`go.mod` pins one beta through a fork; see PLAN WP6.1). Packaged builds use `go tool mygo build` with the release flags; see
 [docs/packaging.md](docs/packaging.md). macOS packages need a Mac.
 
 ## Test

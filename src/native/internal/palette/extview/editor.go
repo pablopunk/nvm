@@ -3,6 +3,7 @@ package extview
 import (
 	"time"
 
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 
 	"github.com/pablopunk/nvm/native/internal/design"
@@ -13,25 +14,27 @@ import (
 )
 
 // editorState is one editor page: its text, the draft it autosaves under when the view asks for one, and what its
-// submit does with the text.
+// submit does with the text. The text is a signal the text area edits; status and draft are plain fields, and shown
+// counts their changes for the status line.
 type editorState struct {
 	// livePreview shows the Markdown source beside its rendered preview.
 	livePreview bool
 	sess        *Session
 	page        *palette.View
-	text        string
+	text        *ui.Signal[string]
 	countedText string
 	placeholder string
 	readOnly    bool
 	status      string
+	shown       *ui.Signal[uint64]
 	submitFn    func(h search.Host, text string)
 	draft       *draftTrack
 	edits       uint64
 	// markdown draws the text as a Markdown editor rather than a plain text area.
 	markdown bool
 	rich     design.MarkdownSource
-	// focus is the handle of the Markdown editor, which the palette focuses because the page hides its search field.
-	focus ui.Handle
+	// focus is the Markdown editor, which the palette focuses because the page hides its search field.
+	focus ui.Element
 }
 
 // draftTrack is the autosave state of one editor. Blocked means a stored draft from another version waits for the
@@ -50,7 +53,7 @@ func (s *Session) editorView(spec api.EditorSpec) *palette.View {
 	ed.livePreview = spec.Format == "markdown" && spec.LivePreview
 	if spec.TitleFromLine {
 		fallback := s.view.Title
-		ed.page.TitleFn = func() string { return titleFromFirstLine(ed.text, fallback) }
+		ed.page.TitleFn = func() string { return titleFromFirstLine(ed.text.Get(), fallback) }
 	}
 	if ed.markdown {
 		ed.page.Input = &ed.focus
@@ -74,7 +77,8 @@ func (s *Session) multilineEditor(field api.Field, text string, done func(h sear
 }
 
 func newEditorState(s *Session, title, text, placeholder string, readOnly bool) *editorState {
-	ed := &editorState{sess: s, text: text, countedText: text, placeholder: placeholder, readOnly: readOnly}
+	ed := &editorState{sess: s, text: ui.NewSignal(text), countedText: text, placeholder: placeholder, readOnly: readOnly,
+		shown: ui.NewSignal[uint64](0)}
 	ed.page = &palette.View{
 		Title: title, HideInput: true, Hint: editorHint(),
 		OnKey:   ed.key,
@@ -84,35 +88,58 @@ func newEditorState(s *Session, title, text, placeholder string, readOnly bool) 
 	return ed
 }
 
-// body draws the text area and the status line under it. A change of text is noticed here, the way the notes editor does.
-func (ed *editorState) body(c *ui.Context, _ search.Host) {
-	t := design.Tokens(c)
-	ui.Column(c).Grow(1).Children(func() {
-		if ed.markdown {
-			ui.Column(c).Grow(1).Margin(12).Padding(8, 4).Children(func() { ed.markdownBody(c) })
-		} else if ed.livePreview {
-			ed.livePreviewBody(c)
-		} else {
-			ui.TextArea(c, &ed.text).Grow(1).Margin(12).Padding(10).FontSize(14).Placeholder(ed.placeholder).ReadOnly(ed.readOnly).AutoFocus().Value(ed.text)
+// body draws the text area and the status line under it. Every change of the text counts as an edit, however it
+// reached the text area, the way the notes editor does.
+func (ed *editorState) body(_ search.Host) {
+	t := design.Tokens()
+	ui.Column().Style(style.Grow(1)).Children(func() {
+		switch {
+		case ed.markdown:
+			ui.Column().Style(style.Grow(1), style.Margin(12), style.Padding(8, 4)).Children(ed.markdownBody)
+		case ed.livePreview:
+			ed.livePreviewBody()
+		default:
+			ui.TextArea(ed.text).Placeholder(ed.placeholder).Style(style.Grow(1), style.Margin(12), style.Padding(10), style.FontSize(14)).ReadOnly(ed.readOnly).AutoFocus()
 		}
-		ed.noticeTextChange()
-		ui.Text(c, ed.statusLine()).FontSize(11).TextColor(t.Tertiary).Margin(12)
+		ui.Watch(ed.text.Get, func(string, string) { ed.noticeTextChange() })
+		ui.Text(ed.statusNow).Style(style.FontSize(11), style.TextColor(t.Tertiary), style.Margin(12))
 	})
 }
 
 // noticeTextChange counts every change of the text as an edit, however the text area reports it.
 func (ed *editorState) noticeTextChange() {
-	if ed.text == ed.countedText {
+	if ed.text.Peek() == ed.countedText {
 		return
 	}
-	ed.countedText = ed.text
+	ed.countedText = ed.text.Peek()
 	ed.edited()
 }
 
 // setText replaces the text with one the program chose, such as a recovered draft. That is not an edit, so the next
 // noticeTextChange does not count it.
 func (ed *editorState) setText(text string) {
-	ed.text, ed.countedText = text, text
+	ed.countedText = text
+	ed.text.Set(text)
+	if ed.markdown {
+		ed.rich.Sync(text)
+	}
+}
+
+// setStatus changes the status line's notice.
+func (ed *editorState) setStatus(status string) {
+	ed.status = status
+	ed.touch()
+}
+
+// touch shows a change of the status or of the draft's dirty flag on the status line.
+func (ed *editorState) touch() {
+	ed.shown.Set(ed.shown.Peek() + 1)
+}
+
+// statusNow is the status line, followed in a binding: it changes with the status and the draft's state.
+func (ed *editorState) statusNow() string {
+	ed.shown.Get()
+	return ed.statusLine()
 }
 
 func (ed *editorState) statusLine() string {
@@ -123,11 +150,11 @@ func (ed *editorState) statusLine() string {
 }
 
 // key submits on Command-Enter. Escape is left to the palette, which goes back and saves a dirty draft on the way.
-func (ed *editorState) key(c *ui.Context, h search.Host) bool {
-	if ed.readOnly || !c.Shortcut(palette.Mod, ui.KeyEnter) {
+func (ed *editorState) key(h search.Host, k ui.KeyEvent) bool {
+	if ed.readOnly || !pressed(k, palette.Mod, ui.KeyEnter) {
 		return false
 	}
-	ed.submitFn(h, ed.text)
+	ed.submitFn(h, ed.text.Peek())
 	return true
 }
 
@@ -149,17 +176,17 @@ func (ed *editorState) submitTo(h search.Host, action *api.Action, text string) 
 			return
 		}
 		ed.draft.dirty = false
+		ed.touch()
 	})
 }
 
 func (ed *editorState) edited() {
 	ed.edits++
-	ed.status = ""
-	if ed.draft == nil {
-		return
+	if ed.draft != nil {
+		ed.draft.dirty = true
+		ed.armTimer()
 	}
-	ed.draft.dirty = true
-	ed.armTimer()
+	ed.setStatus("")
 }
 
 // armTimer schedules one flush after the debounce. It never has two timers pending, and it stands still while blocked.
@@ -187,9 +214,9 @@ func (ed *editorState) flush() {
 		return
 	}
 	edits := ed.edits
-	args := protocol.DraftSaveArgs{Key: track.options.Key, Version: track.options.Version, Content: ed.text}
+	args := protocol.DraftSaveArgs{Key: track.options.Key, Version: track.options.Version, Content: ed.text.Peek()}
 	if err := store.SaveDraft(ed.sess.extID, args); err != nil {
-		ed.status = "The draft could not be saved; retrying"
+		ed.setStatus("The draft could not be saved; retrying")
 		ed.armTimer()
 		return
 	}
@@ -198,7 +225,7 @@ func (ed *editorState) flush() {
 		return
 	}
 	track.dirty = false
-	ed.status = "Draft saved"
+	ed.setStatus("Draft saved")
 	ed.autosave()
 }
 
@@ -209,13 +236,13 @@ func (ed *editorState) autosave() {
 	if track.options.Autosave == nil || track.options.Autosave.Ref == nil || ed.sess.deps.Invoke == nil {
 		return
 	}
-	in := api.Invocation{Ref: *track.options.Autosave.Ref, EditorContent: ed.text}
+	in := api.Invocation{Ref: *track.options.Autosave.Ref, EditorContent: ed.text.Peek()}
 	ed.sess.deps.Invoke(ed.sess.extID, in, func(result api.Result, failure *api.Failure) {
 		if result.DataChanged && ed.sess.parent != nil {
 			ed.sess.parent.refreshAfterMutation()
 		}
 		if failure != nil {
-			ed.status = failure.Message
+			ed.setStatus(failure.Message)
 		}
 	})
 }
@@ -232,11 +259,11 @@ func (ed *editorState) attachDraft(options api.DraftOptions) {
 	switch {
 	case err != nil:
 		ed.draft.blocked = true
-		ed.status = "The draft could not be read; it will not be overwritten"
+		ed.setStatus("The draft could not be read; it will not be overwritten")
 	case !lookup.Found:
 	case lookup.Draft.Version == options.Version:
 		ed.setText(lookup.Draft.Content)
-		ed.status = "Recovered unsaved text"
+		ed.setStatus("Recovered unsaved text")
 	default:
 		ed.resolveConflict(lookup.Draft)
 	}
@@ -248,12 +275,12 @@ func (ed *editorState) resolveConflict(stored protocol.DraftRecord) {
 	track := ed.draft
 	track.blocked = true
 	if track.options.OnConflict == nil || ed.sess.deps.Invoke == nil {
-		ed.status = "An unsaved draft from another version is kept until you choose"
+		ed.setStatus("An unsaved draft from another version is kept until you choose")
 		return
 	}
 	conflict := api.DraftConflict{
 		Key: track.options.Key, StoredVersion: stored.Version, StoredContent: stored.Content,
-		CurrentVersion: track.options.Version, CurrentContent: ed.text,
+		CurrentVersion: track.options.Version, CurrentContent: ed.text.Peek(),
 	}
 	in := api.Invocation{Ref: *track.options.OnConflict, DraftConflict: &conflict}
 	ed.sess.deps.Invoke(ed.sess.extID, in, func(result api.Result, failure *api.Failure) {
@@ -266,17 +293,17 @@ func (ed *editorState) resolveConflict(stored protocol.DraftRecord) {
 func (ed *editorState) applyConflict(result api.Result, failure *api.Failure, stored protocol.DraftRecord) {
 	track, store := ed.draft, ed.sess.deps.Drafts
 	if failure != nil {
-		ed.status = failure.Message
+		ed.setStatus(failure.Message)
 		return
 	}
 	if result.Draft == nil {
-		ed.status = "The draft conflict was not resolved"
+		ed.setStatus("The draft conflict was not resolved")
 		return
 	}
 	switch result.Draft.Resolution {
 	case "reset":
 		if err := store.DiscardDraft(ed.sess.extID, track.options.Key); err != nil {
-			ed.status = "The stored draft could not be discarded"
+			ed.setStatus("The stored draft could not be discarded")
 			return
 		}
 	case "restore-old":
@@ -286,11 +313,11 @@ func (ed *editorState) applyConflict(result api.Result, failure *api.Failure, st
 		ed.setText(result.Draft.Content)
 		track.dirty = true
 	default:
-		ed.status = "The draft conflict has an unknown resolution"
+		ed.setStatus("The draft conflict has an unknown resolution")
 		return
 	}
 	track.blocked = false
-	ed.status = ""
+	ed.setStatus("")
 	ed.armTimer()
 }
 

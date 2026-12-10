@@ -6,56 +6,42 @@ import (
 	"github.com/egoist/mygo/ui"
 )
 
-// searchEdge is an arrow the search field let go of at its edge, where the caret cannot move any further, or an
-// arrow a grid takes from the field.
-type searchEdge int
-
-const (
-	edgeNone searchEdge = iota
-	edgeLeft
-	edgeRight
-	edgeCellBack
-	edgeCellForward
-)
-
-// onSearchKey sees ArrowLeft and ArrowRight before the search field takes them. A grid takes them for its cells. In a
+// onSearchKey sees the keys before the search field takes them. Enter and the vertical arrows act as they arrive, so
+// keys pressed faster than frames are drawn keep their order. A grid takes ArrowLeft and ArrowRight for its cells. In a
 // list, inside the query the field moves the caret, as in 1.x; at the start ArrowLeft closes an open menu or goes back
-// a page, and at the end ArrowRight opens the menu of the chosen row. The span is the one the last frame drew, so it is
-// trusted only while the text is the same: typed text the frame has not built yet sends the arrow to the field.
+// a page, and at the end ArrowRight opens the menu of the chosen row.
 func (p *Palette) onSearchKey(k ui.TextKey) bool {
 	if k.Mods != 0 {
 		return false
 	}
-	if k.Key == ui.KeyEnter {
+	switch k.Key {
+	case ui.KeyEnter:
 		p.onEnter()
 		return true
+	case ui.KeyDown, ui.KeyUp:
+		return p.arrowOnArrival(k.Key)
 	}
-	if k.Key == ui.KeyDown || k.Key == ui.KeyUp {
-		return p.arrowOnArrival(k.Key, k.Text())
-	}
-	if !p.searchSpanIsCurrent() {
-		return false
-	}
-	start := p.searchSpan[0]
+	start, _ := p.query.selection()
 	switch {
+	case p.gridTakesArrow(k.Key) && k.Key == ui.KeyLeft:
+		p.choose(p.chosen - 1)
 	case p.gridTakesArrow(k.Key):
-		p.edge = gridEdge(k.Key)
+		p.choose(p.chosen + 1)
 	case k.Key == ui.KeyLeft && start == 0 && p.leftLeavesSearch():
-		p.edge = edgeLeft
+		p.leaveSearchLeft()
 	case k.Key == ui.KeyRight && start == utf8.RuneCountInString(p.queryText()) && p.rightOpensMenu():
-		p.edge = edgeRight
+		p.openActionMenu(0)
 	default:
 		return false
 	}
 	return true
 }
 
-// arrowOnArrival moves the choice for ArrowUp or ArrowDown as the key arrives, whatever the field holds. Enter acts on
-// arrival too, so an arrow left for the next frame would run after an Enter pressed behind it: when a host replaced the
-// query (a form leaving a field edit), the field keeps its old text until a frame, and Down, Down, Down, Enter would
-// open the row after the second Down.
-func (p *Palette) arrowOnArrival(key ui.Key, fieldText string) bool {
-	if fieldText == p.queryText() && !p.actionsOpen && !p.admitPresentedChoice() {
+// arrowOnArrival moves the choice for ArrowUp or ArrowDown as the key arrives. Rows that changed under the user since
+// they were drawn take no arrow, unless the host replaced the query since then (a form leaving a field edit): Down,
+// Down, Enter then still opens the row two below, in order.
+func (p *Palette) arrowOnArrival(key ui.Key) bool {
+	if !p.hostWroteQuery && !p.actionsOpen && !p.admitPresentedChoice() {
 		return true
 	}
 	return p.stepWithArrow(key)
@@ -90,18 +76,19 @@ func (p *Palette) gridTakesArrow(key ui.Key) bool {
 	return (key == ui.KeyLeft || key == ui.KeyRight) && p.cur().Grid != nil && !p.actionsOpen && len(p.results) > 0
 }
 
-// gridEdge names the cell step an arrow a grid takes asks for.
-func gridEdge(key ui.Key) searchEdge {
-	if key == ui.KeyLeft {
-		return edgeCellBack
-	}
-	return edgeCellForward
-}
-
 // leftLeavesSearch reports whether ArrowLeft at the start of the query does something: it closes the open menu, or goes
 // back from a page.
 func (p *Palette) leftLeavesSearch() bool {
 	return p.actionsOpen || (len(p.stack) > 1 && p.listsRows())
+}
+
+// leaveSearchLeft is ArrowLeft at the start of the query: it closes the open menu, or goes back a page.
+func (p *Palette) leaveSearchLeft() {
+	if p.actionsOpen {
+		p.closeActionMenu()
+		return
+	}
+	p.Pop()
 }
 
 // rightOpensMenu reports whether ArrowRight at the end of the query opens the menu of the chosen row.
@@ -113,33 +100,4 @@ func (p *Palette) rightOpensMenu() bool {
 func (p *Palette) listsRows() bool {
 	v := p.cur()
 	return v.Grid == nil && v.Body == nil
-}
-
-// takeSearchEdge returns the arrow the field let go of, and forgets it.
-func (p *Palette) takeSearchEdge() searchEdge {
-	edge := p.edge
-	p.edge = edgeNone
-	return edge
-}
-
-// runSearchEdge does what the arrow asked for at the edge of the search field.
-func (p *Palette) runSearchEdge(edge searchEdge) {
-	switch {
-	case edge == edgeCellBack:
-		p.choose(p.chosen - 1)
-	case edge == edgeCellForward:
-		p.choose(p.chosen + 1)
-	case edge == edgeRight:
-		p.openActionMenu(0)
-	case p.actionsOpen:
-		p.closeActionMenu()
-	default:
-		p.Pop()
-	}
-}
-
-// searchSpanIsCurrent reports whether the selection the last frame drew still describes the field: no edit has reached
-// the buffer since. A key typed ahead of the frame leaves the arrow to the field, which knows its own caret.
-func (p *Palette) searchSpanIsCurrent() bool {
-	return p.query.buffer.Version() == p.searchSpanVersion
 }

@@ -3,6 +3,7 @@ package extview
 import (
 	"fmt"
 
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 
 	"github.com/pablopunk/nvm/native/internal/design"
@@ -33,25 +34,27 @@ func normalizeStep(status api.ProgressStatus) api.ProgressStatus {
 func (s *Session) progressPage() *palette.View {
 	return &palette.View{
 		Title: s.view.Title, HideInput: true,
-		Body: func(c *ui.Context, _ search.Host) { drawProgress(c, s.view.Progress) },
+		Body: func(h search.Host) {
+			s.showsOn(h, func() { drawnOn(h, func() *api.ProgressSpec { return s.view.Progress }, drawProgress) })
+		},
 	}
 }
 
-func drawProgress(c *ui.Context, spec *api.ProgressSpec) {
+func drawProgress(spec *api.ProgressSpec) {
 	if spec == nil {
 		return
 	}
-	t := design.Tokens(c)
-	ui.Column(c).Gap(6).Padding(14).Children(func() {
-		ui.Text(c, progressSummary(spec)).FontSize(13).TextColor(t.Strong)
+	t := design.Tokens()
+	ui.Column().Style(style.Gap(6), style.Padding(14)).Children(func() {
+		ui.Text(progressSummary(spec)).Style(style.FontSize(13), style.TextColor(t.Strong))
 		if line := progressAmount(spec); line != "" {
-			ui.Text(c, line).FontSize(11).TextColor(t.Tertiary)
+			ui.Text(line).Style(style.FontSize(11), style.TextColor(t.Tertiary))
 		}
 		for _, step := range spec.Steps {
 			state := normalizeStep(step.Status)
-			ui.Row(c).Gap(8).Children(func() {
-				ui.Text(c, stepMarker(state)).FontSize(11).TextColor(stepColor(t, state))
-				ui.Text(c, step.Title).FontSize(11).TextColor(t.Primary)
+			ui.Row().Style(style.Gap(8)).Children(func() {
+				ui.Text(stepMarker(state)).Style(style.FontSize(11), style.TextColor(stepColor(t, state)))
+				ui.Text(step.Title).Style(style.FontSize(11), style.TextColor(t.Primary))
 			})
 		}
 	})
@@ -92,7 +95,7 @@ func stepMarker(state api.ProgressStatus) string {
 	return "○"
 }
 
-func stepColor(t *design.TokenSet, state api.ProgressStatus) ui.Color {
+func stepColor(t *design.TokenSet, state api.ProgressStatus) style.Color {
 	switch state {
 	case api.StepComplete:
 		return t.Strong

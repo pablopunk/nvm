@@ -119,20 +119,22 @@ func keepMenuView(view *View) *View {
 }
 
 func TestMenuSearchRestoresOwnedComposerAndSideFocus(t *testing.T) {
-	var input ui.Handle
-	draft := ""
-	page := &View{Title: "Chat", Input: &input, Body: func(c *ui.Context, _ search.Host) { ui.TextInputBase(c, &draft).Bind(&input) }, Actions: func() []search.Action { return []search.Action{{Title: "First"}, {Title: "Secondary"}} }}
+	var input ui.Element
+	draft := ui.NewSignal("")
+	page := &View{Title: "Chat", Input: &input, Body: func(_ search.Host) {
+		ui.TextInputBase(draft).Ref(&input)
+	}, Actions: func() []search.Action { return []search.Action{{Title: "First"}, {Title: "Secondary"}} }}
 	h := newHarness(t, page, true)
 	h.typeText("draft")
 	h.key(Mod, ui.KeyK)
 	h.typeText("secondary")
-	if draft != "draft" || h.p.menuQuery != "secondary" {
-		t.Fatalf("composer=%q menu=%q", draft, h.p.menuQuery)
+	if draft.Peek() != "draft" || h.p.menuQuery != "secondary" {
+		t.Fatalf("composer=%q menu=%q", draft.Peek(), h.p.menuQuery)
 	}
 	h.key(0, ui.KeyEscape)
 	h.typeText(" kept")
-	if draft != "draft kept" {
-		t.Fatalf("composer did not regain focus: %q", draft)
+	if draft.Peek() != "draft kept" {
+		t.Fatalf("composer did not regain focus: %q", draft.Peek())
 	}
 	var ran []string
 	side := NewSide(keepMenuView(twoActionView("Preview", &ran, "Alpha")))

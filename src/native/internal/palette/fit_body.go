@@ -3,6 +3,7 @@ package palette
 import (
 	"math"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 
 	"github.com/pablopunk/nvm/native/internal/design"
@@ -15,22 +16,24 @@ func fittedBodyHeight(v *View) int {
 	return min(DefaultHeight, v.fitBodyHeight)
 }
 
-func (p *Palette) drawBody(c *ui.Context, v *View) {
+// drawBody draws a Body page. A launcher body that fits its content is measured as it lays out, and the window takes
+// its height with the footer below it.
+func (p *Palette) drawBody(v *View) {
 	if !v.FitBody || p.opts.Layout != LayoutLauncher {
-		v.Body(c, p)
+		v.Body(p)
 		return
 	}
-	body := ui.Column(c).Key("fitted-body").Shrink(0)
-	body.Children(func() { v.Body(c, p) })
-	// The measurement is from the preceding layout. An unconstrained body can
-	// grow even when the previous window size clipped it.
-	bounds := body.LayoutBounds()
-	if bounds.H == 0 {
-		c.AnimationFrame()
-		return
-	}
-	v.fitBodyHeight = int(math.Ceil(float64(bounds.Y+bounds.H))) + design.FooterClearance
-	if p.cur() == v {
-		p.resizePresentation(false)
-	}
+	body := ui.Column().Key("fitted-body").Style(s.NoShrink(true))
+	body.Children(func() { v.Body(p) })
+	size := body.Size()
+	ui.Watch(func() ui.Size { return size.Get() }, func(measured, _ ui.Size) {
+		if measured.Height == 0 {
+			return
+		}
+		bounds := body.LayoutBounds()
+		v.fitBodyHeight = int(math.Ceil(float64(bounds.Y+bounds.H))) + design.FooterClearance
+		if p.cur() == v {
+			p.resizePresentation(false)
+		}
+	})
 }

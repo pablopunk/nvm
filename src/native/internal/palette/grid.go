@@ -3,6 +3,7 @@ package palette
 import (
 	"strconv"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 
 	"github.com/pablopunk/nvm/native/internal/design"
@@ -18,50 +19,65 @@ const gridCellRadius = 8
 // slots after the last result, so the results never move when the batch lands.
 const gridLoadingCells = 3
 
-// gridBody draws the rows of a grid view as cells, Columns to a row. The list builds only the rows on screen,
-// so a grid of thousands of rows costs what its visible rows cost.
-func (p *Palette) gridBody(c *ui.Context, g *Grid) {
-	if it := p.chosenItem(); it != nil {
-		p.announceSelection(c, it)
-	}
-	p.list.Selected, p.list.Selection, p.list.Key, p.list.Label = nil, nil, gridRowKey, nil
-	cols := max(g.Columns, 1)
-	slots := p.gridSlots(p.pendingBatch())
-	rows := (slots + cols - 1) / cols
-	container := ui.Row(c).Grow(1).MinHeight(0)
-	container.Children(func() {
-		measured := *g
-		width := container.Bounds().W
-		windowWidth, _ := c.Size()
-		if windowWidth != p.gridWindowWidth || width != p.gridPaneWidth {
-			p.gridWindowWidth, p.gridPaneWidth = windowWidth, width
-			c.Invalidate()
-		}
-		if width <= 0 {
-			width = c.Root().Bounds().W
-		}
-		if g.ImageAspectRatio > 0 && width > 0 {
-			measured.CellHeight = mediaGridCellHeight(width, cols, g.ImageAspectRatio)
-		}
-		g = &measured
-		quiet := *c.Theme()
-		quiet.Background = ui.Transparent
-		quiet.SurfaceHover = ui.Transparent // the cursor plate is the only highlight; a hover plate would be a second one
-		quiet.Accent, quiet.AccentHover, quiet.AccentPressed = ui.Transparent, ui.Transparent, ui.Transparent
-		ui.Themed(c, &quiet).Grow(1).FillHeight().Children(func() {
-			list := ui.List(c, &p.list, rows, func(r int) { p.gridRow(c, g, r, slots) }).Grow(1).FillHeight().Padding(6, 6, 6+p.footerOverlayClearance(), 6)
-			p.prepareFooterReveal(c, list, p.cur())
-		})
-	})
-	if p.chosen < 0 && len(p.results) > 0 {
-		p.chosen = 0
-	}
+// gridLine is one row of a grid's cells as the list shows it: the row, the generation of the results it shows and
+// how many slots the grid has. A line is made again when the results change, not when the cursor moves.
+type gridLine struct {
+	row   int
+	gen   uint64
+	slots int
 }
 
-// gridRowKey identifies a grid row. The key is a string: the automation tree reads keys as text, as the list's
-// rows keys are.
-func gridRowKey(row int) any {
-	return strconv.Itoa(row)
+func gridLineKey(l gridLine) string { return strconv.Itoa(l.row) }
+
+// gridBody draws the rows of a grid view as cells, Columns to a row. The list builds only the rows on screen, so a
+// grid of thousands of rows costs what its visible rows cost.
+func (p *Palette) gridBody(v *View, g *Grid) {
+	c := ui.Current()
+	p.followChoice()
+	cols := max(g.Columns, 1)
+	lines := ui.NewMemoFunc(func() []gridLine { p.revision(); return p.gridLines(cols) }, gridLinesEqual)
+	container := ui.Row().Style(s.Grow(1), s.MinHeight(0))
+	width := container.Size()
+	windowSize := c.Size()
+	cellHeight := func() float32 {
+		w := width.Get().Width
+		if w <= 0 {
+			w = windowSize.Get().Width
+		}
+		if g.ImageAspectRatio > 0 && w > 0 {
+			return mediaGridCellHeight(w, cols, g.ImageAspectRatio)
+		}
+		return g.CellHeight
+	}
+	container.Children(func() {
+		grid := ui.List(lines, gridLineKey, func(l gridLine, _ ui.ListRow) { p.gridRow(g, l, cellHeight) }).
+			Style(s.Grow(1), s.Height(s.Fill), s.Padding(p.listPadding(6, 6))).Label(viewTitle(v))
+		grid.KeepFocus()
+		p.grid, p.listView = grid, v
+		p.revealChoiceAsItMovesOrResizes(grid.Element)
+	})
+}
+
+// gridLines are the rows of the grid now: one per Columns slots.
+func (p *Palette) gridLines(cols int) []gridLine {
+	slots := p.gridSlots(p.pendingBatch())
+	lines := make([]gridLine, (slots+cols-1)/cols)
+	for i := range lines {
+		lines[i] = gridLine{row: i, gen: p.resultsGen, slots: slots}
+	}
+	return lines
+}
+
+func gridLinesEqual(a, b []gridLine) bool {
+	if len(a) != len(b) {
+		return false
+	}
+	for i := range a {
+		if a[i] != b[i] {
+			return false
+		}
+	}
+	return true
 }
 
 // gridSlots is how many cells the grid lays out: one per result, and the loading placeholders while a batch arrives.
@@ -74,71 +90,76 @@ func (p *Palette) gridSlots(loading bool) int {
 
 // gridRow draws one row of cells. Every row has Columns slots, so the cells of a short last row keep the columns
 // of the rows above; the slots past the last result are placeholders while a batch arrives, and empty otherwise.
-func (p *Palette) gridRow(c *ui.Context, g *Grid, row, slots int) {
+func (p *Palette) gridRow(g *Grid, l gridLine, cellHeight func() float32) {
 	cols := max(g.Columns, 1)
-	ui.Row(c).FillWidth().Gap(8).Padding(4, 8).Children(func() {
-		for i := row * cols; i < (row+1)*cols; i++ {
+	ui.Row().Style(s.Width(s.Fill), s.Gap(8), s.Padding(4, 8)).Children(func() {
+		for i := l.row * cols; i < (l.row+1)*cols; i++ {
 			switch {
 			case i < len(p.results):
-				p.gridCell(c, g, i)
-			case i < slots:
-				p.gridLoadingCell(c, g)
+				p.gridCell(g, i, cellHeight)
+			case i < l.slots:
+				ui.Row().Style(s.Grow(1), s.Basis(0), s.MinWidth(0), s.Height(cellHeight), s.Align(s.Center), s.Justify(s.Center)).Children(func() { design.LoadingCell(g.Compact) })
 			default:
-				ui.Row(c).Grow(1).Basis(0).MinWidth(0).Height(g.CellHeight)
+				ui.Row().Style(s.Grow(1), s.Basis(0), s.MinWidth(0), s.Height(cellHeight))
 			}
 		}
 	})
 }
 
-// gridLoadingCell draws a placeholder cell. It has no label, plate or click: the choice never reaches it.
-func (p *Palette) gridLoadingCell(c *ui.Context, g *Grid) {
-	ui.Row(c).Grow(1).Basis(0).MinWidth(0).Height(g.CellHeight).Center().Children(func() { design.LoadingCell(c, g.Compact) })
-}
-
-// gridCell draws result i as a cell: the plate of the cursor or the pointer, the content Grid.Cell draws, and
-// the row's title as the cell's label for assistive technology. A click chooses the cell, a double click runs it.
-func (p *Palette) gridCell(c *ui.Context, g *Grid, i int) {
-	k := design.Tokens(c)
+// gridCell draws result i as a cell: the plate of the cursor, the content Grid.Cell draws, and the row's title as the
+// cell's label for assistive technology. The pointer moving over it chooses it, and a click chooses and runs it.
+func (p *Palette) gridCell(g *Grid, i int, cellHeight func() float32) {
+	k := design.Tokens()
 	it := p.results[i]
-	cell := ui.Row(c).Grow(1).Basis(0).MinWidth(0).Height(g.CellHeight).Radius(gridCellRadius).Clip().Padding(8).Center().Label(it.Title)
-	if i == p.chosen {
-		p.revealFooterRow(c, cell)
+	key := p.resultKeys()[i]
+	plate := func() s.Color {
+		if p.isChosen(key) {
+			return k.AccentMuted
+		}
+		return s.Transparent
 	}
-	if i == p.chosen {
-		cell.Background(k.AccentMuted)
-	} else {
-		cell.Background(ui.Transparent)
+	cell := ui.Row().Style(s.Grow(1), s.Basis(0), s.MinWidth(0), s.Height(cellHeight), s.Radius(gridCellRadius), s.Overflow(s.Clip), s.Padding(8), s.Align(s.Center), s.Justify(s.Center), s.Background(plate)).Label(it.Title)
+	src, drags := p.dragSourceOf(it)
+	if !drags {
+		cell.Children(func() { g.Cell(it) })
+		p.chooseOnPointer(cell, key)
+		return
 	}
-	clickTarget := cell
-	cell.Children(func() { clickTarget = p.cellContent(c, g, cell, i) })
-	p.notePress(clickTarget)
-	p.hoverChoose(cell, i)
-	p.clickRun(clickTarget, i)
+	p.chooseOnPointerMotion(cell, key)
+	cell.Children(func() {
+		p.opts.DragRow(src, func() { g.Cell(it) }).OnClick(func() { p.clickRow(key) })
+	})
 }
 
-// moveGridChoice moves the choice across the cells with the arrows, to the first or last cell with Home and
-// End, and by a page of rows with Page Up and Page Down.
-func (p *Palette) moveGridChoice(c *ui.Context, g *Grid) {
+// moveGridChoice moves the choice across the cells with the arrows, to the first or last cell with Home and End, and
+// by a page of rows with Page Up and Page Down. It reports whether it used the key.
+func (p *Palette) moveGridChoice(g *Grid, k ui.KeyEvent) bool {
 	cols := max(g.Columns, 1)
 	page := gridPageRows * cols
-	switch {
-	case c.Shortcut(0, ui.KeyRight):
-		p.choose(p.chosen + 1)
-	case c.Shortcut(0, ui.KeyLeft):
-		p.choose(p.chosen - 1)
-	case c.Shortcut(0, ui.KeyDown):
-		p.choose(p.chosen + cols)
-	case c.Shortcut(0, ui.KeyUp):
-		p.choose(p.chosen - cols)
-	case c.Shortcut(0, ui.KeyPageDown):
-		p.choose(p.chosen + page)
-	case c.Shortcut(0, ui.KeyPageUp):
-		p.choose(p.chosen - page)
-	case c.Shortcut(0, ui.KeyHome):
-		p.choose(0)
-	case c.Shortcut(0, ui.KeyEnd):
-		p.choose(len(p.results) - 1)
+	if k.Mods != 0 {
+		return false
 	}
+	switch k.Key {
+	case ui.KeyRight:
+		p.choose(p.chosen + 1)
+	case ui.KeyLeft:
+		p.choose(p.chosen - 1)
+	case ui.KeyDown:
+		p.choose(p.chosen + cols)
+	case ui.KeyUp:
+		p.choose(p.chosen - cols)
+	case ui.KeyPageDown:
+		p.choose(p.chosen + page)
+	case ui.KeyPageUp:
+		p.choose(p.chosen - page)
+	case ui.KeyHome:
+		p.choose(0)
+	case ui.KeyEnd:
+		p.choose(len(p.results) - 1)
+	default:
+		return false
+	}
+	return true
 }
 
 // mediaGridCellHeight reserves the image and both text lines using the measured grid pane width.

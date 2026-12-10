@@ -1,6 +1,7 @@
 package extview
 
 import (
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 
 	"github.com/pablopunk/nvm/native/internal/design"
@@ -25,7 +26,7 @@ func (s *Session) openMedia() {
 		s.openCamera()
 		s.media = &palette.View{
 			Title: s.view.Title, HideInput: true, OnLeave: s.closeMedia, OnActive: s.camera.setActive,
-			Body: func(c *ui.Context, _ search.Host) { drawCamera(c, s.camera) },
+			Body: func(h search.Host) { drawCamera(h, s.camera) },
 		}
 		s.attachViewMenu(s.media)
 		return
@@ -33,7 +34,7 @@ func (s *Session) openMedia() {
 	s.openWebview()
 	s.media = &palette.View{
 		Title: s.view.Title, HideInput: true, OnLeave: s.closeMedia,
-		Body: func(c *ui.Context, _ search.Host) { s.drawWebview(c) },
+		Body: s.drawWebview,
 	}
 	s.attachViewMenu(s.media)
 }
@@ -66,15 +67,23 @@ func (s *Session) isDark() bool {
 }
 
 // drawPage places a page's system view where the body draws it, with overlay painted over it. While the system has
-// no view for the page, the body shows a plate of the sunken surface in its place, so the layout does not move.
-func drawPage(c *ui.Context, page platform.WebPage, overlay func()) {
+// no view for the page, the body shows a plate of the sunken surface in its place, so the layout does not move. The
+// view is placed once and stays, keeping its focus and scroll, while the system's view of the page stays the same.
+func drawPage(h search.Host, page platform.WebPage, overlay func()) {
 	if overlay == nil {
 		overlay = func() {}
 	}
+	drawnOn(h, func() ui.NativeWebView { return nativeView(page) }, func(native ui.NativeWebView) {
+		if native == nil {
+			ui.Column().Style(style.Grow(1), style.Background(design.Tokens().Sunken)).Children(overlay)
+			return
+		}
+		ui.WebView(native).Style(style.Grow(1)).Children(overlay)
+	})
+}
+
+// nativeView is the system's view of a page, or nil while it has none.
+func nativeView(page platform.WebPage) ui.NativeWebView {
 	native, _ := page.Native().(ui.NativeWebView)
-	if native == nil {
-		ui.Column(c).Grow(1).Background(design.Tokens(c).Sunken).Children(overlay)
-		return
-	}
-	ui.WebView(c, native).Grow(1).Children(overlay)
+	return native
 }

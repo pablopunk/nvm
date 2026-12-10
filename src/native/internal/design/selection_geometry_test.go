@@ -9,7 +9,7 @@ import (
 // rowTextRects lays the row out alone and returns the boxes of its tile glyph, title and subtitle.
 func rowTextRects(t *testing.T, d RowData) (glyph, title, subtitle ui.Rect) {
 	t.Helper()
-	tt := ui.NewTester(func(c *ui.Context) { Row(c, d) }, 480, 120)
+	tt := ui.NewTester(func() { Row(d) }, 480, 120)
 	tt.Frame()
 	glyph = rectOf(t, tt, d.Tile.Glyph)
 	title = rectOf(t, tt, d.Title)
@@ -59,7 +59,7 @@ func actionMenuLabelRects(t *testing.T, selected int) [2]ui.Rect {
 		{Title: "Open", Enter: true, Selected: selected == 0},
 		{Title: "Set keyboard shortcut", Selected: selected == 1},
 	}
-	tt := ui.NewTester(func(c *ui.Context) { ActionMenu(c, rows) }, 480, 240)
+	tt := ui.NewTester(func() { ActionMenu(rows, MenuActions{}) }, 480, 240)
 	tt.Frame()
 	return [2]ui.Rect{rectOf(t, tt, "Open"), rectOf(t, tt, "Set keyboard shortcut")}
 }
@@ -71,7 +71,7 @@ func TestDisabledActionShowsItsReasonBelowItsTitle(t *testing.T) {
 		{Title: "Rename", Disabled: true, Subtitle: "Rename is not in 2.0 yet"},
 		{Title: "Tweak with AI", Selected: true},
 	}
-	tt := ui.NewTester(func(c *ui.Context) { ActionMenu(c, rows) }, 480, 240)
+	tt := ui.NewTester(func() { ActionMenu(rows, MenuActions{}) }, 480, 240)
 	tt.Frame()
 	title := rectOf(t, tt, "Rename")
 	reason := rectOf(t, tt, "Rename is not in 2.0 yet")

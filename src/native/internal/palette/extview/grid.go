@@ -1,6 +1,7 @@
 package extview
 
 import (
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"strconv"
 	"strings"
@@ -20,18 +21,18 @@ func (s *Session) gridSpecOf() *palette.Grid {
 	}
 	if s.view.Grid != nil && s.view.Grid.Layout == "wide" {
 		ratio := gridAspectRatio(s.view.Grid.AspectRatio)
-		return &palette.Grid{Columns: s.gridColumns(), CellHeight: 180, ImageAspectRatio: ratio, Cell: func(c *ui.Context, it search.Item) { drawWideGridCell(c, it, ratio) }}
+		return &palette.Grid{Columns: s.gridColumns(), CellHeight: 180, ImageAspectRatio: ratio, Cell: func(it search.Item) { drawWideGridCell(it, ratio) }}
 	}
 	return &palette.Grid{Columns: s.gridColumns(), CellHeight: gridCellHeight, Cell: drawGridCell}
 }
 
 // drawCompactCell draws the glyph of a tile alone, or its icon when it has no glyph.
-func drawCompactCell(c *ui.Context, it search.Item) {
+func drawCompactCell(it search.Item) {
 	if it.Glyph != "" {
-		ui.Text(c, it.Glyph).FontSize(26)
+		ui.Text(it.Glyph).Style(style.FontSize(26))
 		return
 	}
-	design.Tile(c, design.TileData{Image: it.Image, ImageShape: it.ImageShape, Icon: it.Icon, Tone: it.Tone, Title: it.Title})
+	design.Tile(design.TileData{Image: it.Image, ImageShape: it.ImageShape, Icon: it.Icon, Tone: it.Tone, Title: it.Title})
 }
 
 // selectionFooter is the left footer of a grid with SelectionFooter: the chosen tile's title and subtitle, or nothing.
@@ -62,33 +63,33 @@ func (s *Session) gridColumns() int {
 }
 
 // drawGridCell draws one tile: the glyph when the item has one, else its icon, then the title under it.
-func drawGridCell(c *ui.Context, it search.Item) {
-	k := design.Tokens(c)
-	ui.Column(c).FillWidth().MinWidth(0).Gap(8).AlignItems(ui.Center).Children(func() {
+func drawGridCell(it search.Item) {
+	k := design.Tokens()
+	ui.Column().Style(style.Width(style.Fill), style.MinWidth(0), style.Gap(8), style.Align(style.Center)).Children(func() {
 		if it.Glyph != "" {
-			ui.Text(c, it.Glyph).FontSize(26)
+			ui.Text(it.Glyph).Style(style.FontSize(26))
 		} else {
-			design.Tile(c, design.TileData{Image: it.Image, ImageShape: it.ImageShape, Icon: it.Icon, Tone: it.Tone, Title: it.Title})
+			design.Tile(design.TileData{Image: it.Image, ImageShape: it.ImageShape, Icon: it.Icon, Tone: it.Tone, Title: it.Title})
 		}
-		ui.Text(c, it.Title).FontSize(13).TextColor(k.Strong).FillWidth().SingleLine()
+		ui.Text(it.Title).Style(style.FontSize(13), style.TextColor(k.Strong), style.Width(style.Fill), style.SingleLine(true))
 		if it.Subtitle != "" {
-			ui.Text(c, it.Subtitle).FontSize(11).TextColor(k.Secondary).FillWidth().SingleLine()
+			ui.Text(it.Subtitle).Style(style.FontSize(11), style.TextColor(k.Secondary), style.Width(style.Fill), style.SingleLine(true))
 		}
 	})
 }
 
 // drawWideGridCell gives media images the space to be recognized at a glance.
-func drawWideGridCell(c *ui.Context, it search.Item, ratio float32) {
-	k := design.Tokens(c)
-	ui.Column(c).FillWidth().MinWidth(0).Gap(6).Children(func() {
+func drawWideGridCell(it search.Item, ratio float32) {
+	k := design.Tokens()
+	ui.Column().Style(style.Width(style.Fill), style.MinWidth(0), style.Gap(6)).Children(func() {
 		if it.Image != nil {
-			ui.Image(c, it.Image).FillWidth().AspectRatio(ratio).Fit(ui.Cover).Radius(8).Clip()
+			ui.Image(it.Image).Fit(ui.Cover).Style(style.Width(style.Fill), style.AspectRatio(ratio), style.Radius(8), style.Overflow(style.Clip))
 		} else {
-			ui.Row(c).FillWidth().AspectRatio(ratio).Center().Children(func() { design.Tile(c, design.TileData{Icon: it.Icon, Tone: it.Tone, Title: it.Title}) })
+			ui.Row().Style(style.Width(style.Fill), style.AspectRatio(ratio), style.Align(style.Center), style.Justify(style.Center)).Children(func() { design.Tile(design.TileData{Icon: it.Icon, Tone: it.Tone, Title: it.Title}) })
 		}
-		ui.Text(c, it.Title).FontSize(13).TextColor(k.Strong).FillWidth().SingleLine()
+		ui.Text(it.Title).Style(style.FontSize(13), style.TextColor(k.Strong), style.Width(style.Fill), style.SingleLine(true))
 		if it.Subtitle != "" {
-			ui.Text(c, it.Subtitle).FontSize(11).TextColor(k.Secondary).FillWidth().SingleLine()
+			ui.Text(it.Subtitle).Style(style.FontSize(11), style.TextColor(k.Secondary), style.Width(style.Fill), style.SingleLine(true))
 		}
 	})
 }

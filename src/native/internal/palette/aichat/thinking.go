@@ -3,6 +3,7 @@ package aichat
 import (
 	"unicode/utf8"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 
 	"github.com/pablopunk/nvm/native/internal/ai/chat"
@@ -14,14 +15,11 @@ const shownReasoningBytes = 4000
 
 // reasoningBlock is the model's reasoning of entry index, a disclosure titled Thinking. It is closed until the user
 // opens it, and while it is open it shows the newest part of the reasoning.
-func reasoningBlock(c *ui.Context, p *page, index int, reasoning string) {
-	k := design.Tokens(c)
-	open := p.thinkingOpen[index]
-	if ui.Collapsible(c, "Thinking", &open, func() {
-		ui.Text(c, reasoningTail(reasoning)).FontSize(12).TextColor(k.Muted)
-	}).Changed() {
-		p.thinkingOpen[index] = open
-	}
+func reasoningBlock(p *page, index int, reasoning string) {
+	k := design.Tokens()
+	ui.Collapsible("Thinking", p.thinkingSignal(index), func() {
+		ui.Text(reasoningTail(reasoning)).Style(s.FontSize(12), s.TextColor(k.Muted))
+	})
 }
 
 // reasoningTail is the newest part of reasoning, at most shownReasoningBytes, cut on a whole rune and marked when cut.

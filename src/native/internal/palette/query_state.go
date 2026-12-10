@@ -13,6 +13,8 @@ import (
 type queryState struct {
 	buffer      ui.TextBuffer
 	hostTainted bool
+	// input is the field that edits the buffer on the page on top, or nil before one is made.
+	input *ui.TextInputElement
 }
 
 // text is the field's text as it stands now, with every committed keystroke in it.
@@ -26,18 +28,30 @@ func (q *queryState) setByHost(text string) { q.write(text, text != "") }
 // restore puts a draft back with the taint it had, as ending a history walk does.
 func (q *queryState) restore(text string, tainted bool) { q.write(text, tainted && text != "") }
 
+// write makes text the field's, as the app's: the field's history of edits goes with the text it replaced.
 func (q *queryState) write(text string, tainted bool) {
-	end := utf8.RuneCountInString(text)
-	q.buffer.SetSelecting(text, end, end)
+	q.buffer.Set(text)
 	q.hostTainted = tainted
+	q.caretToEnd()
+}
+
+// caretToEnd puts the field's caret after its last rune once the field has taken the buffer's text. A field made later
+// over the buffer starts with its caret there.
+func (q *queryState) caretToEnd() {
+	if q.input == nil || !q.input.Valid() {
+		return
+	}
+	ui.Flush()
+	end := utf8.RuneCountInString(q.text())
+	q.input.SetTextSelection(end, end)
 }
 
 // noteFieldState clears the taint once the field is seen empty, whoever emptied it, and discards the field's undo
-// history with it: an undo must not bring host text back as the human's. MyGo reports no buffer commit to hook, so the
-// palette samples the field each frame; a clear and a retype between two frames stay tainted, which fails closed.
+// history with it: an undo must not bring host text back as the human's. The field reports each edit of the user's,
+// and the palette looks at the field then.
 func (q *queryState) noteFieldState() {
 	if q.hostTainted && q.buffer.Len() == 0 {
-		q.buffer.SetSelecting("", 0, 0)
+		q.buffer.Set("")
 		q.hostTainted = false
 	}
 }
@@ -46,4 +60,13 @@ func (q *queryState) noteFieldState() {
 // last empty.
 func (q *queryState) typed() bool {
 	return !q.hostTainted && q.text() != ""
+}
+
+// selection is the field's caret or selection in runes, or the end of the text when no field shows it.
+func (q *queryState) selection() (start, end int) {
+	if q.input == nil || !q.input.Valid() {
+		n := utf8.RuneCountInString(q.text())
+		return n, n
+	}
+	return q.input.TextSelection()
 }

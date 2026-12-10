@@ -1,6 +1,7 @@
 package palette
 
 import (
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 
 	"github.com/pablopunk/nvm/native/internal/design"
@@ -36,6 +37,14 @@ func (s *Side) Focus() {
 	if s.shell != nil {
 		s.shell.focusInput()
 	}
+	s.touchHost()
+}
+
+// touchHost tells the palette the side is drawn in that the side changed.
+func (s *Side) touchHost() {
+	if s.host != nil {
+		s.host.touch()
+	}
 }
 
 // Blur gives the keyboard back to the page that holds the side, its input.
@@ -47,6 +56,7 @@ func (s *Side) Blur() {
 	if s.host != nil {
 		s.host.focusInput()
 	}
+	s.touchHost()
 }
 
 // unfocus clears the side's focus without moving the keyboard anywhere.
@@ -62,6 +72,7 @@ func (s *Side) SetRoot(root *View) {
 	if s.shell != nil {
 		s.shell.replaceRoot(root)
 	}
+	s.touchHost()
 }
 
 // Refresh searches the side's rows again, keeping the cursor where it is. It is safe from any goroutine.
@@ -71,18 +82,18 @@ func (s *Side) Refresh() {
 	}
 }
 
-// keys routes the keyboard to the side while it has the focus. Escape is the side's own: it pops a page, or gives the
-// focus back at its first page, and never hides the palette.
-func (s *Side) keys(c *ui.Context) {
-	if !s.shell.actionsOpen && c.Shortcut(0, ui.KeyEscape) {
+// onKey routes a key to the side while it has the focus. Escape is the side's own: it pops a page, or gives the focus
+// back at its first page, and never hides the palette.
+func (s *Side) onKey(k ui.KeyEvent) bool {
+	if !s.shell.actionsOpen && is(k, 0, ui.KeyEscape) {
 		if len(s.shell.stack) > 1 {
 			s.shell.Pop()
 		} else {
 			s.Blur()
 		}
-		return
+		return true
 	}
-	s.shell.keys(c, s.shell.cur())
+	return s.shell.routeKey(s.shell.cur(), k)
 }
 
 // replaceRoot leaves every page and makes v the first page, searched again. It is how a side swaps its page.
@@ -108,6 +119,7 @@ func (s *Side) bind(host *Palette) {
 	}
 	s.host = host
 	s.shell = New(host.sideOptions(s.root))
+	s.shell.parent, s.shell.rev, s.shell.side = host, host.rev, s
 	s.shell.Attach(sideWindow{host: host})
 	s.shell.search()
 	if s.focused {
@@ -116,35 +128,46 @@ func (s *Side) bind(host *Palette) {
 }
 
 // draw draws the side's chrome and its page: the title or search row, the notices and the rows or body. It paints no
-// surface of its own, so the side shares the glass of the page beside it.
-func (s *Side) draw(c *ui.Context, host *Palette) {
+// surface of its own, so the side shares the glass of the page beside it. Its page is made again when another page of
+// the side comes on top.
+func (s *Side) draw(host *Palette) {
 	if s.root == nil {
 		return
 	}
 	s.bind(host)
-	ui.Row(c).Grow(1).FillHeight().MinHeight(0).Clip().Children(func() {
-		s.focusEdge(c)
-		ui.Column(c).Grow(1).FillHeight().MinHeight(0).Clip().Children(func() {
-			v := s.shell.cur()
-			s.shell.header(c, v)
-			ui.Column(c).Grow(1).MinHeight(0).Clip().Children(func() {
-				if v.Body != nil {
-					v.Body(c, s.shell)
-					return
-				}
-				s.shell.listBody(c)
-			})
+	ui.Row().Style(style.Grow(1), style.Height(style.Fill), style.MinHeight(0), style.Overflow(style.Clip)).Children(func() {
+		s.focusEdge()
+		ui.Column().Style(style.Grow(1), style.Height(style.Fill), style.MinHeight(0), style.Overflow(style.Clip)).Children(func() {
+			ui.DynamicOn(s.shell.pageKey, func(key pageKey) { s.page(key.view) })
 		})
 	})
 }
 
+// page is one page of the side: its header over its rows or body.
+func (s *Side) page(v *View) {
+	shell := s.shell
+	shell.wantFocus = shell.wantFocus || shell.ownsKeyboard()
+	shell.header(v)
+	ui.Column().Style(style.Grow(1), style.MinHeight(0), style.Overflow(style.Clip)).Children(func() {
+		if v.Body != nil {
+			v.Body(shell)
+			return
+		}
+		shell.listBody(v)
+	})
+}
+
 // focusEdge marks the side that has the focus with a thin accent edge on its left, as 1.x's focused preview pane does.
-func (s *Side) focusEdge(c *ui.Context) {
-	color := ui.Transparent
-	if s.focused {
-		color = design.Tokens(c).AccentEmphasis
+func (s *Side) focusEdge() {
+	accent := design.Tokens().AccentEmphasis
+	edge := func() style.Color {
+		s.host.revision()
+		if s.focused {
+			return accent
+		}
+		return style.Transparent
 	}
-	ui.Column(c).Width(2).FillHeight().Background(color).Children(func() {})
+	ui.Column().Style(style.Width(2), style.Height(style.Fill), style.Background(edge)).Children(func() {})
 }
 
 // sideWindow is the window of a side: the window of the palette that holds it. Its updates redraw that window, and its

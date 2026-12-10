@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"strings"
 
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 
 	"github.com/pablopunk/nvm/native/internal/ext/api"
@@ -29,19 +30,27 @@ func (s *Session) filePreviewPage() *palette.View {
 	source := s.fileMarkdown(file)
 	return &palette.View{
 		Title: s.view.Title, HideInput: true,
-		Body: func(c *ui.Context, _ search.Host) {
-			drawReadingBody(c, func() {
-				if bm := s.images[file.Path]; file.Kind == "image" && bm != nil {
-					ui.Image(c, bm).Grow(1)
-					return
-				}
-				if file.Kind == "image" {
-					drawPlainText(c, "Loading the image…")
-					return
-				}
-				drawMarkdown(c, source, s.markdown)
+		Body: func(h search.Host) {
+			s.showsOn(h, func() {
+				drawReadingBody(func() {
+					drawnOn(h, func() *ui.Bitmap { bm, _ := s.loadedImage(file.Path); return bm }, s.fileBody(file, source))
+				})
 			})
 		},
+	}
+}
+
+// fileBody draws a previewed file: its picture once it has loaded, or the Markdown of its leading text.
+func (s *Session) fileBody(file api.FileRef, source string) func(bm *ui.Bitmap) {
+	return func(bm *ui.Bitmap) {
+		switch {
+		case file.Kind == "image" && bm != nil:
+			ui.Image(bm).Style(style.Grow(1))
+		case file.Kind == "image":
+			drawPlainText("Loading the image…")
+		default:
+			drawMarkdown(source, s.markdown)
+		}
 	}
 }
 

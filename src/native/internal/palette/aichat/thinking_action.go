@@ -39,11 +39,12 @@ const tierRowPrefix = "Switch to "
 // thinkingToggleAction opens or closes the reasoning block of entry index, for keyboard users and the menu.
 func (p *page) thinkingToggleAction(index int) search.Action {
 	title := "Show Thinking"
-	if p.thinkingOpen[index] {
+	if p.isThinkingOpen(index) {
 		title = "Hide Thinking"
 	}
 	return search.Action{Title: title, Dismiss: search.DismissNever, Run: func(h search.Host) {
-		p.thinkingOpen[index] = !p.thinkingOpen[index]
+		open := p.thinkingSignal(index)
+		open.Set(!open.Peek())
 		h.Refresh()
 	}}
 }

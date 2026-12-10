@@ -29,7 +29,7 @@ func TestEmptyEnterNeverAllows(t *testing.T) {
 		var sent, allowed []string
 		x := NewExtensionChat(nil, func() time.Time { return goldenNow })
 		x.SetSpec(awaitingToolSpec(&sent, &allowed))
-		x.draft = typed
+		x.draft.Set(typed)
 		if x.send(typed) || len(sent)+len(allowed) != 0 {
 			t.Fatalf("Enter on %q sent %q and allowed %q; want nothing", typed, sent, allowed)
 		}

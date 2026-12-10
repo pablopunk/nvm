@@ -1,6 +1,7 @@
 package design
 
 import (
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/egoist/mygo/ui/richtext"
 )
@@ -13,23 +14,26 @@ const (
 
 // MarkdownEditor draws a Markdown document as the 1.x editor does: headings, bold, italic, code, lists, quotations
 // and links are styled as they are typed, and the Markdown shortcuts ("# ", "**text**", "- ") turn the source into
-// its style. doc is the app's, kept between frames; its text is read back as Markdown with Text().Markdown(). The
-// editor has no room or background of its own: the caller pads it.
-func MarkdownEditor(c *ui.Context, doc *richtext.Document, placeholder string) ui.Element {
-	return richtext.EditorBase(c, doc, richtext.EditorOptions{
+// its style. doc is the app's; its text is read back as Markdown with Text().Markdown(), and onChange runs after each
+// edit the user makes. The caller keeps the editor it returns with .Ref to focus it. The editor has no room or
+// background of its own: the caller pads it.
+func MarkdownEditor(doc *richtext.Document, placeholder string, onChange func()) ui.Element {
+	return richtext.EditorBase(doc, richtext.EditorOptions{
 		Label:       "Note",
 		Placeholder: placeholder,
-		Font:        ui.Font{Size: markdownEditorFontSize, LineHeight: markdownEditorLineHeight},
-		Theme:       markdownEditorTheme(c),
-	}).Grow(1)
+		OnChange:    onChange,
+		FontSize:    markdownEditorFontSize,
+		LineHeight:  markdownEditorLineHeight,
+		Theme:       markdownEditorTheme(),
+	}).Style(s.Grow(1))
 }
 
 // markdownEditorTheme sets the editor's colors and spacing to the 1.x editor's CSS. Its lengths are in ems of the
 // 14px text, so 8px is 8/14 of an em. MyGo's theme has no field for inline code's padding, for a quotation's text
 // inset, or for the margin of a block of code, so those stay as MyGo draws them.
-func markdownEditorTheme(c *ui.Context) *richtext.Theme {
-	k := Tokens(c)
-	th := richtext.DefaultTheme(c.Theme())
+func markdownEditorTheme() *richtext.Theme {
+	k := Tokens()
+	th := richtext.DefaultTheme()
 	th.Text, th.Caret, th.Code, th.Marker = k.Primary, k.Primary, k.Primary, k.Primary
 	th.Muted, th.Link = k.Muted, k.Link
 	th.CodeSize = em(13)

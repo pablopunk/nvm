@@ -41,8 +41,8 @@ func TestThinkingRowSitsBeforeTheTierRowAndTogglesTheReasoning(t *testing.T) {
 	}
 	host := &refreshHost{}
 	findAction(t, x.actions(), "Show Thinking").Run(host)
-	if !x.page.thinkingOpen[1] || host.refreshed != 1 {
-		t.Fatalf("Show Thinking opened = %v, refreshes = %d; want the block open and one refresh", x.page.thinkingOpen[1], host.refreshed)
+	if !x.page.isThinkingOpen(1) || host.refreshed != 1 {
+		t.Fatalf("Show Thinking opened = %v, refreshes = %d; want the block open and one refresh", x.page.isThinkingOpen(1), host.refreshed)
 	}
 	if findAction(t, x.actions(), "Hide Thinking").Title != "Hide Thinking" {
 		t.Fatal("the open block's row does not say Hide Thinking")

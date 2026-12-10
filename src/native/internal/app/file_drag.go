@@ -12,8 +12,8 @@ import (
 
 // dragRow draws a row that drags its files out to other applications. The element it returns takes the press: a press
 // that moves past MyGo's threshold starts the native drag and is no click, so the row is not chosen or run by it.
-func (p *App) dragRow(c *ui.Context, src palette.DragSource, draw func()) ui.Element {
-	target := ui.Column(c)
+func (p *App) dragRow(src palette.DragSource, draw func()) ui.Element {
+	target := ui.Column()
 	port := p.ports.FileDrag
 	if port == nil {
 		target.Children(draw)

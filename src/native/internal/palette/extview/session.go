@@ -30,18 +30,21 @@ type Session struct {
 	chatCopies   *chatCopyState
 	chatRevision uint64
 	// chatSideSession and chatSidePage are the side page of a chat view, kept between renders.
-	chatSideSession       *Session
-	chatSidePage          *palette.View
-	viewIntent            bool
-	snapshotRef           *api.ActionRef
-	snapshotIdentity      any
-	installationIdentity  any
-	snapshotPending       bool
-	snapshotStaleHashes   map[[32]byte]bool
-	snapshotSourcePaths   map[[32]byte]bool
-	extID                 string
-	view                  api.View
-	host                  search.Host
+	chatSideSession      *Session
+	chatSidePage         *palette.View
+	viewIntent           bool
+	snapshotRef          *api.ActionRef
+	snapshotIdentity     any
+	installationIdentity any
+	snapshotPending      bool
+	snapshotStaleHashes  map[[32]byte]bool
+	snapshotSourcePaths  map[[32]byte]bool
+	extID                string
+	view                 api.View
+	host                 search.Host
+	// bodyHost is the palette a page of the session shows on when the session was not opened there, as a side or a
+	// page built on its own; a picture that arrives redraws it.
+	bodyHost              search.Host
 	palettePage           *palette.View
 	pushedPage            *palette.View
 	items                 []api.Item
@@ -375,8 +378,8 @@ func (s *Session) isLoading() bool {
 func (s *Session) unsupportedPage() *palette.View {
 	return &palette.View{
 		Title: s.view.Title, HideInput: true,
-		Body: func(c *ui.Context, _ search.Host) {
-			drawNotice(c, "This view type is not available in this build yet.")
+		Body: func(_ search.Host) {
+			drawNotice("This view type is not available in this build yet.")
 		},
 	}
 }

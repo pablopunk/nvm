@@ -3,6 +3,7 @@ package app
 import (
 	"testing"
 
+	"github.com/egoist/mygo/transfer"
 	"github.com/egoist/mygo/ui"
 
 	"github.com/pablopunk/nvm/native/internal/palette"
@@ -24,8 +25,8 @@ func TestPressDraggingAGridCellDragsItsFileAndChoosesNothing(t *testing.T) {
 	root := &palette.View{
 		Title:  "Grid",
 		Search: func(string) []search.Item { return cells },
-		Grid: &palette.Grid{Columns: 2, CellHeight: 96, Cell: func(c *ui.Context, it search.Item) {
-			ui.Text(c, it.Title)
+		Grid: &palette.Grid{Columns: 2, CellHeight: 96, Cell: func(it search.Item) {
+			ui.Text(it.Title)
 		}},
 	}
 	pal := palette.New(palette.Options{Root: root, Clock: fake.NewClock(), Synchronous: true, DragRow: app.dragRow})
@@ -35,10 +36,10 @@ func TestPressDraggingAGridCellDragsItsFileAndChoosesNothing(t *testing.T) {
 	tt.Frame()
 
 	x, y := centerOf(t, tt, "shot.png")
-	tt.Press(x, y)
-	tt.Move(x+30, y+2)
+	tt.Press(ui.Point{X: x, Y: y}, 0)
+	tt.MoveTo(ui.Point{X: x + 30, Y: y + 2})
 	tt.Frame()
-	tt.Release(x+30, y+2)
+	tt.Release(ui.Point{X: x + 30, Y: y + 2})
 	tt.Frame()
 
 	calls := set.FileDrag.Calls()
@@ -51,6 +52,7 @@ func TestPressDraggingAGridCellDragsItsFileAndChoosesNothing(t *testing.T) {
 	if len(*ran) != 0 {
 		t.Fatalf("a drag ran the cell: %v", *ran)
 	}
+	tt.FinishDataDrag(transfer.Result{})
 	if err := tt.Click("shot.png"); err != nil {
 		t.Fatal(err)
 	}
@@ -83,8 +85,8 @@ func TestAGridCellChoosesOnPointerMovementAndRunsOnClick(t *testing.T) {
 	root := &palette.View{
 		Title:  "Grid",
 		Search: func(string) []search.Item { return cells },
-		Grid: &palette.Grid{Columns: 2, CellHeight: 96, Cell: func(c *ui.Context, it search.Item) {
-			ui.Text(c, it.Title)
+		Grid: &palette.Grid{Columns: 2, CellHeight: 96, Cell: func(it search.Item) {
+			ui.Text(it.Title)
 		}},
 	}
 	pal := palette.New(palette.Options{Root: root, Clock: fake.NewClock(), Synchronous: true, DragRow: app.dragRow})
@@ -94,9 +96,9 @@ func TestAGridCellChoosesOnPointerMovementAndRunsOnClick(t *testing.T) {
 	tt.Frame()
 
 	x, y := centerOf(t, tt, "b.txt")
-	tt.Move(x, y)
+	tt.MoveTo(ui.Point{X: x, Y: y})
 	tt.Frame()
-	tt.Move(x+4, y)
+	tt.MoveTo(ui.Point{X: x + 4, Y: y})
 	tt.Frame()
 	if got := pal.Chosen(); got != 1 {
 		t.Fatalf("pointer moved onto cell 1: chosen = %d, want 1", got)

@@ -5,23 +5,32 @@ import (
 	"testing"
 )
 
-// fakeSelectItems records each item the menu adds, and reports the choice of the item whose title is chooseTitle.
+// fakeSelectItems records each item the menu adds, and chooses the item whose title is chooseTitle.
 type fakeSelectItems struct {
 	chooseTitle string
 	titles      []string
 	checked     []bool
 }
 
-func (f *fakeSelectItems) item(title string, checked bool) bool {
+func (f *fakeSelectItems) item(title string, checked bool, choose func()) {
 	f.titles = append(f.titles, title)
 	f.checked = append(f.checked, checked)
-	return title == f.chooseTitle
+	if title == f.chooseTitle {
+		choose()
+	}
+}
+
+// chosenOption fills a menu through fake and returns the option its choice reported, or -1 when none was chosen.
+func chosenOption(fake *fakeSelectItems, options []string, selected int) int {
+	chosen := -1
+	fillSelectMenu(options, selected, fake.item, func(option int) { chosen = option })
+	return chosen
 }
 
 // TestSelectMenuChecksOnlyTheSelectedOption checks the menu lists every option and marks the current one.
 func TestSelectMenuChecksOnlyTheSelectedOption(t *testing.T) {
 	var fake fakeSelectItems
-	fillSelectMenu([]string{"Fast", "Smart"}, 1, fake.item)
+	chosenOption(&fake, []string{"Fast", "Smart"}, 1)
 	if !slices.Equal(fake.titles, []string{"Fast", "Smart"}) {
 		t.Fatalf("items = %v, want Fast and Smart in order", fake.titles)
 	}
@@ -30,18 +39,18 @@ func TestSelectMenuChecksOnlyTheSelectedOption(t *testing.T) {
 	}
 }
 
-// TestSelectMenuReportsTheChosenOption checks the index of the item the user chose is returned.
+// TestSelectMenuReportsTheChosenOption checks the index of the item the user chose reaches OnChoose.
 func TestSelectMenuReportsTheChosenOption(t *testing.T) {
 	fake := fakeSelectItems{chooseTitle: "Smart"}
-	if got := fillSelectMenu([]string{"Fast", "Smart"}, 0, fake.item); got != 1 {
+	if got := chosenOption(&fake, []string{"Fast", "Smart"}, 0); got != 1 {
 		t.Fatalf("chosen = %d, want 1 for Smart", got)
 	}
 }
 
-// TestSelectMenuReportsNoChoiceWhenNoItemIsChosen checks that a menu closed without a choice reports -1.
+// TestSelectMenuReportsNoChoiceWhenNoItemIsChosen checks that a menu closed without a choice runs no OnChoose.
 func TestSelectMenuReportsNoChoiceWhenNoItemIsChosen(t *testing.T) {
 	fake := fakeSelectItems{}
-	if got := fillSelectMenu([]string{"Fast", "Smart"}, 0, fake.item); got != -1 {
+	if got := chosenOption(&fake, []string{"Fast", "Smart"}, 0); got != -1 {
 		t.Fatalf("chosen = %d, want -1 when nothing was chosen", got)
 	}
 }

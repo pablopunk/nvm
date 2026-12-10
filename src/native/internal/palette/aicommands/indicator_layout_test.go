@@ -16,7 +16,7 @@ func TestIndicatorLiveStatesKeepTheirCompactGeometry(t *testing.T) {
 		if Width(status) >= 300 || Height(status) >= 64 {
 			t.Fatalf("live state still uses a full toast: %dx%d", Width(status), Height(status))
 		}
-		tester := ui.NewTester(func(c *ui.Context) { Indicator(c, status) }, Width(status), Height(status))
+		tester := ui.NewTester(func() { Indicator(func() commands.Status { return status }) }, float32(Width(status)), float32(Height(status)))
 		tester.SetPreferences(ui.Preferences{ReduceMotion: true})
 		tester.Frame()
 		for _, text := range []string{status.Title, status.Subtitle} {
@@ -25,7 +25,7 @@ func TestIndicatorLiveStatesKeepTheirCompactGeometry(t *testing.T) {
 				t.Fatalf("%q is outside the compact surface: %+v", text, r)
 			}
 		}
-		if tester.FramePending() {
+		if tester.FrameRequested() {
 			t.Fatal("reduced-motion indicator kept requesting frames")
 		}
 		tester.SetVibrancy(true)
@@ -46,7 +46,7 @@ func TestIndicatorExplanationFitsWithoutTruncation(t *testing.T) {
 		strings.Repeat("无法访问麦克风，请检查系统权限。", 3),
 	} {
 		status := commands.Status{Title: "Dictate", Subtitle: message, Tone: commands.ToneError}
-		tester := ui.NewTester(func(c *ui.Context) { Indicator(c, status) }, Width(status), Height(status))
+		tester := ui.NewTester(func() { Indicator(func() commands.Status { return status }) }, float32(Width(status)), float32(Height(status)))
 		tester.SetPreferences(ui.Preferences{ReduceMotion: true})
 		tester.Frame()
 		r, found := tester.Find(message)
@@ -57,37 +57,38 @@ func TestIndicatorExplanationFitsWithoutTruncation(t *testing.T) {
 }
 
 func TestIndicatorActivityStopsOnTerminalStatus(t *testing.T) {
-	status := commands.Status{Title: "Dictate", Subtitle: "Listening", Tone: commands.ToneLoading, Activity: commands.ActivityRecording}
-	tester := ui.NewTester(func(c *ui.Context) { Indicator(c, status) }, BaseWidth, BaseHeight)
+	status := ui.NewSignal(commands.Status{Title: "Dictate", Subtitle: "Listening", Tone: commands.ToneLoading, Activity: commands.ActivityRecording})
+	tester := ui.NewTester(func() { Indicator(status.Get) }, BaseWidth, BaseHeight)
 	tester.Frame()
-	if !tester.FramePending() {
+	if !tester.FrameRequested() {
 		t.Fatal("recording did not show activity")
 	}
-	status = commands.Status{Title: "Dictate", Subtitle: "Inserted", Tone: commands.ToneSuccess}
+	status.Set(commands.Status{Title: "Dictate", Subtitle: "Inserted", Tone: commands.ToneSuccess})
 	tester.Frame()
 	tester.Advance(300 * time.Millisecond)
-	if tester.FramePending() {
+	if tester.FrameRequested() {
 		t.Fatal("completed indicator kept its activity loop alive")
+	}
+	if untracked := tester.Untracked(); len(untracked) > 0 {
+		t.Fatalf("the indicator read state it does not follow: %v", untracked)
 	}
 }
 
 func TestIndicatorWithoutLiveActivityStaysStill(t *testing.T) {
 	status := commands.Status{Title: "Dictate", Subtitle: "No speech detected", Tone: commands.ToneLoading}
-	tester := ui.NewTester(func(c *ui.Context) { Indicator(c, status) }, Width(status), Height(status))
+	tester := ui.NewTester(func() { Indicator(func() commands.Status { return status }) }, float32(Width(status)), float32(Height(status)))
 	tester.Frame()
-	if tester.FramePending() {
+	if tester.FrameRequested() {
 		t.Fatal("a neutral result claimed live activity")
 	}
 }
 
 func TestRecordingWaveformReflectsMicrophoneLevels(t *testing.T) {
-	status := commands.Status{Title: "Dictate", Subtitle: "Listening", Tone: commands.ToneLoading, Activity: commands.ActivityRecording}
-	tester := ui.NewTester(func(c *ui.Context) { Indicator(c, status) }, Width(status), Height(status))
+	status := ui.NewSignal(commands.Status{Title: "Dictate", Subtitle: "Listening", Tone: commands.ToneLoading, Activity: commands.ActivityRecording})
+	tester := ui.NewTester(func() { Indicator(status.Get) }, float32(Width(status.Peek())), float32(Height(status.Peek())))
 	tester.Frame()
 	quiet := append([]byte(nil), tester.Image().Pix...)
-	for i := range status.Waveform {
-		status.Waveform[i] = 0.8
-	}
+	status.Set(loudRecording(status.Peek()))
 	tester.Frame()
 	loud := tester.Image().Pix
 	if bytes.Equal(quiet, loud) {
@@ -96,16 +97,21 @@ func TestRecordingWaveformReflectsMicrophoneLevels(t *testing.T) {
 }
 
 func TestRecordingWaveformIsStaticWithReducedMotion(t *testing.T) {
-	status := commands.Status{Title: "Dictate", Subtitle: "Listening", Tone: commands.ToneLoading, Activity: commands.ActivityRecording}
-	tester := ui.NewTester(func(c *ui.Context) { Indicator(c, status) }, Width(status), Height(status))
+	status := ui.NewSignal(commands.Status{Title: "Dictate", Subtitle: "Listening", Tone: commands.ToneLoading, Activity: commands.ActivityRecording})
+	tester := ui.NewTester(func() { Indicator(status.Get) }, float32(Width(status.Peek())), float32(Height(status.Peek())))
 	tester.SetPreferences(ui.Preferences{ReduceMotion: true})
 	tester.Frame()
 	quiet := append([]byte(nil), tester.Image().Pix...)
-	for i := range status.Waveform {
-		status.Waveform[i] = 0.8
-	}
+	status.Set(loudRecording(status.Peek()))
 	tester.Frame()
 	if !bytes.Equal(quiet, tester.Image().Pix) {
 		t.Fatal("reduced-motion waveform changed with microphone levels")
 	}
+}
+
+func loudRecording(status commands.Status) commands.Status {
+	for i := range status.Waveform {
+		status.Waveform[i] = 0.8
+	}
+	return status
 }

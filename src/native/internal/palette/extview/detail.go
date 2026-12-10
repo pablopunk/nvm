@@ -1,6 +1,7 @@
 package extview
 
 import (
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/egoist/mygo/ui/markdown"
 
@@ -11,122 +12,134 @@ import (
 
 // detailPane is the inspector beside the list for an item that has a detail. A nil detail has no pane. In a side-preview
 // list the metadata is pinned to the pane's foot, as 1.x draws it.
-func (s *Session) detailPane(detail *api.Detail) func(c *ui.Context, h search.Host) {
+func (s *Session) detailPane(detail *api.Detail) func(h search.Host) {
 	if detail == nil {
 		return nil
 	}
 	pinned := s.view.Presentation == api.PresentSidePreview
-	return func(c *ui.Context, _ search.Host) {
+	return func(_ search.Host) {
 		if detail.File != nil {
-			s.drawFileDetail(c, *detail.File)
+			s.drawFileDetail(*detail.File)
 			return
 		}
-		s.drawDetail(c, *detail, s.bitmap(detail.Image), pinned)
+		s.drawDetail(*detail, s.bitmap(detail.Image), pinned)
 	}
 }
 
 // drawDetail shows a detail's title, subtitle, body (Markdown first, then plain text), facts, link card and video note,
 // then its metadata rows. A pinned pane keeps the metadata below the scrolling body.
-func (s *Session) drawDetail(c *ui.Context, detail api.Detail, image *ui.Bitmap, pinned bool) {
-	ui.Scroll(c).Grow(1).Children(func() {
-		s.drawDetailBody(c, detail, image, !pinned)
+func (s *Session) drawDetail(detail api.Detail, image *ui.Bitmap, pinned bool) {
+	ui.ScrollView().Style(style.Grow(1)).Children(func() {
+		s.drawDetailBody(detail, image, !pinned)
 	})
 	if pinned {
-		drawMetadataFooter(c, detail.Metadata)
+		drawMetadataFooter(detail.Metadata)
 	}
 }
 
 // drawDetailBody is the scrolling part of a detail pane. Its metadata rows follow the body unless they are pinned. Its
 // text is selectable, so part of a clipboard entry or any other detail can be copied.
-func (s *Session) drawDetailBody(c *ui.Context, detail api.Detail, image *ui.Bitmap, withMetadata bool) {
-	t := design.Tokens(c)
-	ui.Column(c).Gap(8).Selectable().Children(func() {
+func (s *Session) drawDetailBody(detail api.Detail, image *ui.Bitmap, withMetadata bool) {
+	t := design.Tokens()
+	ui.Column().Style(style.Gap(8)).Selectable().Children(func() {
 		if image != nil {
-			ui.Image(c, image).Height(120)
+			ui.Image(image).Style(style.Width(detailImageHeight*bitmapAspect(image)), style.Height(detailImageHeight), style.AlignSelf(style.Center))
 		}
 		if detail.Title != "" {
-			ui.Text(c, detail.Title).FontSize(13).TextColor(t.Strong)
+			ui.Text(detail.Title).Style(style.FontSize(13), style.TextColor(t.Strong))
 		}
 		if detail.Subtitle != "" {
-			ui.Text(c, detail.Subtitle).FontSize(11).TextColor(t.Tertiary)
+			ui.Text(detail.Subtitle).Style(style.FontSize(11), style.TextColor(t.Tertiary))
 		}
-		drawDetailText(c, detail, s.markdown)
-		drawFacts(c, detail.Facts)
+		drawDetailText(detail, s.markdown)
+		drawFacts(detail.Facts)
 		if detail.Link != nil {
-			s.drawLinkCard(c, *detail.Link)
+			s.drawLinkCard(*detail.Link)
 		}
 		if detail.Video != "" {
-			ui.Text(c, "Video is not drawn in this build.").FontSize(11).TextColor(t.Tertiary)
+			ui.Text("Video is not drawn in this build.").Style(style.FontSize(11), style.TextColor(t.Tertiary))
 		}
 		if withMetadata {
-			drawMetadataRows(c, detail.Metadata)
+			drawMetadataRows(detail.Metadata)
 		}
 	})
 }
 
 // drawMetadataFooter is the metadata of a pinned pane: a rule and the rows, under the scrolling body.
-func drawMetadataFooter(c *ui.Context, rows []api.Metadata) {
+func drawMetadataFooter(rows []api.Metadata) {
 	if len(rows) == 0 {
 		return
 	}
-	ui.Column(c).Gap(8).Padding(8, 0, 0, 0).Selectable().Children(func() {
-		drawMetadataRows(c, rows)
+	ui.Column().Style(style.Gap(8), style.Padding(8, 0, 0, 0)).Selectable().Children(func() {
+		drawMetadataRows(rows)
 	})
 }
 
 // DetailFor is the detail pane of a row that is not in a view: a root row or a search row of extension extID. Nil when
 // the item has no detail.
-func DetailFor(deps Deps, extID string, detail *api.Detail) func(c *ui.Context, h search.Host) {
+func DetailFor(deps Deps, extID string, detail *api.Detail) func(h search.Host) {
 	return NewSession(deps, extID, api.View{}).detailPane(detail)
 }
 
 // drawFacts draws the facts of a detail as a column of labels over large values, the layout of a calculator answer.
-func drawFacts(c *ui.Context, facts []api.Fact) {
+func drawFacts(facts []api.Fact) {
 	if len(facts) == 0 {
 		return
 	}
-	t := design.Tokens(c)
-	ui.Column(c).Gap(10).Children(func() {
+	t := design.Tokens()
+	ui.Column().Style(style.Gap(10)).Children(func() {
 		for _, fact := range facts {
-			ui.Column(c).Gap(2).Children(func() {
-				ui.Text(c, fact.Label).FontSize(11).TextColor(t.Muted)
-				ui.Text(c, fact.Value).FontSize(13).TextColor(t.Strong)
+			ui.Column().Style(style.Gap(2)).Children(func() {
+				ui.Text(fact.Label).Style(style.FontSize(11), style.TextColor(t.Muted))
+				ui.Text(fact.Value).Style(style.FontSize(13), style.TextColor(t.Strong))
 			})
 		}
 	})
 }
 
 // drawDetailText draws the body of a detail: its Markdown when it has any, else its plain text at the palette's body size.
-func drawDetailText(c *ui.Context, detail api.Detail, md *markdown.Options) {
-	t := design.Tokens(c)
+func drawDetailText(detail api.Detail, md *markdown.Options) {
+	t := design.Tokens()
 	switch {
 	case detail.Markdown != "":
-		markdown.View(c, detail.Markdown, md)
+		markdown.View(detail.Markdown, md)
 	case detail.Text != "":
-		ui.Text(c, detail.Text).FontSize(13).TextColor(t.Primary)
+		ui.Text(detail.Text).Style(style.FontSize(13), style.TextColor(t.Primary))
 	}
 }
 
 // drawMetadataRows draws the metadata rows in order.
-func drawMetadataRows(c *ui.Context, rows []api.Metadata) {
+func drawMetadataRows(rows []api.Metadata) {
 	for _, row := range rows {
-		drawMetadata(c, row)
+		drawMetadata(row)
 	}
 }
 
 // drawMetadata draws one labelled row. A separator is a divider; a link keeps its URL as its value.
-func drawMetadata(c *ui.Context, row api.Metadata) {
-	t := design.Tokens(c)
+func drawMetadata(row api.Metadata) {
+	t := design.Tokens()
 	if row.Kind == api.MetadataSeparator {
-		ui.Divider(c)
+		ui.Divider()
 		return
 	}
 	if row.Label != "" {
-		ui.Text(c, row.Label).FontSize(11).TextColor(t.Tertiary)
+		ui.Text(row.Label).Style(style.FontSize(11), style.TextColor(t.Tertiary))
 	}
 	value := row.Value
 	if row.Kind == api.MetadataLink && row.URL != "" && value == "" {
 		value = row.URL
 	}
-	ui.Text(c, value).FontSize(12).TextColor(t.Secondary)
+	ui.Text(value).Style(style.FontSize(12), style.TextColor(t.Secondary))
+}
+
+// detailImageHeight is the height of a detail's picture; its width keeps the picture's shape.
+const detailImageHeight = 120
+
+// bitmapAspect is a picture's width over its height, so an image sized by one side keeps its shape.
+func bitmapAspect(bm *ui.Bitmap) float32 {
+	w, h := bm.Size()
+	if w <= 0 || h <= 0 {
+		return 1
+	}
+	return float32(w) / float32(h)
 }

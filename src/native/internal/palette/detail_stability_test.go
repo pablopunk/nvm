@@ -3,13 +3,12 @@ package palette
 import (
 	"testing"
 
-	"github.com/egoist/mygo/ui"
 	"github.com/pablopunk/nvm/native/internal/search"
 )
 
 func TestDetailPaneOnlyChangesWhenTheListSettles(t *testing.T) {
 	v := &View{Title: "Root", Providers: func() []search.Provider { return nil }}
-	withDetail := &search.Item{Title: "File", Detail: func(*ui.Context, search.Host) {}}
+	withDetail := &search.Item{Title: "File", Detail: func(search.Host) {}}
 	plain := &search.Item{Title: "Automate"}
 	p := &Palette{}
 

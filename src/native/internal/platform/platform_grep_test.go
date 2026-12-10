@@ -34,6 +34,7 @@ var allowedImports = map[string]map[string]string{
 		"github.com/egoist/mygo/ui":            "the golden harness renders views with ui.NewTester; it is test tooling that no production code imports",
 		"github.com/egoist/mygo/ui/richtext":   "the Markdown editor draws with MyGo's rich text editor; richtext holds no window or OS service",
 		"github.com/egoist/mygo/plugins/glass": "the floating lens paints MyGo's glass material, a shader over the backdrop; it holds no window or OS service",
+		"github.com/egoist/mygo/style":         "components style their elements with MyGo 1.0's style attributes; style holds values only, no window or OS service",
 	},
 	"perf": {
 		"net/http": "the counters endpoint is served only in -tags perfdebug builds on a loopback address; default builds link no listener",
@@ -44,6 +45,7 @@ var allowedImports = map[string]map[string]string{
 	"palette": {
 		"github.com/egoist/mygo/ui":          "the palette shell builds ui views and lists (ui.View, ui.ListState, ui.Handle); the import is ui only, the window and OS services stay in app",
 		"github.com/egoist/mygo/ui/markdown": "extension views draw Markdown with the same renderer as chat replies; the import is ui/markdown only and holds no window or OS service",
+		"github.com/egoist/mygo/style":       "views style their elements with MyGo 1.0's style attributes; style holds values only, no window or OS service",
 	},
 }
 

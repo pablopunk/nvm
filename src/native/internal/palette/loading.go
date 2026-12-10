@@ -1,17 +1,18 @@
 package palette
 
 import (
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/pablopunk/nvm/native/internal/design"
 )
 
 // coldLoading reserves a useful preview of the result layout. It owns no focus, selection,
 // clocks or input handlers; cached results always use the ordinary interactive surface.
-func (p *Palette) coldLoading(c *ui.Context, g *Grid) {
-	ui.Column(c).Grow(1).MinHeight(0).Clip().Padding(8).Children(func() {
+func (p *Palette) coldLoading(g *Grid) {
+	ui.Column().Style(s.Grow(1), s.MinHeight(0), s.Overflow(s.Clip), s.Padding(8)).Children(func() {
 		if g == nil {
 			for range 7 {
-				design.LoadingRow(c)
+				design.LoadingRow()
 			}
 			return
 		}
@@ -20,10 +21,10 @@ func (p *Palette) coldLoading(c *ui.Context, g *Grid) {
 			rows = 6
 		}
 		for range rows {
-			ui.Row(c).FillWidth().Gap(8).Padding(4, 8).Children(func() {
+			ui.Row().Style(s.Width(s.Fill), s.Gap(8), s.Padding(4, 8)).Children(func() {
 				for range max(g.Columns, 1) {
-					ui.Row(c).Grow(1).Basis(0).MinWidth(0).Height(g.CellHeight).Center().Children(func() {
-						design.LoadingCell(c, g.Compact)
+					ui.Row().Style(s.Grow(1), s.Basis(0), s.MinWidth(0), s.Height(g.CellHeight), s.Align(s.Center), s.Justify(s.Center)).Children(func() {
+						design.LoadingCell(g.Compact)
 					})
 				}
 			})

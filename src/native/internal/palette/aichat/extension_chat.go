@@ -1,10 +1,12 @@
 package aichat
 
 import (
+	"reflect"
 	"slices"
 	"strings"
 	"time"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 
 	"github.com/pablopunk/nvm/native/internal/ai/chat"
@@ -50,51 +52,76 @@ type ExtensionChatSpec struct {
 	CopyMessage   func(h search.Host, index int)
 	CopyRevision  *byte
 	Side          func() *palette.View
-	// Host receives the palette host each frame the transcript draws, so the owner can start work that needs it.
+	// Host receives the palette host when the page shows and after each change of the palette, so the owner can start
+	// work that needs it.
 	Host func(h search.Host)
 }
 
 // ExtensionChat draws an extension's chat view with the host's transcript, reasoning and tool rows, and composer. It
-// keeps what the user opened, typed and attached between frames, so the owner replaces its spec on every render.
+// keeps what the user opened, typed and attached while the page lives; the owner hands it each new spec with SetSpec,
+// or names where to read it with SpecFrom.
 type ExtensionChat struct {
-	spec          ExtensionChatSpec
-	presentation  chatPresentation
-	page          *page
-	draft         string
+	spec         ExtensionChatSpec
+	presentation chatPresentation
+	page         *page
+	// rev counts the changes of what the chat shows: its spec, the request read whole, the side shown. Bindings read it.
+	rev           *ui.Signal[uint64]
+	draft         *ui.Signal[string]
 	draftSeeded   bool
-	attached      chat.Attachments
-	input         ui.Handle
+	attached      *ui.Signal[chat.Attachments]
+	input         ui.Element
+	composerArea  *ui.TextAreaElement
 	host          search.Host
 	side          *palette.Side
 	sideRoot      *palette.View
 	previewHidden bool
 	specFrom      func() ExtensionChatSpec
-	wasBusy       bool
 	copyRevision  *byte
 	copyActions   []search.Action
-	// drawnAllowToken is the question whose Allow the activity row drew in the last frame, the one ⌘Enter answers.
+	// drawnAllowToken is the question whose Allow the last frame painted, the one ⌘Enter answers; madeAllowToken is the
+	// one the activity row shows since, which paintAllow makes the drawn one as the next frame paints.
 	drawnAllowToken string
+	madeAllowToken  string
+	paintAllow      *ui.FrameLoop
 	// readRequestToken is the question whose whole request the user opened with Show Full Request.
 	readRequestToken string
-	// answersHadKeyboard marks that one of the waiting question's answer buttons had the keyboard in the last frame.
+	// answersHadKeyboard marks that one of the waiting question's answer buttons has the keyboard.
 	answersHadKeyboard bool
-	// composing marks an input method's marked text in the composer, which the draft holds only once it is committed.
-	composing bool
-	// footerRun is the footer's primary action as primaryKey drew it this frame, bound to what the footer showed.
+	// lastActivityLabel is the label the activity row showed last, which it keeps while it leaves.
+	lastActivityLabel string
+	// footerRun is the footer's primary action as primaryKey last described it, bound to what the footer showed.
 	footerRun func()
 }
 
 // NewExtensionChat returns the renderer. reply draws a reply's Markdown and now reads the clock for the progress rows.
-func NewExtensionChat(reply func(c *ui.Context, src string, streaming bool), now func() time.Time) *ExtensionChat {
-	return &ExtensionChat{page: newPage(renderDeps{Reply: reply, Now: now}), presentation: presentChat(nil)}
+func NewExtensionChat(reply func(src string, streaming bool), now func() time.Time) *ExtensionChat {
+	return &ExtensionChat{
+		page:         newPage(renderDeps{Reply: reply, Now: now}),
+		presentation: presentChat(nil),
+		rev:          ui.NewSignal[uint64](0),
+		draft:        ui.NewSignal(""),
+		attached:     ui.NewSignalFunc(chat.Attachments{}, sameAttachments),
+	}
 }
 
-// SetSpec replaces what the view shows with spec, as the owner does after each render.
+// sameAttachments reports whether two sets of attachments carry the same pictures and files.
+func sameAttachments(a, b chat.Attachments) bool { return reflect.DeepEqual(a, b) }
+
+// SetSpec replaces what the view shows with spec, as the owner does after each render. It runs on the UI thread, where a
+// handler or a posted update runs, never while a view is made.
 func (x *ExtensionChat) SetSpec(spec ExtensionChatSpec) {
 	x.spec = spec
 	x.seedDraftOnce(spec.Draft)
-	x.presentation = presentChatInto(spec.Messages, x.presentation.visible)
+	x.presentation = presentChat(spec.Messages)
+	x.followSideRoot()
+	x.touch()
 }
+
+// touch tells the bindings that read the chat that it changed.
+func (x *ExtensionChat) touch() { x.rev.Set(x.rev.Peek() + 1) }
+
+// follow reads the chat's revision, so the binding, memo or watch calling it follows every change of the chat.
+func (x *ExtensionChat) follow() { x.rev.Get() }
 
 // seedDraftOnce puts the view's draft in an untouched composer the first time the view brings one; later specs, such as a
 // refreshed transcript, never overwrite what the user typed.
@@ -103,13 +130,14 @@ func (x *ExtensionChat) seedDraftOnce(draft string) {
 		return
 	}
 	x.draftSeeded = true
-	if x.draft == "" {
-		x.draft = draft
+	if x.draft.Peek() == "" {
+		x.draft.Set(draft)
 	}
 }
 
-// SpecFrom makes the view read its spec from fn at every frame, so a view the owner changed between renders, such as a
-// refreshed transcript, draws its current state without the owner rebuilding the page.
+// SpecFrom makes the view read its spec from fn as its page shows and after every change of the palette, so a view the
+// owner changed and refreshed, such as a streamed transcript, shows its current state without the owner rebuilding the
+// page.
 func (x *ExtensionChat) SpecFrom(fn func() ExtensionChatSpec) {
 	x.specFrom = fn
 }
@@ -134,51 +162,19 @@ func (x *ExtensionChat) View() *palette.View {
 	}
 }
 
-// body draws the transcript and the composer on the pane's own surface.
-func (x *ExtensionChat) body(c *ui.Context, h search.Host) {
+// body draws the transcript and the composer on the pane's own surface. It runs once each time the page comes on top.
+func (x *ExtensionChat) body(h search.Host) {
 	x.host = h
-	if x.specFrom != nil {
-		x.SetSpec(x.specFrom())
-	}
-	if x.spec.Host != nil {
-		x.spec.Host(h)
-	}
-	k := design.Tokens(c)
+	k := design.Tokens()
+	x.followTheOwner(h)
+	x.followThePaintedAllow()
 	x.refocusWhenAReplyEnds()
 	x.refocusWhenTheAnswersGoAway()
-	x.drawnAllowToken = ""
-	ui.Column(c).Grow(1).FillHeight().MinHeight(0).Padding(design.Inset, design.Inset, 0, design.Inset).Children(func() {
-		x.transcript(c)
-		x.activity(c)
-		x.composer(c, k)
+	ui.Column().Style(s.Grow(1), s.Height(s.Fill), s.MinHeight(0), s.Padding(design.Inset, design.Inset, 0, design.Inset)).Children(func() {
+		x.transcript()
+		x.activity()
+		x.composer(k)
 	})
-}
-
-// refocusWhenAReplyEnds gives the keyboard back to the composer when a reply finishes or stops to ask, so the user can
-// answer at once, as 1.x does. Something else may have taken it while the reply ran: a tool that opened the browser, a
-// click. The side page keeps it when the user gave it there, and an open action menu keeps it: closing the menu gives
-// the keyboard back to the composer.
-func (x *ExtensionChat) refocusWhenAReplyEnds() {
-	busy := x.streaming()
-	if x.wasBusy && !busy && !x.side.Focused() && !x.actionMenuOwnsKeyboard() {
-		x.input.Focus()
-	}
-	x.wasBusy = busy
-}
-
-// refocusWhenTheAnswersGoAway gives the keyboard to the composer as soon as the question whose Allow the user reached
-// with Tab is answered or goes away, so it never stays on a button that is gone until the reply ends.
-func (x *ExtensionChat) refocusWhenTheAnswersGoAway() {
-	if x.answersHadKeyboard && !x.canAllow() {
-		x.input.Focus()
-	}
-	x.answersHadKeyboard = false
-}
-
-// actionMenuOwnsKeyboard reports whether the palette's action menu is open over the chat.
-func (x *ExtensionChat) actionMenuOwnsKeyboard() bool {
-	menu, ok := x.host.(search.ActionMenuHost)
-	return ok && menu.ActionMenuOpen()
 }
 
 func (x *ExtensionChat) awaitingAnswer() bool {
@@ -191,10 +187,19 @@ func (x *ExtensionChat) streaming() bool {
 	return x.presentation.busy || (x.spec.Answering && !x.presentation.awaiting)
 }
 
-func (x *ExtensionChat) hasTierPicker() bool { return x.spec.ChooseTier != nil }
+// streamingNow is streaming for a binding: it follows the chat.
+func (x *ExtensionChat) streamingNow() bool {
+	x.follow()
+	return x.streaming()
+}
 
-// footerPrimary runs the footer's primary button: the action primaryKey bound when it drew the button, so a click on
-// Allow answers the question the footer showed, never one that started to wait since.
+func (x *ExtensionChat) hasTierPicker() bool {
+	x.follow()
+	return x.spec.ChooseTier != nil
+}
+
+// footerPrimary runs the footer's primary button: the action primaryKey bound when it described the button, so a click
+// on Allow answers the question the footer showed, never one that started to wait since.
 func (x *ExtensionChat) footerPrimary() {
 	if x.footerRun != nil {
 		x.footerRun()
@@ -203,23 +208,34 @@ func (x *ExtensionChat) footerPrimary() {
 
 // tierPicker names the tier the next reply uses. It is shown only when the view handles tier changes, and a press opens
 // the native menu of the tiers. The backend's model and route names are never shown.
-func (x *ExtensionChat) tierPicker(c *ui.Context) {
-	if x.spec.ChooseTier == nil {
-		return
-	}
-	chosen := design.Select(c, design.SelectData{
-		Options:  tierTitles(),
-		Selected: slices.Index(tierOrder, x.spec.Tier),
-		Disabled: x.streaming(),
+func (x *ExtensionChat) tierPicker() {
+	ui.DynamicOn(x.shownTier, func(tier chat.Tier) {
+		design.Select(design.SelectData{
+			Options:    tierTitles(),
+			Selected:   slices.Index(tierOrder, tier),
+			IsDisabled: x.streamingNow,
+			OnChoose:   x.chooseTier,
+		})
 	})
-	if chosen >= 0 {
-		x.spec.ChooseTier(x.host, tierOrder[chosen])
+}
+
+// shownTier is the tier the picker names now.
+func (x *ExtensionChat) shownTier() chat.Tier {
+	x.follow()
+	return x.spec.Tier
+}
+
+// chooseTier hands the tier chosen in the picker's menu to the view.
+func (x *ExtensionChat) chooseTier(option int) {
+	if x.spec.ChooseTier != nil && option >= 0 && option < len(tierOrder) {
+		x.spec.ChooseTier(x.host, tierOrder[option])
 	}
 }
 
 // actions are the view's action rows, the reasoning toggle before the tier row, then the preview toggle and focus rows
 // when the view has a side page.
 func (x *ExtensionChat) actions() []search.Action {
+	x.follow()
 	var out []search.Action
 	if x.spec.Actions != nil {
 		out = append(out, x.spec.Actions()...)
@@ -248,6 +264,7 @@ func (x *ExtensionChat) previewAction() search.Action {
 	return search.Action{Title: title, Label: palette.KeyLabel("⌃⇧P"), Key: ui.KeyP, Mods: palette.Mod | ui.Shift, Dismiss: search.DismissNever,
 		Run: func(h search.Host) {
 			x.previewHidden = !x.previewHidden
+			x.touch()
 			h.Refresh()
 		}}
 }
@@ -260,8 +277,10 @@ func (x *ExtensionChat) focusPreviewAction() search.Action {
 }
 
 // sideFor is the side page beside the transcript, or nil while the user hides it or the view has none. The palette
-// page of the side is kept between frames, so its search and cursor survive, and it follows the view the owner returns.
+// page of the side is kept while the chat lives, so its search and cursor survive, and SetSpec hands it the view the
+// owner returns.
 func (x *ExtensionChat) sideFor() *palette.Side {
+	x.follow()
 	if x.spec.Side == nil || x.previewHidden {
 		return nil
 	}
@@ -270,26 +289,36 @@ func (x *ExtensionChat) sideFor() *palette.Side {
 		return nil
 	}
 	if x.side == nil {
-		x.side = palette.NewSide(view)
-		x.input.Focus()
-	} else if view != x.sideRoot {
+		x.side, x.sideRoot = palette.NewSide(view), view
+	}
+	return x.side
+}
+
+// followSideRoot gives the side the page the owner returns now, when it changed.
+func (x *ExtensionChat) followSideRoot() {
+	if x.side == nil || x.spec.Side == nil {
+		return
+	}
+	if view := x.spec.Side(); view != nil && view != x.sideRoot {
+		x.sideRoot = view
 		x.side.SetRoot(view)
 	}
-	x.sideRoot = view
-	return x.side
 }
 
 // primaryKey is the footer's primary action, bound to what it shows: Stop while a reply streams, Send while there is
 // something to send, Allow with its own shortcut while a question waits and the composer is empty, and none otherwise,
-// because the footer shows only actions that can run. It never says Send for an action that allows.
+// because the footer shows only actions that can run. It never says Send for an action that allows. The palette reads it
+// in a binding, which follows the chat and the composer.
 func (x *ExtensionChat) primaryKey() *design.KeyHint {
+	x.follow()
+	draft := x.draft.Get()
 	x.footerRun = nil
 	switch {
 	case x.streaming() && x.spec.Stop != nil:
 		x.footerRun = func() { x.spec.Stop(x.host) }
 		return &design.KeyHint{Title: "Stop", Emphasized: true}
-	case x.canSend(strings.TrimSpace(x.draft)) && !x.sendBlocked():
-		x.footerRun = func() { x.send(x.draft) }
+	case x.canSend(strings.TrimSpace(draft)) && !x.sendBlocked():
+		x.footerRun = func() { x.send(x.draft.Peek()) }
 		return &design.KeyHint{Title: "Send", Key: palette.KeyLabel("↵"), Emphasized: true}
 	case x.requestNeedsReading():
 		x.footerRun = func() { x.openWaitingRequest(x.host) }

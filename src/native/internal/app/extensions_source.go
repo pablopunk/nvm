@@ -1,6 +1,7 @@
 package app
 
 import (
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/pablopunk/nvm/native/internal/design"
 	"github.com/pablopunk/nvm/native/internal/palette"
@@ -14,10 +15,10 @@ const sourceTextPt = 12
 func extensionSourceView(title, source string) *palette.View {
 	return &palette.View{
 		Title: title + " source", HideInput: true,
-		Body: func(c *ui.Context, _ search.Host) {
-			t := design.Tokens(c)
-			ui.Scroll(c).Grow(1).Padding(12).Children(func() {
-				ui.Text(c, source).FontSize(sourceTextPt).TextColor(t.Primary)
+		Body: func(_ search.Host) {
+			t := design.Tokens()
+			ui.ScrollView().Style(s.Grow(1), s.Padding(12)).Children(func() {
+				ui.Text(source).Style(s.FontSize(sourceTextPt), s.TextColor(t.Primary))
 			})
 		},
 	}

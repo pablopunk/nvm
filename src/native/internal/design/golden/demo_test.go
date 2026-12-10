@@ -3,6 +3,7 @@ package golden
 import (
 	"testing"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -12,12 +13,11 @@ const demoGroup = "design-golden"
 // demoCard is the harness's demo view: a title, a line of body text and an accent box, in the theme's
 // colors so that the dark render differs from the light one. It reads no clock and no randomness, so its
 // frame is the same on every run.
-func demoCard(c *ui.Context) {
-	theme := c.Theme()
-	ui.Column(c).Padding(16).Gap(12).Background(theme.Background).Children(func() {
-		ui.Text(c, "Golden demo").FontSize(13).TextColor(theme.Text)
-		ui.Text(c, "Deterministic text on paper").TextColor(theme.TextMuted)
-		ui.Box(c).Size(120, 48).Radius(8).Background(theme.Accent)
+func demoCard() {
+	ui.Column().Style(s.Padding(16), s.Gap(12), s.Background(s.Palette.Background)).Children(func() {
+		ui.Text("Golden demo").Style(s.FontSize(13), s.TextColor(s.Palette.Text))
+		ui.Text("Deterministic text on paper").Style(s.TextColor(s.Palette.TextMuted))
+		ui.Box().Style(s.Width(120), s.Height(48), s.Radius(8), s.Background(s.Palette.Accent))
 	})
 }
 

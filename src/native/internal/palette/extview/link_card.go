@@ -3,6 +3,7 @@ package extview
 import (
 	"net/url"
 
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 
 	"github.com/pablopunk/nvm/native/internal/design"
@@ -37,21 +38,21 @@ const (
 
 // drawLinkCard draws the preview of a web address: its picture, site and title, and a description. It shows the
 // address's host at once and fills in as the host reads the page.
-func (s *Session) drawLinkCard(c *ui.Context, link api.LinkCard) {
+func (s *Session) drawLinkCard(link api.LinkCard) {
 	card := s.linkStatus(link)
 	if card.Status == linkOff {
 		return
 	}
-	t := design.Tokens(c)
+	t := design.Tokens()
 	picture := s.bitmap(&api.Image{Src: card.Image})
-	ui.Column(c).Padding(linkCardPadding).Radius(linkCardRadius).Background(t.Raised).Border(1, t.EdgeSubtle).Children(func() {
+	ui.Column().Style(style.Padding(linkCardPadding), style.Radius(linkCardRadius), style.Background(t.Raised), style.BorderWidth(1), style.BorderColor(t.EdgeSubtle)).Children(func() {
 		if picture != nil {
-			ui.Image(c, picture).Fill().Fit(linkCardImageFit)
+			ui.Image(picture).Fit(linkCardImageFit).Style(style.Width(style.Fill), style.Height(style.Fill))
 		}
-		ui.Text(c, linkSite(card)).FontSize(linkCardInfoPt).TextColor(t.Tertiary)
-		ui.Text(c, linkTitle(card)).FontSize(linkCardTitlePt).TextColor(t.Strong)
+		ui.Text(linkSite(card)).Style(style.FontSize(linkCardInfoPt), style.TextColor(t.Tertiary))
+		ui.Text(linkTitle(card)).Style(style.FontSize(linkCardTitlePt), style.TextColor(t.Strong))
 		if description := linkDescription(card); description != "" {
-			ui.Text(c, description).FontSize(linkCardTextPt).TextColor(t.Secondary)
+			ui.Text(description).Style(style.FontSize(linkCardTextPt), style.TextColor(t.Secondary))
 		}
 	})
 }

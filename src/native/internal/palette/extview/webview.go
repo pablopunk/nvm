@@ -1,10 +1,9 @@
 package extview
 
 import (
-	"github.com/egoist/mygo/ui"
-
 	"github.com/pablopunk/nvm/native/internal/ext/api"
 	"github.com/pablopunk/nvm/native/internal/platform"
+	"github.com/pablopunk/nvm/native/internal/search"
 )
 
 // openWebview opens the page of a webview view and loads its document, themed for the palette. The page is untrusted:
@@ -42,10 +41,10 @@ func (s *Session) requestDeclaredAccess(declared []api.WebviewPermission) {
 }
 
 // drawWebview places the webview's page, or the notice of a system that has no web view.
-func (s *Session) drawWebview(c *ui.Context) {
+func (s *Session) drawWebview(h search.Host) {
 	if s.page == nil {
-		drawNotice(c, webViewUnavailableMessage)
+		drawNotice(webViewUnavailableMessage)
 		return
 	}
-	drawPage(c, s.page, nil)
+	drawPage(h, s.page, nil)
 }

@@ -28,7 +28,7 @@ func (p *Palette) dialogClosed() {
 	if p.dialogs.Add(-1) != 0 || p.win == nil {
 		return
 	}
-	p.win.Update(func() {
+	p.post(func() {
 		if p.win.IsVisible() {
 			p.win.Focus()
 		}

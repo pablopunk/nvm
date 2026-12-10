@@ -8,7 +8,11 @@ the packages as run artifacts. It publishes nothing; see [release.md](release.md
 
 - `src/native/mygo.json` (committed): name, slug, identifier, icon, the `nvm://`
   scheme, the macOS `Info.plist` keys (`LSUIElement`, usage strings), the
-  entitlements file and the Linux dependencies.
+  entitlements file and the Linux dependencies. On Linux the packages need GTK 4
+  and WebKitGTK 6.0, which MyGo adds itself: extension web views and the camera
+  view are web pages. `depends` lists only what the app adds (secrets,
+  layer-shell panels, microphone capture); the tray is a StatusNotifierItem over
+  D-Bus and needs no library.
 - Per-run stamping (`scripts/packaging/stamp-mygo-config.sh`, on the CI checkout
   only): `version`, the notary profile for macOS, and the Windows certificate path.
   Secrets are never written into the repository.

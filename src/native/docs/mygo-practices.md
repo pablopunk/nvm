@@ -2,6 +2,8 @@
 
 Research note for `src/native/PLAN.md`. Read-only: no product code, no other repo file touched, nothing committed. Findings are what the sources show; inferences are marked "inferred".
 
+**Pin:** the research below read MyGo v0.7.4. The app now pins MyGo 1.0 beta through a fork (`go.mod`, PLAN WP6.1). On Linux 1.0 uses GTK 4.14 and WebKitGTK 6.0 and serves the tray as a StatusNotifierItem over D-Bus, so the GTK 3 and AppIndicator notes in D10, F9 and F10 are historical.
+
 ## Scope, method and limits
 
 - **MyGo framework:** `/root/mygo-patched` on the shared test box (`box exec 9101`). It is not a git checkout, so I could not diff it against upstream; `mygo.go:70` says `const Version = "0.7.4"`, the same pin as `src/native/go.mod` (`github.com/egoist/mygo v0.7.4`). Its LICENSE is MIT.
@@ -20,7 +22,7 @@ Research note for `src/native/PLAN.md`. Read-only: no product code, no other rep
 4. **Automation socket is ready to use for the rig:** `docs/plugins/automation.md` drives built apps by element key, input, menu, capture, eval and idle, over a 0600 Unix socket. GitHub's macOS and Windows runners already run MyGo's GUI tests (`ci.yml`), so L5 may not need a self-hosted runner for the first pass (inferred; not verified for our app).
 5. **Persistence has three working references:** Godwit's `WriteFileAtomic` (temp, fsync, rename, fsync dir), its `ownerlock` flock lease, and mixmusic's hand-edit-aware store that refuses to write over a file it cannot decode. Windows needs special read/rename handling (`mixmusic/internal/store/file_other.go` comment).
 6. **Agent architecture has two non-Node options that challenge D1/D2:** Godwit runs the pi agent in the pure-Go JS runtime moejs (ADR 0024) with Go keeping all HTTP, storage and approvals; mixmusic runs plugins in sobek (`go.mod`). No cloned app mentions Yaegi (every clone searched except Clipnest). WP2.4a and WP3.1 should evaluate these, not just a Node sidecar or Yaegi.
-7. **Linux footprint:** `linux.webview: false` (`docs/distribution.md:545`, `docs/configuration.md:149`) makes a native-only app depend on GTK alone, not WebKitGTK. Tray needs `libayatana-appindicator3`; Wayland shortcuts need the XDG portal and an installed desktop entry (`docs/native.md:660-684`).
+7. **Linux footprint:** `linux.webview: false` (`docs/distribution.md:545`, `docs/configuration.md:149`) makes a native-only app depend on GTK alone, not WebKitGTK. Tray needed `libayatana-appindicator3` on 0.7 (none on 1.0); Wayland shortcuts need the XDG portal and an installed desktop entry (`docs/native.md:660-684`).
 8. **Clipboard gaps we must own:** no MyGo clipboard change event (`clipboard.go` exports Write/Read/Formats/ReadFormat/ReadFiles/WriteFiles/Flush only), and no concealed/transient pasteboard handling in MyGo or in the ten cloned apps searched (Clipnest not searched). WP1.6 builds both.
 9. **Background work pattern:** Lorca's desktop app treats a local CLI as a supervised child (readiness line, restart on exit, SIGTERM then kill after 5 s); Kero's daemon keeps sessions in `state.json` plus per-session files across restarts. Both fit WP2.4 cancellation and WP3.6 jobs better than in-process goroutines alone.
 10. **Signing pitfall for any bundled native library:** cloudmusic signs its sherpa-onnx dylibs with the Developer ID so the hardened runtime loads them (`scripts/sherpa/main.go` header), and pins them by SHA-256. Any native helper or library we ship in WP2.6/WP5.1 needs the same treatment.

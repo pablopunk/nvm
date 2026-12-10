@@ -143,7 +143,7 @@ type Deps struct {
 	// IsDark reports the palette's appearance, which a web page's theme follows. Nil means light.
 	IsDark func() bool
 	// Reply draws a chat reply's Markdown, streaming while it arrives. Nil draws the text plain.
-	Reply func(c *ui.Context, src string, streaming bool)
+	Reply func(src string, streaming bool)
 	// PickFiles opens the chooser for what a chat message attaches, any file, and hands what was read to done on the UI
 	// thread: pictures as pictures when pictures is set, every other file by its path. Nil hides the attach control of
 	// chat views.

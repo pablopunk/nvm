@@ -4,6 +4,7 @@ import (
 	"strings"
 	"unicode/utf8"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 
 	"github.com/pablopunk/nvm/native/internal/ai/chat"
@@ -70,6 +71,7 @@ func (x *ExtensionChat) openRequestReader(h search.Host, shown requestReader) {
 		return
 	}
 	x.readRequestToken = current.token
+	x.touch()
 	h.Push(current.view())
 }
 
@@ -100,10 +102,10 @@ func (x *ExtensionChat) storeStillWaitsOn(token string) bool {
 // view is a read-only editor holding the whole request, as the palette shows long text. The editor is the page's
 // input, so the palette gives it the keyboard on open and back after Command-K closes.
 func (r requestReader) view() *palette.View {
-	text := r.text
-	editor := new(ui.Handle)
-	return &palette.View{Title: r.title, HideInput: true, Input: editor, Body: func(c *ui.Context, _ search.Host) {
-		ui.TextArea(c, &text).Bind(editor).Grow(1).Margin(12).Padding(10).FontSize(13).ReadOnly(true).Value(r.text).Label(requestReaderLabel)
+	editor := new(ui.Element)
+	text := ui.NewSignal(r.text)
+	return &palette.View{Title: r.title, HideInput: true, Input: editor, Body: func(_ search.Host) {
+		ui.TextArea(text).ReadOnly(true).Style(s.Grow(1), s.Margin(12), s.Padding(10), s.FontSize(13)).Value(r.text).Label(requestReaderLabel).Ref(editor)
 	}}
 }
 

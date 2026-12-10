@@ -9,13 +9,13 @@ import (
 )
 
 func TestPreviewChangesKeepTheComposerMountedAndFocused(t *testing.T) {
-	var input ui.Handle
+	var input ui.Element
 	var side *Side
-	draft := ""
+	draft := ui.NewSignal("")
 	view := &View{
 		Title: "Chat", Input: &input,
-		Body: func(c *ui.Context, _ search.Host) {
-			ui.TextAreaBase(c, &draft).Bind(&input)
+		Body: func(_ search.Host) {
+			ui.TextAreaBase(draft).Ref(&input)
 		},
 		Side: func() *Side { return side },
 	}
@@ -32,12 +32,13 @@ func TestPreviewChangesKeepTheComposerMountedAndFocused(t *testing.T) {
 		{"preview returns", preview, " returns"},
 	} {
 		t.Run(step.title, func(t *testing.T) {
-			want := draft + step.text
+			want := draft.Peek() + step.text
 			side = step.side
+			h.p.Redraw()
 			h.frame()
 			h.typeText(step.text)
-			if draft != want {
-				t.Fatalf("composer draft = %q, want %q", draft, want)
+			if draft.Peek() != want {
+				t.Fatalf("composer draft = %q, want %q", draft.Peek(), want)
 			}
 		})
 	}

@@ -3,6 +3,7 @@ package extview
 import (
 	"sync"
 
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 
 	"github.com/pablopunk/nvm/native/internal/design"
@@ -277,39 +278,51 @@ func (s *Session) operateCamera(h search.Host, action api.Action) {
 
 // drawCamera draws the camera's page with its status over it, the error when the stream failed, and the switch
 // button when the system has more than one camera.
-func drawCamera(c *ui.Context, cam *cameraView) {
+func drawCamera(h search.Host, cam *cameraView) {
 	if cam == nil || cam.page == nil {
-		drawNotice(c, webViewUnavailableMessage)
+		drawNotice(webViewUnavailableMessage)
 		return
 	}
-	drawPage(c, cam.page, func() { drawCameraOverlay(c, cam) })
+	drawPage(h, cam.page, func() {
+		drawnOn(h, cam.overlayLook, func(look cameraOverlayLook) { drawCameraOverlay(cam, look) })
+	})
 }
 
-func drawCameraOverlay(c *ui.Context, cam *cameraView) {
-	t := design.Tokens(c)
-	state := cam.engine.state
+// cameraOverlayLook is what the overlay over the camera shows: the capture's state, and whether it offers a switch.
+type cameraOverlayLook struct {
+	state    cameraState
+	switcher bool
+}
+
+func (c *cameraView) overlayLook() cameraOverlayLook {
+	return cameraOverlayLook{state: c.engine.state, switcher: c.showsSwitcher()}
+}
+
+func drawCameraOverlay(cam *cameraView, look cameraOverlayLook) {
+	t := design.Tokens()
+	state := look.state
 	if state.Status == cameraError {
-		drawCameraIssue(c, state.Message)
+		drawCameraIssue(state.Message)
 	} else {
-		ui.Text(c, cameraStatusText(state)).Absolute().Bottom(10).Left(12).FontSize(11).TextColor(t.Secondary)
+		ui.Text(cameraStatusText(state)).Style(style.Position(style.Absolute), style.Bottom(10), style.Left(12), style.FontSize(11), style.TextColor(t.Secondary))
 	}
-	if cam.showsSwitcher() {
-		switchButton := ui.Button(c, cameraSwitchTitle(state.Label)).Absolute().Bottom(8).Right(12)
-		if switchButton.Clicked() {
+	if look.switcher {
+		switchButton := ui.Button(cameraSwitchTitle(state.Label)).Style(style.Position(style.Absolute), style.Bottom(8), style.Right(12))
+		switchButton.OnClick(func() {
 			cam.switchDevice("next")
-		}
+		})
 	}
 }
 
 // drawCameraIssue is the notice state of the camera card: the reason the capture stopped and its status, centered
 // where the picture would be, so the status is never a stray line apart from the card.
-func drawCameraIssue(c *ui.Context, message string) {
-	t := design.Tokens(c)
-	ui.Column(c).Absolute().Top(0).Bottom(0).Left(0).Right(0).Center().Children(func() {
-		ui.Column(c).Padding(16).Gap(6).Radius(12).Background(t.Raised).Children(func() {
-			ui.Text(c, "Camera Issue").FontSize(13).TextColor(t.Strong)
-			ui.Text(c, message).FontSize(11).TextColor(t.Secondary)
-			ui.Text(c, cameraStatusText(cameraState{Status: cameraError})).FontSize(11).TextColor(t.Secondary)
+func drawCameraIssue(message string) {
+	t := design.Tokens()
+	ui.Column().Style(style.Position(style.Absolute), style.Top(0), style.Bottom(0), style.Left(0), style.Right(0), style.Align(style.Center), style.Justify(style.Center)).Children(func() {
+		ui.Column().Style(style.Padding(16), style.Gap(6), style.Radius(12), style.Background(t.Raised)).Children(func() {
+			ui.Text("Camera Issue").Style(style.FontSize(13), style.TextColor(t.Strong))
+			ui.Text(message).Style(style.FontSize(11), style.TextColor(t.Secondary))
+			ui.Text(cameraStatusText(cameraState{Status: cameraError})).Style(style.FontSize(11), style.TextColor(t.Secondary))
 		})
 	})
 }

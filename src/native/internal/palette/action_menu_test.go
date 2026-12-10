@@ -42,7 +42,7 @@ func TestHoveringAMenuRowChoosesIt(t *testing.T) {
 	if !ok {
 		t.Fatal("the menu shows no Secondary row")
 	}
-	h.tt.Move(rect.X+rect.W/2, rect.Y+rect.H/2)
+	h.tt.MoveTo(ui.Point{X: rect.X + rect.W/2, Y: rect.Y + rect.H/2})
 	h.frame()
 	if h.p.actChosen != 1 {
 		t.Fatalf("chosen row = %d after the pointer rests on Secondary, want 1", h.p.actChosen)

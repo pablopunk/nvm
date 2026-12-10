@@ -3,9 +3,11 @@ package design
 import (
 	"fmt"
 	"math"
+	"reflect"
 	"sort"
 	"testing"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -37,7 +39,7 @@ type knownFailure struct {
 
 type contrastPair struct {
 	name   string
-	fg, bg ui.Color
+	fg, bg s.Color
 }
 
 // TestTokenTextPairsMeetWCAGAA checks every text color the palette draws on a surface it draws on, in both
@@ -82,32 +84,50 @@ func checkPairAgainstWaivers(t *testing.T, pair contrastPair) {
 	}
 }
 
-// tokensAsRendered returns the tokens a view renders with in the requested appearance. It renders a tester view and
-// reads Tokens from it, so the test follows the same path as the renderer.
+// tokensAsRendered returns the tokens a view renders with in the requested appearance. It resolves every color of
+// Tokens through the theme of a tester view, so the test follows the same path as the renderer, and checks that each
+// shows as TokensFor's.
 func tokensAsRendered(t *testing.T, dark bool) *TokenSet {
 	t.Helper()
-	var rendered *TokenSet
-	tt := ui.NewTester(func(c *ui.Context) { rendered = Tokens(c) }, 64, 64)
-	tt.SetDark(dark)
+	var theme *ui.Theme
+	tt := ui.NewTesterWith(func() { theme = ui.Untrack(ui.Current().Theme) }, 64, 64, ui.TesterOptions{Dark: dark})
 	tt.Frame()
-	if rendered == nil {
-		t.Fatal("the view did not render any tokens")
+	if theme == nil {
+		t.Fatal("the view did not render")
 	}
-	if rendered != TokensFor(dark) {
-		t.Fatalf("Tokens returned the wrong appearance for dark=%v", dark)
+	want := TokensFor(dark)
+	for name, got := range tokenColors(Tokens()) {
+		if shown := theme.Resolve(got); shown != tokenColors(want)[name] {
+			t.Fatalf("dark=%v: Tokens().%s shows as %v, TokensFor has %v", dark, name, shown, tokenColors(want)[name])
+		}
 	}
-	return rendered
+	return want
+}
+
+// tokenColors lists the colors of a token set by field name, and the tones as Tones[name].
+func tokenColors(k *TokenSet) map[string]s.Color {
+	colors := map[string]s.Color{}
+	v := reflect.ValueOf(k).Elem()
+	for i := range v.NumField() {
+		if col, ok := v.Field(i).Interface().(s.Color); ok {
+			colors[v.Type().Field(i).Name] = col
+		}
+	}
+	for name, col := range k.Tones {
+		colors["Tones["+name+"]"] = col
+	}
+	return colors
 }
 
 // textOnSurfacePairs lists the text colors the palette uses and the surfaces each one sits on.
 func textOnSurfacePairs(mode string, k *TokenSet) []contrastPair {
 	surfaces := []struct {
 		name  string
-		color ui.Color
+		color s.Color
 	}{{"panel", k.Panel}, {"raised", k.Raised}, {"interactive", k.Interactive}, {"selected", k.Selected}}
 	texts := []struct {
 		name  string
-		color ui.Color
+		color s.Color
 	}{{"strong", k.Strong}, {"primary", k.Primary}, {"secondary", k.Secondary}, {"tertiary", k.Tertiary}, {"muted", k.Muted}}
 
 	var pairs []contrastPair
@@ -124,7 +144,7 @@ func textOnSurfacePairs(mode string, k *TokenSet) []contrastPair {
 	for _, tone := range sortedToneNames(k) {
 		for _, surface := range []struct {
 			name  string
-			color ui.Color
+			color s.Color
 		}{{"panel", k.Panel}, {"selected", k.Selected}} {
 			pairs = append(pairs, contrastPair{
 				name: fmt.Sprintf("%s %s tone on %s", mode, tone, surface.name),
@@ -146,6 +166,6 @@ func sortedToneNames(k *TokenSet) []string {
 	return names
 }
 
-func toDesignColor(c ui.Color) Color {
+func toDesignColor(c s.Color) Color {
 	return Color{R: c.R, G: c.G, B: c.B, A: c.A}
 }

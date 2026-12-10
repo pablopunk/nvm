@@ -24,15 +24,43 @@ type uiWindow struct {
 	*stubWindow
 	jobs   chan func()
 	thread *atomic.Uint64
+	closed chan struct{}
 }
 
-// Update runs fn at once when the UI thread asks, as the platform does, and queues it from any other goroutine.
+// Update runs fn at once when the UI thread asks, as the platform does, and queues it from any other goroutine. Once
+// the test ended, the window drops it: every view of the process shares one graph of signals, so a UI thread left
+// running would race the next test's.
 func (w uiWindow) Update(fn func()) {
 	if w.onThread() {
 		fn()
 		return
 	}
-	w.jobs <- fn
+	select {
+	case w.jobs <- fn:
+	case <-w.closed:
+	}
+}
+
+// runUIThread runs the window's jobs on one goroutine until the test ends, and waits for the last job before the next
+// test starts.
+func (w uiWindow) runUIThread(t *testing.T) {
+	stopped := make(chan struct{})
+	go func() {
+		defer close(stopped)
+		w.thread.Store(goroutineID())
+		for {
+			select {
+			case fn := <-w.jobs:
+				fn()
+			case <-w.closed:
+				return
+			}
+		}
+	}()
+	t.Cleanup(func() {
+		close(w.closed)
+		<-stopped
+	})
 }
 
 func (w uiWindow) onThread() bool { return w.thread.Load() == goroutineID() }
@@ -67,22 +95,19 @@ func newMenuUpdates(t *testing.T, engine *updatefake.Engine) *menuUpdates {
 	p, set := wiredApp(t)
 	p.menuOS = "darwin"
 	m := &menuUpdates{app: p, set: set, window: &stubWindow{}, engine: engine, menu: map[update.Status][]platform.MenuItem{}}
-	m.ui = uiWindow{stubWindow: m.window, jobs: make(chan func(), 1024), thread: new(atomic.Uint64)}
-	go func() {
-		m.ui.thread.Store(goroutineID())
-		for fn := range m.ui.jobs {
-			fn()
-		}
-	}()
-	p.Attach(m.ui)
-	p.uiQueue = m.ui
-	p.updates = update.NewService(update.Options{
-		Engine: engine, Clock: set.Clock, Current: nativeClientVersion, OnChange: m.onChange,
+	m.ui = uiWindow{stubWindow: m.window, jobs: make(chan func(), 1024), thread: new(atomic.Uint64), closed: make(chan struct{})}
+	m.ui.runUIThread(t)
+	m.onUIThread(func() {
+		p.Attach(m.ui)
+		p.uiQueue = m.ui
+		p.updates = update.NewService(update.Options{
+			Engine: engine, Clock: set.Clock, Current: nativeClientVersion, OnChange: m.onChange,
+		})
+		p.updater = p.updates
+		p.setUpMenubar()
+		m.tray = set.Tray.Trays()[0]
+		m.icon, _ = m.tray.Icon()
 	})
-	p.updater = p.updates
-	p.setUpMenubar()
-	m.tray = set.Tray.Trays()[0]
-	m.icon, _ = m.tray.Icon()
 	m.onChange(p.updates.State())
 	return m
 }
@@ -112,11 +137,14 @@ func (m *menuUpdates) onUIThread(fn func()) {
 		return
 	}
 	done := make(chan struct{})
-	m.ui.jobs <- func() {
+	m.ui.Update(func() {
 		fn()
 		close(done)
+	})
+	select {
+	case <-done:
+	case <-m.ui.closed:
 	}
-	<-done
 }
 
 // click chooses the menu row with id, on the UI thread.

@@ -106,7 +106,7 @@ type Item struct {
 	ImageShape string
 	Accessory  string
 	Actions    []Action
-	Detail     func(c *ui.Context, h Host) // preview pane
+	Detail     func(h Host) // preview pane
 	ID         string
 	// Provider and Source identify the host provider and its extension, respectively. Publication is a
 	// host-issued identity for one emitted row, never an extension-supplied action handle.

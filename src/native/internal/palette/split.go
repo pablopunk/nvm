@@ -1,6 +1,7 @@
 package palette
 
 import (
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 
 	"github.com/pablopunk/nvm/native/internal/design"
@@ -17,14 +18,16 @@ const (
 // splitBody draws the page's body, and when the page has a side, the side beside it in an equal half of the pane, with
 // a hairline between them (1.x's builder workspace is a 1fr 1fr grid). The body keeps the same parent when the side
 // arrives or hides, preserving its controls and keyboard focus. A page without a side fills the pane.
-func (p *Palette) splitBody(c *ui.Context, v *View, body func()) {
-	side := v.sideNow()
-	ui.Row(c).Grow(1).FillHeight().MinHeight(0).Children(func() {
-		ui.Column(c).Grow(1).FillHeight().MinHeight(0).Clip().Children(body)
-		if side != nil {
-			ui.Column(c).Width(1).FillHeight().Background(design.Tokens(c).EdgeSubtle).Children(func() {})
-			side.draw(c, p)
-		}
+func (p *Palette) splitBody(v *View, body func()) {
+	ui.Row().Style(s.Grow(1), s.Height(s.Fill), s.MinHeight(0)).Children(func() {
+		ui.Column().Style(s.Grow(1), s.Height(s.Fill), s.MinHeight(0), s.Overflow(s.Clip)).Children(body)
+		ui.DynamicOn(func() *Side { p.revision(); return v.sideNow() }, func(side *Side) {
+			if side == nil {
+				return
+			}
+			ui.Column().Style(s.Width(1), s.Height(s.Fill), s.Background(design.Tokens().EdgeSubtle)).Children(func() {})
+			side.draw(p)
+		})
 	})
 }
 

@@ -76,7 +76,7 @@ func renderedRequestHeight(t *testing.T, width int, request string) float32 {
 	}})
 	r := newRig(t, nil)
 	r.open(x.View())
-	tester := ui.NewTester(r.palette.View, width, goldenHeight)
+	tester := ui.NewTester(r.palette.View, float32(width), goldenHeight)
 	tester.Frame()
 	rect, ok := tester.Find(request)
 	if !ok {

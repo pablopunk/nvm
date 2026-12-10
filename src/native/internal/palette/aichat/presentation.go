@@ -1,8 +1,10 @@
 package aichat
 
 import (
+	"reflect"
 	"strings"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 
 	"github.com/pablopunk/nvm/native/internal/ai/chat"
@@ -63,16 +65,38 @@ func presentChatInto(messages []chat.Message, visible []int) chatPresentation {
 	return out
 }
 
-func (x *ExtensionChat) transcript(c *ui.Context) {
-	visible := x.presentation.visible
-	if len(visible) == 0 {
-		ui.Column(c).Grow(1)
-		return
+// transcriptRow is one entry the transcript shows: its place in the transcript, the entry, and whether it is the reply
+// still arriving. A row is made again only when its entry changes, so a streamed token remakes the newest row alone.
+type transcriptRow struct {
+	index    int
+	message  chat.Message
+	arriving bool
+}
+
+// transcriptRowKey keys a row by its place in the transcript.
+func transcriptRowKey(row transcriptRow) int { return row.index }
+
+// transcriptRows are the entries the transcript shows now; a binding reading them follows the chat.
+func (x *ExtensionChat) transcriptRows() []transcriptRow {
+	x.follow()
+	messages := x.spec.Messages
+	rows := make([]transcriptRow, 0, len(x.presentation.visible))
+	for _, index := range x.presentation.visible {
+		m := messages[index]
+		rows = append(rows, transcriptRow{index: index, message: m, arriving: m.Status == chat.StatusStreaming && index == len(messages)-1})
 	}
-	ui.List(c, &x.page.list, len(visible), func(i int) {
-		index := visible[i]
-		ui.Column(c).Key(index).Padding(6, 4).Children(func() {
-			renderMessage(c, x.page, index, x.spec.Messages[index], index == len(x.spec.Messages)-1)
+	return rows
+}
+
+// sameTranscript reports whether two transcripts show the same rows.
+func sameTranscript(a, b []transcriptRow) bool { return reflect.DeepEqual(a, b) }
+
+// transcript is the list of the conversation, which follows its end as replies arrive unless the user scrolled away.
+func (x *ExtensionChat) transcript() {
+	rows := ui.NewMemoFunc(x.transcriptRows, sameTranscript)
+	x.page.list = ui.List(rows, transcriptRowKey, func(row transcriptRow, _ ui.ListRow) {
+		ui.Column().Style(s.Padding(6, 4)).Children(func() {
+			renderMessage(x.page, row)
 		})
-	}).Grow(1)
+	}).FollowEnd().Style(s.Grow(1))
 }

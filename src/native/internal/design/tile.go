@@ -3,6 +3,7 @@ package design
 import (
 	"strings"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -38,42 +39,48 @@ func ImageRadius(shape string, size float32) float32 {
 }
 
 // Tile draws a row's icon: a 32 by 32 tile, either a picture or a small raised key with a tinted symbol.
-func Tile(c *ui.Context, d TileData) {
-	k := Tokens(c)
+func Tile(d TileData) {
+	k := Tokens()
 	switch {
 	case d.Image != nil:
-		ui.Image(c, d.Image).Size(TileSize, TileSize).Fit(ui.Cover).Radius(ImageRadius(d.ImageShape, TileSize)).Clip()
+		ui.Image(d.Image).Fit(ui.Cover).Style(s.Width(TileSize), s.Height(TileSize), s.Radius(ImageRadius(d.ImageShape, TileSize)), s.Overflow(s.Clip))
 	case d.FileIcon != nil:
 		// The icon is larger than the tile; negative margins keep its layout box at the tile's size, so it stays centred
 		// on the keys above and below instead of spilling right and down.
 		bleed := float32(FileIconSize-TileSize) / -2
-		ui.Row(c).Size(TileSize, TileSize).Center().Children(func() {
-			ui.Image(c, d.FileIcon).Size(FileIconSize, FileIconSize).Margin(bleed)
+		ui.Row().Style(s.Width(TileSize), s.Height(TileSize), s.Align(s.Center), s.Justify(s.Center)).Children(func() {
+			ui.Image(d.FileIcon).Style(s.Width(FileIconSize), s.Height(FileIconSize), s.Margin(bleed))
 		})
 	default:
 		fg := k.Secondary
 		if col, ok := k.Tones[d.Tone]; ok {
 			fg = col
 		}
-		key := ui.Row(c).Size(TileSize, TileSize).Center()
+		key := ui.Row().Style(s.Width(TileSize), s.Height(TileSize), s.Align(s.Center), s.Justify(s.Center))
 		if d.Prominent {
 			Glossy(key, k.AccentFill, 8, 0)
 			fg = k.AccentContrast
 		} else {
-			key.Radius(8).Background(k.Interactive).Border(1, k.EdgeSubtle).InsetShadow(0, 1, 0, 0, k.Hi)
+			key.Style(s.Radius(8), s.Background(k.Interactive), edge(k.EdgeSubtle), s.Shadow(s.BoxShadow{Y: 1, Color: k.Hi, Inset: true}))
 		}
-		key.Children(func() { tileSymbol(c, d, fg) })
+		key.Children(func() { tileSymbol(d, fg) })
 	}
 }
 
-// tileSymbol draws the icon of a key, or its letters when it has none.
-func tileSymbol(c *ui.Context, d TileData, fg ui.Color) {
-	if d.Busy && !c.Preferences().ReduceMotion {
-		ui.Spinner(c)
+// tileSymbol draws the icon of a key, or its letters when it has none. A busy tile spins in place of them, unless the
+// desktop asks for less motion.
+func tileSymbol(d TileData, fg s.Color) {
+	if !d.Busy {
+		tileGlyph(d, fg)
 		return
 	}
+	c := ui.Current()
+	ui.Show(func() bool { return !c.Preferences().ReduceMotion }, func() { ui.Spinner() }, func() { tileGlyph(d, fg) })
+}
+
+func tileGlyph(d TileData, fg s.Color) {
 	if d.Icon != "" {
-		ui.Icon(c, Icon(d.Icon)).FontSize(17).TextColor(fg)
+		ui.Icon(Icon(d.Icon)).Style(s.FontSize(17), s.TextColor(fg))
 		return
 	}
 	glyph := d.Glyph
@@ -81,5 +88,5 @@ func tileSymbol(c *ui.Context, d TileData, fg ui.Color) {
 		glyph = d.Title
 	}
 	runes := []rune(strings.ToUpper(glyph))
-	ui.Text(c, string(runes[:min(2, len(runes))])).FontSize(12).FontWeight(700).TextColor(fg)
+	ui.Text(string(runes[:min(2, len(runes))])).Style(s.FontSize(12), s.FontWeight(700), s.TextColor(fg))
 }

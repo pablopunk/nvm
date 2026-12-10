@@ -4,6 +4,7 @@ import (
 	"strconv"
 	"strings"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 
 	"github.com/pablopunk/nvm/native/internal/features/toolservers"
@@ -94,9 +95,9 @@ func mcpAccessQuestion(requester mcpRequester, offer toolservers.AccessOffer) st
 // mcpAccessDetailsView is a read-only editor holding the whole details, as the palette shows long text: it wraps and
 // scrolls, so nothing is cut.
 func mcpAccessDetailsView(details string) *palette.View {
-	text := details
-	editor := new(ui.Handle)
-	return &palette.View{Title: mcpAccessTitle, HideInput: true, Input: editor, Body: func(c *ui.Context, _ search.Host) {
-		ui.TextArea(c, &text).Bind(editor).Grow(1).Margin(12).Padding(10).FontSize(13).ReadOnly(true).Value(details).Label(mcpAccessDetailsName)
+	text := ui.NewSignal(details)
+	editor := new(ui.Element)
+	return &palette.View{Title: mcpAccessTitle, HideInput: true, Input: editor, Body: func(_ search.Host) {
+		ui.TextArea(text).ReadOnly(true).Ref(editor).Style(s.Grow(1), s.Margin(12), s.Padding(10), s.FontSize(13)).Label(mcpAccessDetailsName)
 	}}
 }

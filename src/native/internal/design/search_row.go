@@ -1,8 +1,7 @@
 package design
 
 import (
-	"unicode/utf8"
-
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -13,85 +12,85 @@ type SearchData struct {
 	// Title is shown in place of the input when HideInput is set.
 	Title     string
 	HideInput bool
-	// Back makes the icon a button that goes back a level.
-	Back bool
-	// Placeholder, Query and Input are the input's hint, text and focus handle. Buffer, when set, is the text in place
-	// of Query: the caller can replace it at once, and the input edits the new text with the next key.
-	Placeholder string
-	Query       *string
-	Buffer      *ui.TextBuffer
-	Input       *ui.Handle
-	// AIHint shows the "Tab to ask AI" chip beside the input.
-	AIHint bool
-	// Concealed masks the text while a secret is typed; the query still holds the real text.
-	Concealed bool
-	// CaretAtEnd puts the caret after the last rune of Query in this frame, for a text the app just set.
-	CaretAtEnd bool
+	// OnBack, when set, makes the icon a button that goes back a level.
+	OnBack func()
+	// Placeholder and Query are the input's hint and text. Buffer, when set, is the text in place of Query: the caller
+	// can replace it at once, and the input edits the new text with the next key. PlaceholderNow, when set, is the hint
+	// as it changes, such as the name of the form field being typed, and replaces Placeholder.
+	Placeholder    string
+	PlaceholderNow func() string
+	Query          *ui.Signal[string]
+	Buffer         *ui.TextBuffer
+	// Input, when set, receives the input, for the caller to focus it, read its selection (TextSelection) and its
+	// focus (Focused), or set its text and caret (ReplaceText, SetTextSelection).
+	Input **ui.TextInputElement
+	// ShowAIHint reports whether the "Tab to ask AI" chip shows beside the input. Nil never shows it.
+	ShowAIHint func() bool
+	// Concealed masks the text while a secret is typed; the query still holds the real text. IsConcealed, when set,
+	// replaces it, for a field that starts and stops taking a secret while it is shown.
+	Concealed   bool
+	IsConcealed func() bool
 	// OnKey sees the keys the input would take before it takes them, and reports whether it took one. Nil leaves
 	// every key to the input.
 	OnKey func(k ui.TextKey) bool
+	// OnChange runs after the user edits the text, OnSubmit when Enter is pressed in the input.
+	OnChange func()
+	OnSubmit func()
 }
 
-// SearchEvents reports what the user did in the search row this frame. The caller acts on them.
-type SearchEvents struct {
-	Back, Changed, Submitted bool
-	// Selection is the start and end, in characters, of the input's selection as this frame built it; start <= end.
-	Selection [2]int
-	// Focused reports whether the input has the keyboard focus.
-	Focused bool
-}
-
-// SearchRow draws the search field and reports its events. It draws no state of its own: the query and the
-// focus live with the caller.
-func SearchRow(c *ui.Context, d SearchData) SearchEvents {
-	var events SearchEvents
-	ui.Row(c).Padding(14, 18).Gap(12).AlignItems(ui.Center).Children(func() {
-		k := Tokens(c)
-		bolt := ui.Icon(c, BrandBolt(21)).FontSize(21).TextColor(k.Accent)
-		if d.Back {
-			bolt.Role(ui.RoleButton).Label("Back")
-			events.Back = bolt.Clicked()
+// SearchRow draws the search field. It draws no state of its own: the query and the focus live with the caller, and
+// what the user does reaches it through the handlers of d.
+func SearchRow(d SearchData) {
+	k := Tokens()
+	ui.Row().Style(s.Padding(14, 18), s.Gap(12), s.Align(s.Center)).Children(func() {
+		bolt := ui.Icon(BrandBolt(21)).Style(s.FontSize(21), s.TextColor(k.Accent))
+		if d.OnBack != nil {
+			bolt.Role(ui.RoleButton).Label("Back").OnClick(d.OnBack)
 		}
 		if d.HideInput {
-			ui.Text(c, d.Title).FontSize(21).TextColor(k.Strong).Grow(1).SingleLine()
+			ui.Text(d.Title).Style(s.FontSize(21), s.TextColor(k.Strong), s.Grow(1), s.SingleLine(true))
 			return
 		}
-		in := searchInput(c.Key("search-input"), d).Bind(d.Input).Grow(1).FontSize(21).TextColor(k.Strong).
-			Placeholder(d.Placeholder).PlaceholderColor(k.Faint).Label("Search")
-		if d.Concealed {
-			in = in.Password()
-		}
-		if d.CaretAtEnd {
-			end := searchTextLength(d)
-			in = in.SetTextSelection(end, end)
-		}
-		if d.OnKey != nil {
-			in = in.OnTextKey(d.OnKey)
-		}
-		anchor, caret := in.TextAnchorCaret()
-		events.Selection = [2]int{min(anchor, caret), max(anchor, caret)}
-		events.Focused = in.Focused()
-		events.Changed = in.Changed()
-		events.Submitted = in.Submitted()
-		if d.AIHint {
-			Chip(c, ChipData{Icon: "sparkles", Bold: "Tab", Text: "to ask AI"})
+		searchInput(d).Style(s.Grow(1), s.FontSize(21), s.TextColor(k.Strong), s.PlaceholderColor(k.Faint)).Label("Search")
+		if d.ShowAIHint != nil {
+			ui.Show(d.ShowAIHint, func() {
+				Chip(ChipData{Icon: "sparkles", Bold: "Tab", Text: "to ask AI"})
+			})
 		}
 	})
-	return events
 }
 
-// searchInput is the field's input over the caller's buffer, or over its string.
-func searchInput(c *ui.Context, d SearchData) ui.Element {
-	if d.Buffer != nil {
-		return ui.TextInputBufferBase(c, d.Buffer)
+// searchInput is the field's input over the caller's buffer, or over its string, with the handlers of d.
+func searchInput(d SearchData) *ui.TextInputElement {
+	in := searchInputBase(d)
+	if d.PlaceholderNow != nil {
+		in = in.Placeholder(d.PlaceholderNow)
+	} else {
+		in = in.Placeholder(d.Placeholder)
 	}
-	return ui.TextInputBase(c, d.Query)
+	if d.IsConcealed != nil {
+		in = in.Password(d.IsConcealed)
+	} else {
+		in = in.Password(d.Concealed)
+	}
+	if d.OnKey != nil {
+		in = in.OnTextKey(d.OnKey)
+	}
+	if d.OnChange != nil {
+		in = in.OnChange(d.OnChange)
+	}
+	if d.OnSubmit != nil {
+		in = in.OnSubmit(d.OnSubmit)
+	}
+	if d.Input != nil {
+		*d.Input = in
+	}
+	return in
 }
 
-// searchTextLength is the field's text length in runes.
-func searchTextLength(d SearchData) int {
+func searchInputBase(d SearchData) *ui.TextInputElement {
 	if d.Buffer != nil {
-		return d.Buffer.Len()
+		return ui.TextInputBufferBase(d.Buffer)
 	}
-	return utf8.RuneCountInString(*d.Query)
+	return ui.TextInputBase(d.Query)
 }

@@ -181,7 +181,8 @@ func TestPartialAutosaveFailureRefreshesParentAndReportsError(t *testing.T) {
 	parent := NewSession(deps, "notes", api.View{Kind: api.ViewList, Refresh: &api.Refresh{Ref: &ref}})
 	editor := NewSession(deps, "notes", api.View{})
 	editor.parent = parent
-	ed := &editorState{sess: editor, draft: &draftTrack{options: api.DraftOptions{Autosave: &api.Action{Ref: &api.ActionRef{ID: "save"}}}}}
+	ed := newEditorState(editor, "", "", "", false)
+	ed.draft = &draftTrack{options: api.DraftOptions{Autosave: &api.Action{Ref: &api.ActionRef{ID: "save"}}}}
 	ed.autosave()
 	save(api.Result{DataChanged: true}, &api.Failure{Message: "commit failed"})
 	if refreshes != 1 || ed.status != "commit failed" {

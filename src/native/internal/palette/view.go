@@ -38,8 +38,9 @@ type View struct {
 	Providers func() []search.Provider
 	coord     *search.Coordinator
 
-	// Body replaces the result list (chat, editor, emoji grid, forms).
-	Body func(c *ui.Context, h search.Host)
+	// Body replaces the result list (chat, editor, emoji grid, forms). It runs once each time the view becomes the
+	// page on top, as a component does: what changes after that is bound to signals or made in ui.Dynamic.
+	Body func(h search.Host)
 	// FitBody keeps a short custom input and its footer together in the launcher.
 	FitBody       bool
 	fitBodyHeight int
@@ -66,7 +67,7 @@ type View struct {
 	Concealed            bool
 	EmptyTitle, EmptySub string
 	// EmptyFn, when set, gives the empty state's title and subtitle instead of EmptyTitle and EmptySub; it is read on
-	// every frame, so a view's empty state can change as its index fills.
+	// every change of the palette and on Redraw, so a view's empty state can change as its index fills.
 	EmptyFn   func() (title, sub string)
 	KeepQuery bool          // do not clear the input on Enter
 	Status    func() string // not drawn; kept for the views that set it
@@ -74,7 +75,7 @@ type View struct {
 	// It receives the chosen row, or nil without one, and replaces the title.
 	Footer func(chosen *search.Item) string
 	Hint   string // right footer text
-	// HintFn, when set, gives the right footer text instead of Hint; it is read on every frame.
+	// HintFn, when set, gives the right footer text instead of Hint; it is read as EmptyFn is.
 	HintFn func() string
 	// HintReplacesActions keeps Hint as the footer's right text on a Body page that has actions, so the page names its own
 	// keys instead of the Actions key.
@@ -90,7 +91,7 @@ type View struct {
 	// Loading reports a cold load or refresh. Cold loads show placeholders; refreshes keep cached rows interactive.
 	Loading func() bool
 	// Pending reports that the view's second batch is still in flight, such as the answer to an onSearchChange call the
-	// host has started. It is read on every frame: while it holds, the palette shows a loading placeholder after the
+	// host has started. It is read as EmptyFn is: while it holds, the palette shows a loading placeholder after the
 	// rows, which never takes the choice.
 	Pending func() bool
 	// Accessory is the view's filter, such as a category: a button in the footer that names the current option and opens
@@ -98,17 +99,18 @@ type View struct {
 	Accessory *Accessory
 	// SelectID names the row to choose once the view's rows first show, such as an item the extension selected.
 	SelectID string
-	// OnKey sees the keys before the list and the action menu do; it returns true when it used one.
-	OnKey func(c *ui.Context, h search.Host) bool
+	// OnKey sees the keys the focused element left before the list and the action menu do; it returns true when it used
+	// k.
+	OnKey func(h search.Host, k ui.KeyEvent) bool
 	// OnEscape sees Escape before the palette clears the query, leaves the page or hides. It returns true when the page
 	// used the key, such as to stop a reply in flight.
 	OnEscape func() bool
 	// SurvivesHide keeps the page open across a hide, as Electron keeps the last live AI chat: the next summon shows it
 	// and the pages pushed above it are dropped. Every other page is left when the palette hides.
 	SurvivesHide bool
-	// Input, when set, is the handle of a text input the Body draws itself, as a chat's composer does. The palette then
-	// draws no search row, focuses this input instead of its own, and the Body keeps the text.
-	Input *ui.Handle
+	// Input, when set, is where the Body keeps (with Ref) a text input it draws itself, as a chat's composer does. The
+	// palette then draws no search row, focuses this input instead of its own, and the Body keeps the text.
+	Input *ui.Element
 	// Actions, for a Body page, is its action menu, built each time the menu opens or a key is checked. An action with a
 	// Key runs while the page is on top, as a row's shortcut does.
 	Actions func() []search.Action
@@ -120,11 +122,11 @@ type View struct {
 	// Forms use it for submission while Enter continues to edit the selected field. Nil leaves the footer to Hint.
 	Primary func() *design.KeyHint
 	// FooterControl draws an optional control in the footer, and FooterPrimary runs its primary action on click.
-	FooterControl        func(*ui.Context)
+	FooterControl        func()
 	FooterControlVisible func() bool
 	FooterPrimary        func()
 	// Side, when it returns a side, draws that page beside this one as a split: this page's body on one half, the side on
-	// the other (1.x's builder workspace). It is read on each frame, so a view shows a side only in some states, and the
+	// the other (1.x's builder workspace). It is read as EmptyFn is, so a view shows a side only in some states, and the
 	// side takes the keys while it has the focus (side.go).
 	Side func() *Side
 	// OnActive reports whether the view is the page on top of a shown palette. It is called when the view is pushed
@@ -144,7 +146,7 @@ type Grid struct {
 	CellHeight float32
 	// ImageAspectRatio sizes media cells from the measured grid width.
 	ImageAspectRatio float32
-	Cell             func(c *ui.Context, it search.Item)
+	Cell             func(it search.Item)
 }
 
 // Accessory is a view's filter: a footer button that opens a native popup menu of the options, with a check mark on the

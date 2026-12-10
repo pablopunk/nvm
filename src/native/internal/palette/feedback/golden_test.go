@@ -3,8 +3,6 @@ package feedback
 import (
 	"testing"
 
-	"github.com/egoist/mygo/ui"
-
 	"github.com/pablopunk/nvm/native/internal/design/golden"
 )
 
@@ -25,7 +23,8 @@ func TestFeedbackGoldens(t *testing.T) {
 	for _, entry := range feedbackStates {
 		t.Run(entry.name, func(t *testing.T) {
 			options := golden.Options{Group: "feedback", Width: Width, Height: Height(entry.message, entry.tone)}
-			golden.AssertMatrix(t, entry.name, func(c *ui.Context) { Indicator(c, entry.title, entry.message, entry.tone) }, options)
+			shown := Message{Title: entry.title, Text: entry.message, Tone: entry.tone}
+			golden.AssertMatrix(t, entry.name, func() { Indicator(func() Message { return shown }) }, options)
 		})
 	}
 }

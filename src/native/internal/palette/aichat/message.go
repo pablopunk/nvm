@@ -3,6 +3,7 @@ package aichat
 import (
 	"strings"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 
 	"github.com/pablopunk/nvm/native/internal/ai/chat"
@@ -10,54 +11,54 @@ import (
 )
 
 // renderMessage draws one transcript entry: the user's line as a bubble, a notice as a card, and a reply as Markdown.
-// index is the entry's place in the transcript and last says whether it is the newest, which is the one a reply may
-// still be arriving in.
-func renderMessage(c *ui.Context, p *page, index int, m chat.Message, last bool) {
+// The row is made again only when its entry changes, as a streamed reply does.
+func renderMessage(p *page, row transcriptRow) {
+	m := row.message
 	switch m.Author {
 	case chat.AuthorUser:
 		if len(m.Images) > 0 {
-			messagePictures(c, m.Images)
+			messagePictures(m.Images)
 		}
 		if len(m.Files) > 0 {
-			messageFiles(c, m.Files)
+			messageFiles(m.Files)
 		}
 		if m.Text != "" {
-			design.UserBubble(c, m.Text)
+			design.UserBubble(m.Text)
 		}
 	case chat.AuthorNotice:
-		noticeCard(c, *m.Notice)
+		noticeCard(*m.Notice)
 	case chat.AuthorTool:
 		return
 	default:
-		reply(c, p, index, m, last)
+		reply(p, row)
 	}
 }
 
 // reply draws an assistant entry: its reasoning as a block that opens on request, then its text. A reply with no text
 // yet shows the progress of the turn, and a reply that stopped says so.
-func reply(c *ui.Context, p *page, index int, m chat.Message, last bool) {
-	k := design.Tokens(c)
-	streaming := m.Status == chat.StatusStreaming
+func reply(p *page, row transcriptRow) {
+	k := design.Tokens()
+	m := row.message
 	if m.Reasoning != "" {
-		reasoningBlock(c, p, index, m.Reasoning)
+		reasoningBlock(p, row.index, m.Reasoning)
 	}
 	if strings.TrimSpace(m.Text) == "" {
 		if m.Status == chat.StatusStopped {
-			ui.Text(c, "Stopped").FontSize(11).TextColor(k.Tertiary)
+			ui.Text("Stopped").Style(s.FontSize(11), s.TextColor(k.Tertiary))
 		}
 		return
 	}
-	p.deps.Reply(c, m.Text, streaming && last)
+	p.deps.Reply(m.Text, row.arriving)
 	if m.Status == chat.StatusStopped {
-		ui.Text(c, "Stopped").FontSize(11).TextColor(k.Tertiary)
+		ui.Text("Stopped").Style(s.FontSize(11), s.TextColor(k.Tertiary))
 	}
 }
 
 // noticeCard draws a notice: its title, then the words that say what to do next.
-func noticeCard(c *ui.Context, notice chat.Notice) {
-	k := design.Tokens(c)
-	ui.Column(c).Gap(2).Padding(8, 12).Radius(8).Background(k.Surface).Border(1, k.EdgeSubtle).Children(func() {
-		ui.Text(c, notice.Title).FontSize(12).FontWeight(600).TextColor(k.Strong)
-		ui.Text(c, notice.Message).FontSize(12).TextColor(k.Muted)
+func noticeCard(notice chat.Notice) {
+	k := design.Tokens()
+	ui.Column().Style(s.Gap(2), s.Padding(8, 12), s.Radius(8), s.Background(k.Surface), s.BorderWidth(1), s.BorderColor(k.EdgeSubtle)).Children(func() {
+		ui.Text(notice.Title).Style(s.FontSize(12), s.FontWeight(600), s.TextColor(k.Strong))
+		ui.Text(notice.Message).Style(s.FontSize(12), s.TextColor(k.Muted))
 	})
 }

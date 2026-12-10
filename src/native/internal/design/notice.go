@@ -1,6 +1,9 @@
 package design
 
-import "github.com/egoist/mygo/ui"
+import (
+	s "github.com/egoist/mygo/style"
+	"github.com/egoist/mygo/ui"
+)
 
 // NoticeData is a banner between the search field and the results: what is wrong, and the one button that
 // fixes it. Alert marks a problem (the title takes the danger color) rather than a plain status.
@@ -10,23 +13,26 @@ type NoticeData struct {
 	Detail      string
 	ActionLabel string
 	Alert       bool
+	// OnAction runs when the banner's button is pressed.
+	OnAction func()
 }
 
-// Notice draws the banner and reports whether its button was pressed this frame.
-func Notice(c *ui.Context, d NoticeData) bool {
-	k := Tokens(c)
-	var pressed bool
-	ui.Row(c).Padding(8, 14).Gap(10).AlignItems(ui.Center).Children(func() {
-		ui.Icon(c, Icon(d.Icon)).FontSize(14).TextColor(k.Muted)
-		ui.Column(c).Grow(1).MinHeight(0).Children(func() {
+// Notice draws the banner.
+func Notice(d NoticeData) {
+	k := Tokens()
+	ui.Row().Style(s.Padding(8, 14), s.Gap(10), s.Align(s.Center)).Children(func() {
+		ui.Icon(Icon(d.Icon)).Style(s.FontSize(14), s.TextColor(k.Muted))
+		ui.Column().Style(s.Grow(1), s.MinHeight(0)).Children(func() {
 			title := k.Strong
 			if d.Alert {
 				title = k.Danger
 			}
-			ui.Text(c, d.Title).FontSize(12).FontWeight(600).TextColor(title).SingleLine()
-			ui.Text(c, d.Detail).FontSize(11).TextColor(k.Muted).SingleLine()
+			ui.Text(d.Title).Style(s.FontSize(12), s.FontWeight(600), s.TextColor(title), s.SingleLine(true))
+			ui.Text(d.Detail).Style(s.FontSize(11), s.TextColor(k.Muted), s.SingleLine(true))
 		})
-		pressed = ui.Button(c, d.ActionLabel).Clicked()
+		action := ui.Button(d.ActionLabel)
+		if d.OnAction != nil {
+			action.OnClick(d.OnAction)
+		}
 	})
-	return pressed
 }

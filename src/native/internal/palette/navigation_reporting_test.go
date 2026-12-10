@@ -110,22 +110,22 @@ func TestNavigationReportingWaitsForFreshRevealAndDropsObsoleteFrames(t *testing
 	assertNavigation(t, got, []analytics.PageView{analytics.PageViewAIChat})
 }
 
+// A page whose body navigates as it is made never reaches a frame: only the page it navigated to is reported.
 func TestNavigationReportingRejectsNavigationDuringDrawing(t *testing.T) {
 	var got []analytics.PageView
-	var p *Palette
 	moved := false
-	root := &View{Title: "root", Body: func(_ *ui.Context, host search.Host) {
-		if p.Visible() && !moved {
+	pusher := &View{Title: "pusher", Body: func(host search.Host) {
+		if !moved {
 			moved = true
 			host.Push(&View{Title: "target", Category: analytics.PageViewAIChat})
 		}
 	}}
-	p = New(Options{Root: root, Clock: fake.NewClock(), Synchronous: true,
+	p := New(Options{Root: &View{Title: "root"}, Clock: fake.NewClock(), Synchronous: true,
 		OnNavigation: func(view analytics.PageView) { got = append(got, view) }})
 	w := newFakeWindow()
 	p.Attach(w)
 	tester := ui.NewTester(p.View, 720, 470)
-	p.Show()
+	p.Open(pusher)
 	tester.Frame()
 	w.drain()
 	tester.Frame()

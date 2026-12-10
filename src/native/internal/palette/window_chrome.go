@@ -1,6 +1,7 @@
 package palette
 
 import (
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 
 	"github.com/pablopunk/nvm/native/internal/design"
@@ -33,19 +34,15 @@ func (p *Palette) dragsWindowFromStrip() bool {
 
 // windowHeader is the header of an extension window: the view's title over its subtitle, as 1.x's window header is.
 // The row drags the window when the title bar is hidden.
-func (p *Palette) windowHeader(c *ui.Context, v *View) {
-	k := design.Tokens(c)
-	title := v.Title
-	if v.TitleFn != nil {
-		title = v.TitleFn()
-	}
+func (p *Palette) windowHeader(v *View) {
+	k := design.Tokens()
 	if p.dragsWindowFromStrip() {
-		ui.Row(c).Height(companionDragStrip).FillWidth().DragWindow()
+		ui.Row().Style(s.Height(companionDragStrip), s.Width(s.Fill)).DragWindow()
 	}
-	ui.Row(c).Padding(0, 14, 6, 14).Gap(10).AlignItems(ui.Baseline).DragWindow().Children(func() {
-		ui.Text(c, title).FontSize(13).FontWeight(600).TextColor(k.Primary).SingleLine().Grow(1)
+	ui.Row().Style(s.Padding(0, 14, 6, 14), s.Gap(10), s.Align(s.Baseline)).DragWindow().Children(func() {
+		ui.Text(func() string { p.revision(); return viewTitle(v) }).Style(s.FontSize(13), s.FontWeight(600), s.TextColor(k.Primary), s.SingleLine(true), s.Grow(1))
 		if v.Subtitle != "" {
-			ui.Text(c, v.Subtitle).FontSize(12).TextColor(k.Muted).SingleLine()
+			ui.Text(v.Subtitle).Style(s.FontSize(12), s.TextColor(k.Muted), s.SingleLine(true))
 		}
 	})
 }

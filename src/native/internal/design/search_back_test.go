@@ -1,16 +1,15 @@
 package design
 
 import (
-	"github.com/egoist/mygo/ui"
 	"testing"
+
+	"github.com/egoist/mygo/ui"
 )
 
-func TestSearchBackHasAnAccessibleNameAndReturnsItsEvent(t *testing.T) {
+func TestSearchBackHasAnAccessibleNameAndRunsOnBack(t *testing.T) {
 	clicks := 0
-	tester := ui.NewTester(func(c *ui.Context) {
-		if SearchRow(c, SearchData{Back: true, HideInput: true, Title: "Child"}).Back {
-			clicks++
-		}
+	tester := ui.NewTester(func() {
+		SearchRow(SearchData{OnBack: func() { clicks++ }, HideInput: true, Title: "Child"})
 	}, 480, 100)
 	tester.Frame()
 	if _, ok := tester.Find("Back"); !ok {
@@ -25,7 +24,7 @@ func TestSearchBackHasAnAccessibleNameAndReturnsItsEvent(t *testing.T) {
 }
 
 func TestRootBrandIconIsNotNamedBack(t *testing.T) {
-	tester := ui.NewTester(func(c *ui.Context) { SearchRow(c, SearchData{HideInput: true, Title: "Root"}) }, 480, 100)
+	tester := ui.NewTester(func() { SearchRow(SearchData{HideInput: true, Title: "Root"}) }, 480, 100)
 	tester.Frame()
 	if _, ok := tester.Find("Back"); ok {
 		t.Fatal("root brand icon advertised a nonexistent Back action")

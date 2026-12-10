@@ -6,12 +6,36 @@ import (
 	"github.com/pablopunk/nvm/native/internal/design"
 )
 
+// footerLook is what the footer shows, compared whole: the footer is made again only when it changes.
+type footerLook struct {
+	name                  string
+	hideName              bool
+	control               footerControl
+	filter                string
+	primary, secondary    design.KeyHint
+	hasPrimary, hasSecond bool
+	secondaryOpensActions bool
+	hint                  string
+}
+
+type footerControl uint8
+
+const (
+	controlNone footerControl = iota
+	controlView
+	controlFilter
+)
+
 // footer is the status bar: where you are, and what Enter and the action menu do.
-func (p *Palette) footer(c *ui.Context, v *View) {
-	name := v.Title
-	if v.TitleFn != nil {
-		name = v.TitleFn()
-	}
+func (p *Palette) footer(v *View) {
+	ui.DynamicOn(func() footerLook { p.revision(); return p.footerLook(v) }, func(look footerLook) {
+		design.Footer(p.footerData(v, look))
+	})
+}
+
+// footerLook is the footer of view v now.
+func (p *Palette) footerLook(v *View) footerLook {
+	name := viewTitle(v)
 	if v.Footer != nil {
 		name = v.Footer(p.chosenItem())
 	}
@@ -21,51 +45,90 @@ func (p *Palette) footer(c *ui.Context, v *View) {
 	}
 	loading := p.loadingActionOrView() && (len(p.results) == 0 || p.actionPending)
 	if loading {
-		status := "Loading…"
 		if name != "" {
 			name += " · "
 		}
-		name += status
+		name += "Loading…"
 	}
-	data := design.FooterData{Name: name, HideName: root && !loading, PrimaryAction: v.FooterPrimary}
-	if v.FooterControlVisible == nil || v.FooterControlVisible() {
-		data.Control = v.FooterControl
+	look := footerLook{name: name, hideName: root && !loading}
+	switch {
+	case v.FooterControl != nil && (v.FooterControlVisible == nil || v.FooterControlVisible()):
+		look.control = controlView
+	case v.Accessory != nil && len(v.Accessory.Options) > 0:
+		look.control, look.filter = controlFilter, v.Accessory.Value
 	}
-	if data.Control == nil && v.Accessory != nil && len(v.Accessory.Options) > 0 {
-		data.Control = p.filterControl(v.Accessory)
-	}
+	var primary, secondary *design.KeyHint
 	if it := p.chosenItem(); it != nil && len(it.Actions) > 0 {
 		if action, ok := it.DefaultAction(); ok {
-			data.Primary = &design.KeyHint{Title: action.Title, Key: KeyLabel("↵")}
+			primary = &design.KeyHint{Title: action.Title, Key: KeyLabel("↵")}
 		}
 		if len(p.menuActions()) > 1 {
-			data.Secondary = actionsKeyHint()
+			secondary = actionsKeyHint()
 		}
 		if v.Primary != nil {
 			if hint := v.Primary(); hint != nil {
-				data.Secondary = hint
+				secondary = hint
 			}
 		}
 	} else if v.Body != nil && (v.Primary != nil || len(p.menuActions()) > 0) && !v.HintReplacesActions {
-		p.bodyFooterKeys(v, &data)
+		primary, secondary = p.bodyFooterKeys(v)
 	} else if hint := viewHint(v); hint != "" {
-		data.Hint = KeyLabel(hint)
+		look.hint = KeyLabel(hint)
 	}
-	if data.Secondary != nil && data.Secondary.Title == actionsKeyHint().Title {
+	if primary != nil {
+		look.primary, look.hasPrimary = *primary, true
+	}
+	if secondary != nil {
+		look.secondary, look.hasSecond = *secondary, true
+		look.secondaryOpensActions = secondary.Title == actionsKeyHint().Title
+	}
+	return look
+}
+
+// footerData is the footer of view v as look describes it, with what its controls do.
+func (p *Palette) footerData(v *View, look footerLook) design.FooterData {
+	data := design.FooterData{Name: look.name, HideName: look.hideName, PrimaryAction: p.runFooterPrimary(v), Hint: look.hint}
+	switch look.control {
+	case controlView:
+		data.Control = v.FooterControl
+	case controlFilter:
+		data.Control = p.filterControl(v.Accessory)
+	}
+	if look.hasPrimary {
+		primary := look.primary
+		data.Primary = &primary
+	}
+	if look.hasSecond {
+		secondary := look.secondary
+		data.Secondary = &secondary
+	}
+	if look.secondaryOpensActions {
 		data.SecondaryAction = p.openActionsFromFooter
 	}
-	design.Footer(c, data)
+	return data
+}
+
+// runFooterPrimary is the click on the footer's primary hint: the view's FooterPrimary, after which the view follows.
+func (p *Palette) runFooterPrimary(v *View) func() {
+	if v.FooterPrimary == nil {
+		return nil
+	}
+	return func() {
+		v.FooterPrimary()
+		p.touch()
+	}
 }
 
 // bodyFooterKeys says what the primary control of a Body page does and that its action menu opens with Command-K, as
 // a list's footer does for its rows.
-func (p *Palette) bodyFooterKeys(v *View, data *design.FooterData) {
+func (p *Palette) bodyFooterKeys(v *View) (primary, secondary *design.KeyHint) {
 	if v.Primary != nil {
-		data.Primary = v.Primary()
+		primary = v.Primary()
 	}
 	if len(p.menuActions()) > 0 {
-		data.Secondary = actionsKeyHint()
+		secondary = actionsKeyHint()
 	}
+	return primary, secondary
 }
 
 // actionsKeyHint is the footer's "Actions" entry: the key that opens the action menu.
@@ -75,12 +138,12 @@ func actionsKeyHint() *design.KeyHint {
 
 // filterControl is the footer button of a view's filter: the current option, and a menu of the options to choose from.
 // A view has no control in its search field; the filter lives here, beside the footer's other buttons.
-func (p *Palette) filterControl(filter *Accessory) func(*ui.Context) {
-	return func(c *ui.Context) {
-		choice := design.Select(c, design.SelectData{Options: filter.Titles(), Selected: filter.SelectedIndex()})
-		if choice >= 0 {
+func (p *Palette) filterControl(filter *Accessory) func() {
+	return func() {
+		design.Select(design.SelectData{Options: filter.Titles(), Selected: filter.SelectedIndex(), OnChoose: func(choice int) {
 			filter.Choose(choice)
 			p.search()
-		}
+			p.touch()
+		}})
 	}
 }

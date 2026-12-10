@@ -107,6 +107,19 @@ start_desktop() {
   fi
 
   start_virtual_microphone
+  allow_web_views_where_their_sandbox_cannot_start
+}
+
+# allow_web_views_where_their_sandbox_cannot_start turns WebKitGTK's sandbox off when bubblewrap cannot make one here.
+# WebKitGTK 6.0 always runs its web processes in a bubblewrap sandbox, which needs user namespaces: Docker's default
+# seccomp profile refuses them, and WebKit then aborts the whole app as a web view opens. A host that allows them, as
+# the shared test box does, keeps the sandbox.
+allow_web_views_where_their_sandbox_cannot_start() {
+  if bwrap --unshare-user --unshare-pid --ro-bind / / true >/dev/null 2>&1; then
+    return
+  fi
+  echo "rig: bubblewrap cannot make a sandbox here; WebKitGTK runs its web views without one" >&2
+  export WEBKIT_DISABLE_SANDBOX_THIS_IS_DANGEROUS=1
 }
 
 # start_virtual_microphone runs a private PulseAudio server with a null source as the default

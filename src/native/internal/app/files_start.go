@@ -37,12 +37,10 @@ func (p *App) startFiles() {
 	mygo.App.OnQuit(svc.stop)
 }
 
-// redrawPanel asks the window to draw again. Caches call it from their workers when a value arrives, so it is safe from
-// any goroutine: the window's Update runs the redraw on the UI thread.
+// redrawPanel shows what the file service has now: a picture a cache made, or the index's progress. Caches call it from
+// their workers when a value arrives, so it is safe from any goroutine.
 func (p *App) redrawPanel() {
-	if p.panel != nil {
-		p.panel.Update(func() {})
-	}
+	p.redrawPalettes()
 }
 
 // userCacheDir returns the operating system's cache folder, or a folder under home when it has none.

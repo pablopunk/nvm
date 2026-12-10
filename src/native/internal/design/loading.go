@@ -1,27 +1,30 @@
 package design
 
-import "github.com/egoist/mygo/ui"
+import (
+	s "github.com/egoist/mygo/style"
+	"github.com/egoist/mygo/ui"
+)
 
 // LoadingRow follows the result row rhythm without pretending to be a selectable result.
 // Static placeholders cost no animation frames and remain quiet under reduced motion.
-func LoadingRow(c *ui.Context) {
-	k := Tokens(c)
-	ui.Row(c).FillWidth().Gap(12).AlignItems(ui.Center).Padding(8).Children(func() {
-		ui.Row(c).Size(TileSize, TileSize).Radius(8).Background(k.Interactive)
-		ui.Column(c).Grow(1).MinWidth(0).Gap(8).Children(func() {
-			ui.Row(c).WidthPercent(48).Height(8).Radius(4).Background(k.Interactive)
-			ui.Row(c).WidthPercent(30).Height(6).Radius(4).Background(k.Interactive)
+func LoadingRow() {
+	k := Tokens()
+	ui.Row().Style(s.Width(s.Fill), s.Gap(12), s.Align(s.Center), s.Padding(8)).Children(func() {
+		ui.Row().Style(s.Width(TileSize), s.Height(TileSize), s.Radius(8), s.Background(k.Interactive))
+		ui.Column().Style(s.Grow(1), s.MinWidth(0), s.Gap(8)).Children(func() {
+			ui.Row().Style(s.Width(s.Percent(48)), s.Height(8), s.Radius(4), s.Background(k.Interactive))
+			ui.Row().Style(s.Width(s.Percent(30)), s.Height(6), s.Radius(4), s.Background(k.Interactive))
 		})
 	})
 }
 
 // LoadingCell matches the glyph and label geometry of the grid it belongs to.
-func LoadingCell(c *ui.Context, compact bool) {
-	k := Tokens(c)
-	ui.Column(c).FillWidth().MinWidth(0).Gap(8).AlignItems(ui.Center).Children(func() {
-		ui.Row(c).Size(TileSize, TileSize).Radius(8).Background(k.Interactive)
+func LoadingCell(compact bool) {
+	k := Tokens()
+	ui.Column().Style(s.Width(s.Fill), s.MinWidth(0), s.Gap(8), s.Align(s.Center)).Children(func() {
+		ui.Row().Style(s.Width(TileSize), s.Height(TileSize), s.Radius(8), s.Background(k.Interactive))
 		if !compact {
-			ui.Row(c).WidthPercent(64).Height(8).Radius(4).Background(k.Interactive)
+			ui.Row().Style(s.Width(s.Percent(64)), s.Height(8), s.Radius(4), s.Background(k.Interactive))
 		}
 	})
 }

@@ -51,7 +51,7 @@ func (p *Palette) RefreshSearch(query string) {
 	}
 	go func() {
 		<-p.opts.Clock.After(searchRefreshDelay)
-		p.win.Update(p.runSearchRefresh)
+		p.post(p.runSearchRefresh)
 	}()
 }
 

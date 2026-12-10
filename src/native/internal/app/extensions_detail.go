@@ -3,6 +3,7 @@ package app
 import (
 	"slices"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/pablopunk/nvm/native/internal/design"
 	"github.com/pablopunk/nvm/native/internal/ext/manager"
@@ -14,40 +15,40 @@ const maxDetailDiagnostics = 5
 
 // extensionDetailPane is the side pane of an extension row: its folder, its declared capabilities and the newest
 // diagnostics the runtime kept.
-func extensionDetailPane(l manager.Listing) func(c *ui.Context, _ search.Host) {
-	return func(c *ui.Context, _ search.Host) { drawExtensionDetail(c, l) }
+func extensionDetailPane(l manager.Listing) func(_ search.Host) {
+	return func(_ search.Host) { drawExtensionDetail(l) }
 }
 
-func drawExtensionDetail(c *ui.Context, l manager.Listing) {
-	t := design.Tokens(c)
-	ui.Scroll(c).Grow(1).Children(func() {
-		ui.Column(c).Gap(8).Children(func() {
-			ui.Text(c, extensionTitle(l)).FontSize(13).TextColor(t.Strong)
-			ui.Text(c, l.ID).FontSize(11).TextColor(t.Tertiary)
-			ui.Text(c, "State: "+extensionStateLabel(l)).FontSize(11).TextColor(t.Secondary)
+func drawExtensionDetail(l manager.Listing) {
+	t := design.Tokens()
+	ui.ScrollView().Style(s.Grow(1)).Children(func() {
+		ui.Column().Style(s.Gap(8)).Children(func() {
+			ui.Text(extensionTitle(l)).Style(s.FontSize(13), s.TextColor(t.Strong))
+			ui.Text(l.ID).Style(s.FontSize(11), s.TextColor(t.Tertiary))
+			ui.Text("State: "+extensionStateLabel(l)).Style(s.FontSize(11), s.TextColor(t.Secondary))
 			if reason := extensionReason(l); reason != "" {
-				ui.Text(c, reason).FontSize(11).TextColor(t.Secondary)
+				ui.Text(reason).Style(s.FontSize(11), s.TextColor(t.Secondary))
 			}
 			if l.OnlyOn != "" {
-				ui.Text(c, "Works on: "+l.OnlyOn).FontSize(11).TextColor(t.Secondary)
+				ui.Text("Works on: "+l.OnlyOn).Style(s.FontSize(11), s.TextColor(t.Secondary))
 			}
-			ui.Divider(c)
-			drawDetailSection(c, "Folder", []string{l.Dir}, "")
-			drawDetailSection(c, "Capabilities", capabilityLines(l), "None declared")
-			drawDetailSection(c, "Diagnostics", newestLines(l.Runtime.Diagnostics, maxDetailDiagnostics), "No diagnostics yet")
+			ui.Divider()
+			drawDetailSection("Folder", []string{l.Dir}, "")
+			drawDetailSection("Capabilities", capabilityLines(l), "None declared")
+			drawDetailSection("Diagnostics", newestLines(l.Runtime.Diagnostics, maxDetailDiagnostics), "No diagnostics yet")
 		})
 	})
 }
 
-func drawDetailSection(c *ui.Context, heading string, lines []string, empty string) {
-	t := design.Tokens(c)
-	ui.Text(c, heading).FontSize(11).TextColor(t.Tertiary)
+func drawDetailSection(heading string, lines []string, empty string) {
+	t := design.Tokens()
+	ui.Text(heading).Style(s.FontSize(11), s.TextColor(t.Tertiary))
 	if len(lines) == 0 {
-		ui.Text(c, empty).FontSize(11).TextColor(t.Secondary)
+		ui.Text(empty).Style(s.FontSize(11), s.TextColor(t.Secondary))
 		return
 	}
 	for _, line := range lines {
-		ui.Text(c, line).FontSize(11).TextColor(t.Primary)
+		ui.Text(line).Style(s.FontSize(11), s.TextColor(t.Primary))
 	}
 }
 

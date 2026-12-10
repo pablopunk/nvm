@@ -3,6 +3,7 @@ package app
 import (
 	"runtime"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 
 	"github.com/pablopunk/nvm/native/internal/design"
@@ -25,36 +26,55 @@ func formFooterHintOn(goos string) string {
 }
 
 // formView is a palette sub-view with stacked fields; the palette's modifier with Enter submits. onSubmit returns an
-// error text or "".
+// error text or "". The first field is the page's input, so the palette gives it the keyboard.
 func (p *App) formView(title string, fields []*FormField, onSubmit func(vals []string) string) *palette.View {
-	errText := ""
+	values := formValues(fields)
+	errText := ui.NewSignal("")
+	firstField := new(ui.Element)
 	submit := func() {
-		vals := make([]string, len(fields))
-		for i, f := range fields {
-			vals[i] = f.Value
+		vals := make([]string, len(values))
+		for i, value := range values {
+			vals[i] = value.Peek()
 		}
-		if errText = onSubmit(vals); errText == "" {
+		failure := onSubmit(vals)
+		errText.Set(failure)
+		if failure == "" {
 			p.Pop()
 		}
 	}
 	return &palette.View{
-		Title: title, HideInput: true, Hint: formFooterHintOn(runtime.GOOS),
-		OnKey: func(c *ui.Context, h search.Host) bool {
-			if c.Shortcut(mod, ui.KeyEnter) {
+		Title: title, HideInput: true, Hint: formFooterHintOn(runtime.GOOS), Input: firstField,
+		OnKey: func(h search.Host, k ui.KeyEvent) bool {
+			if k.Mods == mod && k.Key == ui.KeyEnter {
 				submit()
 				return true
 			}
 			return false
 		},
-		Body: func(c *ui.Context, h search.Host) {
-			ui.Column(c).Padding(18).Gap(10).Grow(1).Children(func() {
+		Body: func(h search.Host) {
+			ui.Column().Style(s.Padding(18), s.Gap(10), s.Grow(1)).Children(func() {
 				for i, f := range fields {
-					design.FormField(c, design.FieldData{Label: f.Label, Placeholder: f.Placeholder, Value: &f.Value, Multiline: f.Multiline, Focus: i == 0})
+					field := design.FieldData{Label: f.Label, Placeholder: f.Placeholder, Value: values[i], Multiline: f.Multiline, Focus: i == 0}
+					if i == 0 {
+						field.Ref = firstField
+					}
+					design.FormField(field)
 				}
-				if errText != "" {
-					design.FormError(c, errText)
-				}
+				ui.Dynamic(func() {
+					if failure := errText.Get(); failure != "" {
+						design.FormError(failure)
+					}
+				})
 			})
 		},
 	}
+}
+
+// formValues holds each field's text in a signal its input edits, starting from the field's value.
+func formValues(fields []*FormField) []*ui.Signal[string] {
+	values := make([]*ui.Signal[string], len(fields))
+	for i, f := range fields {
+		values[i] = ui.NewSignal(f.Value)
+	}
+	return values
 }

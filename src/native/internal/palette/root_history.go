@@ -80,6 +80,7 @@ func (p *Palette) restoreRootDraft() bool {
 // restoreDraftQuery puts back the text the field held before a history walk, with the provenance it had: the human's
 // own text stays theirs. ArrowDown past the newest query and Escape both end a walk here.
 func (p *Palette) restoreDraftQuery(draft string) {
+	p.hostWroteQuery = p.hostWroteQuery || p.queryText() != draft
 	p.query.restore(draft, p.draftTainted)
 	p.search()
 	p.focusInput()

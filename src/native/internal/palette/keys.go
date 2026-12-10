@@ -7,101 +7,105 @@ import (
 	"github.com/pablopunk/nvm/native/internal/search"
 )
 
-// keys routes the keyboard for the view on top, in the order the contract fixes: the action menu first, then the
-// view's own keys, then the menu's toggle and Tab, then Escape, then Backspace, then the list, and the shortcuts of the
-// actions. Command-K never strands focus: it toggles the menu, and the menu closes on Escape or Command-K.
-func (p *Palette) keys(c *ui.Context, v *View) {
-	if side := v.sideNow(); side.Focused() {
-		side.keys(c)
-		return
+// onKey takes the keys the focused element left, at the palette's root. It routes them to the side while the side has
+// the focus, and to the page on top otherwise, and reports whether one of them used the key.
+func (p *Palette) onKey(k ui.KeyEvent) bool {
+	defer p.touch()
+	if side := p.cur().sideNow(); side.Focused() && side.shell != nil {
+		return side.onKey(k)
 	}
-	if edge := p.takeSearchEdge(); edge != edgeNone {
-		p.runSearchEdge(edge)
-		return
-	}
-	if p.actionsOpen {
-		switch {
-		case p.menuCloseShortcut(c):
-			p.closeActionMenu()
-		case c.Shortcut(0, ui.KeyDown):
-			p.moveMenuChoice(1)
-		case c.Shortcut(0, ui.KeyUp):
-			p.moveMenuChoice(-1)
-		case c.Shortcut(0, ui.KeyTab):
-		default:
-			p.runActionShortcut(c)
-		}
-		return
-	}
-	if v.OnKey != nil && v.OnKey(c, p) {
-		return
-	}
-	if c.Shortcut(Mod, ui.KeyK) && len(p.menuActions()) > 0 {
-		p.openActionMenu(0)
-		return
-	}
-	if len(p.stack) == 1 && p.opts.AskAI != nil && strings.TrimSpace(p.queryText()) != "" && c.Shortcut(0, ui.KeyTab) {
-		p.rememberQuery(p.queryText())
-		p.push(p.opts.AskAI(strings.TrimSpace(p.queryText()), p.queryTypedByHuman()))
-		return
-	}
-	if c.Shortcut(0, ui.KeyEscape) {
-		p.escape(v)
-		return
-	}
-	if p.queryText() == "" && (len(p.stack) > 1 || p.entryBoundary > 0) && !v.HideInput && v.Body == nil && c.Shortcut(0, ui.KeyBackspace) {
-		p.Pop()
-		return
-	}
-	if v.Body == nil && p.navigateRows(c, v) {
-		return
-	}
-	p.runActionShortcut(c)
+	return p.routeKey(p.cur(), k)
 }
 
-// navigateRows moves the cursor of a list or grid by the arrows. It reports whether the root's query history took the
-// keys, which ends the keys of the frame.
-func (p *Palette) navigateRows(c *ui.Context, v *View) bool {
+// routeKey routes a key for the view on top, in the order the contract fixes: the action menu first, then the view's
+// own keys, then the menu's toggle and Tab, then Escape, then Backspace, then the list, and the shortcuts of the
+// actions. Command-K never strands focus: it toggles the menu, and the menu closes on Escape or Command-K.
+func (p *Palette) routeKey(v *View, k ui.KeyEvent) bool {
+	if p.actionsOpen {
+		return p.menuKey(k)
+	}
+	if v.OnKey != nil && v.OnKey(p, k) {
+		return true
+	}
+	switch {
+	case is(k, Mod, ui.KeyK) && len(p.menuActions()) > 0:
+		p.openActionMenu(0)
+	case is(k, 0, ui.KeyTab) && p.tabAsksAI():
+		p.rememberQuery(p.queryText())
+		p.push(p.opts.AskAI(strings.TrimSpace(p.queryText()), p.queryTypedByHuman()))
+	case is(k, 0, ui.KeyEscape):
+		p.escape(v)
+	case is(k, 0, ui.KeyBackspace) && p.backspaceLeaves(v):
+		p.Pop()
+	case v.Body == nil && p.navigateRows(v, k):
+	default:
+		return p.runActionShortcut(k)
+	}
+	return true
+}
+
+// is reports whether k is key pressed with exactly mods, as a shortcut names it.
+func is(k ui.KeyEvent, mods ui.Modifiers, key ui.Key) bool {
+	return k.Mods == mods && k.Key == key
+}
+
+// tabAsksAI reports whether Tab opens the AI chat for the query: at the root, with text in the field.
+func (p *Palette) tabAsksAI() bool {
+	return len(p.stack) == 1 && p.opts.AskAI != nil && strings.TrimSpace(p.queryText()) != ""
+}
+
+// backspaceLeaves reports whether Backspace goes back a page: an empty query on a pushed page that shows its field.
+func (p *Palette) backspaceLeaves(v *View) bool {
+	return p.queryText() == "" && (len(p.stack) > 1 || p.entryBoundary > 0) && !v.HideInput && v.Body == nil
+}
+
+// menuKey routes a key while the action menu is open: it closes on Escape or Command-K, moves with the arrows, keeps
+// Tab, and runs the shortcuts of the actions it lists.
+func (p *Palette) menuKey(k ui.KeyEvent) bool {
+	switch {
+	case is(k, 0, ui.KeyEscape) || is(k, Mod, ui.KeyK):
+		p.closeActionMenu()
+	case is(k, 0, ui.KeyDown):
+		p.moveMenuChoice(1)
+	case is(k, 0, ui.KeyUp):
+		p.moveMenuChoice(-1)
+	case is(k, 0, ui.KeyTab):
+	default:
+		return p.runActionShortcut(k)
+	}
+	return true
+}
+
+// navigateRows moves the cursor of a list or grid by the arrows, or walks the root's query history, and reports whether
+// it used the key.
+func (p *Palette) navigateRows(v *View, k ui.KeyEvent) bool {
 	if v.Grid != nil {
-		p.moveGridChoice(c, v.Grid)
+		return p.moveGridChoice(v.Grid, k)
+	}
+	down, up := is(k, 0, ui.KeyDown), is(k, 0, ui.KeyUp)
+	if !down && !up {
 		return false
 	}
-	if p.searchFocused && p.searchFocusedLast {
-		// The field, focused for a frame already, hands the arrows to onSearchKey as they arrive, in order with Enter. A shortcut for them
-		// would claim them, and they would wait for the next frame behind an Enter that acts at once.
-		return false
-	}
-	down, up := c.Shortcut(0, ui.KeyDown), c.Shortcut(0, ui.KeyUp)
 	if p.stepRootHistory(up, down) {
 		return true
 	}
 	if down {
 		p.choose(p.chosen + 1)
-	}
-	if up {
+	} else {
 		p.choose(p.chosen - 1)
 	}
-	return false
+	return true
 }
 
-// runActionShortcut runs the first action whose key was pressed: the chosen row's, then the page's own, as a row's
-// shortcut does.
-func (p *Palette) runActionShortcut(c *ui.Context) {
+// runActionShortcut runs the first action whose key k is: the chosen row's, then the page's own, as a row's shortcut
+// does. It reports whether one ran.
+func (p *Palette) runActionShortcut(k ui.KeyEvent) bool {
+	if k.Key == 0 {
+		return false
+	}
 	before := p.chosen
-	admitted := p.admitPresentedChoice()
-	if !admitted {
-		if v := p.cur(); v.Actions != nil {
-			for _, action := range v.Actions() {
-				if action.Key != 0 && c.Shortcut(action.Mods, action.Key) {
-					if p.actionsOpen {
-						p.closeActionMenu()
-					}
-					p.runAction(action)
-					return
-				}
-			}
-		}
-		return
+	if !p.admitPresentedChoice() {
+		return p.runPageShortcut(k)
 	}
 	defer func() {
 		if !p.choicePinned {
@@ -126,7 +130,7 @@ func (p *Palette) runActionShortcut(c *ui.Context) {
 		}
 	}
 	for i, a := range actions {
-		if a.Key != 0 && c.Shortcut(a.Mods, a.Key) {
+		if a.Key != 0 && is(k, a.Mods, a.Key) {
 			if p.actionsOpen {
 				p.closeActionMenu()
 			}
@@ -135,9 +139,28 @@ func (p *Palette) runActionShortcut(c *ui.Context) {
 			} else {
 				p.runAction(a)
 			}
-			return
+			return true
 		}
 	}
+	return false
+}
+
+// runPageShortcut runs the page's own action whose key k is, where no row's choice is admitted.
+func (p *Palette) runPageShortcut(k ui.KeyEvent) bool {
+	v := p.cur()
+	if v.Actions == nil {
+		return false
+	}
+	for _, action := range v.Actions() {
+		if action.Key != 0 && is(k, action.Mods, action.Key) {
+			if p.actionsOpen {
+				p.closeActionMenu()
+			}
+			p.runAction(action)
+			return true
+		}
+	}
+	return false
 }
 
 // escape is the palette's Escape, as 1.x reads it: the root's history walk ends, then the page may use the key, then a
@@ -155,15 +178,4 @@ func (p *Palette) escape(v *View) {
 	default:
 		p.Hide()
 	}
-}
-
-// menuCloseShortcut is Escape or Command-K for the open menu while its search field does not hold the keyboard. While
-// the field holds it, no shortcut is registered for them: a registered shortcut claims the key, so the field's
-// OnTextKey (menuTextKey) never sees it and the menu closes only in the next frame, after a key typed right behind it
-// has already gone into the closing menu's field and been lost with it.
-func (p *Palette) menuCloseShortcut(c *ui.Context) bool {
-	if p.menuInput.Focused(c) {
-		return false
-	}
-	return c.Shortcut(0, ui.KeyEscape) || c.Shortcut(Mod, ui.KeyK)
 }

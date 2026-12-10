@@ -19,21 +19,40 @@ type Notice struct {
 }
 
 // SetNotice shows n above the results, or clears the banner when n is nil.
-func (p *Palette) SetNotice(n *Notice) { p.notice = n }
+func (p *Palette) SetNotice(n *Notice) {
+	p.notice = n
+	p.touch()
+}
 
-// noticeRow draws the banner, when there is one, and runs its action when the button is pressed. An alert is
-// announced once when it appears, so a screen reader user hears the problem without the banner repeating it.
-func (p *Palette) noticeRow(c *ui.Context) {
+// noticeRow draws the banner, when there is one, and runs its action when the button is pressed. It is made again
+// when another notice is set.
+func (p *Palette) noticeRow() {
+	ui.DynamicOn(func() *Notice { p.revision(); return p.notice }, func(n *Notice) {
+		if n == nil {
+			return
+		}
+		design.Notice(design.NoticeData{Icon: n.Icon, Title: n.Title, Detail: n.Detail, ActionLabel: n.ActionLabel, Alert: n.Alert, OnAction: p.noticeAction(n)})
+	})
+}
+
+// noticeAction is the press of a notice's button: its Action, after which the palette follows what it changed.
+func (p *Palette) noticeAction(n *Notice) func() {
+	if n.Action == nil {
+		return nil
+	}
+	return func() {
+		n.Action()
+		p.touch()
+	}
+}
+
+// announceNotice tells assistive technology about an alert once, when it appears, so a screen reader user hears the
+// problem without the banner repeating it.
+func (p *Palette) announceNotice() {
 	n := p.notice
-	if n == nil {
+	if n == nil || !n.Alert || p.announcedNotice == n {
 		return
 	}
-	if n.Alert && p.announcedNotice != n {
-		p.announcedNotice = n
-		c.Announce(n.Title + ". " + n.Detail)
-	}
-	data := design.NoticeData{Icon: n.Icon, Title: n.Title, Detail: n.Detail, ActionLabel: n.ActionLabel, Alert: n.Alert}
-	if design.Notice(c, data) && n.Action != nil {
-		n.Action()
-	}
+	p.announcedNotice = n
+	ui.Current().Announce(n.Title + ". " + n.Detail)
 }

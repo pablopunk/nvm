@@ -144,6 +144,8 @@ type App struct {
 
 	// popovers are the menu bar popovers, by item; each keeps its palette until its item goes.
 	popovers map[string]*menuPopover
+	// otherPalettes are the palettes of the popovers and extension windows, which redrawPalettes redraws with the main one.
+	otherPalettes paletteSet
 
 	// visibility holds which extensions show their menu bar items.
 	visibility menuBarVisibility
@@ -308,15 +310,13 @@ func (p *App) ready() {
 }
 
 // mainThreadUI is the app's UI queue: work runs on the main thread once the app is ready, in the order it was queued,
-// and the palette redraws after it.
+// and the palettes read the host state they show again after it.
 type mainThreadUI struct{ app *App }
 
 func (m mainThreadUI) Update(fn func()) {
 	mygo.App.WhenReady(func() {
 		fn()
-		if m.app.panel != nil {
-			m.app.panel.Invalidate()
-		}
+		m.app.redrawPalettes()
 	})
 }
 
