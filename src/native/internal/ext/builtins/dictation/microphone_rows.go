@@ -4,8 +4,18 @@ import "github.com/pablopunk/nvm/native/internal/ext/api"
 
 const listingMicrophonesHint = "Listing the microphones…"
 
+// The status row of a microphone list the host could not read.
+const (
+	microphonesNotListedRowID = "microphones-not-listed"
+	microphonesNotListedTitle = "Microphones Cannot Be Listed"
+	microphonesNotListedHint  = "Dictation still tries the microphones in their order."
+)
+
+// microphonesSubtitle says what the order of the microphones means.
+const microphonesSubtitle = "Dictation records from the first one that works."
+
 // microphoneList is the microphones the host listed last. Until the host has listed them once, they are not known, and
-// no saved microphone counts as missing. A listing that failed keeps why in failure, and lists nothing.
+// no saved microphone counts as disconnected. A listing that failed keeps why in failure, and lists nothing.
 type microphoneList struct {
 	devices []api.DictationDevice
 	known   bool
@@ -30,51 +40,26 @@ func (s *session) rememberMicrophones(devices []api.DictationDevice, err error) 
 	return s.microphones
 }
 
-// microphoneRows are the Microphone row, which steps through the system microphone and each listed one, and a status
-// row when the saved microphone is not listed. With the system microphone the only one listed, the Microphone row is
-// there only to reset a missing microphone, as a Use System Default action. Before the first list it is a status that
-// names the saved choice; after a list that failed it is the Use System Default action beside a status that says why.
-func microphoneRows(listed microphoneList, savedID string) []api.SettingRow {
-	if listed.failure != nil {
-		return []api.SettingRow{useSystemMicrophoneRow(savedID), microphonesNotListedRow(listed.failure)}
-	}
-	if !listed.known {
-		return []api.SettingRow{{ID: SettingDeviceID, Kind: api.SettingRowStatus, Title: "Microphone", Icon: "mic",
-			Subtitle: listingMicrophonesHint, Accessory: displayTitleOf(nil, savedID)}}
-	}
-	choices := []api.SettingChoice{{Value: defaultDeviceID, Title: systemDefaultTitle}}
-	for _, device := range listed.devices {
-		if !isDefaultDevice(device.ID) {
-			choices = append(choices, api.SettingChoice{Value: device.ID, Title: device.Title})
-		}
-	}
-	missing := isMissingMicrophone(listed.devices, savedID)
-	var rows []api.SettingRow
+// microphoneRows are the Microphones row, which opens the microphones by priority and names the one the next
+// dictation records from, and a status row when the host could not list them. Before the first list the row says it
+// is listing them.
+func microphoneRows(listed microphoneList, saved []savedMicrophone) []api.SettingRow {
+	open := api.Run(refOpenMicrophones, "Order Microphones", nil)
+	row := api.SettingRow{ID: SettingMicrophones, Kind: api.SettingRowAction, Title: "Microphones", Icon: "mic",
+		Subtitle: microphonesSubtitle, Action: &open}
 	switch {
-	case len(choices) > 1:
-		rows = append(rows, api.SettingRow{ID: SettingDeviceID, Kind: api.SettingRowChoice, Setting: SettingDeviceID,
-			Title: "Microphone", Icon: "mic", ActionTitle: "Choose Microphone", Choices: choices})
-	case missing:
-		rows = append(rows, useSystemMicrophoneRow(savedID))
+	case listed.failure != nil:
+		return []api.SettingRow{row, microphonesNotListedRow(listed.failure)}
+	case !listed.known:
+		row.Accessory = listingMicrophonesHint
+	default:
+		row.Accessory = nextMicrophoneTitle(saved, listed.devices)
 	}
-	if missing {
-		rows = append(rows, missingMicrophoneRow())
-	}
-	return rows
+	return []api.SettingRow{row}
 }
 
-// useSystemMicrophoneRow is the Microphone row as a Use System Default action, showing the saved choice.
-func useSystemMicrophoneRow(savedID string) api.SettingRow {
-	reset := api.Run(refUseSystemMicrophone, "Use "+systemDefaultTitle, nil)
-	return api.SettingRow{ID: SettingDeviceID, Kind: api.SettingRowAction, Title: "Microphone", Icon: "mic",
-		Accessory: displayTitleOf(nil, savedID), Action: &reset}
-}
-
-// useSystemMicrophone saves the system microphone as the choice and keeps the settings page open on it.
-func (e Extension) useSystemMicrophone(ctx api.Context) (api.Result, error) {
-	if err := ctx.Settings().Set(SettingDeviceID, defaultDeviceID); err != nil {
-		return e.settingsPageWithError(ctx, "The microphone was not saved: "+err.Error()), nil
-	}
-	_ = ctx.Settings().PublishDisplay(SettingDevice, displayTitleOf(e.session.lastListedMicrophones().devices, defaultDeviceID))
-	return replaceView(ctx, e.settingsView(ctx)), nil
+// microphonesNotListedRow says why the host could not list the microphones. It is a status, never a choice.
+func microphonesNotListedRow(failure error) api.SettingRow {
+	return api.SettingRow{ID: microphonesNotListedRowID, Kind: api.SettingRowStatus, Title: microphonesNotListedTitle,
+		Subtitle: failure.Error() + ". " + microphonesNotListedHint, Icon: "mic"}
 }

@@ -111,7 +111,7 @@ func TestLegacyHistoryAnswersUntilTheBuiltInSaves(t *testing.T) {
 }
 
 func TestCommandsKeepTheOneXShortcutIDsAndRunInTheBackground(t *testing.T) {
-	commands, err := Extension{}.Commands(newContext())
+	commands, err := New(Legacy{}).Commands(newContext())
 	if err != nil {
 		t.Fatal(err)
 	}

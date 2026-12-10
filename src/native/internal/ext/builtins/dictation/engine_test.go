@@ -11,7 +11,7 @@ func TestOnDeviceDictationStartsWithoutAnAccountOnceTheModelIsReady(t *testing.T
 	ctx := newContext()
 	ctx.dictation.available = false
 	ctx.dictation.model.Status = api.DictationModelReady
-	ctx.settings.choose(t, map[string]any{SettingDeviceID: "default", SettingEngine: "device"})
+	ctx.settings.choose(t, map[string]any{SettingEngine: "device"})
 	dictate(t, New(Legacy{}), ctx)
 	if len(ctx.dictation.starts) != 1 || ctx.dictation.starts[0].Engine != api.DictationEngineDevice {
 		t.Fatalf("starts = %+v; want one dictation on the device", ctx.dictation.starts)
@@ -20,7 +20,7 @@ func TestOnDeviceDictationStartsWithoutAnAccountOnceTheModelIsReady(t *testing.T
 
 func TestOnDeviceDictationWithoutItsModelStartsTheDownloadAndSaysSo(t *testing.T) {
 	ctx := newContext()
-	ctx.settings.choose(t, map[string]any{SettingDeviceID: "default", SettingEngine: "device"})
+	ctx.settings.choose(t, map[string]any{SettingEngine: "device"})
 	dictate(t, New(Legacy{}), ctx)
 	if len(ctx.dictation.starts) != 0 {
 		t.Fatal("a dictation started on a model that is not downloaded")
@@ -61,7 +61,7 @@ func TestHistoryRetryOnTheDeviceNeverFallsBackToTheCloud(t *testing.T) {
 	ctx := newContext()
 	ctx.dictation.retryText = "recovered"
 	ctx.dictation.recordings = []api.SavedDictation{{ID: "dictation-a"}, {ID: "dictation-b"}}
-	ctx.settings.choose(t, map[string]any{SettingDeviceID: "default", SettingEngine: "device"})
+	ctx.settings.choose(t, map[string]any{SettingEngine: "device"})
 	ext := New(Legacy{})
 
 	result := run(t, ext, ctx, refRetry, map[string]string{argID: "dictation-a"}, nil)

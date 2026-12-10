@@ -29,7 +29,7 @@ func TestPreferencesListAndChangeTheDictationSettings(t *testing.T) {
 	for _, record := range records {
 		listed[record.ID] = true
 	}
-	for _, id := range []string{dictbuiltin.SettingDeviceID, dictbuiltin.SettingEngine, dictbuiltin.SettingCleanup,
+	for _, id := range []string{dictbuiltin.SettingMicrophones, dictbuiltin.SettingEngine, dictbuiltin.SettingCleanup,
 		dictbuiltin.SettingDictionary, dictbuiltin.SettingClipboard, dictbuiltin.SettingScreen} {
 		if !listed[id] {
 			t.Errorf("List(dictation) left out %q: %+v", id, records)
@@ -98,25 +98,13 @@ func setPreferenceAsExtension(handler *services.Handler, setting string) protoco
 	return handler.Serve(ctx, protocol.ServiceCall{CallID: 1, Service: protocol.ServicePreferences, Op: protocol.OpSet, Args: args})
 }
 
-// A Preferences change of the microphone must name one that is connected, or "default".
-func TestPreferencesRefuseAMicrophoneThatIsNotConnected(t *testing.T) {
+// The microphones are learned as they connect and ordered only by the user, so Preferences never changes them.
+func TestPreferencesNeverReorderTheMicrophones(t *testing.T) {
 	h := newHarness(t, func(opts *Options) { opts.BuiltIns = []api.Extension{dictbuiltin.New(dictbuiltin.Legacy{})} })
 	h.waitRunning(dictbuiltin.ID)
-	connected := func() ([]api.DictationDevice, error) {
-		return []api.DictationDevice{{ID: "mic-1", Title: "USB Mic"}}, nil
-	}
-	editor := NewPreferenceEditor(func() PreferenceSource { return h.m }, runAtOnce, nil, nil).WithValueChecks(
-		map[api.SettingRef]func(json.RawMessage) error{
-			{Extension: dictbuiltin.ID, Setting: dictbuiltin.SettingDeviceID}: dictbuiltin.MicrophoneChoiceCheck(connected),
-		})
-
-	if _, err := editor.Plan(context.Background(), dictbuiltin.ID, dictbuiltin.SettingDeviceID, json.RawMessage(`"mic-gone"`)); !errors.Is(err, api.ErrInvalidInput) {
-		t.Fatalf("plan of a missing microphone: %v; want it refused", err)
-	}
-	if _, err := editor.Set(context.Background(), dictbuiltin.ID, dictbuiltin.SettingDeviceID, json.RawMessage(`"mic-gone"`), ""); !errors.Is(err, api.ErrInvalidInput) {
-		t.Fatalf("set of a missing microphone: %v; want it refused", err)
-	}
-	if _, err := editor.Set(context.Background(), dictbuiltin.ID, dictbuiltin.SettingDeviceID, json.RawMessage(`"mic-1"`), ""); err != nil {
-		t.Fatalf("set of a connected microphone: %v", err)
+	editor := NewPreferenceEditor(func() PreferenceSource { return h.m }, runAtOnce, nil, dictbuiltin.ChangedOnlyInDictationSettings())
+	order := json.RawMessage(`[{"id":"mic-1","title":"USB Mic"},{"id":"default","title":"System Default"}]`)
+	if _, err := editor.Set(context.Background(), dictbuiltin.ID, dictbuiltin.SettingMicrophones, order, ""); !errors.Is(err, api.ErrInvalidInput) {
+		t.Fatalf("set of the microphones: %v; want it refused", err)
 	}
 }

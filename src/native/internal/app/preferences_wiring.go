@@ -19,16 +19,14 @@ func (p *App) extensionPreferenceEditor() services.PreferenceEditor {
 	return editor.WithValueChecks(p.preferenceValueChecks())
 }
 
-// preferenceValueChecks refuse the values a declaration cannot: a Dictation microphone that is not connected.
+// preferenceValueChecks refuse the values a declaration cannot. None needs one now: the Dictation microphones, the one
+// setting that did, change only on their own page.
 func (p *App) preferenceValueChecks() map[api.SettingRef]func(json.RawMessage) error {
-	microphone := api.SettingRef{Extension: dictbuiltin.ID, Setting: dictbuiltin.SettingDeviceID}
-	return map[api.SettingRef]func(json.RawMessage) error{
-		microphone: dictbuiltin.MicrophoneChoiceCheck(p.dictationEngine().Devices),
-	}
+	return nil
 }
 
-// settingValueCheck runs the same value checks as Preferences for a settings row's save, such as an explicit
-// microphone id, which must be one the host lists now. The settings page runs it off the UI thread.
+// settingValueCheck runs the same value checks as Preferences for a settings row's save. The settings page runs it off
+// the UI thread.
 func (p *App) settingValueCheck() func(extID, key string) func(json.RawMessage) error {
 	checks := p.preferenceValueChecks()
 	return func(extID, key string) func(json.RawMessage) error {
