@@ -27,7 +27,7 @@ import (
 const widgetRefreshEvery = 5 * time.Second
 
 // widgetRenderTimeout bounds one render of every extension's widgets; the Widgets budget bounds each extension.
-const widgetRenderTimeout = 3 * time.Second
+const widgetRenderTimeout = 5 * time.Second
 
 // widgetActionSettle is how long after a card's action the cards render again, so a play or pause shows.
 const widgetActionSettle = 400 * time.Millisecond
