@@ -62,6 +62,16 @@ func TestTheMicrophonesPageIsAReorderableList(t *testing.T) {
 	}
 }
 
+func TestEachMicrophoneShowsItsRankInItsTile(t *testing.T) {
+	saved := []savedMicrophone{{ID: "usb", Title: "USB Mic"}, {ID: defaultDeviceID, Title: systemDefaultTitle}}
+	view := microphoneOrderView(saved, microphoneList{})
+	for i, item := range view.Items {
+		if want := string(rune('1' + i)); item.Glyph != want || !item.TileGlyph {
+			t.Fatalf("row %d glyph %q (tile %v), want %q in its tile", i, item.Glyph, item.TileGlyph, want)
+		}
+	}
+}
+
 func TestReorderingSavesTheOrderAndKeepsAMicrophoneLearnedMeanwhile(t *testing.T) {
 	ctx := newContext()
 	ctx.settings.choose(t, map[string]any{SettingMicrophones: []savedMicrophone{{ID: defaultDeviceID}, {ID: "mic-1"}, {ID: "mic-2"}}})

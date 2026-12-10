@@ -26,6 +26,9 @@ const (
 	controlFilter
 )
 
+// dragToReorderHint tells the user the rows of a reorderable list move by dragging.
+const dragToReorderHint = "Drag to Reorder"
+
 // footer is the status bar: where you are, and what Enter and the action menu do.
 func (p *Palette) footer(v *View) {
 	ui.DynamicOn(func() footerLook { p.revision(); return p.footerLook(v) }, func(look footerLook) {
@@ -49,6 +52,9 @@ func (p *Palette) footerLook(v *View) footerLook {
 			name += " · "
 		}
 		name += "Loading…"
+	}
+	if !loading && len(p.results) > 1 && p.rowsReorderable() {
+		name = joinFooterName(name, dragToReorderHint)
 	}
 	look := footerLook{name: name, hideName: root && !loading}
 	switch {
@@ -146,4 +152,12 @@ func (p *Palette) filterControl(filter *Accessory) func() {
 			p.touch()
 		}})
 	}
+}
+
+// joinFooterName adds part to the footer's name, after what it says already.
+func joinFooterName(name, part string) string {
+	if name == "" {
+		return part
+	}
+	return name + " · " + part
 }

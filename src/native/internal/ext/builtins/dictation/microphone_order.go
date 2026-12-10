@@ -1,6 +1,10 @@
 package dictation
 
-import "github.com/pablopunk/nvm/native/internal/ext/api"
+import (
+	"strconv"
+
+	"github.com/pablopunk/nvm/native/internal/ext/api"
+)
 
 // The actions of the microphones page.
 const (
@@ -66,8 +70,10 @@ func (e Extension) changeAndShowMicrophones(ctx api.Context, change func([]saved
 func microphoneOrderView(saved []savedMicrophone, listed microphoneList) api.View {
 	next := nextMicrophone(saved, listed.devices)
 	items := make([]api.Item, 0, len(saved))
-	for _, mic := range saved {
-		items = append(items, microphoneItem(mic, listed, mic.ID == next.ID))
+	for rank, mic := range saved {
+		item := microphoneItem(mic, listed, mic.ID == next.ID)
+		item.Glyph, item.TileGlyph = strconv.Itoa(rank+1), true
+		items = append(items, item)
 	}
 	view := api.ListView(microphonesTitle, items...)
 	view.Placeholder = "Search Microphones"
