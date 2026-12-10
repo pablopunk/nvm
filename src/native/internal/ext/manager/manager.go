@@ -57,6 +57,9 @@ type Ports struct {
 	// Frontmost names the app in front for the apps service. Nil answers unavailable.
 	Frontmost services.FrontmostSource
 	Menus     services.MenuPort
+	// NowPlaying and Calendars serve the media and calendar services. Nil answers unsupported.
+	NowPlaying platform.NowPlaying
+	Calendars  platform.Calendars
 	// Notifier shows the notifications of the system service. Nil answers unavailable.
 	Notifier platform.Notifier
 	// Permissions reads and acts on the OS permissions of the system service. Nil lists none.
@@ -248,6 +251,8 @@ func New(ports Ports, root string, enabled *enablement.Set, opts Options) (*Mana
 			SystemCommands:  ports.SystemCommands,
 			Frontmost:       ports.Frontmost,
 			Menus:           ports.Menus,
+			NowPlaying:      ports.NowPlaying,
+			Calendars:       ports.Calendars,
 			Notifier:        ports.Notifier,
 			Permissions:     ports.Permissions,
 			Updates:         ports.Updates,

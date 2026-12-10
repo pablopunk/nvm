@@ -112,6 +112,8 @@ func (p *App) newExtensionManager() (*manager.Manager, error) {
 		SystemCommands:  p.systemSvc,
 		Frontmost:       ports.Windows,
 		Menus:           p.menuPort(),
+		NowPlaying:      ports.NowPlaying,
+		Calendars:       ports.Calendars,
 		Notifier:        ports.Notifier,
 		Shortcuts:       p.extensionShortcuts(),
 		ShortcutEditor:  p.extensionShortcutEditor(),

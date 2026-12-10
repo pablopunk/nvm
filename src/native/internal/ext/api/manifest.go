@@ -64,6 +64,8 @@ const (
 	CapabilityDesktopClipboard    Capability = "desktop.clipboard"
 	CapabilityDesktopSelection    Capability = "desktop.selection"
 	CapabilityDesktopKeyboard     Capability = "desktop.keyboard"
+	CapabilityDesktopMedia        Capability = "desktop.media"
+	CapabilityCalendar            Capability = "calendar"
 	CapabilityWindowManagement    Capability = "desktop.window-management"
 	CapabilityClipboardHistory    Capability = "clipboard.history"
 	CapabilityAI                  Capability = "ai"
@@ -99,7 +101,7 @@ const (
 func KnownCapabilities() []Capability {
 	return []Capability{
 		CapabilityDesktopApps, CapabilityDesktopMenus, CapabilityDesktopFiles, CapabilityDesktopClipboard, CapabilityWindowManagement,
-		CapabilityDesktopSelection, CapabilityDesktopKeyboard,
+		CapabilityDesktopSelection, CapabilityDesktopKeyboard, CapabilityDesktopMedia, CapabilityCalendar,
 		CapabilityClipboardHistory, CapabilityAI, CapabilityExtensionsOwnership,
 		CapabilityShortcuts, CapabilityShortcutsWrite, CapabilitySystem, CapabilityShell, CapabilityNotify,
 		CapabilityAppsControl, CapabilityPlaces, CapabilityUpdates,

@@ -55,6 +55,12 @@ func capabilitiesFor(goos string, getenv func(string) string, hasTool func(strin
 	if goos == "darwin" {
 		supported = append(supported, platform.CapabilityShellQuickLook, platform.CapabilityKeyboardTypeText, platform.CapabilityAppRunning, platform.CapabilityAppQuit, platform.CapabilityAppForceQuit, platform.CapabilityAppHide, platform.CapabilityAppUninstall, platform.CapabilityCameraDevices)
 	}
+	if goos == "darwin" || (goos == "linux" && hasTool("playerctl")) {
+		supported = append(supported, platform.CapabilityNowPlaying)
+	}
+	if goos == "darwin" {
+		supported = append(supported, platform.CapabilityCalendarEvents)
+	}
 	if notificationsCapable(goos) {
 		supported = append(supported, platform.CapabilityNotifications)
 	}

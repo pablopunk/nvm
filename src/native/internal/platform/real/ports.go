@@ -60,5 +60,7 @@ func NewPorts() platform.Ports {
 		FileDrag:         fileDrag{},
 		DirectoryAccess:  directoryAccess{},
 		SystemShortcuts:  newSystemShortcuts(helper{}),
+		NowPlaying:       newNowPlaying(helper{}),
+		Calendars:        newCalendars(helper{}),
 	}
 }

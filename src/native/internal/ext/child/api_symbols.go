@@ -84,12 +84,14 @@ func init() {
 		"CameraVirtual":                   reflect.ValueOf(api.CameraVirtual),
 		"CapabilityAI":                    reflect.ValueOf(api.CapabilityAI),
 		"CapabilityAppsControl":           reflect.ValueOf(api.CapabilityAppsControl),
+		"CapabilityCalendar":              reflect.ValueOf(api.CapabilityCalendar),
 		"CapabilityCamera":                reflect.ValueOf(api.CapabilityCamera),
 		"CapabilityClipboardHistory":      reflect.ValueOf(api.CapabilityClipboardHistory),
 		"CapabilityDesktopApps":           reflect.ValueOf(api.CapabilityDesktopApps),
 		"CapabilityDesktopClipboard":      reflect.ValueOf(api.CapabilityDesktopClipboard),
 		"CapabilityDesktopFiles":          reflect.ValueOf(api.CapabilityDesktopFiles),
 		"CapabilityDesktopKeyboard":       reflect.ValueOf(api.CapabilityDesktopKeyboard),
+		"CapabilityDesktopMedia":          reflect.ValueOf(api.CapabilityDesktopMedia),
 		"CapabilityDesktopMenus":          reflect.ValueOf(api.CapabilityDesktopMenus),
 		"CapabilityDesktopSelection":      reflect.ValueOf(api.CapabilityDesktopSelection),
 		"CapabilityDictation":             reflect.ValueOf(api.CapabilityDictation),
@@ -211,6 +213,7 @@ func init() {
 		"FormList":                        reflect.ValueOf(api.FormList),
 		"FormText":                        reflect.ValueOf(api.FormText),
 		"FormView":                        reflect.ValueOf(api.FormView),
+		"Fraction":                        reflect.ValueOf(api.Fraction),
 		"GridView":                        reflect.ValueOf(api.GridView),
 		"HostToggleMenuBar":               reflect.ValueOf(constant.MakeFromLiteral("\"toggle-menu-bar\"", token.STRING, 0)),
 		"IndicatorError":                  reflect.ValueOf(api.IndicatorError),
@@ -456,6 +459,7 @@ func init() {
 		"UpdateStatusUnsupported":         reflect.ValueOf(constant.MakeFromLiteral("\"unsupported\"", token.STRING, 0)),
 		"ValidateFieldValue":              reflect.ValueOf(api.ValidateFieldValue),
 		"ValidateScheduleKey":             reflect.ValueOf(api.ValidateScheduleKey),
+		"ValidateWidgets":                 reflect.ValueOf(api.ValidateWidgets),
 		"ViewCamera":                      reflect.ValueOf(api.ViewCamera),
 		"ViewChat":                        reflect.ValueOf(api.ViewChat),
 		"ViewCollection":                  reflect.ValueOf(api.ViewCollection),
@@ -511,6 +515,8 @@ func init() {
 		"Bundle":                  reflect.ValueOf((*api.Bundle)(nil)),
 		"BundleRecord":            reflect.ValueOf((*api.BundleRecord)(nil)),
 		"Cache":                   reflect.ValueOf((*api.Cache)(nil)),
+		"Calendar":                reflect.ValueOf((*api.Calendar)(nil)),
+		"CalendarEvent":           reflect.ValueOf((*api.CalendarEvent)(nil)),
 		"CameraDevice":            reflect.ValueOf((*api.CameraDevice)(nil)),
 		"CameraKind":              reflect.ValueOf((*api.CameraKind)(nil)),
 		"CameraSpec":              reflect.ValueOf((*api.CameraSpec)(nil)),
@@ -631,6 +637,7 @@ func init() {
 		"MCPToolResult":           reflect.ValueOf((*api.MCPToolResult)(nil)),
 		"MCPTools":                reflect.ValueOf((*api.MCPTools)(nil)),
 		"Manifest":                reflect.ValueOf((*api.Manifest)(nil)),
+		"Media":                   reflect.ValueOf((*api.Media)(nil)),
 		"MenuBar":                 reflect.ValueOf((*api.MenuBar)(nil)),
 		"MenuBarIcon":             reflect.ValueOf((*api.MenuBarIcon)(nil)),
 		"MenuBarProvider":         reflect.ValueOf((*api.MenuBarProvider)(nil)),
@@ -648,6 +655,7 @@ func init() {
 		"Note":                    reflect.ValueOf((*api.Note)(nil)),
 		"NoteMatch":               reflect.ValueOf((*api.NoteMatch)(nil)),
 		"Notes":                   reflect.ValueOf((*api.Notes)(nil)),
+		"NowPlaying":              reflect.ValueOf((*api.NowPlaying)(nil)),
 		"OCR":                     reflect.ValueOf((*api.OCR)(nil)),
 		"OCRBlock":                reflect.ValueOf((*api.OCRBlock)(nil)),
 		"OCRInput":                reflect.ValueOf((*api.OCRInput)(nil)),
@@ -749,6 +757,9 @@ func init() {
 		"Views":                   reflect.ValueOf((*api.Views)(nil)),
 		"WebviewPermission":       reflect.ValueOf((*api.WebviewPermission)(nil)),
 		"WebviewSpec":             reflect.ValueOf((*api.WebviewSpec)(nil)),
+		"Widget":                  reflect.ValueOf((*api.Widget)(nil)),
+		"WidgetProvider":          reflect.ValueOf((*api.WidgetProvider)(nil)),
+		"WidgetRow":               reflect.ValueOf((*api.WidgetRow)(nil)),
 		"WindowHandle":            reflect.ValueOf((*api.WindowHandle)(nil)),
 		"WindowInfo":              reflect.ValueOf((*api.WindowInfo)(nil)),
 		"WindowLayout":            reflect.ValueOf((*api.WindowLayout)(nil)),
@@ -775,6 +786,7 @@ func init() {
 		"_AttachmentBuilder": reflect.ValueOf((*_github_com_pablopunk_nvm_native_internal_ext_api_AttachmentBuilder)(nil)),
 		"_Bundle":            reflect.ValueOf((*_github_com_pablopunk_nvm_native_internal_ext_api_Bundle)(nil)),
 		"_Cache":             reflect.ValueOf((*_github_com_pablopunk_nvm_native_internal_ext_api_Cache)(nil)),
+		"_Calendar":          reflect.ValueOf((*_github_com_pablopunk_nvm_native_internal_ext_api_Calendar)(nil)),
 		"_Cameras":           reflect.ValueOf((*_github_com_pablopunk_nvm_native_internal_ext_api_Cameras)(nil)),
 		"_ClipboardHistory":  reflect.ValueOf((*_github_com_pablopunk_nvm_native_internal_ext_api_ClipboardHistory)(nil)),
 		"_Clock":             reflect.ValueOf((*_github_com_pablopunk_nvm_native_internal_ext_api_Clock)(nil)),
@@ -796,6 +808,7 @@ func init() {
 		"_Learnings":         reflect.ValueOf((*_github_com_pablopunk_nvm_native_internal_ext_api_Learnings)(nil)),
 		"_Logs":              reflect.ValueOf((*_github_com_pablopunk_nvm_native_internal_ext_api_Logs)(nil)),
 		"_MCPTools":          reflect.ValueOf((*_github_com_pablopunk_nvm_native_internal_ext_api_MCPTools)(nil)),
+		"_Media":             reflect.ValueOf((*_github_com_pablopunk_nvm_native_internal_ext_api_Media)(nil)),
 		"_MenuBarProvider":   reflect.ValueOf((*_github_com_pablopunk_nvm_native_internal_ext_api_MenuBarProvider)(nil)),
 		"_Menus":             reflect.ValueOf((*_github_com_pablopunk_nvm_native_internal_ext_api_Menus)(nil)),
 		"_Navigation":        reflect.ValueOf((*_github_com_pablopunk_nvm_native_internal_ext_api_Navigation)(nil)),
@@ -823,6 +836,7 @@ func init() {
 		"_Tools":             reflect.ValueOf((*_github_com_pablopunk_nvm_native_internal_ext_api_Tools)(nil)),
 		"_Updates":           reflect.ValueOf((*_github_com_pablopunk_nvm_native_internal_ext_api_Updates)(nil)),
 		"_Views":             reflect.ValueOf((*_github_com_pablopunk_nvm_native_internal_ext_api_Views)(nil)),
+		"_WidgetProvider":    reflect.ValueOf((*_github_com_pablopunk_nvm_native_internal_ext_api_WidgetProvider)(nil)),
 		"_WindowManagement":  reflect.ValueOf((*_github_com_pablopunk_nvm_native_internal_ext_api_WindowManagement)(nil)),
 		"_WindowRestorer":    reflect.ValueOf((*_github_com_pablopunk_nvm_native_internal_ext_api_WindowRestorer)(nil)),
 		"_Windows":           reflect.ValueOf((*_github_com_pablopunk_nvm_native_internal_ext_api_Windows)(nil)),
@@ -1155,6 +1169,24 @@ func (W _github_com_pablopunk_nvm_native_internal_ext_api_Cache) Stale(key strin
 	return W.WStale(key)
 }
 
+// _github_com_pablopunk_nvm_native_internal_ext_api_Calendar is an interface wrapper for Calendar type
+type _github_com_pablopunk_nvm_native_internal_ext_api_Calendar struct {
+	IValue         interface{}
+	WAccess        func() (string, error)
+	WEvents        func(from time.Time, to time.Time) ([]api.CalendarEvent, error)
+	WRequestAccess func() error
+}
+
+func (W _github_com_pablopunk_nvm_native_internal_ext_api_Calendar) Access() (string, error) {
+	return W.WAccess()
+}
+func (W _github_com_pablopunk_nvm_native_internal_ext_api_Calendar) Events(from time.Time, to time.Time) ([]api.CalendarEvent, error) {
+	return W.WEvents(from, to)
+}
+func (W _github_com_pablopunk_nvm_native_internal_ext_api_Calendar) RequestAccess() error {
+	return W.WRequestAccess()
+}
+
 // _github_com_pablopunk_nvm_native_internal_ext_api_Cameras is an interface wrapper for Cameras type
 type _github_com_pablopunk_nvm_native_internal_ext_api_Cameras struct {
 	IValue   interface{}
@@ -1417,9 +1449,11 @@ func (W _github_com_pablopunk_nvm_native_internal_ext_api_DataLoader) LoadItems(
 type _github_com_pablopunk_nvm_native_internal_ext_api_Desktop struct {
 	IValue            interface{}
 	WApps             func() api.Apps
+	WCalendar         func() api.Calendar
 	WClipboard        func() api.SystemClipboard
 	WFiles            func() api.Files
 	WKeyboard         func() api.Keyboard
+	WMedia            func() api.Media
 	WMenus            func() api.Menus
 	WSelection        func() api.Selection
 	WShell            func() api.Shell
@@ -1429,6 +1463,9 @@ type _github_com_pablopunk_nvm_native_internal_ext_api_Desktop struct {
 func (W _github_com_pablopunk_nvm_native_internal_ext_api_Desktop) Apps() api.Apps {
 	return W.WApps()
 }
+func (W _github_com_pablopunk_nvm_native_internal_ext_api_Desktop) Calendar() api.Calendar {
+	return W.WCalendar()
+}
 func (W _github_com_pablopunk_nvm_native_internal_ext_api_Desktop) Clipboard() api.SystemClipboard {
 	return W.WClipboard()
 }
@@ -1437,6 +1474,9 @@ func (W _github_com_pablopunk_nvm_native_internal_ext_api_Desktop) Files() api.F
 }
 func (W _github_com_pablopunk_nvm_native_internal_ext_api_Desktop) Keyboard() api.Keyboard {
 	return W.WKeyboard()
+}
+func (W _github_com_pablopunk_nvm_native_internal_ext_api_Desktop) Media() api.Media {
+	return W.WMedia()
 }
 func (W _github_com_pablopunk_nvm_native_internal_ext_api_Desktop) Menus() api.Menus {
 	return W.WMenus()
@@ -1783,6 +1823,20 @@ func (W _github_com_pablopunk_nvm_native_internal_ext_api_MCPTools) List() ([]ap
 }
 func (W _github_com_pablopunk_nvm_native_internal_ext_api_MCPTools) Tools(serverID string) ([]api.MCPTool, error) {
 	return W.WTools(serverID)
+}
+
+// _github_com_pablopunk_nvm_native_internal_ext_api_Media is an interface wrapper for Media type
+type _github_com_pablopunk_nvm_native_internal_ext_api_Media struct {
+	IValue           interface{}
+	WNowPlaying      func() (*api.NowPlaying, error)
+	WTogglePlayPause func() error
+}
+
+func (W _github_com_pablopunk_nvm_native_internal_ext_api_Media) NowPlaying() (*api.NowPlaying, error) {
+	return W.WNowPlaying()
+}
+func (W _github_com_pablopunk_nvm_native_internal_ext_api_Media) TogglePlayPause() error {
+	return W.WTogglePlayPause()
 }
 
 // _github_com_pablopunk_nvm_native_internal_ext_api_MenuBarProvider is an interface wrapper for MenuBarProvider type
@@ -2409,6 +2463,16 @@ func (W _github_com_pablopunk_nvm_native_internal_ext_api_Views) RefreshMenuBar(
 }
 func (W _github_com_pablopunk_nvm_native_internal_ext_api_Views) RefreshSearch(query string) {
 	W.WRefreshSearch(query)
+}
+
+// _github_com_pablopunk_nvm_native_internal_ext_api_WidgetProvider is an interface wrapper for WidgetProvider type
+type _github_com_pablopunk_nvm_native_internal_ext_api_WidgetProvider struct {
+	IValue   interface{}
+	WWidgets func(ctx api.Context) ([]api.Widget, error)
+}
+
+func (W _github_com_pablopunk_nvm_native_internal_ext_api_WidgetProvider) Widgets(ctx api.Context) ([]api.Widget, error) {
+	return W.WWidgets(ctx)
 }
 
 // _github_com_pablopunk_nvm_native_internal_ext_api_WindowManagement is an interface wrapper for WindowManagement type

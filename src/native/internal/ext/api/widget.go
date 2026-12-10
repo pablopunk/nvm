@@ -5,11 +5,11 @@ import (
 	"fmt"
 )
 
-// Widget limits keep a card glanceable: the strip shows a few cards side by side at one fixed height.
+// Widget limits keep a card glanceable: the strip shows a few cards side by side at one fixed height. Text longer than
+// its line is cut at the end, so a long track name needs no trimming.
 const (
 	maxWidgetsPerExtension = 3
 	maxWidgetRows          = 3
-	maxWidgetText          = 64
 )
 
 // Widget is one glanceable card in the strip under the root search field, such as the weather, the track that plays
@@ -73,7 +73,7 @@ func ValidateWidgets(widgets []Widget) error {
 	return nil
 }
 
-// Validate checks that the card has an id, something to show, short text and a valid action.
+// Validate checks that the card has an id, something to show and a valid action.
 func (w Widget) Validate() error {
 	if w.ID == "" {
 		return errors.New("widget needs an id")
@@ -83,11 +83,6 @@ func (w Widget) Validate() error {
 	}
 	if len(w.Rows) > maxWidgetRows {
 		return fmt.Errorf("widget %q shows at most %d rows", w.ID, maxWidgetRows)
-	}
-	for _, text := range []string{w.Title, w.Subtitle, w.Detail, w.DetailSubtitle, w.Header} {
-		if len([]rune(text)) > maxWidgetText {
-			return fmt.Errorf("widget %q has text longer than %d characters", w.ID, maxWidgetText)
-		}
 	}
 	for _, row := range w.Rows {
 		if row.Title == "" {

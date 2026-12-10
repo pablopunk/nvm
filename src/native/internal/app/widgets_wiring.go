@@ -4,6 +4,7 @@ import (
 	"context"
 	"net/url"
 	"reflect"
+	"slices"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -13,6 +14,9 @@ import (
 
 	"github.com/pablopunk/nvm/native/internal/design"
 	"github.com/pablopunk/nvm/native/internal/ext/api"
+	agendabuiltin "github.com/pablopunk/nvm/native/internal/ext/builtins/agenda"
+	nowplayingbuiltin "github.com/pablopunk/nvm/native/internal/ext/builtins/nowplaying"
+	weatherbuiltin "github.com/pablopunk/nvm/native/internal/ext/builtins/weather"
 	"github.com/pablopunk/nvm/native/internal/palette"
 	"github.com/pablopunk/nvm/native/internal/palette/extview"
 	"github.com/pablopunk/nvm/native/internal/safego"
@@ -93,8 +97,8 @@ func (w *rootWidgets) onHidden() {
 	w.mu.Unlock()
 }
 
-// render asks every extension that offers widgets for its cards, off the UI thread. A render already in flight
-// absorbs this one.
+// render asks every extension that offers widgets for its cards, off the UI thread, and shows each extension's cards
+// as they arrive, so a slow extension never holds the others back. A render already in flight absorbs this one.
 func (w *rootWidgets) render() {
 	m := w.p.extensionManager()
 	if m == nil || !w.rendering.CompareAndSwap(false, true) {
@@ -104,41 +108,52 @@ func (w *rootWidgets) render() {
 		defer w.rendering.Store(false)
 		ctx, cancel := context.WithTimeout(ctx, widgetRenderTimeout)
 		defer cancel()
-		ids := m.WidgetExtensions()
-		rendered := make([][]api.Widget, len(ids))
-		ok := make([]bool, len(ids))
+		ids := orderWidgetExtensions(m.WidgetExtensions())
+		w.p.onUI(func() { w.list(ids) })
 		var wg sync.WaitGroup
-		for i, id := range ids {
+		for _, id := range ids {
 			wg.Add(1)
 			go func() {
 				defer wg.Done()
 				widgets, failure, err := m.Widgets(ctx, id)
-				rendered[i], ok[i] = widgets, failure == nil && err == nil
+				if failure == nil && err == nil {
+					w.p.onUI(func() { w.apply(id, widgets) })
+				}
 			}()
 		}
 		wg.Wait()
-		w.p.onUI(func() { w.apply(ids, rendered, ok) })
 	})
 }
 
-// apply keeps the cards of the extensions that answered, the previous cards of those that failed, and drops the
-// extensions no longer listed. It redraws only when something changed.
-func (w *rootWidgets) apply(ids []string, rendered [][]api.Widget, ok []bool) {
+// list keeps the cards of the extensions that still offer widgets, in the manager's order, and drops the rest.
+func (w *rootWidgets) list(ids []string) {
 	w.mu.Lock()
-	next := make(map[string][]api.Widget, len(ids))
-	for i, id := range ids {
-		if ok[i] {
-			next[id] = rendered[i]
-		} else if previous, had := w.byExt[id]; had {
-			next[id] = previous
+	changed := !slices.Equal(w.order, ids)
+	kept := make(map[string][]api.Widget, len(ids))
+	for _, id := range ids {
+		if widgets, ok := w.byExt[id]; ok {
+			kept[id] = widgets
 		}
 	}
-	changed := !sameWidgetOrder(w.order, ids) || !sameWidgets(w.byExt, next)
-	w.order, w.byExt = ids, next
+	changed = changed || len(kept) != len(w.byExt)
+	w.order, w.byExt = ids, kept
 	w.mu.Unlock()
 	if changed {
 		w.bump()
 	}
+}
+
+// apply shows an extension's new cards, and redraws only when they changed. A render that failed never gets here, so
+// the extension keeps the cards it showed before.
+func (w *rootWidgets) apply(id string, widgets []api.Widget) {
+	w.mu.Lock()
+	if !slices.Contains(w.order, id) || reflect.DeepEqual(w.byExt[id], widgets) {
+		w.mu.Unlock()
+		return
+	}
+	w.byExt[id] = widgets
+	w.mu.Unlock()
+	w.bump()
 }
 
 func (w *rootWidgets) bump() {
@@ -241,30 +256,21 @@ func widgetImageAllowed(ref string) bool {
 	return err == nil && strings.EqualFold(parsed.Scheme, "https") && parsed.Host != ""
 }
 
-func sameWidgetOrder(a, b []string) bool {
-	if len(a) != len(b) {
-		return false
-	}
-	for i := range a {
-		if a[i] != b[i] {
-			return false
+// leadingWidgets are the built-in cards in the order the strip shows them, before every other extension's cards.
+var leadingWidgets = []string{weatherbuiltin.ID, nowplayingbuiltin.ID, agendabuiltin.ID}
+
+// orderWidgetExtensions puts the built-in cards first, in leadingWidgets order, and keeps the rest in their order.
+func orderWidgetExtensions(ids []string) []string {
+	ordered := make([]string, 0, len(ids))
+	for _, id := range leadingWidgets {
+		if slices.Contains(ids, id) {
+			ordered = append(ordered, id)
 		}
 	}
-	return true
-}
-
-func sameWidgets(a, b map[string][]api.Widget) bool {
-	if len(a) != len(b) {
-		return false
-	}
-	for id, widgets := range a {
-		if !widgetsEqual(widgets, b[id]) {
-			return false
+	for _, id := range ids {
+		if !slices.Contains(leadingWidgets, id) {
+			ordered = append(ordered, id)
 		}
 	}
-	return true
-}
-
-func widgetsEqual(a, b []api.Widget) bool {
-	return reflect.DeepEqual(a, b)
+	return ordered
 }

@@ -108,6 +108,9 @@ type Deps struct {
 	// Apps quits, force quits, hides and reports the running state of the indexed apps. Nil answers unavailable.
 	Apps  AppLifecycle
 	Menus MenuPort
+	// NowPlaying reads the track a media app plays and Calendars the user's events. Nil answers unsupported.
+	NowPlaying platform.NowPlaying
+	Calendars  platform.Calendars
 	// FileIndex is the host's file index, which the files service reads. Nil answers the index calls with nothing.
 	FileIndex FileIndex
 	// OCR reads text from images and the screen. Nil answers unavailable.
@@ -281,6 +284,10 @@ func (h *Handler) dispatch(ctx context.Context, call protocol.ServiceCall) (any,
 		return h.serveDesktopClipboard(call)
 	case protocol.ServiceDesktopMenus:
 		return h.serveDesktopMenus(ctx, call)
+	case protocol.ServiceDesktopMedia:
+		return h.serveDesktopMedia(ctx, call)
+	case protocol.ServiceCalendar:
+		return h.serveCalendar(ctx, call)
 	case protocol.ServiceDesktopApps:
 		return h.serveDesktopApps(ctx, call)
 	case protocol.ServiceDesktopFiles:

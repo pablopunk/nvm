@@ -23,6 +23,8 @@ const (
 	ServiceDesktopSelection = "desktop.selection"
 	ServiceDesktopKeyboard  = "desktop.keyboard"
 	ServiceDesktopPaste     = "desktop.paste"
+	ServiceDesktopMedia     = "desktop.media"
+	ServiceCalendar         = "calendar"
 )
 
 // Operations of the desktop-side services. The names are the host's own; a child never sends a method name.
@@ -112,4 +114,13 @@ const (
 	OpPermissions        = "permissions"
 	OpRequestPermission  = "request-permission"
 	OpOpenPermissionPane = "open-permission-pane"
+	OpNowPlaying         = "now-playing"
+	OpTogglePlayPause    = "toggle-play-pause"
+	OpEvents             = "events"
 )
+
+// EventsArgs is the time range of a calendar events call, in epoch milliseconds.
+type EventsArgs struct {
+	FromMs int64 `json:"fromMs"`
+	ToMs   int64 `json:"toMs"`
+}
