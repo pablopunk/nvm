@@ -296,7 +296,12 @@ func (e *Engine) answer(run agent.ExternalRun, event hostEvent) {
 	call := backend.ToolCall{ID: event.CallID, Type: "function", Function: backend.ToolFunction{Name: event.Name, Arguments: string(event.Arguments)}}
 	text, status := run.RunCall(call)
 	e.held = boundChars(e.held + len(text))
-	_ = e.send(toolResultMessage{Type: "tool_result", CallID: event.CallID, Text: text, Status: string(status), TurnPrivate: run.TurnIsPrivate()})
+	var pictures []image
+	for _, picture := range run.CallPictures(event.CallID) {
+		pictures = append(pictures, image{MimeType: picture.MimeType, Data: picture.Data})
+	}
+	_ = e.send(toolResultMessage{Type: "tool_result", CallID: event.CallID, Text: text, Status: string(status), Images: pictures,
+		TurnPrivate: run.TurnIsPrivate()})
 }
 
 // nativeCall describes a tool the host runs itself, with the words the transcript shows.

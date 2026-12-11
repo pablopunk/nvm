@@ -11,6 +11,7 @@ import (
 
 	"github.com/pablopunk/nvm/native/internal/design"
 	"github.com/pablopunk/nvm/native/internal/ext/api"
+	"github.com/pablopunk/nvm/native/internal/ext/widgetcard"
 	"github.com/pablopunk/nvm/native/internal/palette"
 	"github.com/pablopunk/nvm/native/internal/safego"
 	"github.com/pablopunk/nvm/native/internal/search"
@@ -56,29 +57,21 @@ func (h *Host) iconOf(extID, icon string) string {
 func cardKey(extID, id string) string { return extID + "\x00" + id }
 
 func (h *Host) cardLocked(extID string, i int, widget api.Widget) palette.WidgetCard {
-	card := design.WidgetCardData{
-		Title: widget.Title, Subtitle: widget.Subtitle, Detail: widget.Detail, DetailSubtitle: widget.DetailSubtitle,
-		Icon: h.iconOf(extID, widget.Icon), Header: widget.Header, Tone: string(widget.Accent), Image: h.imageLocked(widget.Image),
+	card := widgetcard.Data(widget, func(name string) string { return h.iconOf(extID, name) })
+	if widget.Media != nil {
+		card.Image = h.imageLocked(widget.Media.Art)
 	}
-	if widget.Progress != nil {
-		card.Progress, card.HasProgress = float32(*widget.Progress), true
-	}
-	for _, row := range widget.Rows {
-		card.Rows = append(card.Rows, design.WidgetCardRow{Title: row.Title, Accessory: row.Accessory, Tone: string(row.Color)})
-	}
-	for _, ring := range widget.Rings {
-		card.Rings = append(card.Rings, design.WidgetCardRing{Value: ring.Value, Label: ring.Label, Tone: string(ring.Color), Fraction: float32(ring.Fraction)})
-	}
-	card.Chart = widget.Chart
+	card.Stale = h.stale[extID]
 	mapped := h.actionsLocked(extID, i, widget)
 	return palette.WidgetCard{Key: cardKey(extID, widget.ID), Card: card, Actions: mapped.card,
-		HostActions: h.layoutActionsLocked(extID), RowActions: mapped.rows}
+		HostActions: h.layoutActionsLocked(extID), ItemActions: mapped.items}
 }
 
-// mappedActions are a card's actions as the palette runs them: the card's own, and each row's, nil where it has none.
+// mappedActions are a card's actions as the palette runs them: the card's own, and each list item's, nil where it has
+// none.
 type mappedActions struct {
-	card []search.Action
-	rows []*search.Action
+	card  []search.Action
+	items []*search.Action
 }
 
 // actionsLocked maps card i of an extension's actions once per render of its cards, so keys and redraws in between
@@ -89,16 +82,18 @@ func (h *Host) actionsLocked(extID string, i int, widget api.Widget) mappedActio
 		return cached[i]
 	}
 	var mapped mappedActions
-	for _, action := range widget.CardActions() {
+	for _, action := range widget.Actions {
 		mapped.card = append(mapped.card, h.settle(h.deps.Action(extID, action)))
 	}
-	for _, row := range widget.Rows {
-		var action *search.Action
-		if row.Action != nil {
-			a := h.settle(h.deps.Action(extID, *row.Action))
-			action = &a
+	if widget.List != nil {
+		for _, item := range widget.List.Items {
+			var action *search.Action
+			if item.Action != nil {
+				a := h.settle(h.deps.Action(extID, *item.Action))
+				action = &a
+			}
+			mapped.items = append(mapped.items, action)
 		}
-		mapped.rows = append(mapped.rows, action)
 	}
 	if i == len(cached) {
 		h.mapped[extID] = append(cached, mapped)

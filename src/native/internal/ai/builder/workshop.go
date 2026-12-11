@@ -128,10 +128,11 @@ func (w *Workshop) writeWithReads(ctx context.Context, chatID string, args json.
 		revision = token
 	}
 	published := false
+	var methods []string
 	w.step(ctx, chatID, checkingStep)
 	err = ctx.Err()
 	if err == nil {
-		err = w.verify(candidate)
+		methods, err = w.verify(candidate)
 	}
 	if err == nil {
 		w.step(ctx, chatID, installingStep)
@@ -163,7 +164,11 @@ func (w *Workshop) writeWithReads(ctx context.Context, chatID string, args json.
 	if note := sourcecheck.PlatformNote(candidate.SourceFiles()); note != "" {
 		text += " " + note
 	}
-	return agent.Result{Text: text, Outcome: "Installed and enabled"}, nil
+	report, pictures := w.previewWidgets(ctx, candidate.Manifest.ID, methods)
+	if report != "" {
+		text += "\n\n" + report
+	}
+	return agent.Result{Text: text, Outcome: "Installed and enabled", Pictures: pictures}, nil
 }
 
 // step shows a step of the chat on the UI thread while a write runs.
@@ -224,22 +229,22 @@ func (w *Workshop) onUI(ctx context.Context, fn func()) bool {
 }
 
 // verify refuses a candidate that calls a service its manifest does not declare, then loads the candidate in a child
-// process: it must compile and implement at least one entry point.
-func (w *Workshop) verify(candidate Candidate) error {
+// process: it must compile and implement at least one entry point. It returns the entry points the source implements.
+func (w *Workshop) verify(candidate Candidate) ([]string, error) {
 	if problem := iconProblem(candidate.Manifest.Icon); problem != "" {
-		return errors.New(problem)
+		return nil, errors.New(problem)
 	}
 	if missing := sourcecheck.UndeclaredUses(candidate.Manifest, candidate.SourceFiles()); len(missing) > 0 {
-		return errors.New(sourcecheck.Explain(missing))
+		return nil, errors.New(sourcecheck.Explain(missing))
 	}
 	methods, err := w.extensions.Check(candidate.Manifest.ID, candidate.Files())
 	if err != nil {
-		return err
+		return nil, err
 	}
 	if len(methods) == 0 {
-		return errors.New(noEntryPointText)
+		return nil, errors.New(noEntryPointText)
 	}
-	return nil
+	return methods, nil
 }
 
 // writeProblem explains why the chat may not write the candidate: its id is owned elsewhere, or a new extension would

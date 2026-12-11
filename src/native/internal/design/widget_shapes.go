@@ -7,36 +7,44 @@ import (
 	"github.com/egoist/mygo/ui"
 )
 
-// widgetRingSize is the side of a ring stat's ring, and widgetRingStroke the width of its track.
+// widgetRingSize is the side of a gauge's lone ring and widgetPairRingSize of each of two, so two values keep room
+// beside their rings; widgetRingStroke is the width of a ring's track.
 const (
-	widgetRingSize   = 34
-	widgetRingStroke = 4
+	widgetRingSize     = 40
+	widgetPairRingSize = 32
+	widgetRingStroke   = 4
 	// widgetChartStroke is the width of a sparkline.
 	widgetChartStroke = 1.5
+	// widgetTrendTextWidth caps the text column of a trend card, so the sparkline keeps the rest.
+	widgetTrendTextWidth = 124
 )
 
-// WidgetCardRing is one stat of a ring card: Value over Label beside a ring filled to Fraction, from 0 to 1, tinted
-// with Tone or, without one, the card's tone.
+// WidgetCardRing is one reading of a gauge card: Value over Label beside a ring filled to Fraction, from 0 to 1,
+// tinted with Tone or, without one, the card's tone.
 type WidgetCardRing struct {
 	Value, Label, Tone string
 	Fraction           float32
 }
 
-// widgetRings is the ring card: one or two stats side by side, each a ring and its value over its label.
-func widgetRings(d WidgetCardData, k *TokenSet) {
+// widgetGauge is the gauge card: one or two readings side by side, each a ring and its value over its label. One
+// reading shows its value larger.
+func widgetGauge(d WidgetCardData, k *TokenSet) {
+	valueFont, side, gap := fontRingValue, float32(widgetPairRingSize), float32(6)
+	if len(d.Rings) == 1 {
+		valueFont, side, gap = fontLoneRingValue, widgetRingSize, 10
+	}
 	ui.Row().Style(s.Grow(1), s.MinWidth(0), s.Gap(10), s.Align(s.Center)).Children(func() {
 		for _, ring := range d.Rings {
 			tone := ring.Tone
 			if tone == "" {
 				tone = d.Tone
 			}
-			tint := widgetTint(tone, k)
-			ui.Row().Style(s.Grow(1), s.MinWidth(0), s.Gap(6), s.Align(s.Center)).Children(func() {
-				widgetRing(ring.Fraction, tint, k)
-				ui.Column().Style(s.Grow(1), s.MinWidth(0), s.Gap(2)).Children(func() {
-					ui.Text(ring.Value).Style(s.FontSize(13), s.FontWeight(600), s.TextColor(k.Strong), s.SingleLine(true), s.MinWidth(0))
+			ui.Row().Style(s.Grow(1), s.Basis(0), s.MinWidth(0), s.Gap(gap), s.Align(s.Center)).Children(func() {
+				widgetRing(side, ring.Fraction, widgetTint(tone, k), k)
+				ui.Column().Style(s.Grow(1), s.MinWidth(0), s.Gap(1)).Children(func() {
+					widgetLine(ring.Value, valueFont, k.Strong)
 					if ring.Label != "" {
-						ui.Text(ring.Label).Style(s.FontSize(11), s.TextColor(k.Secondary), s.SingleLine(true), s.MinWidth(0))
+						widgetLine(ring.Label, fontRingLabel, k.Secondary)
 					}
 				})
 			})
@@ -45,9 +53,9 @@ func widgetRings(d WidgetCardData, k *TokenSet) {
 }
 
 // widgetRing draws a track and, from twelve o'clock clockwise, the arc of its fraction.
-func widgetRing(fraction float32, tint s.Color, k *TokenSet) {
+func widgetRing(side, fraction float32, tint s.Color, k *TokenSet) {
 	fraction = min(max(fraction, 0), 1)
-	ui.Box().Style(s.Width(widgetRingSize), s.Height(widgetRingSize), s.NoShrink(true)).Draw(func(p *ui.Painter, r ui.Rect) {
+	ui.Box().Style(s.Width(side), s.Height(side), s.NoShrink(true)).Draw(func(p *ui.Painter, r ui.Rect) {
 		cx, cy := r.X+r.W/2, r.Y+r.H/2
 		radius := min(r.W, r.H)/2 - widgetRingStroke/2
 		p.StrokePath((&ui.Path{}).Circle(cx, cy, radius), widgetRingStroke, k.Fill)
@@ -74,21 +82,20 @@ func arcPath(cx, cy, radius, fraction float32) *ui.Path {
 	return path
 }
 
-// widgetChart is the chart card: the caption, the value and its change on the left, the sparkline on the right.
-func widgetChart(d WidgetCardData, k *TokenSet) {
+// widgetTrend is the trend card: the label, the value and its change on the left, capped so the sparkline on the
+// right keeps the rest of the card.
+func widgetTrend(d WidgetCardData, k *TokenSet) {
 	tint := widgetTint(d.Tone, k)
-	ui.Column().Style(s.MinWidth(0), s.Gap(2), s.Justify(s.Center), s.MaxWidth(140)).Children(func() {
-		if d.Header != "" {
-			ui.Text(d.Header).Style(s.FontSize(11), s.FontWeight(600), s.TextColor(k.Muted), s.SingleLine(true), s.MinWidth(0))
-		}
-		ui.Text(d.Title).Style(s.FontSize(17), s.FontWeight(600), s.TextColor(k.Strong), s.SingleLine(true), s.MinWidth(0))
+	ui.Column().Style(s.MinWidth(0), s.MaxWidth(widgetTrendTextWidth), s.Gap(1), s.Justify(s.Center)).Children(func() {
+		widgetLine(d.Label, fontTrendLabel, k.Muted)
+		widgetLine(d.Value, fontTrendValue, k.Strong)
 		if d.Detail != "" {
-			ui.Text(d.Detail).Style(s.FontSize(12), s.FontWeight(600), s.TextColor(tint), s.SingleLine(true), s.MinWidth(0))
+			widgetLine(d.Detail, fontTrendChange, tint)
 		}
 	})
-	chart := d.Chart
-	ui.Box().Style(s.Grow(1), s.MinWidth(24), s.Height(WidgetCardHeight-2*cardPadY-8)).Draw(func(p *ui.Painter, r ui.Rect) {
-		p.StrokePolyline(sparkline(chart, r), widgetChartStroke, tint)
+	points := d.Points
+	ui.Box().Style(s.Grow(1), s.MinWidth(32), s.Height(widgetContentHeight-16)).Draw(func(p *ui.Painter, r ui.Rect) {
+		p.StrokePolyline(sparkline(points, r), widgetChartStroke, tint)
 	})
 }
 

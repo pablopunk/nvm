@@ -62,7 +62,7 @@ type MenuBarProvider interface {
 // them each time the palette shows, every few seconds while the root is on top, and after a card's action runs; it
 // keeps drawing the cards it has while a render runs, so Widgets fetches what its cards show itself, such as a
 // forecast. Keep fetched data in Cache with a TTL so most renders return at once, and show Cache().Stale when a fetch
-// fails.
+// fails. A render that fails or returns an invalid card keeps the cards shown before, marked stale.
 type WidgetProvider interface {
 	Widgets(ctx Context) ([]Widget, error)
 }

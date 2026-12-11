@@ -29,6 +29,9 @@ type ExternalRun interface {
 	// RunCall asks the host to run a tool call: it checks the call, asks the user when the tool needs it, runs it, reports
 	// it on the stream, and returns the text the model reads with how the call ended.
 	RunCall(call backend.ToolCall) (text string, status CallStatus)
+	// CallPictures returns the pictures the model sees with the result of the call RunCall just ran, when the turn's
+	// model takes images, and forgets them.
+	CallPictures(callID string) []Picture
 	// TurnIsPrivate reports whether the turn has read private data. From then to the turn's end the engine runs none of
 	// its own tools that send data out, such as a web search or a page fetch.
 	TurnIsPrivate() bool
@@ -98,7 +101,12 @@ func (e externalRun) NativeEnd(call CallInfo, failed bool) {
 func (e externalRun) RunCall(call backend.ToolCall) (string, CallStatus) {
 	e.run.emit(Event{Kind: EventCalls, Calls: []backend.ToolCall{call}})
 	outcome := e.run.runCall(call)
+	e.run.keepCallPictures(call.ID, outcome.pictures)
 	return outcome.result, outcome.status
+}
+
+func (e externalRun) CallPictures(callID string) []Picture {
+	return e.run.takeCallPictures(callID)
 }
 
 func (e externalRun) TurnIsPrivate() bool {

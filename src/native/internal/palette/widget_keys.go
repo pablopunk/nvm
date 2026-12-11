@@ -188,7 +188,7 @@ func (p *Palette) stripEscape() bool {
 }
 
 // stripShortcut runs the keys of the focused card. With its action menu open only the shortcuts of the actions the
-// menu lists run, as for a row. Otherwise ⌘1 and ⌘2 run the actions of the rows on a list card's page, ⌘⇧↑ and ⌘⇧↓ flip
+// menu lists run, as for a row. Otherwise ⌘1 to ⌘3 run the actions of the items on a list card's page, ⌘⇧↑ and ⌘⇧↓ flip
 // its pages, and the shortcuts of its actions run them.
 func (p *Palette) stripShortcut(k ui.KeyEvent) bool {
 	p.reconcileStrip()
@@ -203,7 +203,7 @@ func (p *Palette) stripShortcut(k ui.KeyEvent) bool {
 		p.runAction(*action)
 		return true
 	}
-	if k.Mods == Mod|ui.Shift && (k.Key == ui.KeyUp || k.Key == ui.KeyDown) && len(card.Card.Rows) > api.WidgetPageRows {
+	if k.Mods == Mod|ui.Shift && (k.Key == ui.KeyUp || k.Key == ui.KeyDown) && len(card.Card.Items) > api.WidgetPageRows {
 		delta := 1
 		if k.Key == ui.KeyUp {
 			delta = -1
@@ -233,9 +233,9 @@ func (p *Palette) rowShortcutAction(card WidgetCard, k ui.KeyEvent) *search.Acti
 		return nil
 	}
 	page, _ := p.cardPage(card)
-	from, to := pageBounds(len(card.RowActions), page)
+	from, to := pageBounds(len(card.ItemActions), page)
 	if i := from + n - 1; i < to {
-		return card.RowActions[i]
+		return card.ItemActions[i]
 	}
 	return nil
 }
@@ -278,7 +278,7 @@ func (p *Palette) runCardAction(actions []search.Action, i int) {
 
 // cardPage is the page a card shows, counted from 0, and how many it has.
 func (p *Palette) cardPage(card WidgetCard) (page, pages int) {
-	pages = max(1, (len(card.Card.Rows)+api.WidgetPageRows-1)/api.WidgetPageRows)
+	pages = max(1, (len(card.Card.Items)+api.WidgetPageRows-1)/api.WidgetPageRows)
 	return min(p.strip.pages[card.Key], pages-1), pages
 }
 

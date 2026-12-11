@@ -24,6 +24,9 @@ type Result struct {
 	// PrivateSources name where the private data of this result came from, such as one MCP server (see
 	// PrivateData.ReadOnlyFrom). Empty records a read with no named source.
 	PrivateSources []string
+	// Pictures are images the model sees with Text when its route takes images, such as a render of what the tool
+	// made. Text must say the same in words, for a model that does not.
+	Pictures []Picture
 }
 
 // Tool is one capability the model may call. Its name is what the model sees, so it names an intent, not a mechanism.

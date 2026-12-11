@@ -164,6 +164,8 @@ func (quietRun) Delta(string)                                        {}
 func (quietRun) AddUsage(agent.Usage)                                {}
 func (quietRun) RunCall(backend.ToolCall) (string, agent.CallStatus) { return "", "" }
 
+func (quietRun) CallPictures(string) []agent.Picture { return nil }
+
 func userMessage(text string) backend.Message {
 	return backend.Message{Role: backend.RoleUser, Content: backend.TextContent(text)}
 }

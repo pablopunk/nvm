@@ -16,6 +16,8 @@ type readingRun struct {
 	ran     bool
 }
 
+func (r *readingRun) CallPictures(string) []agent.Picture { return nil }
+
 func (r *readingRun) RunCall(backend.ToolCall) (string, agent.CallStatus) {
 	r.ran = true
 	return "read", agent.CallRan

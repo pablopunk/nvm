@@ -70,7 +70,7 @@ func (r *turnRun) classify(result Result, err error, limit int) callResult {
 		if result.Failed {
 			return callResult{status: CallFailed, result: capUTF8(result.Text, limit), outcome: outcome}
 		}
-		return callResult{status: CallRan, result: capUTF8(result.Text, limit), outcome: outcome}
+		return callResult{status: CallRan, result: capUTF8(result.Text, limit), outcome: outcome, pictures: r.picturesFor(result)}
 	case errors.As(err, &panicked):
 		return callResult{status: CallFailed, result: "the tool failed unexpectedly", outcome: "Failed unexpectedly"}
 	case errors.Is(err, context.DeadlineExceeded):

@@ -38,4 +38,6 @@ type Extensions interface {
 	InstallEdit(ctx context.Context, id string, files map[string][]byte, enable bool, revision any) (published bool, err error)
 	// Catalog lists the installed extensions, so the builder can see what exists before it writes.
 	Catalog() []Installed
+	// Widgets renders an installed extension's widgets once, through its normal child, as the strip does.
+	Widgets(ctx context.Context, id string) ([]api.Widget, *api.Failure, error)
 }

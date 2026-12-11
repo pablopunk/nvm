@@ -26,6 +26,8 @@ type Setup struct {
 	MaxOutputBytes int
 	// TurnTimeout bounds the active time of a turn: model replies and tool runs, not the waits for the user.
 	TurnTimeout time.Duration
+	// SeesPictures is set when the turn's model takes images, so the pictures of tool results reach it.
+	SeesPictures bool
 }
 
 func (s Setup) withDefaults() Setup {
@@ -126,6 +128,9 @@ type turnRun struct {
 	ended bool
 	// sealed is set when the turn starts ending; no nested step is admitted after it (see admitStep).
 	sealed bool
+	// callPictures hold the pictures of an engine's calls until it reads them (see ExternalRun.CallPictures).
+	picturesMu   sync.Mutex
+	callPictures map[string][]Picture
 }
 
 func (r *turnRun) emit(event Event) {

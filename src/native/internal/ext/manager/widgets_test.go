@@ -46,7 +46,8 @@ func TestWidgetExtensionIsListedAndRendersEveryCardShape(t *testing.T) {
 	if failure != nil || len(widgets) != 3 {
 		t.Fatalf("Widgets = %+v, failure %+v", widgets, failure)
 	}
-	if widgets[0].Title != "15°" || widgets[0].Action == nil || widgets[1].Progress == nil || len(widgets[2].Rows) != 2 {
+	if widgets[0].Stat == nil || widgets[0].Stat.Value != "15°" || len(widgets[0].Actions) == 0 || widgets[1].Media == nil ||
+		widgets[1].Media.Progress == nil || widgets[2].List == nil || len(widgets[2].List.Items) != 2 {
 		t.Fatalf("cards = %+v", widgets)
 	}
 }
@@ -54,7 +55,7 @@ func TestWidgetExtensionIsListedAndRendersEveryCardShape(t *testing.T) {
 func TestWidgetActionChangesTheNextRender(t *testing.T) {
 	h := newWidgetsHarness(t)
 	runWidgetAction(t, h, "bump")
-	if widgets, _ := renderWidgets(t, h); len(widgets) == 0 || widgets[0].Title != "16°" {
+	if widgets, _ := renderWidgets(t, h); len(widgets) == 0 || widgets[0].Stat == nil || widgets[0].Stat.Value != "16°" {
 		t.Fatalf("after bump = %+v", widgets)
 	}
 	runWidgetAction(t, h, "empty")
@@ -73,15 +74,25 @@ func TestFailingWidgetRenderIsAFailure(t *testing.T) {
 
 func TestRichWidgetsRenderRingsAChartAndAPagedList(t *testing.T) {
 	h := newWidgetsHarness(t)
-	if widgets, _ := renderWidgets(t, h); len(widgets[2].Rows) == 0 || widgets[2].Rows[0].Action == nil || len(widgets[0].Actions) != 1 {
+	if widgets, _ := renderWidgets(t, h); len(widgets[2].List.Items) == 0 || widgets[2].List.Items[0].Action == nil || len(widgets[0].Actions) != 3 {
 		t.Fatalf("plain cards lack row or card actions: %+v", widgets)
 	}
 	runWidgetAction(t, h, "rich")
 	widgets, failure := renderWidgets(t, h)
-	if failure != nil || len(widgets) != 3 || len(widgets[0].Rings) != 2 || len(widgets[1].Chart) < 2 || len(widgets[2].Rows) <= api.WidgetPageRows {
+	if failure != nil || len(widgets) != 3 || widgets[0].Gauge == nil || len(widgets[0].Gauge.Rings) != 2 || widgets[1].Trend == nil ||
+		widgets[2].List == nil || len(widgets[2].List.Items) <= api.WidgetPageRows {
 		t.Fatalf("rich = %+v, failure %+v", widgets, failure)
 	}
 	if err := api.ValidateWidgets(widgets); err != nil {
 		t.Fatalf("rich cards are invalid: %v", err)
+	}
+}
+
+func TestLongWidgetsAreValidAtTheirLimits(t *testing.T) {
+	h := newWidgetsHarness(t)
+	runWidgetAction(t, h, "long")
+	widgets, failure := renderWidgets(t, h)
+	if failure != nil || len(widgets) != 3 || widgets[1].List == nil || widgets[1].List.Items[0].Badge != "PR 45210" {
+		t.Fatalf("long = %+v, failure %+v", widgets, failure)
 	}
 }

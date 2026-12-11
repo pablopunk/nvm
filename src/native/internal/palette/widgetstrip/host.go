@@ -55,7 +55,9 @@ type Host struct {
 	order []string
 	byExt map[string][]api.Widget
 	// mapped are each extension's cards' actions as the palette runs them, made once per render of those cards.
-	mapped  map[string][]mappedActions
+	mapped map[string][]mappedActions
+	// stale marks the extensions whose last render failed, so their cards show what they showed before, marked.
+	stale   map[string]bool
 	images  map[string]*ui.Bitmap
 	loading map[string]bool
 	tick    chan struct{}
@@ -67,7 +69,8 @@ type Host struct {
 
 // New is a host with no cards yet.
 func New(deps Deps) *Host {
-	return &Host{deps: deps, byExt: map[string][]api.Widget{}, mapped: map[string][]mappedActions{}, images: map[string]*ui.Bitmap{}, loading: map[string]bool{}}
+	return &Host{deps: deps, byExt: map[string][]api.Widget{}, mapped: map[string][]mappedActions{}, stale: map[string]bool{},
+		images: map[string]*ui.Bitmap{}, loading: map[string]bool{}}
 }
 
 // Strip is the root view's widget strip over these cards.
@@ -143,9 +146,11 @@ func (h *Host) Render() {
 		for _, id := range ids {
 			wg.Go(func() {
 				widgets, failure, err := source.Widgets(ctx, id)
-				if failure == nil && err == nil {
-					h.redrawIf(h.apply(id, widgets))
+				if failure != nil || err != nil {
+					h.redrawIf(h.markStale(id))
+					return
 				}
+				h.redrawIf(h.apply(id, widgets))
 			})
 		}
 		wg.Wait()
@@ -194,21 +199,43 @@ func (h *Host) list(ids []string) bool {
 			delete(h.mapped, id)
 		}
 	}
+	for id := range h.stale {
+		if _, ok := kept[id]; !ok {
+			delete(h.stale, id)
+		}
+	}
 	h.order, h.byExt = ids, kept
 	h.mu.Unlock()
 	return changed
 }
 
-// apply keeps an extension's new cards and reports whether they changed. A render that failed never gets here, so the
-// extension keeps the cards it showed before.
+// apply keeps an extension's new cards, which are no longer stale, and reports whether that changed what the strip
+// shows. A render that failed never gets here, so the extension keeps the cards it showed before.
 func (h *Host) apply(id string, widgets []api.Widget) bool {
 	h.mu.Lock()
 	defer h.mu.Unlock()
-	if !slices.Contains(h.order, id) || reflect.DeepEqual(h.byExt[id], widgets) {
+	if !slices.Contains(h.order, id) {
 		return false
+	}
+	wasStale := h.stale[id]
+	delete(h.stale, id)
+	if reflect.DeepEqual(h.byExt[id], widgets) {
+		return wasStale
 	}
 	h.byExt[id] = widgets
 	delete(h.mapped, id)
+	return true
+}
+
+// markStale marks the cards of an extension whose render failed, and reports whether that changed what the strip
+// shows: an extension that has no cards yet shows none.
+func (h *Host) markStale(id string) bool {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	if _, shown := h.byExt[id]; !shown || h.stale[id] {
+		return false
+	}
+	h.stale[id] = true
 	return true
 }
 

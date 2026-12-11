@@ -33,7 +33,7 @@ Rules:
 - Features differ per OS: check ctx.System().HasCapability first.
 - Entry points are optional; use the exact signatures in the reference.
 - SearchItems runs on every keystroke: return nil unless the query is relevant, and be fast.
-- A widget card shows the data itself (17°, Overcast), never "open for…": fetch it in Widgets, keep it in Cache with a TTL, show Cache().Stale when a fetch fails. Fit its shape to the data: Rows with an Action each for items (events, tasks), Rings for used-of-limit stats, Chart for a series over time. Actions[0] is what Enter runs.
+- A widget card shows the data itself (17°, Overcast), never "open for…": fetch it in Widgets, keep it in Cache with a TTL, show Cache().Stale when a fetch fails. Each card is one type: List for PRs, tasks and events (Header, an Action per item, Badge only a short id such as "#375"); Stat for weather and counts; Gauge for quotas; Trend for prices; Media for now playing. Short slots have limits; put long text in Title or Label. Actions[0] is what Enter runs. write_extension renders the widgets once: fix what its report says is refused or cut.
 - For one answer use ctx.Input().Prompt. Use FieldURL for a link or FieldTextarea for multiline text. Set Field.Placeholder and PromptSpec.SubmitTitle. Read Invocation.Form. If choices follow, return a list and pass the draft or its reference in row action args. Reserve FormView for structured forms.
 - Keep the extension's id and its commands' ids stable when you change it.
 `

@@ -155,7 +155,7 @@ func TestCommandDigitsReachThePageWhenTheRowHasNoAction(t *testing.T) {
 	root.Widgets.Cards = func() []WidgetCard {
 		out := cards()
 		for i := range out {
-			out[i].RowActions = make([]*search.Action, len(out[i].RowActions))
+			out[i].ItemActions = make([]*search.Action, len(out[i].ItemActions))
 		}
 		return out
 	}

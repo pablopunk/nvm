@@ -1,0 +1,65 @@
+package widgetcard
+
+import (
+	"fmt"
+	"strings"
+
+	"github.com/pablopunk/nvm/native/internal/design"
+	"github.com/pablopunk/nvm/native/internal/ext/api"
+)
+
+// staleNote says what the strip shows while the extension's cards cannot render.
+const staleNote = "Until a render succeeds, the strip keeps the cards it showed before, marked stale, or shows no card."
+
+// Preview is one render of an extension's widgets as the strip would show it: Text, a layout report any model reads,
+// and Cards, the cards to draw when the render is valid.
+type Preview struct {
+	Text  string
+	Cards []design.WidgetCardData
+}
+
+// Failed is the preview of a render that failed with message, such as "gh: not logged in".
+func Failed(message string) Preview {
+	return Preview{Text: fmt.Sprintf("Widgets failed when it ran once after the install: %s. %s Fix the cause, or show Cache().Stale when a fetch fails.", message, staleNote)}
+}
+
+// Of is the preview of widgets one render returned. It says what Validate refuses, the type of each card and which
+// lines the strip cuts, measured as the strip lays them out at the palette's width. It names slots and counts
+// characters; it never quotes the cards' text, except a refused value Validate names.
+func Of(widgets []api.Widget) Preview {
+	if err := api.ValidateWidgets(widgets); err != nil {
+		return Preview{Text: fmt.Sprintf("Widgets ran once after the install and returned cards the strip refuses: %s. %s", err, staleNote)}
+	}
+	if len(widgets) == 0 {
+		return Preview{Text: "Widgets ran once after the install and returned no cards, so the strip shows none."}
+	}
+	cards := make([]design.WidgetCardData, len(widgets))
+	for i, widget := range widgets {
+		cards[i] = FirstPage(Data(widget, nil))
+	}
+	fits := design.FitWidgetStrip(cards)
+	lines := []string{fmt.Sprintf("Widgets ran once after the install and returned %d valid card(s), laid out as the strip draws them:", len(widgets))}
+	for i, widget := range widgets {
+		lines = append(lines, cardLine(i, widget, fits))
+	}
+	return Preview{Text: strings.Join(lines, "\n"), Cards: cards}
+}
+
+// cardLine reports card i: its id and type, its pages, and each of its lines the strip cuts.
+func cardLine(i int, widget api.Widget, fits []design.WidgetTextFit) string {
+	line := fmt.Sprintf("- card %d %q is a %s", i+1, widget.ID, widget.Kind())
+	if widget.List != nil {
+		_, _, pages := Page(len(widget.List.Items), 0)
+		line += fmt.Sprintf(" of %d item(s), %d to a page (%d page(s))", len(widget.List.Items), api.WidgetPageRows, pages)
+	}
+	var cut []string
+	for _, fit := range fits {
+		if fit.Card == i {
+			cut = append(cut, fmt.Sprintf("%s shows %d of %d characters", fit.Slot, fit.Shown, fit.Total))
+		}
+	}
+	if len(cut) == 0 {
+		return line + "; every line shows whole."
+	}
+	return line + "; " + strings.Join(cut, "; ") + ". Shorten what is cut, or move detail to a slot that has room."
+}

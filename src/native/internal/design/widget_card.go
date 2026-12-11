@@ -1,61 +1,82 @@
 package design
 
 import (
-	"fmt"
-	"strconv"
-
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 )
 
-// WidgetCardHeight is the height of every card of the root's widget strip, so cards of any kind line up.
-const WidgetCardHeight = 64
-
-// widgetArtSize is the side of a card's picture, such as album art: the card's height less its padding.
-const widgetArtSize = WidgetCardHeight - 2*cardPadY
+// WidgetCardHeight is the height of every card of the root's widget strip, so cards of any type line up. It fits a
+// list card's header and three items, so a list of pull requests shows three to a page rather than two.
+const WidgetCardHeight = 84
 
 const (
 	cardPadX = 12
-	cardPadY = 10
+	cardPadY = 8
+	// widgetContentHeight is the height inside a card's padding: the side of a media card's art.
+	widgetContentHeight = WidgetCardHeight - 2*cardPadY
+	// widgetTitleMinWidth is the width a list item's title always keeps, whatever sits beside it.
+	widgetTitleMinWidth = 72
+	// widgetBadgeMaxWidth caps a list item's badge column, so the title gets the rest of the line.
+	widgetBadgeMaxWidth = 60
 )
 
-// WidgetCardData is what one card shows: a headline (Title over Subtitle, Detail over DetailSubtitle at its end), a
-// short list of Rows under Header, one or two Rings, or a Chart beside a headline. Image sits at the start; Progress,
-// from 0 to 1, draws a bar at the bottom when HasProgress is set. Tone names the tint of the icon, the bar, the rings
-// and the chart.
+// WidgetKind is the type of a card; each has its own layout, which the host owns.
+type WidgetKind int
+
+const (
+	WidgetStat WidgetKind = iota
+	WidgetList
+	WidgetGauge
+	WidgetTrend
+	WidgetMedia
+)
+
+// WidgetCardData is what one card shows. Kind picks the layout and the fields it reads:
+//   - Stat: Icon and Value large, Label under it, Detail under that.
+//   - List: Header with Count and the page beside it, then Items; Empty when there are none.
+//   - Gauge: one or two Rings.
+//   - Trend: Label, Value and Detail (the change) beside a sparkline of Points.
+//   - Media: Image beside Title over Subtitle, and a bar at Progress when HasProgress is set.
 //
-// Focused rings the card that has the keyboard. ShowNumbers draws, on the rows that have an action, the number that
-// runs it with ⌘ in place of the dot. Page and Pages, counted from 1, show which page of a longer list Rows is.
+// Tone names the tint of the icon, rings, sparkline and bar. Focused rings the card that has the keyboard.
+// ShowNumbers draws, on the items that have an action, the number that runs it with ⌘ in place of the dot. Page and
+// Pages, counted from 1, show which page of a longer list Items is. Stale marks cards whose last render failed, so they
+// show what they showed before.
 type WidgetCardData struct {
-	Title, Subtitle        string
-	Detail, DetailSubtitle string
-	Icon                   string
-	Image                  *ui.Bitmap
-	Header                 string
-	Rows                   []WidgetCardRow
-	Rings                  []WidgetCardRing
-	Chart                  []float64
-	Progress               float32
-	HasProgress            bool
-	Tone                   string
-	Focused                bool
-	ShowNumbers            bool
-	Page, Pages            int
-	OnClick                func()
+	Kind          WidgetKind
+	Icon          string
+	Value, Label  string
+	Detail        string
+	Header, Count string
+	Items         []WidgetCardItem
+	Empty         string
+	Rings         []WidgetCardRing
+	Points        []float64
+	Title         string
+	Subtitle      string
+	Image         *ui.Bitmap
+	Progress      float32
+	HasProgress   bool
+	Tone          string
+	Focused       bool
+	ShowNumbers   bool
+	Stale         bool
+	Page, Pages   int
+	OnClick       func()
 }
 
-// WidgetCardRow is one line of a list card: a dot in the named tone, a title, and an accessory such as a time.
-// OnClick, when set, is the row's own action.
-type WidgetCardRow struct {
-	Title, Accessory, Tone string
-	OnClick                func()
+// WidgetCardItem is one line of a list card: a dot in the named tone, a title, and a short badge such as "#375".
+// OnClick, when set, is the item's own action.
+type WidgetCardItem struct {
+	Title, Badge, Tone string
+	OnClick            func()
 }
 
 // WidgetCard draws one card of the strip under the root search field: a lens plate that grows to share the strip's
 // width with its siblings, ringed while it has the keyboard.
 func WidgetCard(d WidgetCardData) {
 	k := Tokens()
-	card := ui.Row().Style(s.Grow(1), s.MinWidth(0), s.Height(WidgetCardHeight), s.Gap(10), s.Align(s.Center),
+	card := ui.Row().Style(s.Grow(1), s.Basis(0), s.MinWidth(0), s.Height(WidgetCardHeight), s.Gap(10), s.Align(s.Center),
 		s.Padding(cardPadY, cardPadX), s.Radius(ControlRadius), s.Overflow(s.Clip), s.Hover(s.Background(k.Interactive)))
 	if d.OnClick != nil {
 		card.OnClick(d.OnClick)
@@ -65,18 +86,20 @@ func WidgetCard(d WidgetCardData) {
 		card = card.Style(s.Background(k.Selected), s.BorderWidth(2), s.BorderColor(k.Focus))
 	}
 	card.Children(func() {
-		if d.Image != nil {
-			ui.Image(d.Image).Fit(ui.Cover).Style(s.Width(widgetArtSize), s.Height(widgetArtSize), s.Radius(8), s.Overflow(s.Clip))
-		}
-		switch {
-		case len(d.Rows) > 0:
+		switch d.Kind {
+		case WidgetList:
 			widgetList(d, k)
-		case len(d.Rings) > 0:
-			widgetRings(d, k)
-		case len(d.Chart) > 1:
-			widgetChart(d, k)
+		case WidgetGauge:
+			widgetGauge(d, k)
+		case WidgetTrend:
+			widgetTrend(d, k)
+		case WidgetMedia:
+			widgetMedia(d, k)
 		default:
-			widgetHeadline(d, k)
+			widgetStat(d, k)
+		}
+		if d.Stale {
+			widgetStaleMark(k)
 		}
 	})
 }
@@ -89,47 +112,68 @@ func widgetTint(tone string, k *TokenSet) s.Color {
 	return k.Secondary
 }
 
-// widgetHeadline is the headline card: the header as a caption, the big title and its line on the left, the detail
-// column on the right, and the progress bar under both.
-func widgetHeadline(d WidgetCardData, k *TokenSet) {
-	ui.Column().Style(s.Grow(1), s.MinWidth(0), s.Gap(4), s.Justify(s.Center)).Children(func() {
-		if d.Header != "" {
-			ui.Text(d.Header).Style(s.FontSize(11), s.FontWeight(600), s.TextColor(k.Muted), s.SingleLine(true), s.MinWidth(0))
-		}
-		ui.Row().Style(s.Gap(10), s.Align(s.Center)).Children(func() {
-			ui.Column().Style(s.Grow(1), s.MinWidth(0), s.Gap(2)).Children(func() {
-				titleSize := float32(13)
-				switch {
-				case d.Image == nil && d.Header != "":
-					titleSize = 17
-				case d.Image == nil:
-					titleSize = 22
-				}
-				ui.Row().Style(s.Gap(6), s.Align(s.Center)).Children(func() {
-					if d.Icon != "" && d.Detail == "" {
-						ui.Icon(Icon(d.Icon)).Style(s.FontSize(14), s.TextColor(widgetTint(d.Tone, k)))
-					}
-					ui.Text(d.Title).Style(s.FontSize(titleSize), s.FontWeight(600), s.TextColor(k.Strong), s.SingleLine(true), s.MinWidth(0))
-				})
-				if d.Subtitle != "" {
-					ui.Text(d.Subtitle).Style(s.FontSize(12), s.TextColor(k.Secondary), s.SingleLine(true), s.MinWidth(0))
-				}
-			})
-			if d.Detail != "" || d.DetailSubtitle != "" {
-				ui.Column().Style(s.Gap(2), s.Align(s.End), s.NoShrink(true)).Children(func() {
-					ui.Row().Style(s.Gap(6), s.Align(s.Center)).Children(func() {
-						if d.Icon != "" {
-							ui.Icon(Icon(d.Icon)).Style(s.FontSize(14), s.TextColor(widgetTint(d.Tone, k)))
-						}
-						ui.Text(d.Detail).Style(s.FontSize(12), s.FontWeight(600), s.TextColor(k.Strong), s.SingleLine(true))
-					})
-					if d.DetailSubtitle != "" {
-						ui.Text(d.DetailSubtitle).Style(s.FontSize(11), s.TextColor(k.Secondary), s.SingleLine(true))
-					}
-				})
+// widgetFont is the size and weight of one kind of card text. The cards and the fit report share them, so the report
+// measures what the strip draws.
+type widgetFont struct {
+	size   float32
+	weight s.Weight
+}
+
+func (f widgetFont) attr() s.Attr { return s.Of(s.FontSize(f.size), s.FontWeight(f.weight)) }
+
+var (
+	fontStatValue     = widgetFont{22, 600}
+	fontStatLabel     = widgetFont{12, 500}
+	fontStatDetail    = widgetFont{11, 400}
+	fontListHeader    = widgetFont{11, 600}
+	fontItemTitle     = widgetFont{12, 500}
+	fontItemBadge     = widgetFont{11, 400}
+	fontListEmpty     = widgetFont{12, 400}
+	fontRingValue     = widgetFont{13, 600}
+	fontLoneRingValue = widgetFont{20, 600}
+	fontRingLabel     = widgetFont{11, 400}
+	fontTrendLabel    = widgetFont{11, 600}
+	fontTrendValue    = widgetFont{17, 600}
+	fontTrendChange   = widgetFont{12, 600}
+	fontMediaTitle    = widgetFont{13, 600}
+	fontMediaSubtitle = widgetFont{12, 400}
+)
+
+// widgetLine is one line of card text that shrinks before anything capped beside it and ends in an ellipsis.
+func widgetLine(text string, f widgetFont, col s.Color) ui.Element {
+	return ui.Text(text).Style(f.attr(), s.TextColor(col), s.SingleLine(true), s.MinWidth(0))
+}
+
+// widgetStat is the stat card: the icon and the large value, the label under them and the detail under that. Each
+// line has the card's whole width, so nothing beside a line can starve it.
+func widgetStat(d WidgetCardData, k *TokenSet) {
+	ui.Column().Style(s.Grow(1), s.MinWidth(0), s.Gap(1), s.Justify(s.Center)).Children(func() {
+		ui.Row().Style(s.Gap(6), s.Align(s.Center), s.MinWidth(0)).Children(func() {
+			if d.Icon != "" {
+				ui.Icon(Icon(d.Icon)).Style(s.FontSize(18), s.TextColor(widgetTint(d.Tone, k)), s.NoShrink(true))
 			}
+			widgetLine(d.Value, fontStatValue, k.Strong)
 		})
+		widgetLine(d.Label, fontStatLabel, k.Strong)
+		if d.Detail != "" {
+			widgetLine(d.Detail, fontStatDetail, k.Secondary)
+		}
+	})
+}
+
+// widgetMedia is the media card: the art at its start, the title over the subtitle, and the bar of the time played.
+func widgetMedia(d WidgetCardData, k *TokenSet) {
+	if d.Image != nil {
+		ui.Image(d.Image).Fit(ui.Cover).Style(s.Width(widgetContentHeight), s.Height(widgetContentHeight), s.Radius(8),
+			s.Overflow(s.Clip), s.NoShrink(true))
+	}
+	ui.Column().Style(s.Grow(1), s.MinWidth(0), s.Gap(3), s.Justify(s.Center)).Children(func() {
+		widgetLine(d.Title, fontMediaTitle, k.Strong)
+		if d.Subtitle != "" {
+			widgetLine(d.Subtitle, fontMediaSubtitle, k.Secondary)
+		}
 		if d.HasProgress {
+			ui.Box().Style(s.Height(3))
 			widgetProgress(d.Progress, widgetTint(d.Tone, k), k)
 		}
 	})
@@ -138,41 +182,17 @@ func widgetHeadline(d WidgetCardData, k *TokenSet) {
 // widgetProgress is a thin track with its filled fraction.
 func widgetProgress(fraction float32, fill s.Color, k *TokenSet) {
 	fraction = min(max(fraction, 0), 1)
-	ui.Row().Style(s.Height(3), s.Radius(2), s.Background(k.Fill), s.Overflow(s.Clip)).Children(func() {
-		ui.Box().Style(s.Grow(fraction), s.Background(fill))
-		ui.Box().Style(s.Grow(1 - fraction))
+	ui.Box().Style(s.Height(3)).Draw(func(p *ui.Painter, r ui.Rect) {
+		p.Fill(r, k.Fill, r.H/2)
+		if fraction > 0 {
+			p.Fill(ui.Rect{X: r.X, Y: r.Y, W: max(r.H, r.W*fraction), H: r.H}, fill, r.H/2)
+		}
 	})
 }
 
-// widgetList is the list card: a small header with the page it shows, then a line per row with its dot (or, while ⌘
-// is held, the number that runs its action), title and accessory.
-func widgetList(d WidgetCardData, k *TokenSet) {
-	ui.Column().Style(s.Grow(1), s.MinWidth(0), s.Gap(3), s.Justify(s.Center)).Children(func() {
-		if d.Header != "" || d.Pages > 1 {
-			ui.Row().Style(s.Gap(6), s.Align(s.Center)).Children(func() {
-				ui.Text(d.Header).Style(s.FontSize(11), s.FontWeight(600), s.TextColor(k.Muted), s.SingleLine(true), s.MinWidth(0), s.Grow(1))
-				if d.Pages > 1 {
-					ui.Text(fmt.Sprintf("%d/%d", d.Page, d.Pages)).Style(s.FontSize(10), s.TextColor(k.Muted), s.SingleLine(true), s.NoShrink(true))
-				}
-			})
-		}
-		for i, row := range d.Rows {
-			line := ui.Row().Style(s.Gap(6), s.Align(s.Center))
-			if row.OnClick != nil {
-				line.OnClick(row.OnClick)
-			}
-			line.Children(func() {
-				switch {
-				case d.ShowNumbers && row.OnClick != nil:
-					ui.Text(strconv.Itoa(i+1)).Style(s.FontSize(10), s.FontWeight(700), s.TextColor(k.Strong), s.Width(6), s.NoShrink(true))
-				case row.Tone != "":
-					ui.Box().Style(s.Width(6), s.Height(6), s.Radius(3), s.Background(widgetTint(row.Tone, k)), s.NoShrink(true))
-				}
-				ui.Text(row.Title).Style(s.FontSize(12), s.FontWeight(500), s.TextColor(k.Strong), s.SingleLine(true), s.MinWidth(0), s.Grow(1))
-				if row.Accessory != "" {
-					ui.Text(row.Accessory).Style(s.FontSize(11), s.TextColor(k.Secondary), s.SingleLine(true), s.NoShrink(true))
-				}
-			})
-		}
-	})
+// widgetStaleMark is the small mark in a card's top corner that says its last render failed, so it shows what it
+// showed before.
+func widgetStaleMark(k *TokenSet) {
+	ui.Icon(Icon("circle-alert")).Label("Stale").Style(s.Position(s.Absolute), s.Top(6), s.Right(8), s.FontSize(11),
+		s.TextColor(k.Muted))
 }

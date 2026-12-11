@@ -24,3 +24,31 @@ func TestSparklineKeepsTheShapeOfCloseLargeNumbersAndBreaksAtGaps(t *testing.T) 
 		t.Fatalf("non-finite values did not break the line: %v", gap)
 	}
 }
+
+// TestListTitleStaysReadableBesideTheWidestBadge is the layout the live PR widget broke: a long title beside a badge
+// at its limit. The badge column is capped, so the title keeps most of the line and the badge shows whole.
+func TestListTitleStaysReadableBesideTheWidestBadge(t *testing.T) {
+	long := "Make the extension builder render every widget it writes and report what was cut"
+	card := WidgetCardData{Kind: WidgetList, Header: "Open pull requests", Count: "12", Page: 1, Pages: 4, Items: []WidgetCardItem{
+		{Title: long, Badge: "#1234567", Tone: "green"},
+		{Title: "Short", Badge: "10:00"},
+	}}
+	fits := FitWidgetStrip([]WidgetCardData{card, card, card})
+	var title *WidgetTextFit
+	for i := range fits {
+		switch fits[i].Slot {
+		case "item 1 title":
+			if fits[i].Card == 0 {
+				title = &fits[i]
+			}
+		case "header", "item 1 badge", "item 2 title", "item 2 badge":
+			t.Errorf("%s of card %d is cut to %d of %d characters", fits[i].Slot, fits[i].Card, fits[i].Shown, fits[i].Total)
+		}
+	}
+	if title == nil {
+		t.Fatalf("a %d-character title fits a third of the strip: %+v", len(long), fits)
+	}
+	if title.Shown < 16 || title.Total != len(long) {
+		t.Fatalf("the title shows %d of %d characters beside the widest badge; want at least 16", title.Shown, title.Total)
+	}
+}

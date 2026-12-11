@@ -1,34 +1,78 @@
 package design
 
 import (
-	s "github.com/egoist/mygo/style"
+	"bytes"
+	"image"
+	"image/color"
+	"image/png"
+	"strings"
+	"sync"
+
 	"github.com/egoist/mygo/ui"
 )
 
-// galleryWidgets shows the widget card shapes of the root's strip in their states: a headline, a focused list on its
-// second page with ⌘ held, two ring stats, and a focused chart.
+// galleryWidgets shows every widget card type at its realistic best and at its worst: each short slot at its limit,
+// a long title beside the widest badge, an empty list, and a card whose last render failed.
 func galleryWidgets() {
-	Section("WidgetCard: headline, and a focused list on page 2 with its row numbers")
+	Section("Stat: best, at its limits, and stale after a failed render")
 	galleryStrip(
-		WidgetCardData{Title: "15°", Subtitle: "Fixture City", Detail: "Mostly Clear", DetailSubtitle: "H:15° L:7°", Icon: "cloud-sun", Tone: "yellow"},
-		WidgetCardData{Header: "This week", Focused: true, ShowNumbers: true, Page: 2, Pages: 2, Rows: []WidgetCardRow{
-			{Title: "Planning", Accessory: "15:00", Tone: "teal", OnClick: func() {}},
-			{Title: "Retro", Accessory: "17:00", Tone: "teal"},
-		}},
+		WidgetCardData{Kind: WidgetStat, Icon: "cloud-sun", Value: "17°", Label: "Overcast in Valencia", Detail: "H20 L6", Tone: "yellow"},
+		WidgetCardData{Kind: WidgetStat, Icon: "mail", Value: "1,234.5k", Label: "Unread messages across every inbox and folder", Detail: "+12,345 today", Tone: "blue"},
+		WidgetCardData{Kind: WidgetStat, Icon: "git-pull-request", Value: "3", Label: "Reviews requested", Detail: "gh signed out", Tone: "red", Stale: true},
 	)
-	Section("WidgetCard: two ring stats, and a focused chart")
+	Section("List: page 1 of 2 with a count, a long title beside the widest badge with ⌘ held, and empty")
 	galleryStrip(
-		WidgetCardData{Tone: "purple", Rings: []WidgetCardRing{{Value: "9,982", Label: "Credits", Fraction: 0.62}, {Value: "9%", Label: "Weekly", Fraction: 0.09, Tone: "green"}}},
-		WidgetCardData{Header: "S&P 500", Title: "7,046.57", Detail: "−2.91%", Tone: "red", Focused: true,
-			Chart: []float64{7258, 7241, 7266, 7230, 7202, 7188, 7150, 7171, 7120, 7098, 7046.57}},
+		WidgetCardData{Kind: WidgetList, Header: "Open PRs", Count: "4", Page: 1, Pages: 2, Items: []WidgetCardItem{
+			{Title: "Fix the widget strip", Badge: "#375", Tone: "green"},
+			{Title: "Hyprland: new rules", Badge: "#371", Tone: "green"},
+			{Title: "Bump MyGo", Badge: "#368", Tone: "yellow"},
+		}},
+		WidgetCardData{Kind: WidgetList, Header: "Pull requests waiting on review in all repositories", Count: "12", Page: 2, Pages: 4,
+			Focused: true, ShowNumbers: true, Items: []WidgetCardItem{
+				{Title: "Make the extension builder render every widget it writes and report what was cut", Badge: "#1234567", OnClick: func() {}},
+				{Title: "WWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWW", Badge: "WWWWWWWW", OnClick: func() {}},
+				{Title: "x", Badge: "10:00", Tone: "teal"},
+			}},
+		WidgetCardData{Kind: WidgetList, Header: "Open PRs", Empty: "No open pull requests"},
+	)
+	Section("Gauge: one ring, two rings, and two rings at their limits")
+	galleryStrip(
+		WidgetCardData{Kind: WidgetGauge, Tone: "purple", Rings: []WidgetCardRing{{Value: "62%", Label: "Monthly credits", Fraction: 0.62}}},
+		WidgetCardData{Kind: WidgetGauge, Tone: "purple", Rings: []WidgetCardRing{{Value: "9,982", Label: "Credits", Fraction: 0.62}, {Value: "9%", Label: "Weekly", Fraction: 0.09, Tone: "green"}}},
+		WidgetCardData{Kind: WidgetGauge, Tone: "orange", Rings: []WidgetCardRing{{Value: "16,000", Label: "Credits used of the monthly allowance", Fraction: 1}, {Value: "100.0%", Label: "Weekly limit reached", Fraction: 0}}},
+	)
+	Section("Trend: best and at its limits; Media: best")
+	galleryStrip(
+		WidgetCardData{Kind: WidgetTrend, Label: "S&P 500", Value: "7,046.57", Detail: "−2.91%", Tone: "red",
+			Points: []float64{7258, 7241, 7266, 7230, 7202, 7188, 7150, 7171, 7120, 7098, 7046.57}},
+		WidgetCardData{Kind: WidgetTrend, Label: "Bitcoin to US dollar on every exchange", Value: "$104,233.9", Detail: "+12.34%", Tone: "green",
+			Points: []float64{1, 1, 1, 1, 1, 1}},
+		WidgetCardData{Kind: WidgetMedia, Title: "Teardrop", Subtitle: "Massive Attack", Image: galleryArt(), Progress: 0.4, HasProgress: true, Tone: "green"},
+	)
+	Section("Media: at its limits, without art, and focused")
+	galleryStrip(
+		WidgetCardData{Kind: WidgetMedia, Title: strings.Repeat("A very long track title that the card cuts ", 3), Subtitle: "An artist whose name is longer than the card",
+			Image: galleryArt(), Progress: 1, HasProgress: true, Tone: "blue"},
+		WidgetCardData{Kind: WidgetMedia, Title: "Episode 214: Glanceable", Subtitle: "A podcast", Progress: 0.1, HasProgress: true},
+		WidgetCardData{Kind: WidgetMedia, Title: "Paused", Subtitle: "Nothing plays", Image: galleryArt(), Focused: true},
 	)
 }
 
 // galleryStrip lays cards side by side as the strip under the search field does.
-func galleryStrip(cards ...WidgetCardData) {
-	ui.Row().Style(s.Gap(Inset)).Children(func() {
-		for _, card := range cards {
-			WidgetCard(card)
+func galleryStrip(cards ...WidgetCardData) { WidgetStrip(cards) }
+
+// galleryArt is a fixed picture for the media cards: a diagonal blend, so a golden shows the art's crop and corners.
+var galleryArt = sync.OnceValue(func() *ui.Bitmap {
+	const side = 64
+	art := image.NewRGBA(image.Rect(0, 0, side, side))
+	for y := range side {
+		for x := range side {
+			t := uint8((x + y) * 255 / (2 * side))
+			art.SetRGBA(x, y, color.RGBA{R: 200 - t/2, G: 90 + t/3, B: 120 + t/2, A: 255})
 		}
-	})
-}
+	}
+	var encoded bytes.Buffer
+	_ = png.Encode(&encoded, art)
+	bitmap, _ := ui.DecodeBitmap(encoded.Bytes())
+	return bitmap
+})

@@ -17,10 +17,10 @@ func TestCardsMapTheirActionsRowsAndTheHostsOwn(t *testing.T) {
 		}})
 	open, next, join := api.OpenURL("Open", "https://example.com"), api.Run("next", "Next", nil), api.Run("join", "Join", nil)
 	h.list([]string{"x", "y"})
-	h.apply("x", []api.Widget{{ID: "list", Header: "Today", Action: &open, Actions: []api.Action{next},
-		Rows: []api.WidgetRow{{Title: "Standup", Action: &join}, {Title: "Lunch"}}}})
-	h.apply("y", []api.Widget{{ID: "rings", Rings: []api.WidgetRing{{Value: "9%", Label: "Weekly", Fraction: 0.09}}},
-		{ID: "spx", Header: "S&P 500", Title: "7,046.57", Chart: []float64{1, 3, 2}}})
+	h.apply("x", []api.Widget{{ID: "list", Actions: []api.Action{open, next},
+		List: &api.ListCard{Header: "Today", Items: []api.ListItem{{Title: "Standup", Action: &join}, {Title: "Lunch"}}}}})
+	h.apply("y", []api.Widget{{ID: "rings", Gauge: &api.GaugeCard{Rings: []api.GaugeRing{{Value: "9%", Label: "Weekly", Fraction: 0.09}}}},
+		{ID: "spx", Trend: &api.TrendCard{Label: "S&P 500", Value: "7,046.57", Points: []float64{1, 3, 2}}}})
 
 	cards := h.cards()
 	if len(cards) != 3 {
@@ -43,10 +43,10 @@ func TestCardsMapTheirActionsRowsAndTheHostsOwn(t *testing.T) {
 			t.Fatalf("host action %q has a default shortcut", a.Title)
 		}
 	}
-	if len(cards[0].RowActions) != 2 || cards[0].RowActions[0] == nil || cards[0].RowActions[1] != nil {
-		t.Fatalf("row actions = %+v", cards[0].RowActions)
+	if len(cards[0].ItemActions) != 2 || cards[0].ItemActions[0] == nil || cards[0].ItemActions[1] != nil {
+		t.Fatalf("item actions = %+v", cards[0].ItemActions)
 	}
-	if cards[1].Card.Rings[0].Value != "9%" || len(cards[2].Card.Chart) != 3 || cards[0].Key == cards[1].Key {
+	if cards[1].Card.Rings[0].Value != "9%" || len(cards[2].Card.Points) != 3 || cards[0].Key == cards[1].Key {
 		t.Fatalf("cards = %+v", cards)
 	}
 	h.cards()
@@ -71,4 +71,26 @@ func titles(actions []search.Action) []string {
 		out[i] = a.Title
 	}
 	return out
+}
+
+// TestAFailedRenderMarksTheLastGoodCardsStale checks a render that fails keeps what the extension showed, marked stale,
+// and that the next good render clears the mark.
+func TestAFailedRenderMarksTheLastGoodCardsStale(t *testing.T) {
+	h := New(Deps{Layout: OpenLayout(nil), Source: func() Source { return nil }, OnUI: func(fn func()) { fn() }, Redraw: func() {},
+		Action: func(string, api.Action) search.Action { return search.Action{} }})
+	h.list([]string{"x", "y"})
+	if h.markStale("y") {
+		t.Fatal("an extension with no cards yet was marked stale")
+	}
+	stat := []api.Widget{{ID: "w", Stat: &api.StatCard{Value: "17°", Label: "Overcast"}}}
+	h.apply("x", stat)
+	if !h.markStale("x") || h.markStale("x") {
+		t.Fatal("a failed render did not mark the cards stale once")
+	}
+	if cards := h.cards(); len(cards) != 1 || !cards[0].Card.Stale || cards[0].Card.Value != "17°" {
+		t.Fatalf("stale cards = %+v", cards)
+	}
+	if !h.apply("x", stat) || h.cards()[0].Card.Stale {
+		t.Fatal("a good render with the same cards kept the stale mark")
+	}
 }
