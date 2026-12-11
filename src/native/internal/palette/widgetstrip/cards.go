@@ -21,6 +21,7 @@ import (
 const maxImages = 16
 
 const (
+	maxImageFailures = 64
 	imageRetryBase = time.Second
 	imageRetryMax  = time.Minute
 )
@@ -191,7 +192,17 @@ func (h *Host) keepImage(ref string, bitmap *ui.Bitmap) {
 		}
 		h.images[ref] = bitmap
 	} else {
-		failed := h.imageFailures[ref]
+		failed, known := h.imageFailures[ref]
+		if !known && len(h.imageFailures) >= maxImageFailures {
+			var oldest string
+			var earliest time.Time
+			for key, entry := range h.imageFailures {
+				if earliest.IsZero() || entry.retryAt.Before(earliest) {
+					oldest, earliest = key, entry.retryAt
+				}
+			}
+			delete(h.imageFailures, oldest)
+		}
 		failed.attempts++
 		failed.retryAt = h.now().Add(imageRetryDelay(failed.attempts))
 		h.imageFailures[ref] = failed
