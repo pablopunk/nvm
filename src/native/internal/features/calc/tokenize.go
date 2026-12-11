@@ -21,11 +21,15 @@ const (
 	tokenEOF
 )
 
-// token is one lexical unit. number is set for numbers, text for identifiers (lower-cased) and operators.
+// token is one lexical unit. number is set for numbers, text for identifiers (lower-cased) and operators, and raw
+// keeps an identifier as typed, so constants such as G and g can differ by case. integer marks a base-prefixed
+// literal and a bitwise operator: an expression holding one is exact integer math and is never rounded.
 type token struct {
-	kind   tokenKind
-	number float64
-	text   string
+	kind    tokenKind
+	number  float64
+	text    string
+	raw     string
+	integer bool
 }
 
 // tokenize splits an expression into tokens. Numbers take their magnitude suffix here when the suffix is not
@@ -53,19 +57,23 @@ func tokenize(expression string) ([]token, error) {
 		case isOperatorRune(r):
 			tokens = append(tokens, token{kind: tokenOperator, text: string(r)})
 			index++
+		case isBitwiseStart(runes, index):
+			var bitwise token
+			bitwise, index = readBitwiseOperator(runes, index)
+			tokens = append(tokens, bitwise)
 		case isNumberStart(runes, index):
-			value, next, err := readNumber(runes, index)
+			value, next, integer, err := readNumber(runes, index)
 			if err != nil {
 				return nil, err
 			}
-			tokens = append(tokens, token{kind: tokenNumber, number: value})
+			tokens = append(tokens, token{kind: tokenNumber, number: value, integer: integer})
 			index = next
 		case isLetterRune(r):
 			start := index
 			for index < len(runes) && isLetterRune(runes[index]) {
 				index++
 			}
-			tokens = append(tokens, token{kind: tokenIdentifier, text: strings.ToLower(string(runes[start:index]))})
+			tokens = append(tokens, identifierToken(string(runes[start:index])))
 		default:
 			return nil, errSyntax
 		}
@@ -88,7 +96,10 @@ func isNumberStart(runes []rune, index int) bool {
 
 // readNumber reads digits, one decimal point and thousands groups, then an optional magnitude suffix. It returns
 // the value and the index after the number.
-func readNumber(runes []rune, start int) (float64, int, error) {
+func readNumber(runes []rune, start int) (float64, int, bool, error) {
+	if value, next, ok := readBasePrefixed(runes, start); ok {
+		return value, next, true, nil
+	}
 	index := start
 	sawDot := false
 	for index < len(runes) {
@@ -110,7 +121,7 @@ func readNumber(runes []rune, start int) (float64, int, error) {
 	}
 	value, ok := parseNumberLiteral(string(runes[start:index]))
 	if !ok {
-		return 0, 0, errSyntax
+		return 0, 0, false, errSyntax
 	}
 	followedByLetter := index+1 < len(runes) && isASCIILetterRune(runes[index+1])
 	if index < len(runes) && !followedByLetter {
@@ -119,7 +130,7 @@ func readNumber(runes []rune, start int) (float64, int, error) {
 			index++
 		}
 	}
-	return value, index, nil
+	return value, index, false, nil
 }
 
 // startsThousandsGroup reports whether the comma at index is followed by exactly three digits and then a

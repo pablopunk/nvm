@@ -23,7 +23,7 @@ var (
 	cubedPattern            = regexp.MustCompile(`(?i)^(.+)\s+cubed$`)
 	powerPattern            = regexp.MustCompile(`(?i)\bpower\b`)
 	ofPattern               = regexp.MustCompile(`(?i)\bof\b`)
-	mathKeywordPattern      = regexp.MustCompile(`(?i)\b(sqrt|square root|power|squared|cubed|sin|cos|tan|log|ln|abs|round|floor|ceil|min|max|percent)\b`)
+	mathKeywordPattern      = regexp.MustCompile(`(?i)\b(sqrt|square root|power|squared|cubed|sin|cos|tan|log|ln|abs|round|floor|ceil|min|max|percent|xor)\b`)
 	unitOperatorPattern     = regexp.MustCompile(`(?i)\d(?:\.\d+)?\s*[kmb]\b.*[+\-*/^]`)
 	dateLikeSubtraction     = regexp.MustCompile(`^\d{4}-\d{1,2}(?:-\d{1,2})?$`)
 	numericOperandPattern   = `[+-]?(?:(?:\d+(?:,\d{3})*(?:\.\d+)?)|(?:\.\d+))(?:\s*[kmb])?`
@@ -77,7 +77,7 @@ func isLikelyCalculation(expression string, explicit bool) bool {
 	}
 	natural := normalizeNaturalMath(expression)
 	switch {
-	case strings.ContainsAny(natural, "+*/%^()"):
+	case strings.ContainsAny(natural, "+*/%^()&|~<>"):
 		return true
 	case looksLikeNumericSubtraction(natural):
 		return true
@@ -85,7 +85,7 @@ func isLikelyCalculation(expression string, explicit bool) bool {
 		return true
 	case looksLikeDateTimeQuestion(expression):
 		return true
-	case looksLikeConversion(expression):
+	case looksLikeConversion(expression), looksLikeBaseConversion(expression):
 		return true
 	}
 	return unitOperatorPattern.MatchString(expression)

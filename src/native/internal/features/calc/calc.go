@@ -58,6 +58,9 @@ func (c *Calculator) Evaluate(input string) (Result, bool) {
 // calculateWords tries the answers that need letters: calendar questions, clock questions, conversions and
 // percentage changes with units.
 func (c *Calculator) calculateWords(expression, query string) (Result, bool) {
+	if r, ok := calculateBaseConversion(expression, query); ok {
+		return r, true
+	}
 	now := c.clock.Now()
 	if r, ok := calculateDate(expression, query, dateCalendar{now: now, zone: c.zone}); ok {
 		return r, true
@@ -75,9 +78,15 @@ func (c *Calculator) calculateWords(expression, query string) (Result, bool) {
 // is the rewritten form the evaluator read.
 func calculateMath(query, expression string) (Result, bool) {
 	natural := normalizeNaturalMath(expression)
-	value, ok := evaluateMathExpression(natural)
+	value, integer, ok := evaluateExpression(natural)
 	if !ok {
 		return Result{}, false
+	}
+	if integer {
+		if r, ok := integerMathResult(query, expression, natural, value); ok {
+			return r, true
+		}
+		value = normalizeFloatingPoint(value)
 	}
 	kind := KindMath
 	if strings.Contains(natural, "%") {
