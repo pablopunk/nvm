@@ -45,27 +45,31 @@ func RunAction(ctx api.Context, in api.Invocation) (api.Result, error) {
 const fakePullRequestTitle = "Fix the dropped first keystroke"
 
 // fakeGH stands in for gh search prs over the owner's open pull requests: it reports one, as --json prints it, or its
-// title alone with --jq. Any other call, such as closed pull requests or another author, fails as gh does on a bad flag,
+// title alone with --jq '.[].title', the one jq expression it evaluates. Any other call, such as closed pull requests or another author, fails as gh does on a bad flag,
 // so a widget that asks the wrong question shows no pull request.
 const fakeGH = `#!/bin/sh
 [ "$1" = search ] && [ "$2" = prs ] || { echo "fake gh: only gh search prs" >&2; exit 1; }
 shift 2
-author= state= jq=
+author= state= jq= limit=1
 while [ $# -gt 0 ]; do
 	case "$1" in
 	--author=*) author=${1#--author=} ;;
 	--author) author=$2; shift ;;
 	--state=*) state=${1#--state=} ;;
 	--state) state=$2; shift ;;
-	--jq=*|-q=*) jq=1 ;;
-	--jq|-q) jq=1; shift ;;
-	--json|--limit|-L|--sort|--order) shift ;;
-	--json=*|--limit=*|--sort=*|--order=*) ;;
+	--jq=*|-q=*) jq=${1#*=} ;;
+	--jq|-q) jq=$2; shift ;;
+	--limit=*) limit=${1#--limit=} ;;
+	--limit|-L) limit=$2; shift ;;
+	--json|--sort|--order) shift ;;
+	--json=*|--sort=*|--order=*) ;;
 	*) echo "fake gh: unknown flag $1" >&2; exit 1 ;;
 	esac
 	shift
 done
 [ "$author" = @me ] && [ "$state" = open ] || { echo "fake gh: want --author=@me --state=open" >&2; exit 1; }
+case "$limit" in ''|*[!0-9]*) echo "fake gh: invalid --limit $limit" >&2; exit 1 ;; esac
+case "$jq" in ''|'.[].title'|'.[] | .title') ;; *) echo "fake gh: unsupported --jq $jq" >&2; exit 1 ;; esac
 if [ -n "$jq" ]; then
 	printf '%s\n' '` + fakePullRequestTitle + `'
 else
