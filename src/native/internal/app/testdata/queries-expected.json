@@ -1244,6 +1244,33 @@
     "query": "calc",
     "rows": [
       {
+        "kind": "Commands",
+        "title": "Calculator History",
+        "subtitle": "Recent results you copied or pasted",
+        "section": "",
+        "id": "ext:nevermind.calculator:command:history",
+        "icon": "calculator",
+        "tone": "orange",
+        "accessory": "",
+        "prominent": false,
+        "tintTitle": false,
+        "iconPath": "",
+        "actions": [
+          {
+            "title": "Calculator History",
+            "label": ""
+          },
+          {
+            "title": "Set keyboard shortcut",
+            "label": ""
+          },
+          {
+            "title": "Set alias",
+            "label": ""
+          }
+        ]
+      },
+      {
         "kind": "Applications",
         "title": "Calculator",
         "subtitle": "",
