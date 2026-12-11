@@ -196,8 +196,9 @@ func toolCallReply(writer io.Writer, id, name string, args any) {
 // add 60. The widget strip adds 420, and showing, hiding and ordering widgets 124. The rule that a declared capability
 // is always granted, so System().HasCapability never probes it, adds 115: a live builder run checked
 // HasCapability("network") and its weather widget never fetched. The on-device model's languages (DictationLanguage,
-// DictationDeviceModel.Languages, DictationStartOptions.Language) add 110.
-const turnRequestBudgetBytes = 49717 + 667 + 30 + 30 + 40 + 10 + 15 + 300 + 120 + 274 + 317 + 356 + 620 + 120 + 60 + 420 + 124 + 115 + 110
+// DictationDeviceModel.Languages, DictationStartOptions.Language) add 110. The rule that a widget card shows its data
+// itself, fetched in Widgets and kept in Cache, adds 160: a live weather widget showed only "Open for forecast".
+const turnRequestBudgetBytes = 49717 + 667 + 30 + 30 + 40 + 10 + 15 + 300 + 120 + 274 + 317 + 356 + 620 + 120 + 60 + 420 + 124 + 115 + 110 + 160
 
 // TestBuilderTurnWritesWithThePreloadedReferenceAndBindsTheChat runs one builder turn end to end on the fake backend:
 // the model writes the extension through write_extension from the terse reference it was given, and then answers in a

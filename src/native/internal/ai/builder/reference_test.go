@@ -74,8 +74,9 @@ func TestReferenceNamesTheEntryPointsAndTheirContext(t *testing.T) {
 // (DictationStartOptions.DeviceIDs) and reorderable lists (View.OnReorder, Invocation.ItemIDs) added 238. The root's
 // widget strip (WidgetProvider, Widget, WidgetRow, Fraction) added 1780, and showing, hiding and ordering widgets 210.
 // The on-device model's languages (DictationLanguage, DictationDeviceModel.Languages, DictationStartOptions.Language)
-// added 130.
-const maxReferenceBytes = 63<<10 + 1536 + 1574 + 30 + 232 + 31 + 100 + 159 + 131 + 42 + 97 + 20 + 220 + 848 + 673 + 73 + 730 + 501 + 372 + 1390 + 340 + 75 + 238 + 1780 + 210 + 130
+// added 130. Saying a widget fetches and shows its own data, never a card that says to open something, added 100: a
+// live weather widget showed "Open for forecast" and kept the forecast behind its click.
+const maxReferenceBytes = 63<<10 + 1536 + 1574 + 30 + 232 + 31 + 100 + 159 + 131 + 42 + 97 + 20 + 220 + 848 + 673 + 73 + 730 + 501 + 372 + 1390 + 340 + 75 + 238 + 1780 + 210 + 130 + 100
 
 func TestReferenceStaysWithinItsSizeBudget(t *testing.T) {
 	if len(apiReference) > maxReferenceBytes {
