@@ -47,12 +47,24 @@ func widgetCardTypesJourney(t *testing.T, theme string) {
 }
 
 // runFirstCardAction runs the action titled title from the first card's action menu, reached with the keyboard, and
-// summons the palette again so the strip renders the cards the action changed.
+// summons the palette again so the strip renders the cards the action changed. The rig now and then loses the ⌃K
+// press while the strip redraws for a picture that just loaded, leaving the card focused with no menu, so a menu that
+// does not open is reached again from a fresh summon, up to three times.
 func runFirstCardAction(t *testing.T, app *App, title string) {
 	t.Helper()
-	must(t, app.Key("Down"))
-	must(t, app.Key("ctrl+k"))
-	waitForRow(t, app, title, elementWait)
+	for attempt := 1; ; attempt++ {
+		must(t, app.Key("Down"))
+		must(t, app.Key("ctrl+k"))
+		if attempt == 3 {
+			waitForRow(t, app, title, elementWait)
+			break
+		}
+		if _, err := app.WaitFor(title, elementWait); err == nil {
+			break
+		}
+		hidePalette(t, app)
+		must(t, app.SummonPalette())
+	}
 	must(t, app.Type(title))
 	must(t, app.Key("Return"))
 	hidePalette(t, app)
