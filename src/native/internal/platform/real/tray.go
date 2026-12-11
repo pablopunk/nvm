@@ -19,7 +19,16 @@ func (trayHost) NewTray(opts platform.TrayOptions) (platform.Tray, error) {
 	if err != nil {
 		return nil, err
 	}
+	showAgainIfDraggedOutBefore(tray)
 	return &nativeTray{tray: tray}, nil
+}
+
+// showAgainIfDraggedOutBefore brings back an icon macOS remembers hidden from an earlier launch, so an app with no
+// other window is never left without a way in.
+func showAgainIfDraggedOutBefore(tray *mygo.Tray) {
+	if !tray.Visible() {
+		tray.SetVisible(true)
+	}
 }
 
 // nativeTray wraps a MyGo tray item.

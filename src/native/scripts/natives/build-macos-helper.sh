@@ -23,5 +23,5 @@ paths=()
 for source in "${sources[@]}"; do
   paths+=("$helper_dir/$source")
 done
-xcrun swiftc "${paths[@]}" -O -target "$swift_arch-apple-macos12.0" -o "$out/macos-selected-text"
+xcrun swiftc "${paths[@]}" -O -target "$swift_arch-apple-macos13.0" -o "$out/macos-selected-text"
 echo "macos-selected-text ($goarch): $out/macos-selected-text"
