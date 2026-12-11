@@ -2246,6 +2246,20 @@ async function runAssertions() {
         );
       }
 
+      const deliveryEmail = `delivery-${databaseName}@example.test`;
+      const deliveryInvite = await createInvite({ email: deliveryEmail });
+      const [deliveryRow] = await db.select().from(emailOutbox).where(eq(emailOutbox.inviteId, deliveryInvite.invite.id));
+      const providerMessageId = `provider-delivery-${databaseName}`;
+      await db.update(emailOutbox).set({ status: 'sent', providerMessageId }).where(eq(emailOutbox.id, deliveryRow.id));
+      const providerRaw = JSON.stringify({ type: 'email.delivered', data: { email_id: providerMessageId, to: [deliveryEmail] } });
+      const providerEvent = { id: `svix-${databaseName}`, type: 'email.delivered', emails: [deliveryEmail], messageId: providerMessageId, raw: providerRaw };
+      const eventRace = await Promise.all([processProviderEvent(providerEvent), processProviderEvent(providerEvent)]);
+      assert.equal(eventRace.filter((result) => !result.duplicate).length, 1, 'concurrent webhook deliveries must deduplicate atomically');
+      assert.equal((await db.select().from(emailOutbox).where(eq(emailOutbox.id, deliveryRow.id)))[0]?.status, 'delivered');
+      await db.update(invites).set({ status: 'redeemed' }).where(eq(invites.id, deliveryInvite.invite.id));
+      await processProviderEvent({ ...providerEvent, id: `late-${databaseName}`, type: 'email.bounced', raw: JSON.stringify({ type: 'email.bounced', data: { email_id: providerMessageId } }) });
+      assert.equal((await db.select().from(invites).where(eq(invites.id, deliveryInvite.invite.id)))[0]?.status, 'redeemed');
+
       const redemptionEmail = `redemption-${databaseName}@example.test`;
       const redemptionInvite = await createInvite({ email: redemptionEmail });
       const intent = await createInviteIntent(redemptionInvite.token!);
