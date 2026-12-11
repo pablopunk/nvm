@@ -69,9 +69,7 @@ func (h *Host) cardLocked(extID string, i int, widget api.Widget) palette.Widget
 	for _, ring := range widget.Rings {
 		card.Rings = append(card.Rings, design.WidgetCardRing{Value: ring.Value, Label: ring.Label, Tone: string(ring.Color), Fraction: float32(ring.Fraction)})
 	}
-	for _, value := range widget.Chart {
-		card.Chart = append(card.Chart, float32(value))
-	}
+	card.Chart = widget.Chart
 	mapped := h.actionsLocked(extID, i, widget)
 	return palette.WidgetCard{Key: cardKey(extID, widget.ID), Card: card, Actions: mapped.card,
 		HostActions: h.layoutActionsLocked(extID), RowActions: mapped.rows}

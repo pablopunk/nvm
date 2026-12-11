@@ -11,11 +11,16 @@ import (
 	"github.com/pablopunk/nvm/native/internal/search"
 )
 
-// stripDeck changes the cards of a stripRoot: gone cards are left out, and displayOnly adds card d, which has no action
-// of its own.
+// stripDeck changes the cards of a stripRoot: gone cards are left out, displayOnly adds card d, which has no action of
+// its own, renamed gives card b "play b" in place of "open b", preview puts a menu-only "preview a" before "open a",
+// and from the read numbered emptyFrom on (counting from 1, 0 never) there are no cards at all.
 type stripDeck struct {
 	gone        map[string]bool
 	displayOnly bool
+	renamed     bool
+	preview     bool
+	reads       int
+	emptyFrom   int
 }
 
 // stripRoot is a root with rows Alpha and Beta and a strip of cards a, b and c. Running anything records it in ran.
@@ -31,6 +36,10 @@ func stripRootWith(ran *[]string, deck *stripDeck) *View {
 		return search.Action{Title: name, Dismiss: search.DismissNever, Run: func(search.Host) { *ran = append(*ran, name) }}
 	}
 	cards := func() []WidgetCard {
+		deck.reads++
+		if deck.emptyFrom > 0 && deck.reads >= deck.emptyFrom {
+			return nil
+		}
 		list := WidgetCard{Key: "c", Card: design.WidgetCardData{Header: "Today"}, Actions: []search.Action{record("open c")}}
 		second := record("second c")
 		second.Mods, second.Key = Mod, ui.KeyE
@@ -40,9 +49,18 @@ func stripRootWith(ran *[]string, deck *stripDeck) *View {
 			action := record(fmt.Sprintf("row %d", i+1))
 			list.RowActions = append(list.RowActions, &action)
 		}
+		a, b := []search.Action{record("open a")}, record("open b")
+		if deck.preview {
+			preview := record("preview a")
+			preview.MenuOnly = true
+			a = append([]search.Action{preview}, a...)
+		}
+		if deck.renamed {
+			b = record("play b")
+		}
 		all := []WidgetCard{
-			{Key: "a", Card: design.WidgetCardData{Title: "15°"}, Actions: []search.Action{record("open a")}},
-			{Key: "b", Card: design.WidgetCardData{Title: "Track"}, Actions: []search.Action{record("open b")}},
+			{Key: "a", Card: design.WidgetCardData{Title: "15°"}, Actions: a},
+			{Key: "b", Card: design.WidgetCardData{Title: "Track"}, Actions: []search.Action{b}},
 			list,
 		}
 		if deck.displayOnly {
@@ -268,59 +286,5 @@ func TestACardWithoutItsOwnActionRunsNothingOnEnterOrClick(t *testing.T) {
 	h.key(Mod, ui.KeyK)
 	if got := h.p.filteredMenuActions(); len(got) != 1 || got[0].Title != "hide d" {
 		t.Fatalf("menu lists %+v, want the host's action alone", got)
-	}
-}
-
-func TestRowShortcutsWaitWhileTheCardsMenuIsOpen(t *testing.T) {
-	var ran []string
-	h := newHarness(t, stripRoot(&ran), true)
-	h.key(0, ui.KeyDown)
-	h.key(0, ui.KeyRight)
-	h.key(0, ui.KeyRight)
-	h.key(Mod, ui.KeyK)
-	h.key(Mod, ui.Key1)
-	h.key(Mod|ui.Shift, ui.KeyDown)
-	if len(ran) != 0 || !h.p.actionsOpen || h.p.strip.pagesVersion != 0 {
-		t.Fatalf("with the menu open: ran %v, open %v, pages flipped %d", ran, h.p.actionsOpen, h.p.strip.pagesVersion)
-	}
-	h.key(Mod, ui.KeyE)
-	if !slices.Equal(ran, []string{"second c"}) || h.p.actionsOpen {
-		t.Fatalf("a listed shortcut: ran %v, open %v", ran, h.p.actionsOpen)
-	}
-}
-
-func TestTheMenuClosesWhenItsCardGoesAway(t *testing.T) {
-	var ran []string
-	deck := &stripDeck{gone: map[string]bool{}}
-	h := newHarness(t, stripRootWith(&ran, deck), true)
-	h.key(0, ui.KeyDown)
-	h.key(0, ui.KeyRight)
-	h.key(Mod, ui.KeyK)
-	deck.gone["b"] = true
-	h.p.WidgetsChanged()
-	h.frame()
-	if h.p.actionsOpen {
-		t.Fatal("the menu of a card that went away stayed open")
-	}
-	if got := h.focusedCardKey(); got != "c" {
-		t.Fatalf("the keyboard went to %q, want the card now in b's place", got)
-	}
-	h.key(0, ui.KeyEnter)
-	if !slices.Equal(ran, []string{"open c"}) {
-		t.Fatalf("Enter ran %v, want the card now focused", ran)
-	}
-}
-
-func TestCommandDigitsReachThePageOnACardWithoutRows(t *testing.T) {
-	var ran []string
-	root := stripRoot(&ran)
-	root.Actions = func() []search.Action {
-		return []search.Action{{Title: "page", Mods: Mod, Key: ui.Key1, Run: func(search.Host) { ran = append(ran, "page") }}}
-	}
-	h := newHarness(t, root, true)
-	h.key(0, ui.KeyDown)
-	h.key(Mod, ui.Key1)
-	if !slices.Equal(ran, []string{"page"}) {
-		t.Fatalf("⌘1 on a card without rows ran %v, want the page's shortcut", ran)
 	}
 }

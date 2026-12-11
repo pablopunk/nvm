@@ -34,7 +34,7 @@ type WidgetCardData struct {
 	Header                 string
 	Rows                   []WidgetCardRow
 	Rings                  []WidgetCardRing
-	Chart                  []float32
+	Chart                  []float64
 	Progress               float32
 	HasProgress            bool
 	Tone                   string

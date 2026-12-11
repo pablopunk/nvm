@@ -256,12 +256,18 @@ func (p *Palette) SetQuery(q string) {
 // replaceQuery puts text the palette did not type into the search field, with the caret after its last rune. The
 // text is there to be continued, as a field's value is in Electron, so typing appends to it.
 func (p *Palette) replaceQuery(q string) {
+	if p.queryText() != q {
+		p.resetStrip()
+	}
 	p.hostWroteQuery = p.hostWroteQuery || p.queryText() != q
 	p.query.setByHost(q)
 }
 
 // clearQuery empties the search field as navigation and reopening do: what the human types next is theirs.
 func (p *Palette) clearQuery() {
+	if p.queryText() != "" {
+		p.resetStrip()
+	}
 	p.hostWroteQuery = p.hostWroteQuery || p.queryText() != ""
 	p.query.setByHost("")
 	p.draftTainted = false

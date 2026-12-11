@@ -81,8 +81,7 @@ func (p *Palette) drawnCard(card WidgetCard, frame widgetStripFrame) design.Widg
 	d := card.Card
 	d.Focused = frame.focus != "" && frame.focus == card.Key
 	d.ShowNumbers = d.Focused && frame.numbers
-	if len(card.Actions) > 0 {
-		primary := card.Actions[0]
+	if primary, ok := card.primary(); ok {
 		d.OnClick = func() { p.RunAction(primary) }
 	}
 	page, pages := p.cardPage(card)

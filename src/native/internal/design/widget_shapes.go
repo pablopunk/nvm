@@ -92,25 +92,32 @@ func widgetChart(d WidgetCardData, k *TokenSet) {
 	})
 }
 
-// sparkline places values across box, oldest at the left, scaled between their lowest and highest; a flat series
-// draws through the middle.
-func sparkline(values []float32, box ui.Rect) [][2]float32 {
+// sparkline places values across box, oldest at the left, scaled between their lowest and highest finite values in
+// float64, so close large numbers such as an index keep their shape. A flat series draws through the middle, and a value
+// that is not finite breaks the line there.
+func sparkline(values []float64, box ui.Rect) [][2]float32 {
 	if len(values) < 2 {
 		return nil
 	}
-	low, high := values[0], values[0]
+	low, high := math.Inf(1), math.Inf(-1)
 	for _, v := range values {
-		low, high = min(low, v), max(high, v)
+		if !math.IsNaN(v) && !math.IsInf(v, 0) {
+			low, high = math.Min(low, v), math.Max(high, v)
+		}
 	}
-	pad := float32(widgetChartStroke)
-	height := box.H - 2*pad
+	pad := float64(widgetChartStroke)
+	top, height := float64(box.Y)+pad, float64(box.H)-2*pad
 	points := make([][2]float32, len(values))
 	for i, v := range values {
-		y := box.Y + box.H/2
-		if high > low {
-			y = box.Y + pad + height*(1-(v-low)/(high-low))
+		x := box.X + box.W*float32(i)/float32(len(values)-1)
+		switch {
+		case math.IsNaN(v) || math.IsInf(v, 0):
+			points[i] = [2]float32{x, float32(math.NaN())}
+		case high > low:
+			points[i] = [2]float32{x, float32(top + height*(1-(v-low)/(high-low)))}
+		default:
+			points[i] = [2]float32{x, box.Y + box.H/2}
 		}
-		points[i] = [2]float32{box.X + box.W*float32(i)/float32(len(values)-1), y}
 	}
 	return points
 }

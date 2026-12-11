@@ -11,7 +11,8 @@ import (
 )
 
 func (p *Palette) openActionMenu(chosen int) {
-	card, onCard := p.focusedCard()
+	card, _ := p.focusedCard()
+	onCard := p.strip.focused
 	if !onCard && !p.admitPresentedChoice() {
 		return
 	}
@@ -229,9 +230,12 @@ func (p *Palette) submitMenu() {
 	p.touch()
 }
 
+// widgetMenuOwner starts the owner key of a widget card's action menu.
+const widgetMenuOwner = "widget:"
+
 func (p *Palette) menuOwnerKey() string {
 	if p.strip.focused {
-		return "widget:" + p.strip.key
+		return widgetMenuOwner + p.strip.key
 	}
 	if row := p.chosenItem(); row != nil {
 		return fmt.Sprintf("%q:%q:%q:%q:%d:%d", row.Provider, row.Source, row.Kind, row.ID, row.Publication, p.rowsVersion)

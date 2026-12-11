@@ -10,7 +10,8 @@ import (
 
 // actions returns the actions of the chosen row, or of the page on top when it is a Body page with a menu, or nil.
 func (p *Palette) actions() []search.Action {
-	if card, ok := p.focusedCard(); ok {
+	if p.strip.focused {
+		card, _ := p.focusedCard()
 		return card.menuActions()
 	}
 	if it := p.actionableItem(); it != nil {
@@ -49,7 +50,8 @@ func menuActionsFrom(all []search.Action) []search.Action {
 // shortcutActions are the actions whose keys run now: the chosen row's, then the page on top's own.
 func (p *Palette) shortcutActions() []search.Action {
 	var out []search.Action
-	if card, ok := p.focusedCard(); ok {
+	if p.strip.focused {
+		card, _ := p.focusedCard()
 		out = append(out, card.menuActions()...)
 	} else if it := p.actionableItem(); it != nil {
 		out = append(out, it.Actions...)
@@ -209,8 +211,10 @@ func (p *Palette) runAction(a search.Action) {
 func (p *Palette) onEnter() {
 	v := p.cur()
 	q := strings.TrimSpace(p.queryText())
-	if card, ok := p.focusedCard(); ok && !p.actionsOpen {
-		p.runCardAction(card.Actions, 0)
+	if p.reconcileStrip(); p.strip.focused && !p.actionsOpen {
+		if card, ok := p.focusedCard(); ok {
+			p.runCardPrimary(card)
+		}
 		return
 	}
 	diag.ActionTrace("enter", logx.F{"menu_open": p.actionsOpen, "same_view": p.shownView == v, "same_query": p.shownQuery == q, "body": v.Body != nil})
@@ -277,12 +281,14 @@ func (p *Palette) resolveDefaultEnter(v *View, q string, settled bool) {
 
 // runMenuAction closes the action menu and runs its action at index i, when there is one.
 func (p *Palette) runMenuAction(i int) {
-	p.reconcileStrip()
 	acts := p.filteredMenuActions()
 	if i < 0 || i >= len(acts) || acts[i].Disabled != "" || acts[i].Run == nil {
 		return
 	}
 	action := acts[i]
+	if strings.HasPrefix(p.menuOwner, widgetMenuOwner) && !p.cardMenuStillOffers(action) {
+		return
+	}
 	key, rowAction := p.chosenRowKey()
 	p.closeActionMenu()
 	if rowAction {

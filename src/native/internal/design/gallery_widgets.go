@@ -20,7 +20,7 @@ func galleryWidgets() {
 	galleryStrip(
 		WidgetCardData{Tone: "purple", Rings: []WidgetCardRing{{Value: "9,982", Label: "Credits", Fraction: 0.62}, {Value: "9%", Label: "Weekly", Fraction: 0.09, Tone: "green"}}},
 		WidgetCardData{Header: "S&P 500", Title: "7,046.57", Detail: "−2.91%", Tone: "red", Focused: true,
-			Chart: []float32{7258, 7241, 7266, 7230, 7202, 7188, 7150, 7171, 7120, 7098, 7046.57}},
+			Chart: []float64{7258, 7241, 7266, 7230, 7202, 7188, 7150, 7171, 7120, 7098, 7046.57}},
 	)
 }
 

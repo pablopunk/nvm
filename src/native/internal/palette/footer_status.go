@@ -64,7 +64,8 @@ func (p *Palette) footerLook(v *View) footerLook {
 		look.control, look.filter = controlFilter, v.Accessory.Value
 	}
 	var primary, secondary *design.KeyHint
-	if card, ok := p.focusedCard(); ok {
+	if p.strip.focused {
+		card, _ := p.focusedCard()
 		primary, secondary = cardFooterKeys(card)
 	} else if it := p.chosenItem(); it != nil && len(it.Actions) > 0 {
 		if action, ok := it.DefaultAction(); ok {
@@ -142,8 +143,8 @@ func (p *Palette) bodyFooterKeys(v *View) (primary, secondary *design.KeyHint) {
 // cardFooterKeys say what Enter runs on the focused widget card, its own first action when it has one, and that
 // Command-K lists its actions.
 func cardFooterKeys(card WidgetCard) (primary, secondary *design.KeyHint) {
-	if len(card.Actions) > 0 {
-		primary = &design.KeyHint{Title: card.Actions[0].Title, Key: KeyLabel("↵")}
+	if action, ok := card.primary(); ok {
+		primary = &design.KeyHint{Title: action.Title, Key: KeyLabel("↵")}
 	}
 	if len(card.menuActions()) > 0 {
 		secondary = actionsKeyHint()

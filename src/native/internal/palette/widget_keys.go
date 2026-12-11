@@ -85,12 +85,23 @@ func (p *Palette) reconcileStrip() {
 	p.focusCard(cards, p.strip.at)
 }
 
+// primary is what a click and Enter run on a card: its first own action that is not menu-only, as a row's default
+// action is. A card without one runs nothing.
+func (c WidgetCard) primary() (search.Action, bool) {
+	return search.Item{Actions: c.Actions}.DefaultAction()
+}
+
 // menuActions are what Command-K lists for a card: its own actions, then the host's.
 func (c WidgetCard) menuActions() []search.Action {
 	return append(slices.Clip(c.Actions), c.HostActions...)
 }
 
+// focusCard gives the keyboard to card at of cards, clamped to them; with no cards the field keeps it.
 func (p *Palette) focusCard(cards []WidgetCard, at int) {
+	if len(cards) == 0 {
+		p.leaveStrip()
+		return
+	}
 	at = max(0, min(at, len(cards)-1))
 	p.strip.focused, p.strip.at, p.strip.key, p.strip.below = true, at, cards[at].Key, false
 }
@@ -112,28 +123,34 @@ func (p *Palette) stripArrowKey(key ui.Key) bool {
 		return false
 	}
 	p.reconcileStrip()
-	if card, ok := p.focusedCard(); ok {
-		switch key {
-		case ui.KeyLeft, ui.KeyRight:
-			delta := 1
-			if key == ui.KeyLeft {
-				delta = -1
-			}
-			p.focusCard(p.stripCards(), p.strip.at+delta)
-		case ui.KeyUp:
-			p.leaveStrip()
-		case ui.KeyDown:
-			p.leaveStrip()
-			p.strip.below = true
-			p.choose(0)
-		case ui.KeyEnter:
-			p.runCardAction(card.Actions, 0)
-		default:
-			return false
-		}
-		return true
+	if !p.strip.focused {
+		return p.enterStrip(key)
 	}
-	return p.enterStrip(key)
+	cards := p.stripCards()
+	at := slices.IndexFunc(cards, func(card WidgetCard) bool { return card.Key == p.strip.key })
+	switch key {
+	case ui.KeyLeft, ui.KeyRight:
+		delta := 1
+		if key == ui.KeyLeft {
+			delta = -1
+		}
+		if at >= 0 {
+			p.focusCard(cards, at+delta)
+		}
+	case ui.KeyUp:
+		p.leaveStrip()
+	case ui.KeyDown:
+		p.leaveStrip()
+		p.strip.below = true
+		p.choose(0)
+	case ui.KeyEnter:
+		if at >= 0 {
+			p.runCardPrimary(cards[at])
+		}
+	default:
+		return false
+	}
+	return true
 }
 
 // enterStrip moves the choice onto the strip: ArrowDown from the field before the keyboard went down into the rows,
@@ -182,12 +199,8 @@ func (p *Palette) stripShortcut(k ui.KeyEvent) bool {
 	if p.actionsOpen {
 		return p.runListedShortcut(p.menuSource, k)
 	}
-	if n := rowNumber(k); n > 0 && len(card.Card.Rows) > 0 {
-		page, _ := p.cardPage(card)
-		from, to := pageBounds(len(card.RowActions), page)
-		if i := from + n - 1; i < to && card.RowActions[i] != nil {
-			p.runAction(*card.RowActions[i])
-		}
+	if action := p.rowShortcutAction(card, k); action != nil {
+		p.runAction(*action)
 		return true
 	}
 	if k.Mods == Mod|ui.Shift && (k.Key == ui.KeyUp || k.Key == ui.KeyDown) && len(card.Card.Rows) > api.WidgetPageRows {
@@ -210,6 +223,35 @@ func (p *Palette) runListedShortcut(actions []search.Action, k ui.KeyEvent) bool
 		}
 	}
 	return false
+}
+
+// rowShortcutAction is the action of the row on the card's shown page that ⌘ and its number names, or nil when that
+// row has none, so the key goes on to the page.
+func (p *Palette) rowShortcutAction(card WidgetCard, k ui.KeyEvent) *search.Action {
+	n := rowNumber(k)
+	if n == 0 {
+		return nil
+	}
+	page, _ := p.cardPage(card)
+	from, to := pageBounds(len(card.RowActions), page)
+	if i := from + n - 1; i < to {
+		return card.RowActions[i]
+	}
+	return nil
+}
+
+// runCardPrimary runs a card's primary action, when it has one.
+func (p *Palette) runCardPrimary(card WidgetCard) {
+	if action, ok := card.primary(); ok {
+		p.runCardAction([]search.Action{action}, 0)
+	}
+}
+
+// cardMenuStillOffers reports whether the open menu of a widget card still lists action after the strip follows its
+// cards: a menu whose card went away closed, and a card whose actions changed no longer offers one it dropped.
+func (p *Palette) cardMenuStillOffers(action search.Action) bool {
+	p.reconcileStrip()
+	return p.actionsOpen && slices.ContainsFunc(p.menuSource, func(a search.Action) bool { return a.Title == action.Title })
 }
 
 // rowNumber is the row ⌘ and a digit names on a card's page, or 0 for another key.
