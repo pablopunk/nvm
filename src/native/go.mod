@@ -5,7 +5,7 @@ go 1.27.3
 require (
 	github.com/benedoc-inc/onnxer v0.7.1-0.20260807135226-d3f86f897e42
 	github.com/ebitengine/purego v0.11.1
-	github.com/egoist/mygo v1.0.0-beta.10
+	github.com/egoist/mygo v1.0.0-beta.11
 	github.com/google/jsonschema-go v0.4.3
 	github.com/modelcontextprotocol/go-sdk v1.9.0
 	github.com/traefik/yaegi v0.16.1
@@ -32,5 +32,3 @@ require (
 )
 
 tool github.com/egoist/mygo/cmd/mygo
-
-replace github.com/egoist/mygo => github.com/pablopunk/mygo v0.0.0-20261209195051-45d1c755ad1b
