@@ -9,6 +9,7 @@ import (
 
 	"github.com/pablopunk/nvm/native/internal/ai/agent"
 	"github.com/pablopunk/nvm/native/internal/ai/chat"
+	"github.com/pablopunk/nvm/native/internal/design"
 	"github.com/pablopunk/nvm/native/internal/ext/sourcecheck"
 )
 
@@ -208,6 +209,9 @@ func (w *Workshop) onUI(ctx context.Context, fn func()) bool {
 // verify refuses a candidate that calls a service its manifest does not declare, then loads the candidate in a child
 // process: it must compile and implement at least one entry point.
 func (w *Workshop) verify(candidate Candidate) error {
+	if problem := iconProblem(candidate.Manifest.Icon); problem != "" {
+		return errors.New(problem)
+	}
 	if missing := sourcecheck.UndeclaredUses(candidate.Manifest, candidate.SourceFiles()); len(missing) > 0 {
 		return errors.New(sourcecheck.Explain(missing))
 	}
@@ -252,4 +256,16 @@ func (w *Workshop) ownershipProblem(bound, id string) string {
 		return fmt.Sprintf("The id %q belongs to another AI chat. Choose another id for this extension.", id)
 	}
 	return fmt.Sprintf("An extension with the id %q already exists. Choose another id for this extension.", id)
+}
+
+// iconProblem explains why a written extension's manifest icon is refused: every extension the builder writes has its
+// own icon, a Lucide name the palette draws. It returns "" for a drawable icon.
+func iconProblem(icon string) string {
+	switch {
+	case icon == "":
+		return `set the manifest's "icon" to the Lucide icon name that fits the extension, such as "cloud-sun"`
+	case !design.HasIcon(icon):
+		return fmt.Sprintf("%q is not a Lucide icon name; choose another, such as \"cloud-sun\"", icon)
+	}
+	return ""
 }

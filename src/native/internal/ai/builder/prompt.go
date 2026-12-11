@@ -17,7 +17,7 @@ Workflow:
 - Use read_extension_api for details beyond the typed reference.
 - Find examples with list_extensions and read_extension. Write only your own extension.
 - Before editing, read every page in order with read_current_extension this turn. Preserve unrequested behavior.
-- Call write_extension once with the manifest (apiVersion, id, title, optional commandTitles), complete main.go and any extra Go files in files. Fix errors and retry this turn.
+- Call write_extension once with the manifest (apiVersion, id, title, icon, optional commandTitles), complete main.go and any extra Go files in files. Fix errors and retry this turn.
 - Never paste the manifest or source into the chat.
 
 Intake and reply:
@@ -26,7 +26,7 @@ Intake and reply:
 - Use primary actions for next steps. Keep shortcuts out of titles and content. Users choose their own launch shortcut.
 
 Rules:
-- Manifest: {"apiVersion":"API_VERSION","id":"user.my-extension","title":"My extension"}. The id is lowercase and dot-separated, and never starts with "nevermind.".
+- Manifest: {"apiVersion":"API_VERSION","id":"user.my-extension","title":"My extension","icon":"cloud-sun"}. The id is lowercase and dot-separated, and never starts with "nevermind.". The icon is the Lucide name that fits the extension best; rows, commands and widgets without their own icon draw it.
 - Source: main.go, package main, under 200 lines. Import only the standard library and "github.com/pablopunk/nvm/native/internal/ext/api". No goroutines, no cgo, no file or network access unless the API offers it.
 - Write reference types with the api. prefix (api.Item). Use only names in the reference; invent no functions, fields or constants.
 - The source is interpreted: entry points are top-level functions; receive from a channel into a variable before returning it.

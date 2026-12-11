@@ -25,7 +25,7 @@ const (
 	builderWait     = 60 * time.Second
 	// builderCompileError names api.Itme, which the API does not have: the check must refuse it and say why.
 	builderCompileError = "Itme"
-	clockManifest       = `{"apiVersion":"1.0","id":"user.clock-journey","title":"Clock journey"}`
+	clockManifest       = `{"apiVersion":"1.0","id":"user.clock-journey","title":"Clock journey","icon":"clock"}`
 )
 
 // badClockSource names api.Itme, which the API does not have.

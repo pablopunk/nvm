@@ -21,7 +21,10 @@ type Deps struct {
 	ChatExited              func(id string)
 	CommandSnapshots        *CommandSnapshots
 	CommandSnapshotIdentity func(extID string) any
-	InvokeRefresh           func(ctx context.Context, extID string, in api.Invocation, done func(api.Result, *api.Failure))
+	// ExtensionIcon is the icon an extension names in its manifest, which its rows that name no icon draw. Nil means
+	// none.
+	ExtensionIcon func(extID string) string
+	InvokeRefresh func(ctx context.Context, extID string, in api.Invocation, done func(api.Result, *api.Failure))
 	// Invoke runs a request nobody chose by hand, such as a follow-up action, an autosave or a selection change. The
 	// host treats it as background: an effect that asks the user is refused.
 	Invoke func(extID string, in api.Invocation, done func(api.Result, *api.Failure))
