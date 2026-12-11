@@ -70,7 +70,7 @@ func TestAnUnusedChatIsForgottenWhenRetentionPasses(t *testing.T) {
 // while it is opened, and recorded, with the binding, when its first message is written.
 func TestBuilderChatIsRecordedOnItsFirstMessage(t *testing.T) {
 	f := newFixture(t)
-	builder, err := f.svc.NewChat(KindBuilder, TierSmart)
+	builder, err := f.svc.NewChat(KindConversation, TierSmart)
 	if err != nil {
 		t.Fatalf("NewChat: %v", err)
 	}
@@ -83,7 +83,7 @@ func TestBuilderChatIsRecordedOnItsFirstMessage(t *testing.T) {
 	mustSend(t, f, builder.ID, "a clock")
 	f.awaitTurn(builder.ID)
 	stored, _ := f.store.All()
-	if len(stored) != 1 || stored[0].Extension != "user.clock" || stored[0].Kind != KindBuilder {
+	if len(stored) != 1 || stored[0].Extension != "user.clock" || stored[0].Kind != KindConversation {
 		t.Fatalf("stored = %+v, want the builder chat with its binding", stored)
 	}
 }
@@ -91,11 +91,11 @@ func TestBuilderChatIsRecordedOnItsFirstMessage(t *testing.T) {
 // TestAnExtensionHasOneChat checks a second chat cannot bind an extension another chat owns, even one still unused.
 func TestAnExtensionHasOneChat(t *testing.T) {
 	f := newFixture(t)
-	first, err := f.svc.NewChat(KindBuilder, TierSmart)
+	first, err := f.svc.NewChat(KindConversation, TierSmart)
 	if err != nil {
 		t.Fatalf("NewChat: %v", err)
 	}
-	second, err := f.svc.NewChat(KindBuilder, TierSmart)
+	second, err := f.svc.NewChat(KindConversation, TierSmart)
 	if err != nil {
 		t.Fatalf("NewChat: %v", err)
 	}

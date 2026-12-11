@@ -36,7 +36,7 @@ func (c *fakeConversation) Chat(id string) (chat.Chat, bool) {
 func (c *fakeConversation) Owners(extension string) []chat.Chat {
 	var owners []chat.Chat
 	for _, record := range c.chats {
-		if record.Kind == chat.KindBuilder && record.Extension == extension {
+		if record.Kind == chat.KindConversation && record.Extension == extension {
 			owners = append(owners, record)
 		}
 	}
@@ -59,7 +59,7 @@ func (c *fakeConversation) Bind(id, extension string) error {
 
 func (c *fakeConversation) ReserveExtension(id, target string, turn *chat.BuilderTurn) error {
 	cchat, ok := c.chats[id]
-	if !ok || turn == nil || c.active[id] != turn || cchat.Kind != chat.KindBuilder {
+	if !ok || turn == nil || c.active[id] != turn || cchat.Kind != chat.KindConversation {
 		return chat.ErrNotFound
 	}
 	if cchat.Extension != "" && cchat.Extension != target {
@@ -196,5 +196,5 @@ func finished() chat.Outcome {
 
 // builderChat is a builder chat with the id, bound to no extension.
 func builderChat(id string) chat.Chat {
-	return chat.Chat{ID: id, Kind: chat.KindBuilder, Tier: chat.TierSmart}
+	return chat.Chat{ID: id, Kind: chat.KindConversation, Tier: chat.TierSmart}
 }

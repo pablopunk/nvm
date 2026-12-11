@@ -5,11 +5,15 @@ import (
 	"encoding/json"
 	"fmt"
 	"strings"
+	"time"
 	"unicode/utf8"
 
 	"github.com/pablopunk/nvm/native/internal/ai/agent"
 	"github.com/pablopunk/nvm/native/internal/ai/chat"
 )
+
+// writeTimeout bounds one write_extension call: its check in a child process and its install.
+const writeTimeout = 90 * time.Second
 
 // apiPageBytes bounds one page of the API reference a read returns, so a page fits one tool result.
 const apiPageBytes = 12 << 10
@@ -78,15 +82,17 @@ func read1xMappingTool() agent.Tool {
 }
 
 // writeTool is write_extension for chat chatID. It shows the extension's id in the transcript, never its source.
-func (w *Workshop) writeTool(chatID string, reads *editReads, turn *chat.BuilderTurn) agent.Tool {
+// A write checks the extension in a child process and installs it, so it runs longer than a conversation's other tools.
+func (w *Workshop) writeTool(chatID string, reads *editReads, guide *guideRead, turn *chat.BuilderTurn) agent.Tool {
 	return agent.Tool{
 		Name:        writeToolName,
 		Description: "Check, install and enable an extension. It reports the result: when it fails, fix the code and call it again.",
 		Label:       "Writing extension",
 		Schema:      writeSchema,
 		Summarize:   summarizeWrite,
+		Timeout:     writeTimeout,
 		Run: func(ctx context.Context, args json.RawMessage) (agent.Result, error) {
-			return w.writeWithReads(ctx, chatID, args, reads, turn)
+			return w.writeWithReads(ctx, chatID, args, reads, guide, turn)
 		},
 	}
 }

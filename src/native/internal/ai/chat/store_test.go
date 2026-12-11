@@ -59,7 +59,7 @@ func TestEmptyChatsAreIgnoredOnLoadAndRemovedByRetention(t *testing.T) {
 	clock := fake.NewClock()
 	st := openTestStore(t, clock)
 	empty := Chat{ID: "empty", Kind: KindConversation, Tier: TierFast, CreatedAt: clock.Now(), UpdatedAt: clock.Now()}
-	emptyBuilder := Chat{ID: "empty-builder", Kind: KindBuilder, Tier: TierSmart, CreatedAt: clock.Now(), UpdatedAt: clock.Now()}
+	emptyBuilder := Chat{ID: "empty-builder", Kind: KindConversation, Tier: TierSmart, CreatedAt: clock.Now(), UpdatedAt: clock.Now()}
 	kept := recordedChat("kept", KindConversation, clock.Now())
 	mustInsert(t, st, empty, emptyBuilder, kept)
 
@@ -118,4 +118,18 @@ func contains(ids []string, id string) bool {
 		}
 	}
 	return false
+}
+
+// TestAnOlderBuilderChatLoadsAsAConversationThatBuilds checks a chat an older build saved with the builder kind reads as
+// a conversation that writes an extension, bound to the extension it had.
+func TestAnOlderBuilderChatLoadsAsAConversationThatBuilds(t *testing.T) {
+	clock := fake.NewClock()
+	st := openTestStore(t, clock)
+	older := recordedChat("older", kindBuilder, clock.Now())
+	older.Extension = "user.clock"
+	mustInsert(t, st, older)
+	chats, _ := st.All()
+	if len(chats) != 1 || chats[0].Kind != KindConversation || !chats[0].Builds || chats[0].Extension != "user.clock" {
+		t.Fatalf("loaded = %+v, want a conversation that builds user.clock", chats)
+	}
 }

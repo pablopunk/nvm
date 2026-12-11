@@ -87,6 +87,11 @@ func (c extensionChatPages) Start(kind, prompt, extension string, typedByUser bo
 	if err != nil {
 		return "", err
 	}
+	if kind == apiKindBuilder {
+		if err := c.p.chats.StartBuilding(record.ID); err != nil {
+			log.Println("chat: could not mark the chat as building:", err)
+		}
+	}
 	if extension != "" {
 		if err := c.p.chats.Bind(record.ID, extension); err != nil {
 			log.Println("chat: could not bind the chat to its extension:", err)
@@ -123,11 +128,14 @@ func tweakChatTitle(title string) string {
 	return "Tweak " + title
 }
 
-// startedChatKind is the store's kind and tier of a chat a chat action starts: a conversation runs on the fast tier, a
-// builder chat on the smart tier.
+// apiKindBuilder is the chat kind the extension API names a chat that writes an extension with.
+const apiKindBuilder = "builder"
+
+// startedChatKind is the store's kind and tier of a chat a chat action starts. Every chat is a conversation; one started
+// to write an extension runs on the smart tier, the others on the fast tier.
 func startedChatKind(kind string) (chat.Kind, chat.Tier) {
-	if kind == "builder" {
-		return chat.KindBuilder, chat.TierSmart
+	if kind == apiKindBuilder {
+		return chat.KindConversation, chat.TierSmart
 	}
 	return chat.KindConversation, chat.TierFast
 }
@@ -214,13 +222,22 @@ func chatSummary(record chat.Chat, answering bool) api.ChatSummary {
 		Status:         chatStatus(answering),
 		ID:             record.ID,
 		ExtensionID:    record.Extension,
-		Kind:           string(record.Kind),
+		Kind:           apiChatKind(record),
 		Tier:           api.ModelTier(record.Tier),
 		Title:          record.Title,
 		CreatedAtMs:    record.CreatedAt.UnixMilli(),
 		UpdatedAtMs:    record.UpdatedAt.UnixMilli(),
 		ExtensionFiles: []string{},
 	}
+}
+
+// apiChatKind is ChatSummary.Kind of a chat: builder for a conversation bound to the extension it wrote, which the chat
+// pages show beside that extension, and the store's kind otherwise.
+func apiChatKind(record chat.Chat) string {
+	if record.Kind == chat.KindConversation && record.Extension != "" {
+		return apiKindBuilder
+	}
+	return string(record.Kind)
 }
 
 // chatStatus is ChatSummary.Status of a chat that is answering or not.

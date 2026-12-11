@@ -6,7 +6,13 @@ type BuilderTurn struct{ _ byte }
 
 func NewBuilderTurn() *BuilderTurn { return &BuilderTurn{} }
 
-// Bind records that the chat of kind builder writes or edits the extension id. An extension has one chat, so it refuses
+// StartBuilding marks the conversation id as started to write an extension, so its instruction carries the builder's
+// guide from its first turn.
+func (s *Service) StartBuilding(id string) error {
+	return s.mutate(id, func(c *Chat) { c.Builds = true })
+}
+
+// Bind records that the conversation writes or edits the extension id. An extension has one chat, so it refuses
 // an extension another chat owns. It refuses a busy chat, since the instruction of its next turn depends on the binding.
 func (s *Service) Bind(id, extension string) error {
 	if s.Busy(id) {
@@ -31,7 +37,7 @@ func (s *Service) Bind(id, extension string) error {
 func (s *Service) ReserveExtension(id, extension string, turn *BuilderTurn) error {
 	r, busy := s.runs[id]
 	c, known := s.Chat(id)
-	if !busy || !known || c.Kind != KindBuilder || extension == "" || s.doomed[id] || turn == nil || r.builderTurn != turn {
+	if !busy || !known || c.Kind != KindConversation || extension == "" || s.doomed[id] || turn == nil || r.builderTurn != turn {
 		return ErrNotFound
 	}
 	if c.Extension != "" && c.Extension != extension {
@@ -67,7 +73,7 @@ func (s *Service) extensionClaimedElsewhere(id, extension string) bool {
 func (s *Service) CommitExtension(id, extension string, turn *BuilderTurn) error {
 	r := s.runs[id]
 	c, known := s.Chat(id)
-	if r == nil || turn == nil || r.builderTurn != turn || !r.extensionClaims[extension] || !known || c.Kind != KindBuilder {
+	if r == nil || turn == nil || r.builderTurn != turn || !r.extensionClaims[extension] || !known || c.Kind != KindConversation {
 		return ErrNotFound
 	}
 	if c.Extension != "" && c.Extension != extension {
@@ -76,17 +82,17 @@ func (s *Service) CommitExtension(id, extension string, turn *BuilderTurn) error
 	return s.mutate(id, func(c *Chat) { c.Extension = extension })
 }
 
-// Owners returns the builder chats bound to the extension id: those with a transcript, most recently changed first, then
+// Owners returns the conversations bound to the extension id: those with a transcript, most recently changed first, then
 // any opened but not used yet.
 func (s *Service) Owners(extension string) []Chat {
 	var owners []Chat
 	for _, chat := range s.Chats() {
-		if chat.Kind == KindBuilder && chat.Extension == extension {
+		if chat.Kind == KindConversation && chat.Extension != "" && chat.Extension == extension {
 			owners = append(owners, chat)
 		}
 	}
 	for _, chat := range s.cache.drafts {
-		if chat.Kind == KindBuilder && chat.Extension == extension {
+		if chat.Kind == KindConversation && chat.Extension != "" && chat.Extension == extension {
 			owners = append(owners, chat)
 		}
 	}

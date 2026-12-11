@@ -6,15 +6,16 @@ import (
 )
 
 // TestRetentionExpiresIdleConversationsOnly checks the window: a conversation idle past it goes, a fresher one stays,
-// and a builder chat is never expired by this rule.
+// and a conversation bound to an extension is never expired by this rule.
 func TestRetentionExpiresIdleConversationsOnly(t *testing.T) {
 	now := time.Date(2026, time.March, 2, 12, 0, 0, 0, time.UTC)
 	chats := []Chat{
 		recordedChat("old", KindConversation, now.Add(-RetentionWindow-time.Minute)),
 		recordedChat("edge", KindConversation, now.Add(-RetentionWindow)),
 		recordedChat("fresh", KindConversation, now.Add(-time.Hour)),
-		recordedChat("builder", KindBuilder, now.Add(-48*time.Hour)),
+		recordedChat("builder", KindConversation, now.Add(-48*time.Hour)),
 	}
+	chats[3].Extension = "user.clock"
 	got := removableIDs(chats, now)
 	if len(got) != 2 || got[0] != "old" || got[1] != "edge" {
 		t.Fatalf("expired = %v, want old and edge", got)
@@ -26,7 +27,7 @@ func TestRetentionExpiresIdleConversationsOnly(t *testing.T) {
 func TestRetentionAlsoRemovesEmptyChatsOfEveryKind(t *testing.T) {
 	now := time.Date(2026, time.March, 2, 12, 0, 0, 0, time.UTC)
 	chats := []Chat{
-		{ID: "empty-builder", Kind: KindBuilder, UpdatedAt: now},
+		{ID: "empty-builder", Kind: KindConversation, UpdatedAt: now},
 		{ID: "empty-conversation", Kind: KindConversation, UpdatedAt: now},
 		recordedChat("fresh", KindConversation, now),
 	}

@@ -55,8 +55,8 @@ func TestForkReplyRejectsStaleBusyAndBuilder(t *testing.T) {
 		t.Fatalf("busy: %v", err)
 	}
 	delete(f.svc.runs, source.ID)
-	builder, _ := f.svc.NewChat(KindBuilder, TierSmart)
-	_ = f.svc.mutate(builder.ID, func(c *Chat) { c.Messages = current.Messages })
+	builder, _ := f.svc.NewChat(KindConversation, TierSmart)
+	_ = f.svc.mutate(builder.ID, func(c *Chat) { c.Messages, c.Extension = current.Messages, "user.clock" })
 	builder, _ = f.svc.Chat(builder.ID)
 	if _, err := f.svc.ForkReply(builder, 1); !errors.Is(err, ErrBuilderFork) {
 		t.Fatalf("builder: %v", err)

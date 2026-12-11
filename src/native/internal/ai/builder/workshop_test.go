@@ -8,6 +8,7 @@ import (
 	"testing"
 
 	"github.com/pablopunk/nvm/native/internal/ai/agent"
+	"github.com/pablopunk/nvm/native/internal/ai/chat"
 	"github.com/pablopunk/nvm/native/internal/ext/api"
 )
 
@@ -24,14 +25,21 @@ func clockArgs(t *testing.T) json.RawMessage {
 	return args
 }
 
-// writeForTest uses the same turn-scoped registered writer as a builder turn.
+// writeForTest uses the same turn-scoped registered writer as a builder turn, after the turn read the guide.
 func writeForTest(w *Workshop, ctx context.Context, chatID string, args json.RawMessage) (agent.Result, error) {
 	toolset := w.Toolset(chatID)
 	if fake, ok := w.chats.(*fakeConversation); ok {
 		fake.active[chatID] = toolset.BuilderTurn
 	}
+	readGuide(toolset)
 	tool, _ := toolset.Registry.Lookup(writeToolName)
 	return tool.Run(ctx, args)
+}
+
+// readGuide reads the guide in the turn of toolset, as a conversation does before it writes a new extension.
+func readGuide(toolset chat.Toolset) {
+	guide, _ := toolset.Registry.Lookup(guideToolName)
+	_, _ = guide.Run(context.Background(), nil)
 }
 
 // synchronous runs every UI call at once, as a UI thread that is free does.

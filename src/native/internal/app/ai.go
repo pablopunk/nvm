@@ -87,35 +87,32 @@ func (p *App) noteAIError(err error) {
 	}
 }
 
-// systemPromptFor is the instruction a chat starts with: the builder writes extensions, a proofread command fixes
-// text, and a conversation talks.
+// systemPromptFor is the instruction a chat starts with: a proofread command fixes text, and a conversation talks. A
+// conversation that writes an extension also carries the builder's guide and the source of its extension.
 func (p *App) systemPromptFor(c chat.Chat) string {
-	switch c.Kind {
-	case chat.KindBuilder:
-		if p.builder != nil {
-			return p.builderPromptWithLearning(c)
-		}
-	case chat.KindProofread:
+	if c.Kind == chat.KindProofread {
 		return commands.FixSystemPrompt
+	}
+	if c.WritesExtension() && p.builder != nil {
+		return p.conversationSystemPrompt() + "\n\n" + p.builderPromptWithLearning(c)
 	}
 	return p.conversationSystemPrompt()
 }
 
-// chatSettled runs after a chat's turn ends on the UI thread. The extension builder reacts to its turns.
+// chatSettled runs after a chat's turn ends on the UI thread. The extension builder binds a conversation to the
+// extension its turn wrote, and learns from the turns of a bound conversation.
 func (p *App) chatSettled(id string, outcome chat.Outcome) {
 	record, ok := p.chats.Chat(id)
-	if !ok {
-		return
-	}
-	if record.Kind != chat.KindBuilder {
+	if !ok || record.Kind != chat.KindConversation {
 		return
 	}
 	if p.builder != nil {
 		p.builder.Settled(id, outcome)
 	}
-	p.captureBuilderLearning(record)
-	if record.Extension != "" {
+	if record, ok = p.chats.Chat(id); !ok || record.Extension == "" {
+		return
 	}
+	p.captureBuilderLearning(record)
 }
 
 // drawReply draws a chat reply as Markdown with the app's reply options.

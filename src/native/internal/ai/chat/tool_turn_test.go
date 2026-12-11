@@ -161,7 +161,7 @@ func TestToolTurnRecordsTheTranscriptAndAnswers(t *testing.T) {
 func TestStepLimitKeepsTheTranscriptAndNamesTheLimit(t *testing.T) {
 	var runs atomic.Int32
 	var replies []fixtures.ScriptedReply
-	for i := 0; i < agent.DefaultMaxSteps; i++ {
+	for i := 0; i < ConversationMaxSteps; i++ {
 		replies = append(replies, fixtures.ToolCallReply("", fixtures.ToolCall{ID: "loop", Name: "echo", Arguments: []string{`{"text":"again"}`}}))
 	}
 	f := newScriptedFixture(t, toolsOf(t, echoTool(&runs)), fixtures.NewScriptedBackend(replies...))
@@ -170,8 +170,8 @@ func TestStepLimitKeepsTheTranscriptAndNamesTheLimit(t *testing.T) {
 		t.Fatal(err)
 	}
 	f.awaitTurn(chat.ID)
-	if runs.Load() != agent.DefaultMaxSteps {
-		t.Fatalf("tool runs = %d, want %d", runs.Load(), agent.DefaultMaxSteps)
+	if runs.Load() != ConversationMaxSteps {
+		t.Fatalf("tool runs = %d, want %d", runs.Load(), ConversationMaxSteps)
 	}
 	if kinds := noticeKinds(f.messages(chat.ID)); len(kinds) != 1 || kinds[0] != NoticeStepLimit {
 		t.Fatalf("notices = %v", kinds)
@@ -283,21 +283,25 @@ func TestMalformedArgumentsBecomeAFailedRowAndTheTurnGoesOn(t *testing.T) {
 	}
 }
 
-// TestBuilderGetsNoTools checks that the extension builder never offers the conversation's tools.
-func TestBuilderGetsNoTools(t *testing.T) {
+// TestAConversationHasItsToolsAndTheExtensionToolsOfItsTurn checks a conversation is offered the app's tools and the
+// extension tools together, with the extension toolset's turn token, and a proofread is offered none.
+func TestAConversationHasItsToolsAndTheExtensionToolsOfItsTurn(t *testing.T) {
 	var runs atomic.Int32
-	backend := fixtures.NewScriptedBackend(fixtures.TextReply("Here it is."))
-	f := newScriptedFixture(t, toolsOf(t, echoTool(&runs)), backend)
-	builder, err := f.svc.NewChat(KindBuilder, TierSmart)
-	if err != nil {
-		t.Fatal(err)
+	turn := NewBuilderTurn()
+	extension := toolsOf(t, agent.Tool{Name: "write_extension", Schema: toolSchema, Run: echoTool(&runs).Run})
+	extension.BuilderTurn = turn
+	s := &Service{opts: Options{Tools: toolsOf(t, echoTool(&runs)), BuilderTools: func(string) Toolset { return extension }}}
+	setup, got := s.setupFor(Chat{ID: "c", Kind: KindConversation})
+	if got != turn {
+		t.Fatal("the conversation's turn token is not the extension toolset's")
 	}
-	if err := f.svc.Send(builder.ID, "make one"); err != nil {
-		t.Fatal(err)
+	for _, name := range []string{"echo", "write_extension"} {
+		if _, ok := setup.Tools.Lookup(name); !ok {
+			t.Fatalf("the conversation is not offered %s", name)
+		}
 	}
-	f.awaitTurn(builder.ID)
-	if strings.Contains(backend.Requests()[0], `"tools"`) {
-		t.Fatal("the builder was offered tools")
+	if setup, got := s.setupFor(Chat{ID: "p", Kind: KindProofread}); setup.Tools != nil || got != nil {
+		t.Fatal("a proofread was offered tools")
 	}
 }
 

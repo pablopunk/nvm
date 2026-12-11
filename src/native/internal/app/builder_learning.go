@@ -113,7 +113,7 @@ func (p *App) builderLearningExit(id string) {
 		return
 	}
 	c, ok := p.chats.Chat(id)
-	if !ok || c.Kind != chat.KindBuilder {
+	if !ok || c.Kind != chat.KindConversation || c.Extension == "" {
 		return
 	}
 	if rt := p.builderLearning.Load(); rt != nil {

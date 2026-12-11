@@ -11,21 +11,21 @@ type extensionBuilder struct {
 	p *App
 }
 
-// Chats lists the builder chats.
+// Chats lists the conversations bound to an extension.
 func (b extensionBuilder) Chats() []api.ChatSummary {
 	var builders []api.ChatSummary
 	for _, summary := range extensionChats(b).List() {
-		if summary.Kind == string(chat.KindBuilder) {
+		if summary.Kind == apiKindBuilder {
 			builders = append(builders, summary)
 		}
 	}
 	return builders
 }
 
-// Chat returns one builder chat with its transcript.
+// Chat returns one conversation bound to an extension, with its transcript.
 func (b extensionBuilder) Chat(chatID string) (api.ChatDetail, bool) {
 	detail, ok := extensionChats(b).Get(chatID)
-	if !ok || detail.Kind != string(chat.KindBuilder) {
+	if !ok || detail.Kind != apiKindBuilder {
 		return api.ChatDetail{}, false
 	}
 	return detail, true
@@ -85,10 +85,10 @@ func (b extensionBuilder) FilesForChat(chatID string) []string {
 	return []string{record.Extension}
 }
 
-// CanWrite reports whether a builder chat is bound to the extension, so it may change it.
+// CanWrite reports whether a conversation is bound to the extension, so it may change it.
 func (b extensionBuilder) CanWrite(extension, chatID string) bool {
 	record, ok := b.record(chatID)
-	return ok && record.Kind == chat.KindBuilder && record.Extension == extension
+	return ok && record.Kind == chat.KindConversation && record.Extension != "" && record.Extension == extension
 }
 
 // record reads one chat from the store on the UI thread.
