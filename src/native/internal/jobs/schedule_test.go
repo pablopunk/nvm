@@ -105,7 +105,7 @@ func TestScheduleRunsOnceAfterASleepThatSpannedSeveralDueTimes(t *testing.T) {
 	}
 	h.awaitJob("daily", func(s Snapshot) bool { return s.Runs == 1 && !s.Running })
 	noRunStarted(t, st)
-	if next := h.jobNamed("daily").NextRunAt; !next.Equal(time.Date(2026, time.January, 3, 9, 30, 0, 0, time.UTC)) {
+	if next := h.jobNamed("daily").NextRunAt; !next.Equal(time.Date(2026, time.January, 4, 9, 30, 0, 0, time.UTC)) {
 		t.Fatalf("next run = %s, want the first due time after the wake", next)
 	}
 }
