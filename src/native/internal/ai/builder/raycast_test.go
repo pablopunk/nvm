@@ -5,7 +5,6 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"net/http"
 	"strings"
 	"testing"
 )
@@ -67,20 +66,20 @@ func (g *fakeGitHub) get(_ context.Context, url string, limit int64) (int, []byt
 		dir, _, _ = strings.Cut(dir, "?")
 		entries, found := g.listings[dir]
 		if !found {
-			return http.StatusNotFound, nil, nil
+			return 404, nil, nil
 		}
 		body, _ := json.Marshal(entries)
-		return http.StatusOK, body, nil
+		return 200, body, nil
 	}
 	if rest, ok := strings.CutPrefix(url, githubRawBase+"main/"); ok {
 		text, found := g.files[rest]
 		if !found {
-			return http.StatusNotFound, nil, nil
+			return 404, nil, nil
 		}
 		if int64(len(text)) > limit {
 			return 0, nil, errors.New("body too long")
 		}
-		return http.StatusOK, []byte(text), nil
+		return 200, []byte(text), nil
 	}
 	return 0, nil, fmt.Errorf("unexpected url %s", url)
 }
@@ -189,7 +188,7 @@ func TestFetchRaycastExtensionFailures(t *testing.T) {
 	if _, err := FetchRaycastExtension(context.Background(), (&fakeGitHub{}).get, ref); err == nil || !strings.Contains(err.Error(), "has no extensions/brew") {
 		t.Errorf("unknown extension error = %v", err)
 	}
-	limited := &fakeGitHub{status: http.StatusForbidden}
+	limited := &fakeGitHub{status: 403}
 	if _, err := FetchRaycastExtension(context.Background(), limited.get, ref); err == nil || !strings.Contains(err.Error(), "rate limit") {
 		t.Errorf("rate limit error = %v", err)
 	}

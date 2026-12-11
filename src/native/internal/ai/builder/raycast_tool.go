@@ -46,8 +46,8 @@ func (w *Workshop) WithRaycastSource(get HTTPGetter) *Workshop {
 // only reads, and reads from one repository, so it asks nothing of the user.
 func (w *Workshop) fetchRaycastTool() agent.Tool {
 	return agent.Tool{
-		Name: fetchRaycastToolName,
-		Description: "Fetch a public Raycast extension to port it: package.json facts (license too), README and sources, size-bounded.",
+		Name:           fetchRaycastToolName,
+		Description:    "Fetch a public Raycast extension to port it: package.json facts (license too), README and sources, size-bounded.",
 		Label:          "Fetching the Raycast extension",
 		Schema:         fetchRaycastSchema,
 		Timeout:        raycastFetchTimeout,

@@ -5,7 +5,6 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"net/http"
 	"net/url"
 	"path"
 	"sort"
@@ -145,11 +144,11 @@ func (f *raycastFetch) list(ctx context.Context, dir string) ([]githubEntry, err
 	switch {
 	case err != nil:
 		return nil, fmt.Errorf("could not reach GitHub: %w", err)
-	case status == http.StatusNotFound:
+	case status == 404:
 		return nil, fmt.Errorf("raycast/extensions has no %s at %s", dir, f.ref.Ref)
-	case status == http.StatusForbidden || status == http.StatusTooManyRequests:
+	case status == 403 || status == 429:
 		return nil, errors.New("GitHub's anonymous rate limit is spent; tell the user to try again in a few minutes")
-	case status != http.StatusOK:
+	case status != 200:
 		return nil, fmt.Errorf("GitHub answered %d for %s", status, dir)
 	}
 	var entries []githubEntry
@@ -165,7 +164,7 @@ func (f *raycastFetch) readFile(ctx context.Context, filePath string, limit int6
 	if err != nil {
 		return "", err
 	}
-	if status != http.StatusOK {
+	if status != 200 {
 		return "", fmt.Errorf("GitHub answered %d for %s", status, filePath)
 	}
 	return string(body), nil
