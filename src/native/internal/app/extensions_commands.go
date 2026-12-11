@@ -1,6 +1,7 @@
 package app
 
 import (
+	"github.com/pablopunk/nvm/native/internal/design"
 	"slices"
 	"strings"
 
@@ -50,7 +51,7 @@ func commandRow(p *App, m *manager.Manager, result manager.CommandResult, comman
 	deps := p.extensionViewDeps(m)
 	row := search.Item{
 		Source: result.ExtensionID,
-		Kind:   result.Title, Title: command.Title, Subtitle: commandSubtitle(command, result.Title), Icon: iconOr(command.Icon, "puzzle"),
+		Kind:   result.Title, Title: command.Title, Subtitle: commandSubtitle(command, result.Title), Icon: design.FirstIcon(command.Icon, m.Icon(result.ExtensionID)),
 		Tone: commandTone(command), Score: score,
 		Actions: commandMenuActions(deps, result.ExtensionID, sections, commandInitialView(command)),
 	}

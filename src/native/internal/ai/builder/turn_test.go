@@ -197,10 +197,11 @@ func toolCallReply(writer io.Writer, id, name string, args any) {
 // is always granted, so System().HasCapability never probes it, adds 115: a live builder run checked
 // HasCapability("network") and its weather widget never fetched. The on-device model's languages (DictationLanguage,
 // DictationDeviceModel.Languages, DictationStartOptions.Language) add 110. The rule that a widget card shows its data
-// itself, fetched in Widgets and kept in Cache, adds 160: a live weather widget showed only "Open for forecast". Any
-// conversation now writes extensions: it reads the guide as a tool result, whose JSON escaping, with the
-// conversation's own instruction and the guide tool, adds 1000.
-const turnRequestBudgetBytes = 49717 + 667 + 30 + 30 + 40 + 10 + 15 + 300 + 120 + 274 + 317 + 356 + 620 + 120 + 60 + 420 + 124 + 115 + 110 + 160 + 1000
+// itself, fetched in Widgets and kept in Cache, adds 160: a live weather widget showed only "Open for forecast". The
+// extension's own icon (Manifest.Icon) and the rule that names it add 190. Any conversation now writes extensions: it
+// reads the guide as a tool result, whose JSON escaping, with the conversation's own instruction and the guide tool,
+// adds 1000.
+const turnRequestBudgetBytes = 49717 + 667 + 30 + 30 + 40 + 10 + 15 + 300 + 120 + 274 + 317 + 356 + 620 + 120 + 60 + 420 + 124 + 115 + 110 + 160 + 190 + 1000
 
 // conversationPrompt is a conversation's instruction as the app builds it: the conversation's own, and for a chat that
 // writes an extension the builder's guide and its extension's source too.
@@ -236,7 +237,7 @@ func TestBuilderTurnWritesWithThePreloadedReferenceAndBindsTheChat(t *testing.T)
 
 	first := f.nextReply()
 	toolCallReply(first, "call-1", writeToolName, map[string]any{
-		"manifest": `{"apiVersion":"1.0","id":"user.clock","title":"Clock"}`,
+		"manifest": `{"apiVersion":"1.0","id":"user.clock","title":"Clock","icon":"clock"}`,
 		"source":   source,
 	})
 	_ = first.Close()

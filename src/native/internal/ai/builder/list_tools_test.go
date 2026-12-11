@@ -112,3 +112,20 @@ func TestReadingCurrentExtensionDoesNotMakeAnotherExtensionWritable(t *testing.T
 		t.Fatal("write to another extension allowed")
 	}
 }
+
+func TestListExtensionsGivesTheLinkARepliesNamesEachWith(t *testing.T) {
+	extensions := newFakeExtensions()
+	extensions.catalog = []Installed{{ID: "user.weather-menubar", Title: "Weather Menubar", Enabled: true}}
+	w := New(newFakeConversation(), extensions, synchronous)
+	text, err := runTool(t, w, "c", listExtensionsToolName, `{}`)
+	if err != nil || !strings.Contains(text, "[Weather Menubar](nvm://extension/user.weather-menubar) (on)") {
+		t.Fatalf("list = %q, %v", text, err)
+	}
+}
+
+func TestTheBuilderNamesExtensionsWithLinksNotIDs(t *testing.T) {
+	section := installedSection([]Installed{{ID: "user.a", Title: "A"}})
+	if !strings.Contains(section, "never by its bare id") || !strings.Contains(section, "[A](nvm://extension/user.a)") {
+		t.Fatalf("installed section = %q", section)
+	}
+}

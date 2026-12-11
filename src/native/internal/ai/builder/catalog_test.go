@@ -22,7 +22,7 @@ func Commands(ctx api.Context) ([]api.Command, error) {
 `
 
 // systemThemeManifest is the manifest of a new extension under the id user.system-theme.
-const systemThemeManifest = `{"apiVersion":"1.0","id":"user.system-theme","title":"System Theme"}`
+const systemThemeManifest = `{"apiVersion":"1.0","id":"user.system-theme","title":"System Theme","icon":"clock"}`
 
 // TestSystemPromptListsTheInstalledExtensions: a new chat sees what is installed, with its id, state and rows, and the
 // rule not to write a duplicate of it.
@@ -30,7 +30,7 @@ func TestSystemPromptListsTheInstalledExtensions(t *testing.T) {
 	extensions := newFakeExtensions()
 	extensions.catalog = []Installed{systemThemeInstalled}
 	prompt := New(newFakeConversation(), extensions, func(func()) {}).SystemPrompt(chat.Chat{})
-	for _, want := range []string{"system.toggle-theme", `"Toggle System Theme" (on)`, "do not write a duplicate"} {
+	for _, want := range []string{"system.toggle-theme", `[Toggle System Theme](nvm://extension/system.toggle-theme) (on); rows: "Toggle System Theme"`, "do not write a duplicate"} {
 		if !strings.Contains(prompt, want) {
 			t.Errorf("the prompt does not contain %q", want)
 		}

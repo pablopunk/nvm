@@ -5,7 +5,7 @@ import (
 	"testing"
 )
 
-const clockManifest = `{"apiVersion":"1.0","id":"user.clock","title":"Clock"}`
+const clockManifest = `{"apiVersion":"1.0","id":"user.clock","title":"Clock","icon":"clock"}`
 
 // TestNewCandidateAcceptsAValidManifestAndSource checks a candidate keeps the manifest text, main.go and its extra files.
 func TestNewCandidateAcceptsAValidManifestAndSource(t *testing.T) {

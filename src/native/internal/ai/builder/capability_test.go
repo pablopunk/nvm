@@ -48,8 +48,8 @@ func TestPromptStatesTheCapabilityRules(t *testing.T) {
 // TestUndeclaredCapabilityIsRefusedThenInstalledWhenDeclared: the write that calls Shell().AppleScript without declaring
 // system is refused as the tool's error and installs nothing; the same source with system declared installs.
 func TestUndeclaredCapabilityIsRefusedThenInstalledWhenDeclared(t *testing.T) {
-	bare := `{"apiVersion":"1.0","id":"user.system-theme","title":"System Theme"}`
-	declared := `{"apiVersion":"1.0","id":"user.system-theme","title":"System Theme","capabilities":["system"]}`
+	bare := `{"apiVersion":"1.0","id":"user.system-theme","title":"System Theme","icon":"clock"}`
+	declared := `{"apiVersion":"1.0","id":"user.system-theme","title":"System Theme","icon":"clock","capabilities":["system"]}`
 	extensions := newFakeExtensions()
 	w := New(newFakeConversation(builderChat("b1")), extensions, synchronous)
 

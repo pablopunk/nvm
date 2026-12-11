@@ -1,6 +1,7 @@
 package extview
 
 import (
+	"github.com/pablopunk/nvm/native/internal/design"
 	"slices"
 	"strconv"
 	"strings"
@@ -25,15 +26,21 @@ func rowTone(item api.Item) string {
 	return string(item.Appearance.Foreground)
 }
 
-// defaultIcon draws an item that names no icon.
-const defaultIcon = "puzzle"
-
-// rowIcon is the icon of an item's tile. A tile-glyph item draws its glyph in place of an icon.
-func rowIcon(item api.Item) string {
+// rowIcon is the icon of an item's tile: its own, else its extension's. A tile-glyph item draws its glyph in place of
+// an icon.
+func (s *Session) rowIcon(item api.Item) string {
 	if item.TileGlyph && item.Glyph != "" {
 		return ""
 	}
-	return iconOr(item.Icon, defaultIcon)
+	return design.FirstIcon(item.Icon, s.extensionIcon())
+}
+
+// extensionIcon is the icon the session's extension names in its manifest, or "" without one.
+func (s *Session) extensionIcon() string {
+	if s.deps.ExtensionIcon == nil {
+		return ""
+	}
+	return s.deps.ExtensionIcon(s.extID)
 }
 
 // row is the palette row of one item: its tile, title, subtitle, the first accessory, its detail pane and its actions.
@@ -45,7 +52,7 @@ func (s *Session) row(item api.Item) search.Item {
 	}
 	row := search.Item{
 		ID: item.ID, Title: item.Title, Subtitle: item.Subtitle, Glyph: item.Glyph,
-		Icon: rowIcon(item), Tone: rowTone(item), TintTitle: item.TintTitle,
+		Icon: s.rowIcon(item), Tone: rowTone(item), TintTitle: item.TintTitle,
 		Accessory:  accessoryText(item.Accessories),
 		Detail:     s.detailPane(item.Detail),
 		Image:      s.rowBitmap(item.Image),
@@ -195,13 +202,6 @@ func collectionItem(record api.CrudItem) api.Item {
 		item.Actions = item.Actions[1:]
 	}
 	return item
-}
-
-func iconOr(icon, fallback string) string {
-	if icon != "" {
-		return icon
-	}
-	return fallback
 }
 
 func orDefault(text, fallback string) string {

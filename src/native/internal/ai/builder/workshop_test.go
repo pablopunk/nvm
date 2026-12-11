@@ -16,7 +16,7 @@ import (
 func clockArgs(t *testing.T) json.RawMessage {
 	t.Helper()
 	args, err := json.Marshal(map[string]any{
-		"manifest": `{"apiVersion":"1.0","id":"user.clock","title":"Clock"}`,
+		"manifest": `{"apiVersion":"1.0","id":"user.clock","title":"Clock","icon":"clock"}`,
 		"source":   "package main\n\nfunc SearchItems() {}\n",
 	})
 	if err != nil {
@@ -116,7 +116,7 @@ func TestBoundChatKeepsItsIdAndRefusesAnother(t *testing.T) {
 	extensions := newFakeExtensions()
 	w := New(conversation, extensions, synchronous)
 
-	other, _ := json.Marshal(map[string]any{"manifest": `{"apiVersion":"1.0","id":"user.other","title":"Other"}`, "source": "package main\n"})
+	other, _ := json.Marshal(map[string]any{"manifest": `{"apiVersion":"1.0","id":"user.other","title":"Other","icon":"clock"}`, "source": "package main\n"})
 	if _, err := writeForTest(w, context.Background(), "chat-1", other); err == nil || !strings.Contains(err.Error(), "Keep its id") {
 		t.Fatalf("err = %v, want the bound-id refusal", err)
 	}
@@ -184,7 +184,7 @@ func TestSummaryOfAWriteIsTheExtensionId(t *testing.T) {
 func clockManifestValue(t *testing.T) api.Manifest {
 	t.Helper()
 	var manifest api.Manifest
-	if err := json.Unmarshal([]byte(`{"apiVersion":"1.0","id":"user.clock","title":"Clock"}`), &manifest); err != nil {
+	if err := json.Unmarshal([]byte(`{"apiVersion":"1.0","id":"user.clock","title":"Clock","icon":"clock"}`), &manifest); err != nil {
 		t.Fatal(err)
 	}
 	return manifest
@@ -197,7 +197,7 @@ func TestWriteReportsAnOSLimitAsInformation(t *testing.T) {
 	extensions := newFakeExtensions()
 	w := New(conversation, extensions, synchronous)
 	args, err := json.Marshal(map[string]any{
-		"manifest": `{"apiVersion":"1.0","id":"user.calendar","title":"Calendar","capabilities":["system"]}`,
+		"manifest": `{"apiVersion":"1.0","id":"user.calendar","title":"Calendar","icon":"clock","capabilities":["system"]}`,
 		"source": "package main\n\nimport \"github.com/pablopunk/nvm/native/internal/ext/api\"\n\n" +
 			"func RunAction(ctx api.Context, in api.Invocation) (api.Result, error) {\n" +
 			"\t_, err := ctx.Desktop().Shell().AppleScript(\"beep\", api.ShellOptions{})\n\treturn api.Result{}, err\n}\n",

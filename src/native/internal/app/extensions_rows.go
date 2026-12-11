@@ -5,6 +5,7 @@ import (
 	"slices"
 	"sort"
 
+	"github.com/pablopunk/nvm/native/internal/design"
 	"github.com/pablopunk/nvm/native/internal/ext/api"
 	appsbuiltin "github.com/pablopunk/nvm/native/internal/ext/builtins/apps"
 	"github.com/pablopunk/nvm/native/internal/ext/manager"
@@ -223,7 +224,7 @@ func extensionRow(p *App, m *manager.Manager, extID, title string, origin any, i
 	deps := p.extensionViewDeps(m)
 	row := search.Item{
 		Source: extID,
-		Kind:   title, Title: item.Title, Subtitle: item.Subtitle, Icon: iconOr(item.Icon, "puzzle"), Tone: "purple",
+		Kind:   title, Title: item.Title, Subtitle: item.Subtitle, Icon: design.FirstIcon(item.Icon, m.Icon(extID)), Tone: "purple",
 		Score: scoreExtension, LastUsed: item.LastUsedMs, Detail: extview.DetailFor(deps, extID, item.Detail),
 		QueryFallback: item.QueryFallback, Answers: item.AnswersQuery, Names: slices.Concat(item.Aliases, item.Keywords),
 		DragPaths: api.DragPaths(item), DragImage: api.DragImagePath(item), Busy: item.Busy,
@@ -258,13 +259,6 @@ func folderLearnKey(extID, key string) string {
 		return ""
 	}
 	return "ext:" + extID + ":" + key
-}
-
-func iconOr(icon, fallback string) string {
-	if icon != "" {
-		return icon
-	}
-	return fallback
 }
 
 // builtInRow applies the host-only presentation of a built-in's row: its section, tone, rank and learning key, which

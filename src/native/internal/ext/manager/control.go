@@ -19,9 +19,11 @@ var ErrUnknownExtension = errors.New("no extension with that id is installed")
 // Listing is what the extension manager shows for one folder: its declared manifest, whether it is on, what its
 // runtime is doing, and why it cannot run when it cannot.
 type Listing struct {
-	ID                  string
-	Title               string
-	Subtitle            string
+	ID       string
+	Title    string
+	Subtitle string
+	// Icon is the icon the manifest names, or "" without one.
+	Icon                string
 	Dir                 string
 	Enabled             bool
 	Problems            []string
@@ -55,6 +57,7 @@ func (m *Manager) listingLocked(key string, e *entry) Listing {
 		ID:                  manifest.ID,
 		Title:               manifest.Title,
 		Subtitle:            manifest.Subtitle,
+		Icon:                manifest.Icon,
 		Dir:                 e.bundle.Dir,
 		Enabled:             m.isEnabled(manifest),
 		Problems:            e.bundle.Problems,
@@ -95,6 +98,16 @@ func (m *Manager) Definition(id string) (api.Manifest, string, error) {
 		return api.Manifest{}, "", err
 	}
 	return e.bundle.Manifest, string(e.bundle.Source), nil
+}
+
+// Icon is the icon an installed extension's manifest names, or "" when it names none or is not installed.
+func (m *Manager) Icon(id string) string {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if e, err := m.findLocked(id); err == nil {
+		return e.bundle.Manifest.Icon
+	}
+	return ""
 }
 
 // Enable turns an extension on and starts it. A disabled-by-failure extension is reset first.

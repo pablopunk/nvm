@@ -284,6 +284,7 @@ func (p *App) ready() {
 	mygo.App.OnWillQuit(p.closeMenubarItems)
 	p.startAppServices()
 	p.attachChats()
+	p.attachReplyLinks()
 	notices := p.openLearning()
 	p.newPalette(searchClock, false)
 	p.showLearningNotices(notices)

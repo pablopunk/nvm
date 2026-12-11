@@ -17,7 +17,7 @@ const (
 	chatBuildsRequest  = "make me a clock in the palette"
 	chatBuildsRootRow  = "Clock from a chat"
 	chatBuildsDoneText = "The clock from this chat is installed."
-	chatBuildsManifest = `{"apiVersion":"1.0","id":"user.clock-from-chat","title":"Clock from a chat"}`
+	chatBuildsManifest = `{"apiVersion":"1.0","id":"user.clock-from-chat","title":"Clock from a chat","icon":"clock"}`
 	// chatBuildsGuideMark is a line of the builder's guide that only the guide carries.
 	chatBuildsGuideMark = "You write extensions for Nevermind"
 	chatBuildsListQuery = "clock from"

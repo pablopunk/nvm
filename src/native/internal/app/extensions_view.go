@@ -15,6 +15,13 @@ func (p *App) extensionsView() *palette.View {
 	return p.extensionsViewFor(p.currentExtensionController)
 }
 
+// extensionsViewSelecting is the Extensions list with extension id's row chosen, as a reply's link to it opens.
+func (p *App) extensionsViewSelecting(id string) *palette.View {
+	view := p.extensionsView()
+	view.SelectID = id
+	return view
+}
+
 // extensionsViewFor builds the list from the controller ctl returns at each search, so the list follows a manager
 // that starts after the view opened. The rows are ranked by their titles for the query, so an exact title is first.
 func (p *App) extensionsViewFor(ctl func() extensionController) *palette.View {

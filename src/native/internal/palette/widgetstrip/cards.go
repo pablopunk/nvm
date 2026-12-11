@@ -34,10 +34,24 @@ func (h *Host) cards() []design.WidgetCardData {
 	return cards
 }
 
+// iconOf is the icon a card draws: the one it names, or its extension's when the palette cannot draw that name. A card
+// that names no icon draws none.
+func (h *Host) iconOf(extID, icon string) string {
+	if icon == "" || design.HasIcon(icon) {
+		return icon
+	}
+	if source := h.deps.Source(); source != nil {
+		if own := source.Icon(extID); design.HasIcon(own) {
+			return own
+		}
+	}
+	return ""
+}
+
 func (h *Host) cardLocked(extID string, widget api.Widget) design.WidgetCardData {
 	card := design.WidgetCardData{
 		Title: widget.Title, Subtitle: widget.Subtitle, Detail: widget.Detail, DetailSubtitle: widget.DetailSubtitle,
-		Icon: widget.Icon, Header: widget.Header, Tone: string(widget.Accent), Image: h.imageLocked(widget.Image),
+		Icon: h.iconOf(extID, widget.Icon), Header: widget.Header, Tone: string(widget.Accent), Image: h.imageLocked(widget.Image),
 	}
 	if widget.Progress != nil {
 		card.Progress, card.HasProgress = float32(*widget.Progress), true

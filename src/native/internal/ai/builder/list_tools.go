@@ -21,7 +21,7 @@ const (
 func listExtensionsTool(extensions Extensions) agent.Tool {
 	return agent.Tool{
 		Name:        listExtensionsToolName,
-		Description: "List a page of installed extensions (id, title, on/off, row titles). Continue with the returned offset.",
+		Description: "List a page of installed extensions (link, on/off, row titles). Continue with the returned offset.",
 		Label:       "Listing extensions",
 		Schema:      readSchema,
 		Run: func(ctx context.Context, args json.RawMessage) (agent.Result, error) {
@@ -45,11 +45,7 @@ func listExtensionsPage(installed []Installed, offset int) (agent.Result, error)
 	sort.Slice(sorted, func(i, j int) bool { return sorted[i].ID < sorted[j].ID })
 	lines := make([]string, len(sorted))
 	for i, entry := range sorted {
-		state := "off"
-		if entry.Enabled {
-			state = "on"
-		}
-		lines[i] = fmt.Sprintf("%s: %q (%s); rows: %s", entry.ID, entry.Title, state, strings.Join(quoteAll(entry.Titles), ", "))
+		lines[i] = installedLine(entry)
 	}
 	body := strings.Join(lines, "\n")
 	if offset < 0 || offset > len(body) {

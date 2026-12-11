@@ -29,6 +29,8 @@ const actionSettle = 400 * time.Millisecond
 type Source interface {
 	WidgetExtensions() []string
 	Widgets(ctx context.Context, id string) ([]api.Widget, *api.Failure, error)
+	// Icon is the icon an extension names in its manifest, or "".
+	Icon(id string) string
 }
 
 // Deps are the host's ports. Source is nil while extensions load. OnUI runs a function on the UI thread, Redraw

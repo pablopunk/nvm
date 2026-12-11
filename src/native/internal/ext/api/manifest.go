@@ -27,6 +27,9 @@ type Manifest struct {
 	APIVersion string `json:"apiVersion"`
 	Identity
 	Subtitle string `json:"subtitle,omitempty"`
+	// Icon is the extension's own icon, a Lucide name such as "cloud-sun". Its rows, commands and widgets that name no
+	// icon draw it, and so does its row in Extensions.
+	Icon string `json:"icon,omitempty"`
 	// Capabilities declare access the extension needs. Host services enforce the relevant declaration;
 	// they are distinct from operating-system support and permissions, and do not grant either.
 	Capabilities []Capability `json:"capabilities,omitempty"`
