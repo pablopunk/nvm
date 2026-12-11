@@ -208,7 +208,8 @@ func toolCallReply(writer io.Writer, id, name string, args any) {
 // data, add 300. The closed set of card types (Stat, List, Gauge, Trend, Media and their slots) in the terse reference,
 // and the rule that names each type's use and says write_extension renders the widgets once, add 440: a live PR widget
 // put a repository in a row's accessory and squeezed every title to nothing.
-const turnRequestBudgetBytes = 49717 + 667 + 30 + 30 + 40 + 10 + 15 + 300 + 120 + 274 + 317 + 356 + 620 + 120 + 60 + 420 + 124 + 115 + 110 + 160 + 190 + 1000 + 100 + 160 + 300 + 440
+// Scheduled runs (the schedule trigger, Schedules and Notification with its click action) add 460.
+const turnRequestBudgetBytes = 49717 + 667 + 30 + 30 + 40 + 10 + 15 + 300 + 120 + 274 + 317 + 356 + 620 + 120 + 60 + 420 + 124 + 115 + 110 + 160 + 190 + 1000 + 100 + 160 + 300 + 440 + 460
 
 // conversationPrompt is a conversation's instruction as the app builds it: the conversation's own, and for a chat that
 // writes an extension the builder's guide and its extension's source too.
