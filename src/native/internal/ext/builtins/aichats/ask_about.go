@@ -35,7 +35,7 @@ func askAboutCommands(ctx api.Context) []api.Command {
 func askAboutCommand(id, title, subtitle string) api.Command {
 	return api.Command{
 		ID: id, Title: title, Subtitle: subtitle, Icon: "sparkles", Score: scoreAIChatsCommand,
-		Section: search.KindCommands, LearnKey: "cmd:" + title,
+		Section: search.KindCommands, LearnKey: "cmd:" + title, Placement: []api.Placement{api.PlacementSearch},
 		Keywords:   []string{"ask ai about this selection screen window context attach question look"},
 		Appearance: &api.Appearance{Foreground: "purple"},
 	}

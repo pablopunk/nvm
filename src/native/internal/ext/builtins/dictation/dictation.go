@@ -129,7 +129,7 @@ func dictateToAICommand() api.Command {
 		ID: DictateToAICommandID, Title: dictateToAITitle, Subtitle: dictateToAISubtitle, Icon: "mic", Score: scoreRootCommand,
 		Aliases: []string{"dictate to ai", "ask ai by voice", "voice question"}, Keywords: []string{"dictate voice ask ai question speech context"},
 		Mode: api.ModeBackground, DismissAfterRun: true, Appearance: &api.Appearance{Foreground: api.ColorNone},
-		Section: search.KindCommands, LearnKey: "cmd:" + dictateToAITitle,
+		Section: search.KindCommands, LearnKey: "cmd:" + dictateToAITitle, Placement: []api.Placement{api.PlacementSearch},
 	}
 }
 

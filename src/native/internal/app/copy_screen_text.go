@@ -34,7 +34,7 @@ func (p *App) copyScreenTextCommands() []command {
 	}
 	return []command{{
 		ID: shortcuts.CommandCopyScreenText, Title: "Copy Text from Screen", Icon: "scan-text",
-		Keywords: "ocr screenshot recognize text copy screen window read", Dismiss: search.DismissNever,
+		Keywords: "ocr screenshot recognize text copy screen window read", Dismiss: search.DismissNever, Hidden: true,
 		Subtitle: "Read the text on screen and copy it",
 		Run:      func(h search.Host) { p.copyScreenText(h, window) },
 	}}
