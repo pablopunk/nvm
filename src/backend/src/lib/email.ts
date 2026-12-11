@@ -37,8 +37,11 @@ export async function sendOutboxBatch(limit = 10) {
       const token = decryptInviteToken(row.tokenCiphertext);
       const response = await fetch('https://api.resend.com/emails', { method: 'POST', headers: { Authorization: `Bearer ${key}`, 'Content-Type': 'application/json', 'Idempotency-Key': row.idempotencyKey }, body: JSON.stringify({ from, to: [row.recipient], subject: 'Your Nevermind invite', html: `<p>Welcome to Nevermind.</p><p><a href="${inviteUrl(token)}">Continue to Nevermind</a></p>` }) });
       const body = await response.json().catch(() => ({})) as { id?: string; message?: string };
-      if (response.ok) { await finalizeOutbox(row, 'sent', { providerMessageId: body.id }); sent++; }
-      else await failOutbox(row, body.message || `provider_${response.status}`);
+      if (response.ok) {
+        if (await finalizeOutbox(row, 'sent', { providerMessageId: body.id })) sent++;
+      } else {
+        await failOutbox(row, body.message || `provider_${response.status}`);
+      }
     } catch (error) { await failOutbox(row, error instanceof Error ? error.message : 'transport_failed'); }
   }
   return { sent, skipped: false };
@@ -49,10 +52,13 @@ async function failOutbox(row: typeof emailOutbox.$inferSelect, error: string) {
   await finalizeOutbox(row, status, { lastError: error, availableAt: new Date(Date.now() + Math.min(Math.max(row.attempts, 1) * 60000, 3600000)) });
 }
 
-async function finalizeOutbox(row: typeof emailOutbox.$inferSelect, status: string, extra: Partial<typeof emailOutbox.$inferInsert> = {}) {
-  await db.transaction(async (tx) => {
-    const [updated] = await tx.update(emailOutbox).set({ ...extra, status, leaseOwner: null, leaseExpiresAt: null }).where(and(eq(emailOutbox.id, row.id), eq(emailOutbox.status, 'sending'), eq(emailOutbox.leaseOwner, row.leaseOwner ?? ''))).returning({ inviteId: emailOutbox.inviteId });
+async function finalizeOutbox(row: typeof emailOutbox.$inferSelect, status: 'sent' | 'cancelled' | 'failed' | 'queued', extra: Pick<Partial<typeof emailOutbox.$inferInsert>, 'providerMessageId' | 'lastError' | 'availableAt'> = {}) {
+  if (!row.leaseOwner) return false;
+  const leaseOwner = row.leaseOwner;
+  return db.transaction(async (tx) => {
+    const [updated] = await tx.update(emailOutbox).set({ ...extra, status, leaseOwner: null, leaseExpiresAt: null }).where(and(eq(emailOutbox.id, row.id), eq(emailOutbox.status, 'sending'), eq(emailOutbox.leaseOwner, leaseOwner))).returning({ inviteId: emailOutbox.inviteId });
     if (updated && status === 'sent') await tx.update(invites).set({ status: 'sent', sentAt: new Date() }).where(and(eq(invites.id, updated.inviteId), inArray(invites.status, ['queued', 'sending'])));
+    return Boolean(updated);
   });
 }
 
