@@ -24,6 +24,8 @@ func (s *Scheduler) installLocked(r *record) {
 			s.startAfter(r.def.ID, gen, trigger.Delay, ReasonStartup)
 		case TriggerInterval:
 			s.intervalTrigger(r, trigger, gen, now)
+		case TriggerSchedule:
+			s.scheduleTrigger(r, trigger, gen, now)
 		}
 	}
 }
