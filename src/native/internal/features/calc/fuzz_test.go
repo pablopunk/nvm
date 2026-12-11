@@ -27,6 +27,8 @@ var fuzzSeeds = []string{
 	"time in ../../etc", "time in Europe/London", "time in ", "23:59 uk in utc", "25 pm ldn in sf",
 	"10 abc in usd", "10 usd in usd", "ÿ + 1", "𝒳 + 1", "\x00 + 1", "1 + 2", "1 + 2",
 	"abc(1)", "sqrt()", "min()", "max(1,)", "(1,2)", "1 2 3", "%", "%%%", "50%%", "%of", "of of of",
+	"speed of light", "2 * c * G", "tau / φ", "0xff + 1", "255 in hex", "0xffffffffffffffff", "1 << 64", "~~~~0", "6 xor 3 & 0b11",
+	"20% tip on 84 split 3", "30% off 120", "84 + 21% tax", "84 split 3", "84 / 3 people", "split", "avogadro * planck",
 	strings.Repeat("9", 500), strings.Repeat("1+", 300) + "1", strings.Repeat("a", 300) + " in b",
 }
 

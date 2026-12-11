@@ -144,7 +144,7 @@ func (p *parser) primary() (*node, error) {
 		return &node{kind: nodeNumber, number: value}, nil
 	case tokenIdentifier:
 		p.pos++
-		if value, ok := constantValue(tok.text); ok {
+		if value, ok := constantValue(tok.raw); ok {
 			return &node{kind: nodeNumber, number: value}, nil
 		}
 		if !knownFunction(tok.text) {

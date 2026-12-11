@@ -85,7 +85,7 @@ func isLikelyCalculation(expression string, explicit bool) bool {
 		return true
 	case looksLikeDateTimeQuestion(expression):
 		return true
-	case looksLikeConversion(expression), looksLikeBaseConversion(expression), looksLikeBillQuestion(expression):
+	case looksLikeConversion(expression), looksLikeBaseConversion(expression), looksLikeBillQuestion(expression), looksLikeConstantName(expression):
 		return true
 	}
 	return unitOperatorPattern.MatchString(expression)
@@ -116,6 +116,7 @@ func normalizeNaturalMath(expression string) string {
 		return withPercentOf(next)
 	}
 	next = leadingVerbPattern.ReplaceAllString(next, "")
+	next = replaceConstantPhrases(next)
 	for _, op := range wordOperators {
 		next = op.pattern.ReplaceAllString(next, op.replacement)
 	}

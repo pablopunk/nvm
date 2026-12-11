@@ -2,6 +2,7 @@ package calc
 
 import (
 	"context"
+	"math"
 	"strings"
 	"time"
 )
@@ -64,6 +65,9 @@ func (c *Calculator) calculateWords(expression, query string) (Result, bool) {
 	if r, ok := calculateBill(expression, query); ok {
 		return r, true
 	}
+	if r, ok := calculateConstant(expression, query); ok {
+		return r, true
+	}
 	now := c.clock.Now()
 	if r, ok := calculateDate(expression, query, dateCalendar{now: now, zone: c.zone}); ok {
 		return r, true
@@ -76,6 +80,9 @@ func (c *Calculator) calculateWords(expression, query string) (Result, bool) {
 	}
 	return calculateUnitPercent(expression, query)
 }
+
+// tinyMagnitude is the size below which a result is written with an exponent, since decimals would round it to zero.
+const tinyMagnitude = 1e-9
 
 // calculateMath evaluates arithmetic. The title keeps the expression as the user typed it; the result's expression
 // is the rewritten form the evaluator read.
@@ -95,7 +102,12 @@ func calculateMath(query, expression string) (Result, bool) {
 	if strings.Contains(natural, "%") {
 		kind = KindPercent
 	}
-	r := newResult(kind, strings.TrimSpace(query), expression, value, formatRawNumber(value, normalizedPrecision), formatDisplayNumber(value, normalizedPrecision), "Copy result to clipboard")
+	raw, display := formatRawNumber(value, normalizedPrecision), formatDisplayNumber(value, normalizedPrecision)
+	if math.Abs(value) < tinyMagnitude && value != 0 {
+		raw = scientificText(value)
+		display = raw
+	}
+	r := newResult(kind, strings.TrimSpace(query), expression, value, raw, display, "Copy result to clipboard")
 	r.Expression = natural
 	return describe(r), true
 }

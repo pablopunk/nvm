@@ -68,9 +68,10 @@ func isASCIILetterRune(r rune) bool {
 	return r < utf8.RuneSelf && isASCIILetter(byte(r))
 }
 
-// isLetterRune reports whether r is an ASCII letter or the pi sign, the characters identifiers are made of.
+// isLetterRune reports whether r is an ASCII letter or a Greek or physics constant sign (π τ φ ħ), the characters
+// identifiers are made of.
 func isLetterRune(r rune) bool {
-	return r == 'π' || isASCIILetterRune(r)
+	return r == 'π' || r == 'τ' || r == 'φ' || r == 'ħ' || isASCIILetterRune(r)
 }
 
 // collapseSpaces replaces each run of ASCII spaces with one space and does not trim, as the TypeScript
