@@ -25,22 +25,27 @@ func listView(all []Snippet, canPaste bool, refresh *api.Refresh) api.View {
 	return view
 }
 
-// formView is the form that creates a snippet, or edits the given one. The name and the content are required; the
+// createPrompt is the one input that creates a snippet: the user pastes the text and saves. The name comes from its
+// first line, and Edit adds a keyword later.
+func createPrompt(ctx api.Context) api.Action {
+	field := api.FieldOf(fieldContent, api.FieldTextarea, "Snippet")
+	field.Placeholder = "Paste or type the text to save…"
+	field.Required = true
+	return ctx.Input().Prompt(api.PromptSpec{
+		Title: createTitle, Fields: []api.Field{field},
+		SubmitTitle: "Save Snippet", Action: api.Run(refSave, "Save Snippet", nil),
+	})
+}
+
+// formView is the form that edits a snippet. The content is required; the name defaults to its first line, and the
 // keyword is optional and unique.
 func formView(title string, sn Snippet, submit api.Action) api.View {
 	fields := []api.Field{
-		requiredField(fieldName, "Name", "Email signature", sn.Name),
-		optionalField(fieldKeyword, "Keyword (optional, type it in the palette to find the snippet)", ";sig", sn.Keyword),
+		optionalField(fieldName, "Name", "First line of the snippet", sn.Name),
+		optionalField(fieldKeyword, "Keyword", "Type it in the palette to paste, like ;sig", sn.Keyword),
 		contentField(sn.Text),
 	}
 	return api.FormView(title, fields, submit)
-}
-
-// requiredField is a single-line field the form cannot save without.
-func requiredField(id, label, placeholder, value string) api.Field {
-	field := textField(id, label, placeholder, value)
-	field.Required = true
-	return field
 }
 
 // optionalField is a single-line field the form can save without.

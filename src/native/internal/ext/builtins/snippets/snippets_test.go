@@ -102,6 +102,7 @@ func (c fakeContext) Desktop() api.Desktop       { return fakeDesktop{clipboard:
 func (c fakeContext) System() api.System         { return fakeSystem{canPaste: c.canPaste} }
 func (c fakeContext) Navigation() api.Navigation { return fakeNavigation{} }
 func (c fakeContext) Views() api.Views           { return fakeViews{} }
+func (c fakeContext) Input() api.Input           { return api.NewInput() }
 
 // run runs one of the built-in's actions with the given args and form.
 func run(t *testing.T, ext Extension, ctx api.Context, ref string, args map[string]string, form api.FormValues) (api.Result, error) {
@@ -225,7 +226,6 @@ func TestCreateValidatesEveryFieldAndNormalizesTheKeyword(t *testing.T) {
 		name, keyword, text string
 		want                string
 	}{
-		"no name":        {"  ", "", "text", "Name is required."},
 		"no content":     {"Name", "", "  \n", "Content is required."},
 		"keyword spaces": {"Name", "two words", "text", "A keyword is one word, with no spaces."},
 		"name too long":  {strings.Repeat("n", maxNameRunes+1), "", "text", "That is too long for a snippet."},
@@ -242,6 +242,31 @@ func TestCreateValidatesEveryFieldAndNormalizesTheKeyword(t *testing.T) {
 	}
 	if got := stored(t, ctx); len(got) != 1 || got[0].Name != "Email" || got[0].Keyword != ";sig" || got[0].Text != "Pablo" {
 		t.Fatalf("stored = %+v", got)
+	}
+}
+
+func TestCreateWithOnlyTextIsNamedByItsFirstLine(t *testing.T) {
+	ctx := newContext()
+	if err := save(t, New(nil), ctx, "", "", "", "\n\n  Kind regards,\nPablo\n"); err != nil {
+		t.Fatal(err)
+	}
+	if got := stored(t, ctx); len(got) != 1 || got[0].Name != "Kind regards," || got[0].Text != "  Kind regards,\nPablo" {
+		t.Fatalf("stored = %+v", got)
+	}
+	long := strings.Repeat("w", derivedNameRunes+10)
+	if got := nameFromFirstLine(long); got != strings.Repeat("w", derivedNameRunes)+"…" {
+		t.Fatalf("long first line name = %q", got)
+	}
+}
+
+func TestCreateSnippetOpensOneDirectTextInput(t *testing.T) {
+	result, err := run(t, New(nil), newContext(), CreateCommandID, nil, nil)
+	if err != nil || result.View == nil || result.View.Form == nil {
+		t.Fatalf("create = %+v, %v; want a prompt", result, err)
+	}
+	form := result.View.Form
+	if !form.Composer || len(form.Fields) != 1 || form.Fields[0].Type != api.FieldTextarea || form.Submit.Ref.ID != refSave {
+		t.Fatalf("create prompt = %+v; want one direct textarea that saves", form)
 	}
 }
 
