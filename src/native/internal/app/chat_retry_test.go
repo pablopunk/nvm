@@ -96,8 +96,11 @@ func TestRetryIsRefusedWhenTheStoreChangedAfterTheMenuOpened(t *testing.T) {
 
 func TestRetryIsRefusedForABuilderChat(t *testing.T) {
 	p := goldenPalette(t)
-	builder, err := p.chats.NewChat(chat.KindBuilder, chat.TierSmart)
+	builder, err := p.chats.NewChat(chat.KindConversation, chat.TierSmart)
 	if err != nil {
+		t.Fatal(err)
+	}
+	if err := p.chats.Bind(builder.ID, "user.clock"); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := (extensionChatPages{p: p}).Retry(builder.ID, 1, nil, true); !errors.Is(err, chat.ErrBuilderFork) {

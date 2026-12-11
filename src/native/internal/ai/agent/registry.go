@@ -37,6 +37,9 @@ type Tool struct {
 	// Timeout is the wall-clock limit of one run. Zero selects the turn's tool timeout; a negative value sets none, for a
 	// tool that bounds its own active time and asks the user inside the call, where waiting must not count.
 	Timeout time.Duration
+	// MaxOutputBytes bounds the text of one result the model reads. Zero selects the turn's limit; set it only for a
+	// tool whose whole result the model needs at once, such as a guide.
+	MaxOutputBytes int
 	// Confirm makes every call wait for the user's allow before it runs.
 	Confirm bool
 	// ReadsPrivateData marks a tool whose every result and failure may hold private data, such as the clipboard. The

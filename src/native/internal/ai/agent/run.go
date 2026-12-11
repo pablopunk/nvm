@@ -21,7 +21,7 @@ func (r *turnRun) run(tool Tool, arguments json.RawMessage, info CallInfo) callR
 		return err
 	}, safego.WithContext(r.toolContext(tool, info)), safego.WithClock(r.setup.Clock), safego.WithTimeout(r.toolTimeout(tool)),
 		safego.WithCodeOnlyReports())
-	outcome := r.classify(result, err)
+	outcome := r.classify(result, err, r.outputLimit(tool))
 	if outcome.status != CallCancelled && (tool.ReadsPrivateData || result.Private) {
 		r.private.MarkReadFrom(result.PrivateSources...)
 		outcome.private = true
@@ -48,8 +48,16 @@ func (r *turnRun) toolTimeout(tool Tool) time.Duration {
 	return r.setup.ToolTimeout
 }
 
-// classify turns a tool's return into the call's outcome.
-func (r *turnRun) classify(result Result, err error) callResult {
+// outputLimit is the most text of one result the model reads: the tool's own limit, or the turn's.
+func (r *turnRun) outputLimit(tool Tool) int {
+	if tool.MaxOutputBytes > 0 {
+		return tool.MaxOutputBytes
+	}
+	return r.setup.MaxOutputBytes
+}
+
+// classify turns a tool's return into the call's outcome, keeping at most limit bytes of its text.
+func (r *turnRun) classify(result Result, err error, limit int) callResult {
 	var panicked *safego.PanicError
 	switch {
 	case r.ctx.Err() != nil:
@@ -60,9 +68,9 @@ func (r *turnRun) classify(result Result, err error) callResult {
 			outcome = "Done"
 		}
 		if result.Failed {
-			return callResult{status: CallFailed, result: capUTF8(result.Text, r.setup.MaxOutputBytes), outcome: outcome}
+			return callResult{status: CallFailed, result: capUTF8(result.Text, limit), outcome: outcome}
 		}
-		return callResult{status: CallRan, result: capUTF8(result.Text, r.setup.MaxOutputBytes), outcome: outcome}
+		return callResult{status: CallRan, result: capUTF8(result.Text, limit), outcome: outcome}
 	case errors.As(err, &panicked):
 		return callResult{status: CallFailed, result: "the tool failed unexpectedly", outcome: "Failed unexpectedly"}
 	case errors.Is(err, context.DeadlineExceeded):

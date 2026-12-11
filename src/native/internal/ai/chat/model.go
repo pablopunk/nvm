@@ -11,26 +11,29 @@ import (
 // Tier is the model tier a chat uses. The backend maps it to the account's active route.
 type Tier string
 
-// The tiers. Fast is the default for a conversation; smart is the default for the extension builder.
+// The tiers. Fast is the default for a conversation; smart is the default for a chat started to write an extension.
 const (
 	TierFast  Tier = backend.RoleFast
 	TierSmart Tier = backend.RoleSmart
 )
 
-// Kind separates the user's conversations from the extension builder's chats.
+// Kind separates the user's conversations from the chats commands run on their own.
 type Kind string
 
-// The chat kinds. A proofread is the chat behind Fix Selected Text with AI; it is never listed in the history.
+// The chat kinds. A conversation can do everything, writing an extension included, and is bound to the extension it
+// writes. A proofread is the chat behind Fix Selected Text with AI; it is never listed in the history.
 const (
 	KindConversation Kind = "conversation"
-	KindBuilder      Kind = "builder"
 	KindProofread    Kind = "proofread"
+	// kindBuilder is the kind older builds gave a chat started to write an extension. The store reads it as a
+	// conversation that builds, which keeps its binding.
+	kindBuilder Kind = "builder"
 )
 
 // Listed reports whether a chat of kind appears in the AI Chats list and the root's continue rows. A proofread is the
 // work of one command, so the desktop app never lists it either.
 func Listed(kind Kind) bool {
-	return kind == KindConversation || kind == KindBuilder
+	return kind == KindConversation
 }
 
 // Author says who wrote a message. Notices are in the transcript so that a refusal stays visible after a restart, and a
@@ -103,17 +106,26 @@ type Message struct {
 	TypedByUser bool `json:"-"`
 }
 
-// Chat is one conversation: its kind and tier, its transcript and when it was last changed. A builder chat names the
-// extension it wrote or edits in Extension; that binding is the chat's ownership of the extension.
+// Chat is one conversation: its kind and tier, its transcript and when it was last changed. A conversation that wrote or
+// edits an extension names it in Extension; that binding is the chat's ownership of the extension.
 type Chat struct {
-	ID        string    `json:"id"`
-	Kind      Kind      `json:"kind"`
-	Title     string    `json:"title"`
-	Tier      Tier      `json:"tier"`
-	Extension string    `json:"extension,omitempty"`
+	ID        string `json:"id"`
+	Kind      Kind   `json:"kind"`
+	Title     string `json:"title"`
+	Tier      Tier   `json:"tier"`
+	Extension string `json:"extension,omitempty"`
+	// Builds marks a conversation the user started to write an extension, from Create Extension or Automate: its
+	// instruction carries the builder's guide from the first turn, before it is bound to what it writes.
+	Builds    bool      `json:"builds,omitempty"`
 	Messages  []Message `json:"messages"`
 	CreatedAt time.Time `json:"createdAt"`
 	UpdatedAt time.Time `json:"updatedAt"`
+}
+
+// WritesExtension reports whether the chat's instruction carries the builder's guide: it was started to write an
+// extension, or it is bound to the one it wrote.
+func (c Chat) WritesExtension() bool {
+	return c.Builds || c.Extension != ""
 }
 
 // MaxReasoningBytes bounds the reasoning a reply keeps. The rest of a longer reasoning is dropped, never shown.

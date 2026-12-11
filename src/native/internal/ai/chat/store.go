@@ -42,6 +42,11 @@ func OpenStore(st *store.Store, clock platform.Clock) *Store {
 func (s *Store) All() ([]Chat, error) {
 	loaded, err := s.doc.Load()
 	chats := slices.DeleteFunc(slices.Clone(loaded.Chats), isEmpty)
+	for i := range chats {
+		if chats[i].Kind == kindBuilder {
+			chats[i].Kind, chats[i].Builds = KindConversation, true
+		}
+	}
 	slices.SortStableFunc(chats, func(a, b Chat) int { return b.UpdatedAt.Compare(a.UpdatedAt) })
 	return chats, err
 }

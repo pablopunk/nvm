@@ -12,7 +12,7 @@ import (
 // never stops, and the empty reply is gone.
 func TestSilentReplySettlesWithANotice(t *testing.T) {
 	f, transport := pipeFixture(t)
-	record, err := f.svc.NewChat(KindBuilder, TierSmart)
+	record, err := f.svc.NewChat(KindConversation, TierSmart)
 	if err != nil {
 		t.Fatalf("NewChat: %v", err)
 	}

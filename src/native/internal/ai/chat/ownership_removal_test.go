@@ -9,7 +9,7 @@ func TestDeletingARecordedChatReportsIt(t *testing.T) {
 	var removed []Chat
 	f.svc.opts.OnRemoved = func(chat Chat) { removed = append(removed, chat) }
 
-	unused, err := f.svc.NewChat(KindBuilder, TierSmart)
+	unused, err := f.svc.NewChat(KindConversation, TierSmart)
 	if err != nil {
 		t.Fatalf("NewChat: %v", err)
 	}
@@ -23,7 +23,7 @@ func TestDeletingARecordedChatReportsIt(t *testing.T) {
 		t.Fatalf("an unused chat was reported as removed: %+v", removed)
 	}
 
-	builder, err := f.svc.NewChat(KindBuilder, TierSmart)
+	builder, err := f.svc.NewChat(KindConversation, TierSmart)
 	if err != nil {
 		t.Fatalf("NewChat: %v", err)
 	}

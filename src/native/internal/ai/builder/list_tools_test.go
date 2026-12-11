@@ -50,7 +50,7 @@ func TestListExtensionsPageIsBounded(t *testing.T) {
 }
 
 func TestReadCurrentExtensionNeedsABoundChat(t *testing.T) {
-	conversation := newFakeConversation(builderChat("free"), chat.Chat{ID: "bound", Kind: chat.KindBuilder, Extension: "user.mine"})
+	conversation := newFakeConversation(builderChat("free"), chat.Chat{ID: "bound", Kind: chat.KindConversation, Extension: "user.mine"})
 	extensions := newFakeExtensions()
 	extensions.files["user.mine"] = map[string][]byte{"main.go": []byte("package main // mine")}
 	w := New(conversation, extensions, synchronous)
@@ -66,7 +66,7 @@ func TestReadCurrentExtensionNeedsABoundChat(t *testing.T) {
 }
 
 func TestReadCurrentExtensionPagesAreSequentialAndBounded(t *testing.T) {
-	conversation := newFakeConversation(chat.Chat{ID: "bound", Kind: chat.KindBuilder, Extension: "user.mine"})
+	conversation := newFakeConversation(chat.Chat{ID: "bound", Kind: chat.KindConversation, Extension: "user.mine"})
 	extensions := newFakeExtensions()
 	extensions.files["user.mine"] = map[string][]byte{"main.go": []byte(strings.Repeat("x\n", apiPageBytes*2))}
 	w := New(conversation, extensions, synchronous)
@@ -106,7 +106,7 @@ func TestBuilderToolsetHasNoLogOrShortcutReadersAndWritesOnlyThroughWriteExtensi
 }
 
 func TestReadingCurrentExtensionDoesNotMakeAnotherExtensionWritable(t *testing.T) {
-	conversation := newFakeConversation(chat.Chat{ID: "bound", Kind: chat.KindBuilder, Extension: "user.mine"})
+	conversation := newFakeConversation(chat.Chat{ID: "bound", Kind: chat.KindConversation, Extension: "user.mine"})
 	w := New(conversation, newFakeExtensions(), synchronous)
 	if problem := w.ownershipProblem("user.mine", "user.other"); problem == "" {
 		t.Fatal("write to another extension allowed")

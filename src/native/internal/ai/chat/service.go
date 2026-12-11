@@ -4,7 +4,6 @@ import (
 	"context"
 	"slices"
 	"strings"
-	"time"
 
 	"github.com/pablopunk/nvm/native/internal/ai/agent"
 	"github.com/pablopunk/nvm/native/internal/backend"
@@ -12,12 +11,9 @@ import (
 	"github.com/pablopunk/nvm/native/internal/platform"
 )
 
-// BuilderMaxSteps bounds the model steps of a builder turn: reads of the API reference, writes and their fixes. A
-// builder write checks and installs an extension, so it gets a longer tool timeout than a conversation's tools.
-const (
-	BuilderMaxSteps    = 16
-	BuilderToolTimeout = 90 * time.Second
-)
+// ConversationMaxSteps bounds the model steps of a conversation's turn: tool calls, and for an extension the reads of
+// its API reference, its writes and their fixes.
+const ConversationMaxSteps = 16
 
 // Options are what the service runs on. Client returns the backend client of the active account, or nil when
 // there is none, and Connected reports whether that account is signed in. Dispatch runs a change on the UI thread;
@@ -40,8 +36,8 @@ type Options struct {
 	Preflight func(ctx context.Context) error
 	// Tools are what a conversation may call.
 	Tools Toolset
-	// BuilderTools returns the tools of the builder chat with the id, for one turn. It runs on the UI thread. Nil gives a
-	// builder no tools.
+	// BuilderTools returns the extension tools of the conversation with the id, for one turn, which the conversation
+	// has besides Tools. It runs on the UI thread. Nil gives conversations no extension tools.
 	BuilderTools func(chatID string) Toolset
 	// OnRemoved runs on the UI thread after a recorded chat is deleted. A chat that expires or was never recorded does
 	// not count. Nil does nothing.

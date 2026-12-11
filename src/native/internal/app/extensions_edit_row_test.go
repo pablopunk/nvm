@@ -13,7 +13,7 @@ import (
 // a notice of the install, so it is recorded.
 func bindBuilderChat(t *testing.T, chats *chat.Service, id string) {
 	t.Helper()
-	record, err := chats.NewChat(chat.KindBuilder, chat.TierSmart)
+	record, err := chats.NewChat(chat.KindConversation, chat.TierSmart)
 	if err != nil {
 		t.Fatal(err)
 	}

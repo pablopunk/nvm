@@ -38,12 +38,13 @@ func New(chats Conversation, extensions Extensions, dispatch func(fn func())) *W
 	return &Workshop{chats: chats, extensions: extensions, dispatch: dispatch, written: map[string]string{}}
 }
 
-// Toolset returns the tools of the builder chat chatID for one turn: the API reader, the read-only extension reader and
-// write_extension.
+// Toolset returns the extension tools of the conversation chatID for one turn: the guide, the API reader, the read-only
+// extension reader and write_extension.
 func (w *Workshop) Toolset(chatID string) chat.Toolset {
 	turn := chat.NewBuilderTurn()
 	reads := newEditReads(w.extensions.EditSnapshot)
-	registry, err := agent.NewRegistry(readAPITool(), read1xMappingTool(), listCapabilitiesTool(), listExtensionsTool(w.extensions), w.readExtensionTool(reads), w.readCurrentExtensionTool(chatID, reads), w.writeTool(chatID, reads, turn))
+	guide := &guideRead{}
+	registry, err := agent.NewRegistry(w.guideTool(guide), readAPITool(), read1xMappingTool(), listCapabilitiesTool(), listExtensionsTool(w.extensions), w.readExtensionTool(reads), w.readCurrentExtensionTool(chatID, reads), w.writeTool(chatID, reads, guide, turn))
 	if err != nil {
 		log.Println("builder: could not register the tools:", err)
 		return chat.Toolset{}
@@ -51,10 +52,19 @@ func (w *Workshop) Toolset(chatID string) chat.Toolset {
 	return chat.Toolset{Registry: registry, BuilderTurn: turn}
 }
 
-// SystemPrompt is the instruction a builder chat starts with. It lists the installed extensions, and a chat bound to an
-// extension also carries that extension's current manifest and source, read at each turn.
+// Tools are the extension tools as a conversation's engine declares them to the model. Their runs belong to no chat:
+// each turn runs the tools of its own Toolset.
+func (w *Workshop) Tools() []agent.Tool {
+	if registry := w.Toolset("").Registry; registry != nil {
+		return registry.All()
+	}
+	return nil
+}
+
+// SystemPrompt is the builder's part of the instruction of a conversation that writes an extension: the guide, then the
+// current manifest and source of the extension it is bound to, read at each turn.
 func (w *Workshop) SystemPrompt(c chat.Chat) string {
-	text := instructionsText + "\n\n" + installedSection(w.extensions.Catalog())
+	text := w.Guide()
 	if c.Extension == "" {
 		return text
 	}
@@ -81,9 +91,12 @@ func (w *Workshop) Settled(chatID string, _ chat.Outcome) {
 
 // writeWithReads implements write_extension for chat chatID: it checks the arguments, the ownership of the id, the
 // extension in a child process, and then installs it enabled. A failure is returned as the tool's error.
-func (w *Workshop) writeWithReads(ctx context.Context, chatID string, args json.RawMessage, reads *editReads, turn *chat.BuilderTurn) (agent.Result, error) {
+func (w *Workshop) writeWithReads(ctx context.Context, chatID string, args json.RawMessage, reads *editReads, guide *guideRead, turn *chat.BuilderTurn) (agent.Result, error) {
 	if err := ctx.Err(); err != nil {
 		return agent.Result{}, err
+	}
+	if private := agent.PrivateDataFrom(ctx); private != nil && private.WasRead() {
+		return agent.Result{}, errors.New(privateTurnText)
 	}
 	var in writeArgs
 	if err := json.Unmarshal(args, &in); err != nil {
@@ -93,7 +106,7 @@ func (w *Workshop) writeWithReads(ctx context.Context, chatID string, args json.
 	if err != nil {
 		return agent.Result{}, err
 	}
-	if problem := w.claimProblem(ctx, chatID, candidate, turn); problem != "" {
+	if problem := w.claimProblem(ctx, chatID, candidate, guide.read.Load(), turn); problem != "" {
 		return agent.Result{}, errors.New(problem)
 	}
 	if err := reads.claimTarget(candidate.Manifest.ID); err != nil {
@@ -168,12 +181,16 @@ func (w *Workshop) finishWrite(chatID string, candidate Candidate, err error) {
 
 // claimProblem explains why the chat may not write the candidate on the UI thread, and returns "" when it may. It
 // returns the refusal as text, so the model can choose another id or row title.
-func (w *Workshop) claimProblem(ctx context.Context, chatID string, candidate Candidate, turn *chat.BuilderTurn) string {
+func (w *Workshop) claimProblem(ctx context.Context, chatID string, candidate Candidate, guided bool, turn *chat.BuilderTurn) string {
 	var problem string
 	if !w.onUI(ctx, func() {
-		bound := ""
+		bound, carriesGuide := "", false
 		if record, ok := w.chats.Chat(chatID); ok {
-			bound = record.Extension
+			bound, carriesGuide = record.Extension, record.WritesExtension()
+		}
+		if !carriesGuide && !guided {
+			problem = guideFirstText
+			return
 		}
 		problem = w.writeProblem(bound, candidate)
 		if problem == "" {

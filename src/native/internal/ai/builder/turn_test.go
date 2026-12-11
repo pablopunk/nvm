@@ -69,7 +69,7 @@ func newTurnFixture(t *testing.T) *turnFixture {
 		Logger:       logger,
 		BuilderTools: func(id string) chat.Toolset { return workshop.Toolset(id) },
 		OnSettled:    func(id string, outcome chat.Outcome) { workshop.Settled(id, outcome) },
-		SystemPrompt: func(c chat.Chat) string { return workshop.SystemPrompt(c) },
+		SystemPrompt: func(c chat.Chat) string { return conversationPrompt(workshop, c) },
 	})
 	workshop = New(f.svc, f.extensions, f.dispatch)
 	f.workshop = workshop
@@ -195,18 +195,28 @@ func toolCallReply(writer io.Writer, id, name string, args any) {
 // Microphones by priority (DictationStartOptions.DeviceIDs) and reorderable lists (View.OnReorder, Invocation.ItemIDs)
 // add 60. The widget strip adds 420, and showing, hiding and ordering widgets 124. The rule that a declared capability
 // is always granted, so System().HasCapability never probes it, adds 115: a live builder run checked
-// HasCapability("network") and its weather widget never fetched.
-const turnRequestBudgetBytes = 49717 + 667 + 30 + 30 + 40 + 10 + 15 + 300 + 120 + 274 + 317 + 356 + 620 + 120 + 60 + 420 + 124 + 115
+// HasCapability("network") and its weather widget never fetched. Any conversation now writes extensions: it reads the
+// guide as a tool result, whose JSON escaping, with the conversation's own instruction and the guide tool, adds 1000.
+const turnRequestBudgetBytes = 49717 + 667 + 30 + 30 + 40 + 10 + 15 + 300 + 120 + 274 + 317 + 356 + 620 + 120 + 60 + 420 + 124 + 115 + 1000
 
-// TestBuilderTurnWritesWithThePreloadedReferenceAndBindsTheChat runs one builder turn end to end on the fake backend:
-// the model writes the extension through write_extension from the terse reference it was given, and then answers in a
-// sentence. The extension is installed enabled, the chat is bound to it, and the transcript keeps no source. The turn
-// takes two model requests, each under the turn request budget.
+// conversationPrompt is a conversation's instruction as the app builds it: the conversation's own, and for a chat that
+// writes an extension the builder's guide and its extension's source too.
+func conversationPrompt(workshop *Workshop, c chat.Chat) string {
+	if !c.WritesExtension() {
+		return chat.ConversationSystemPrompt
+	}
+	return chat.ConversationSystemPrompt + "\n\n" + workshop.SystemPrompt(c)
+}
+
+// TestBuilderTurnWritesWithThePreloadedReferenceAndBindsTheChat runs one turn of a plain conversation end to end on the
+// fake backend: the model reads the guide, writes the extension through write_extension from the terse reference the
+// guide carries, and then answers in a sentence. The extension is installed enabled, the chat is bound to it, and the
+// transcript keeps no source. The turn takes three model requests, each under the turn request budget.
 func TestBuilderTurnWritesWithThePreloadedReferenceAndBindsTheChat(t *testing.T) {
 	f := newTurnFixture(t)
 	var id string
 	f.onUI(func() {
-		record, err := f.svc.NewChat(chat.KindBuilder, chat.TierSmart)
+		record, err := f.svc.NewChat(chat.KindConversation, chat.TierSmart)
 		if err != nil {
 			t.Errorf("NewChat: %v", err)
 		}
@@ -217,6 +227,10 @@ func TestBuilderTurnWritesWithThePreloadedReferenceAndBindsTheChat(t *testing.T)
 	})
 
 	source := "package main\n\nfunc SearchItems(ctx api.Context, query string) ([]api.Item, error) { return nil, nil }\n"
+	guide := f.nextReply()
+	toolCallReply(guide, "call-0", guideToolName, map[string]any{})
+	_ = guide.Close()
+
 	first := f.nextReply()
 	toolCallReply(first, "call-1", writeToolName, map[string]any{
 		"manifest": `{"apiVersion":"1.0","id":"user.clock","title":"Clock"}`,
@@ -244,10 +258,13 @@ func TestBuilderTurnWritesWithThePreloadedReferenceAndBindsTheChat(t *testing.T)
 	if strings.Join(f.extensions.installs, ",") != "user.clock" {
 		t.Fatalf("installs = %v, want user.clock installed once", f.extensions.installs)
 	}
-	writeBytes, answerBytes := len(f.transport.Body(0)), len(f.transport.Body(1))
-	t.Logf("builder turn: 2 model steps; request bytes %d, %d; preloaded reference %d bytes; instructions %d bytes",
-		writeBytes, answerBytes, len(apiReferenceCompact), len(instructionsText))
-	for step, bytes := range []int{writeBytes, answerBytes} {
+	guideBytes, writeBytes, answerBytes := len(f.transport.Body(0)), len(f.transport.Body(1)), len(f.transport.Body(2))
+	t.Logf("builder turn: 3 model steps; request bytes %d, %d, %d; preloaded reference %d bytes; instructions %d bytes",
+		guideBytes, writeBytes, answerBytes, len(apiReferenceCompact), len(instructionsText))
+	if writeBytes < len(instructionsText) {
+		t.Fatalf("the write request is %d bytes, shorter than the %d-byte guide it carries", writeBytes, len(instructionsText))
+	}
+	for step, bytes := range []int{guideBytes, writeBytes, answerBytes} {
 		if bytes >= turnRequestBudgetBytes {
 			t.Fatalf("request %d is %d bytes, over the %d-byte turn request budget", step, bytes, turnRequestBudgetBytes)
 		}

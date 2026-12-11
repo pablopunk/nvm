@@ -18,6 +18,7 @@ func TestEditFlowRequiresCompleteCurrentTurnRead(t *testing.T) {
 	w := New(conversation, extensions, synchronous)
 	turn := w.Toolset("chat-1")
 	conversation.active["chat-1"] = turn.BuilderTurn
+	readGuide(turn)
 	read, _ := turn.Registry.Lookup(readExtensionToolName)
 	write, _ := turn.Registry.Lookup(writeToolName)
 	if _, err := write.Run(context.Background(), clockArgs(t)); err == nil {
@@ -52,6 +53,7 @@ func TestEditFlowRequiresCompleteCurrentTurnRead(t *testing.T) {
 	}
 	next := w.Toolset("chat-1")
 	conversation.active["chat-1"] = next.BuilderTurn
+	readGuide(next)
 	oldWrite, _ := turn.Registry.Lookup(writeToolName)
 	if _, err := oldWrite.Run(context.Background(), clockArgs(t)); err == nil {
 		t.Fatal("old turn reserved new turn")
