@@ -19,6 +19,7 @@ const (
 // resultItem is the row of one answer: its copy actions, the continue and swap actions that put the answer back in the
 // search field, and its detail facts.
 func resultItem(r calc.Result) api.Item {
+	args := answerArgs(historyEntry{Query: r.Query, Title: r.Title, Display: r.Display, Copy: r.Copy, Raw: r.Raw, Kind: r.Kind.String()})
 	actions := []api.Action{withShortcut(api.SetQuery("Continue Calculation", r.Raw), continueShortcut)}
 	if r.SwapQuery != "" {
 		actions = append(actions, withShortcut(api.SetQuery("Swap Units", r.SwapQuery), swapShortcut))
@@ -26,16 +27,28 @@ func resultItem(r calc.Result) api.Item {
 	if r.Raw != r.Display {
 		actions = append(actions, api.CopyText("Copy Unformatted Result", r.Raw, false))
 	}
-	actions = append(actions, api.PasteText("Paste Result", r.Copy))
+	actions = append(actions, api.Run(refPaste, "Paste Result", args))
 	return api.Item{
 		Title: r.Title, Subtitle: r.Subtitle, Icon: "calculator",
 		Section: search.KindCalculator, Score: score, AnswersQuery: true,
 		Appearance: &api.Appearance{Foreground: api.ColorOrange},
 		Detail:     &api.Detail{Facts: factsOf(r.Detail)},
-		Primary:    ptr(api.CopyText("Copy Result", r.Copy, false)),
+		Primary:    ptr(api.Run(refCopy, "Copy Result", args)),
 		Actions:    actions,
 	}
 }
+
+// Refs of the actions the calculator runs itself: the copy and paste that record their answer, and the history view's
+// commands.
+const (
+	refCopy           = "copy"
+	refPaste          = "paste"
+	refRemoveHistory  = "remove-history"
+	refClearHistory   = "clear-history"
+	refRefreshHistory = "refresh-history"
+	// HistoryCommandID is the command that lists the recent results.
+	HistoryCommandID = "history"
+)
 
 // withShortcut gives a declarative action the accelerator the palette binds and labels it with.
 func withShortcut(action api.Action, accelerator string) api.Action {
