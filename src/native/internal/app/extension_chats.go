@@ -37,7 +37,11 @@ func (c extensionChats) Get(chatID string) (api.ChatDetail, bool) {
 
 // GetLive is the chat whole, a private turn's live content and its tool rows included, for the host's own chat view.
 func (c extensionChats) GetLive(chatID string) (api.ChatDetail, bool) {
-	return c.detail(chatID, hostChatViewMessages)
+	detail, found := c.detail(chatID, hostChatViewMessages)
+	if found {
+		c.p.contextHeld.attach(&detail)
+	}
+	return detail, found
 }
 
 // detail is the chat with id, its messages in the form shown gives them.
@@ -131,10 +135,14 @@ func tweakChatTitle(title string) string {
 // apiKindBuilder is the chat kind the extension API names a chat that writes an extension with.
 const apiKindBuilder = "builder"
 
+// apiKindContext is the chat kind of a chat about what the user looks at. It is a conversation on the smart tier, the one
+// that takes pictures.
+const apiKindContext = "context"
+
 // startedChatKind is the store's kind and tier of a chat a chat action starts. Every chat is a conversation; one started
 // to write an extension runs on the smart tier, the others on the fast tier.
 func startedChatKind(kind string) (chat.Kind, chat.Tier) {
-	if kind == apiKindBuilder {
+	if kind == apiKindBuilder || kind == apiKindContext {
 		return chat.KindConversation, chat.TierSmart
 	}
 	return chat.KindConversation, chat.TierFast
@@ -149,7 +157,7 @@ func (c extensionChatPages) Send(chatID, text string, attached chat.Attachments,
 	if text == "" && attached.Empty() {
 		return nil
 	}
-	return c.p.chats.SendAttached(chatID, text, attached, typedByUser)
+	return c.p.chats.SendAttached(chatID, text, c.p.contextHeld.resolve(chatID, attached), typedByUser)
 }
 
 // Stop ends the reply the chat with id is streaming.

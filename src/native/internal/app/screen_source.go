@@ -18,7 +18,7 @@ func screenReadDir() string {
 
 // screenWindowReader is the OCR service the screen read captures and recognizes one window with.
 func (p *App) screenWindowReader() *ocr.Service {
-	return ocr.New(ocr.Deps{Text: p.ports.Text, Windows: p.ports.ScreenWindows, FS: p.ports.FS, WindowCaptureDir: screenReadDir()})
+	return ocr.New(ocr.Deps{Text: p.ports.Text, Windows: p.ports.ScreenWindows, FS: p.ports.FS, WindowCaptureDir: screenReadDir(), TempDir: screenReadDir()})
 }
 
 // clearScreenReadResidue removes the window captures a crash left, before any read runs.

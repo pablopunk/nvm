@@ -171,10 +171,22 @@ type ChatAction struct {
 	Index   int         `json:"index,omitempty"`
 	// Replace, on a New, shows the new chat in place of the page the action runs from.
 	Replace bool `json:"replace,omitempty"`
+	// Context, on a New from a built-in extension, makes the host capture what the user looks at and attach it to the
+	// new chat: with no Prompt the user sees it as removable attachments in the composer and types the question, and with
+	// a Prompt it is sent along. The capture needs no further question, since running the command is the consent. The host
+	// ignores it from any other extension, which could otherwise read the screen unasked.
+	Context *ChatContext `json:"context,omitempty"`
 	// TypedByUser is host-only: the palette sets it on the New or Continue that carries the text the human typed into
 	// the built-in chat composer, and only such a turn, or one the palette's own Ask AI starts, may ask the user about a
 	// desktop effect. No extension can set it.
 	TypedByUser bool `json:"-"`
+}
+
+// ChatContext says what a new chat captures of the app the palette opened over: the text selected in it, and a picture
+// of its window. What the computer cannot read is left out, and the host says so in a toast.
+type ChatContext struct {
+	Selection bool `json:"selection,omitempty"`
+	Screen    bool `json:"screen,omitempty"`
 }
 
 // BuilderAction is the payload of an ActionBuilder. ChatID names a builder chat, Prompt starts or seeds one, and
@@ -189,6 +201,10 @@ type BuilderAction struct {
 type ChatDetail struct {
 	ChatSummary
 	Messages []ChatMessage `json:"messages"`
+	// DraftImages and DraftFiles are what a chat the host opened with captured context starts its composer with. Only the
+	// host's own chat view reads them (see AIChats.Get); no other extension sees a captured picture.
+	DraftImages []ChatImage `json:"draftImages,omitempty"`
+	DraftFiles  []ChatFile  `json:"draftFiles,omitempty"`
 }
 
 // AIChats lists chats and returns the actions that open, start, continue, stop, re-tier or remove them. Reads are answered
