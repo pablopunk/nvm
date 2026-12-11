@@ -10,6 +10,9 @@ import (
 
 // actions returns the actions of the chosen row, or of the page on top when it is a Body page with a menu, or nil.
 func (p *Palette) actions() []search.Action {
+	if card, ok := p.focusedCard(); ok {
+		return card.Actions
+	}
 	if it := p.actionableItem(); it != nil {
 		return it.Actions
 	}
@@ -46,7 +49,9 @@ func menuActionsFrom(all []search.Action) []search.Action {
 // shortcutActions are the actions whose keys run now: the chosen row's, then the page on top's own.
 func (p *Palette) shortcutActions() []search.Action {
 	var out []search.Action
-	if it := p.actionableItem(); it != nil {
+	if card, ok := p.focusedCard(); ok {
+		out = append(out, card.Actions...)
+	} else if it := p.actionableItem(); it != nil {
 		out = append(out, it.Actions...)
 	}
 	if v := p.cur(); v.Actions != nil {
@@ -204,6 +209,10 @@ func (p *Palette) runAction(a search.Action) {
 func (p *Palette) onEnter() {
 	v := p.cur()
 	q := strings.TrimSpace(p.queryText())
+	if card, ok := p.focusedCard(); ok && !p.actionsOpen {
+		p.runCardAction(card.Actions, 0)
+		return
+	}
 	diag.ActionTrace("enter", logx.F{"menu_open": p.actionsOpen, "same_view": p.shownView == v, "same_query": p.shownQuery == q, "body": v.Body != nil})
 	unseen := v.Providers != nil && !p.choicePinned && (p.presented.view != v || p.presented.query != q || p.presented.shows != p.shows)
 	if v.Body == nil && !p.actionsOpen && (p.shownView != v || p.shownQuery != q || unseen) {
@@ -285,6 +294,9 @@ func (p *Palette) runMenuAction(i int) {
 // chosenRowKey is the learn key of the chosen row, and whether the actions the menu and the shortcuts run belong to a
 // row: they belong to the page instead where no row is actionable.
 func (p *Palette) chosenRowKey() (key string, isRow bool) {
+	if p.strip.focused {
+		return "", false
+	}
 	if it := p.actionableItem(); it != nil {
 		return it.LearnKey, true
 	}

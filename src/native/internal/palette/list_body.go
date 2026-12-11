@@ -141,7 +141,7 @@ func (p *Palette) followChoice() {
 
 // chosenListKey is the list key of the chosen row, or "" without one.
 func (p *Palette) chosenListKey() string {
-	if p.chosen < 0 || p.chosen >= len(p.results) {
+	if p.strip.focused || p.chosen < 0 || p.chosen >= len(p.results) {
 		return ""
 	}
 	return p.resultKeys()[p.chosen]

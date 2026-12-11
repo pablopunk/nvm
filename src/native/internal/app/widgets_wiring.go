@@ -8,6 +8,7 @@ import (
 	"github.com/pablopunk/nvm/native/internal/ext/api"
 	"github.com/pablopunk/nvm/native/internal/palette/extview"
 	"github.com/pablopunk/nvm/native/internal/palette/widgetstrip"
+	"github.com/pablopunk/nvm/native/internal/search"
 )
 
 // widgetHost is the root's widget strip, made on first use over the stored layout. The extensions service reaches it
@@ -19,7 +20,7 @@ func (p *App) widgetHost() *widgetstrip.Host {
 			layout = widgetstrip.OpenLayout(nil)
 		}
 		p.widgets = widgetstrip.New(widgetstrip.Deps{
-			Source: p.widgetSource, Layout: layout, OnUI: p.onUI, Redraw: p.redrawWidgets, Run: p.runWidgetAction,
+			Source: p.widgetSource, Layout: layout, OnUI: p.onUI, Redraw: p.redrawWidgets, Action: p.widgetAction,
 			LoadImage: p.loadWidgetImage,
 		})
 	})
@@ -39,13 +40,13 @@ func (p *App) redrawWidgets() {
 	}
 }
 
-// runWidgetAction runs a card's action as a root row's action runs.
-func (p *App) runWidgetAction(extID string, action api.Action) {
+// widgetAction maps a card's action to one the palette runs as it runs a root row's action.
+func (p *App) widgetAction(extID string, action api.Action) search.Action {
 	m := p.extensionManager()
-	if m == nil || p.Palette == nil {
-		return
+	if m == nil {
+		return search.Action{Title: action.Title, Disabled: "Extensions are still loading"}
 	}
-	p.RunAction(extview.ActionFor(p.extensionViewDeps(m), extID, action))
+	return extview.ActionFor(p.extensionViewDeps(m), extID, action)
 }
 
 func (p *App) loadWidgetImage(ctx context.Context, ref string) *ui.Bitmap {

@@ -13,6 +13,7 @@ import (
 	"github.com/pablopunk/nvm/native/internal/ext/api"
 	"github.com/pablopunk/nvm/native/internal/palette"
 	"github.com/pablopunk/nvm/native/internal/safego"
+	"github.com/pablopunk/nvm/native/internal/search"
 )
 
 // refreshEvery is how often the cards render again while the palette shows, so a track's progress or a meeting that
@@ -34,13 +35,14 @@ type Source interface {
 }
 
 // Deps are the host's ports. Source is nil while extensions load. OnUI runs a function on the UI thread, Redraw
-// draws the palette again, Run runs a card's action for its extension and LoadImage decodes a card's picture.
+// draws the palette again, Action maps a card's action to one the palette runs for its extension, as a root row's
+// action is, and LoadImage decodes a card's picture.
 type Deps struct {
 	Source    func() Source
 	Layout    *Layout
 	OnUI      func(func())
 	Redraw    func()
-	Run       func(extID string, action api.Action)
+	Action    func(extID string, action api.Action) search.Action
 	LoadImage func(ctx context.Context, ref string) *ui.Bitmap
 }
 
@@ -49,9 +51,11 @@ type Deps struct {
 type Host struct {
 	deps Deps
 
-	mu      sync.Mutex
-	order   []string
-	byExt   map[string][]api.Widget
+	mu    sync.Mutex
+	order []string
+	byExt map[string][]api.Widget
+	// mapped are each extension's cards' actions as the palette runs them, made once per render of those cards.
+	mapped  map[string][]mappedActions
 	images  map[string]*ui.Bitmap
 	loading map[string]bool
 	tick    chan struct{}
@@ -63,7 +67,7 @@ type Host struct {
 
 // New is a host with no cards yet.
 func New(deps Deps) *Host {
-	return &Host{deps: deps, byExt: map[string][]api.Widget{}, images: map[string]*ui.Bitmap{}, loading: map[string]bool{}}
+	return &Host{deps: deps, byExt: map[string][]api.Widget{}, mapped: map[string][]mappedActions{}, images: map[string]*ui.Bitmap{}, loading: map[string]bool{}}
 }
 
 // Strip is the root view's widget strip over these cards.
@@ -185,6 +189,11 @@ func (h *Host) list(ids []string) bool {
 		}
 	}
 	changed = changed || len(kept) != len(h.byExt)
+	for id := range h.mapped {
+		if _, ok := kept[id]; !ok {
+			delete(h.mapped, id)
+		}
+	}
 	h.order, h.byExt = ids, kept
 	h.mu.Unlock()
 	return changed
@@ -199,16 +208,18 @@ func (h *Host) apply(id string, widgets []api.Widget) bool {
 		return false
 	}
 	h.byExt[id] = widgets
+	delete(h.mapped, id)
 	return true
+}
+
+// shown are the extensions whose cards show, in the user's order.
+func (h *Host) shown() []string {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	return slices.Clone(h.order)
 }
 
 func (h *Host) bump() {
 	h.version.Add(1)
 	h.deps.Redraw()
-}
-
-// run runs a card's action as a root row's action runs, then renders the cards again once it has had time to act.
-func (h *Host) run(extID string, action api.Action) {
-	h.deps.Run(extID, action)
-	time.AfterFunc(actionSettle, h.Render)
 }

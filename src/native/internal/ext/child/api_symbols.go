@@ -476,6 +476,7 @@ func init() {
 		"WebviewClipboardWrite":           reflect.ValueOf(api.WebviewClipboardWrite),
 		"WebviewDisplayCapture":           reflect.ValueOf(api.WebviewDisplayCapture),
 		"WebviewMicrophone":               reflect.ValueOf(api.WebviewMicrophone),
+		"WidgetPageRows":                  reflect.ValueOf(constant.MakeFromLiteral("2", token.INT, 0)),
 		"WithConfirmation":                reflect.ValueOf(api.WithConfirmation),
 
 		// type definitions
@@ -754,6 +755,7 @@ func init() {
 		"WebviewSpec":             reflect.ValueOf((*api.WebviewSpec)(nil)),
 		"Widget":                  reflect.ValueOf((*api.Widget)(nil)),
 		"WidgetProvider":          reflect.ValueOf((*api.WidgetProvider)(nil)),
+		"WidgetRing":              reflect.ValueOf((*api.WidgetRing)(nil)),
 		"WidgetRow":               reflect.ValueOf((*api.WidgetRow)(nil)),
 		"WindowHandle":            reflect.ValueOf((*api.WindowHandle)(nil)),
 		"WindowInfo":              reflect.ValueOf((*api.WindowInfo)(nil)),

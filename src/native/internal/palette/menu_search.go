@@ -11,12 +11,16 @@ import (
 )
 
 func (p *Palette) openActionMenu(chosen int) {
-	if !p.admitPresentedChoice() {
+	card, onCard := p.focusedCard()
+	if !onCard && !p.admitPresentedChoice() {
 		return
 	}
-	if p.usesPresentedActions() {
+	switch {
+	case onCard:
+		p.buildMenuFrom(card.Actions)
+	case p.usesPresentedActions():
 		p.buildMenuFrom(p.presented.actions)
-	} else {
+	default:
 		p.buildMenuFrom(p.actions())
 	}
 	p.menuOwner = p.menuOwnerKey()
@@ -57,7 +61,7 @@ func (p *Palette) pageActionsVersion() string {
 // rebuildMenuWhenPageActionsChange builds the open menu again from the page's actions when their version moved since
 // it opened, keeping what the user typed in the menu's search.
 func (p *Palette) rebuildMenuWhenPageActionsChange() {
-	if !p.actionsOpen || p.usesPresentedActions() {
+	if !p.actionsOpen || p.strip.focused || p.usesPresentedActions() {
 		return
 	}
 	version := p.pageActionsVersion()
@@ -226,6 +230,9 @@ func (p *Palette) submitMenu() {
 }
 
 func (p *Palette) menuOwnerKey() string {
+	if p.strip.focused {
+		return "widget:" + p.strip.key
+	}
 	if row := p.chosenItem(); row != nil {
 		return fmt.Sprintf("%q:%q:%q:%q:%d:%d", row.Provider, row.Source, row.Kind, row.ID, row.Publication, p.rowsVersion)
 	}

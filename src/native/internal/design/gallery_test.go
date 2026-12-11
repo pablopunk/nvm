@@ -85,3 +85,7 @@ func TestGalleryControlsMenuHovered(t *testing.T) {
 	hovered.Interact = hoverMenuInteraction
 	golden.AssertMatrix(t, "controls-menu-hover", galleryPage(galleryControls), hovered)
 }
+
+func TestGalleryWidgetsPage(t *testing.T) {
+	golden.AssertMatrix(t, "widgets", galleryPage(galleryWidgets), galleryGoldens)
+}
