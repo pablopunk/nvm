@@ -12,10 +12,9 @@ import (
 )
 
 const (
-	BaseWidth           = 224
+	BaseWidth           = 272
 	BaseHeight          = 44
 	expandedWidth       = 320
-	recordingWidth      = 272
 	messageLineHeight   = 16
 	messageChromeHeight = 44
 )
@@ -80,12 +79,10 @@ func compactIndicator(st commands.Status) bool {
 		!strings.ContainsAny(st.Title, "\r\n") && !strings.ContainsAny(st.Subtitle, "\r\n")
 }
 
-// Width keeps short live states compact and gives explanations room to wrap.
+// Width keeps every short state at the one compact size, so the pill never jumps between listening and
+// transcribing, and gives explanations room to wrap.
 func Width(st commands.Status) int {
 	if compactIndicator(st) {
-		if st.Activity == commands.ActivityRecording {
-			return recordingWidth
-		}
 		return BaseWidth
 	}
 	return expandedWidth
