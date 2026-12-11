@@ -23,6 +23,8 @@ const (
 	JobTriggerStartup  = "startup"
 	JobTriggerInterval = "interval"
 	JobTriggerEvent    = "event"
+	// JobTriggerSchedule runs at a time of day on some days of the week; see JobTrigger.At and JobTrigger.Days.
+	JobTriggerSchedule = "schedule"
 )
 
 // Outcomes of one run of a job.
@@ -32,11 +34,14 @@ const (
 	JobOutcomeSkipped   = "skipped"
 )
 
-// JobTrigger is one thing that starts a job: at startup, every EveryMs milliseconds, or on a host event.
+// JobTrigger is one thing that starts a job: at startup, every EveryMs milliseconds, on a host event, or at a time of
+// day. A schedule carries At as "HH:MM" on the wall clock and Days as the weekdays it runs on, empty for every day.
 type JobTrigger struct {
-	Kind    string `json:"kind"`
-	EveryMs int64  `json:"everyMs,omitempty"`
-	Event   string `json:"event,omitempty"`
+	Kind    string   `json:"kind"`
+	EveryMs int64    `json:"everyMs,omitempty"`
+	Event   string   `json:"event,omitempty"`
+	At      string   `json:"at,omitempty"`
+	Days    []string `json:"days,omitempty"`
 }
 
 // JobRun is one finished run of a job, in the order the history keeps them.

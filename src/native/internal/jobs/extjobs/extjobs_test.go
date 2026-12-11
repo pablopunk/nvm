@@ -174,6 +174,26 @@ func TestIntervalTriggerRunsTheCommandWithItsLaunchContext(t *testing.T) {
 	}
 }
 
+func TestScheduleTriggerRunsTheCommandAtItsTimeOfDay(t *testing.T) {
+	r := newRig(t)
+	r.sync(viewCommand("brief", api.Trigger{Type: api.TriggerSchedule, At: "09:30", Days: api.Weekdays()}))
+	r.clock.AwaitTimerDueIn(30 * time.Minute)
+	r.clock.Advance(30 * time.Minute)
+
+	invocation := r.nextInvocation()
+	if invocation.Ref.ID != "brief" || invocation.Launch.Reason != "schedule" || invocation.Launch.Trigger == nil || invocation.Launch.Trigger.Type != api.TriggerSchedule {
+		t.Fatalf("invocation = %+v", invocation)
+	}
+}
+
+func TestScheduleTriggerWithAnUnreadableTimeIsSkipped(t *testing.T) {
+	r := newRig(t)
+	r.sync(viewCommand("brief", api.Trigger{Type: api.TriggerSchedule, At: "9am"}))
+	if _, ok := r.job(jobIDFor(extensionID, "brief")); ok {
+		t.Fatal("a schedule without a readable time must not become a job")
+	}
+}
+
 func TestManualRunOfABackgroundCommandReachesTheHost(t *testing.T) {
 	r := newRig(t)
 	r.sync(backgroundCommand("refresh"))

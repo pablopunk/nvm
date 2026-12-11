@@ -3,6 +3,7 @@ package app
 import (
 	"errors"
 	"fmt"
+	"time"
 
 	"github.com/pablopunk/nvm/native/internal/ext/api"
 	"github.com/pablopunk/nvm/native/internal/jobs"
@@ -80,9 +81,24 @@ func apiJob(snap jobs.Snapshot) api.Job {
 func apiJobTriggers(triggers []jobs.Trigger) []api.JobTrigger {
 	out := make([]api.JobTrigger, 0, len(triggers))
 	for _, trigger := range triggers {
-		out = append(out, api.JobTrigger{Kind: string(trigger.Kind), EveryMs: trigger.Every.Milliseconds(), Event: trigger.Event})
+		out = append(out, apiJobTrigger(trigger))
 	}
 	return out
+}
+
+// apiJobTrigger converts one trigger. A schedule reads as "HH:MM" and the weekday names it runs on.
+func apiJobTrigger(trigger jobs.Trigger) api.JobTrigger {
+	converted := api.JobTrigger{Kind: string(trigger.Kind), EveryMs: trigger.Every.Milliseconds(), Event: trigger.Event}
+	if trigger.Kind != jobs.TriggerSchedule {
+		return converted
+	}
+	converted.At = fmt.Sprintf("%02d:%02d", int(trigger.At/time.Hour), int(trigger.At%time.Hour/time.Minute))
+	for day := time.Sunday; day <= time.Saturday; day++ {
+		if trigger.Days != jobs.EveryDay && trigger.Days.Includes(day) {
+			converted.Days = append(converted.Days, string(api.WeekdayName(day)))
+		}
+	}
+	return converted
 }
 
 // apiJobRuns converts a job's run history, in the order the scheduler keeps it.

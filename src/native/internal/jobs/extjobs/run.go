@@ -82,6 +82,8 @@ func publicReason(reason, event string) string {
 		return "event:" + event
 	case reason == jobs.ReasonMissed || reason == jobs.ReasonRetry:
 		return jobs.ReasonInterval
+	case reason == jobs.ReasonSchedule:
+		return jobs.ReasonSchedule
 	default:
 		return reason
 	}
@@ -114,6 +116,8 @@ func triggerKindOf(reason string) api.TriggerType {
 	switch {
 	case reason == jobs.ReasonStartup:
 		return api.TriggerStartup
+	case reason == jobs.ReasonSchedule:
+		return api.TriggerSchedule
 	case reason == jobs.ReasonInterval, reason == jobs.ReasonMissed, reason == jobs.ReasonRetry:
 		return api.TriggerInterval
 	case strings.HasPrefix(reason, "event:"):

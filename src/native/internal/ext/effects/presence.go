@@ -51,7 +51,7 @@ func PresenceOf(ctx context.Context) Presence {
 }
 
 // backgroundReasons are the launch reasons of runs nobody started by hand.
-var backgroundReasons = map[string]bool{"startup": true, "interval": true, "once": true, "refresh": true}
+var backgroundReasons = map[string]bool{"startup": true, "interval": true, "schedule": true, "once": true, "refresh": true}
 
 // LaunchIsBackground reports whether the launch context the host built says nobody started the run by hand, whatever
 // the caller marked. A job's run is background even when the user asked for it with Run now.
