@@ -22,8 +22,8 @@ const maxImages = 16
 
 const (
 	maxImageFailures = 64
-	imageRetryBase = time.Second
-	imageRetryMax  = time.Minute
+	imageRetryBase   = time.Second
+	imageRetryMax    = time.Minute
 )
 
 type imageFailure struct {
