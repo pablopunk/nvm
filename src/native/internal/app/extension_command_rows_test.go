@@ -66,10 +66,10 @@ func TestFirstRunActionUsesAvailableCommandsAndHidesWhenThereAreNone(t *testing.
 			actions := firstRunExtensionActions(p, fixture.id)
 			gotRun := false
 			for _, action := range actions {
-				gotRun = gotRun || action.Title == "Run for the First Time"
+				gotRun = gotRun || action.Title == "Run Extension"
 			}
 			if gotRun != fixture.wantRun {
-				t.Fatalf("actions = %+v; Run for the First Time present = %t, want %t", actions, gotRun, fixture.wantRun)
+				t.Fatalf("actions = %+v; Run Extension present = %t, want %t", actions, gotRun, fixture.wantRun)
 			}
 		})
 	}

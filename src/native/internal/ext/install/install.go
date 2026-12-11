@@ -97,7 +97,7 @@ func Discard(files platform.FS, staging string) error {
 
 // Uninstall removes the extension folder id. A missing folder is not an error.
 func Uninstall(files platform.FS, clock platform.Clock, root, id string) error {
-	if err := Sweep(files, root); err != nil {
+	if err := sweep(files, root, false); err != nil {
 		return err
 	}
 	target := filepath.Join(root, id)
@@ -113,9 +113,9 @@ func Uninstall(files platform.FS, clock platform.Clock, root, id string) error {
 
 // Sweep restores interrupted replacements when their target is absent, and removes staging and uninstall trash.
 // When a target exists, replacement backups are marked as displaced for manual recovery.
-func Sweep(files platform.FS, root string) error { return sweep(files, root, "") }
+func Sweep(files platform.FS, root string) error { return sweep(files, root, true) }
 
-func sweep(files platform.FS, root, preserve string) error {
+func sweep(files platform.FS, root string, cleanTemporary bool) error {
 	entries, err := files.ReadDir(root)
 	if err != nil {
 		if errors.Is(err, fs.ErrNotExist) {
@@ -135,9 +135,6 @@ func sweep(files platform.FS, root, preserve string) error {
 	}
 	for _, entry := range entries {
 		name := entry.Name()
-		if filepath.Join(root, name) == preserve {
-			continue
-		}
 		if strings.HasPrefix(name, replacementPrefix) {
 			encoded, _, ok := strings.Cut(strings.TrimPrefix(name, replacementPrefix), ".")
 			id, decodeErr := base64.RawURLEncoding.DecodeString(encoded)
@@ -161,7 +158,7 @@ func sweep(files platform.FS, root, preserve string) error {
 				}
 				errs = append(errs, files.Rename(filepath.Join(root, name), archive))
 			}
-		} else if preserve == "" && (strings.HasPrefix(name, stagingPrefix) || strings.HasPrefix(name, trashPrefix)) {
+		} else if cleanTemporary && (strings.HasPrefix(name, stagingPrefix) || strings.HasPrefix(name, trashPrefix)) {
 			errs = append(errs, removeTree(files, filepath.Join(root, name)))
 		}
 	}
@@ -182,7 +179,7 @@ func checkStaged(staged bundle.Bundle, id string) error {
 // swapIn moves the staged folder to its final name, moving any previous version aside first and rolling
 // back when the final rename fails.
 func swapIn(files platform.FS, clock platform.Clock, root, id, staging string, check func(string) error) (bool, error) {
-	if err := sweep(files, root, staging); err != nil {
+	if err := sweep(files, root, false); err != nil {
 		return false, err
 	}
 	target := filepath.Join(root, id)

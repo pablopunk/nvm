@@ -2256,6 +2256,10 @@ async function runAssertions() {
       const eventRace = await Promise.all([processProviderEvent(providerEvent), processProviderEvent(providerEvent)]);
       assert.equal(eventRace.filter((result) => !result.duplicate).length, 1, 'concurrent webhook deliveries must deduplicate atomically');
       assert.equal((await db.select().from(emailOutbox).where(eq(emailOutbox.id, deliveryRow.id)))[0]?.status, 'delivered');
+      const bounce = { ...providerEvent, id: `retry-${databaseName}`, type: 'email.bounced' };
+      await assert.rejects(processProviderEvent({ ...bounce, emails: [deliveryEmail, 'invalid\u0000recipient'] }));
+      assert.equal((await db.select().from(emailOutbox).where(eq(emailOutbox.id, deliveryRow.id)))[0]?.status, 'delivered', 'a failed suppression write must roll back the delivery update');
+      assert.equal((await processProviderEvent(bounce)).duplicate, false, 'a failed transaction must leave the event retryable');
       await db.update(invites).set({ status: 'redeemed' }).where(eq(invites.id, deliveryInvite.invite.id));
       await processProviderEvent({ ...providerEvent, id: `late-${databaseName}`, type: 'email.bounced', raw: JSON.stringify({ type: 'email.bounced', data: { email_id: providerMessageId } }) });
       assert.equal((await db.select().from(invites).where(eq(invites.id, deliveryInvite.invite.id)))[0]?.status, 'redeemed');

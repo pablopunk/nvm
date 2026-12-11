@@ -50,7 +50,7 @@ func firstRunExtensionActions(p *App, id string) []search.Action {
 	}
 	if len(eligible) == 1 {
 		command := eligible[0]
-		return []search.Action{{Title: "Run for the First Time", Run: func(h search.Host) {
+		return []search.Action{{Title: "Run Extension", Run: func(h search.Host) {
 			action, err := p.extensionCommandAction(result, command)
 			if err != nil {
 				h.Toast(err.Error())
@@ -59,7 +59,7 @@ func firstRunExtensionActions(p *App, id string) []search.Action {
 			action.Run(h)
 		}}}
 	}
-	return []search.Action{{Title: "Run for the First Time", Dismiss: search.DismissNever, Run: func(h search.Host) {
+	return []search.Action{{Title: "Run Extension", Dismiss: search.DismissNever, Run: func(h search.Host) {
 		items := make([]search.Item, 0, len(eligible))
 		for _, command := range eligible {
 			items = append(items, itemFor(command))

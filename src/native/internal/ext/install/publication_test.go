@@ -105,8 +105,13 @@ func TestCompletedReplacementCrashThenUninstallDoesNotRestore(t *testing.T) {
 	clock := fake.NewClock()
 	files.Seed(root+"/"+replacementPrefix+"YWNtZS5nb29k.1/main.go", []byte("old"))
 	files.Seed(root+"/acme.good/main.go", []byte("new"))
+	activeStage := root + "/" + stagingPrefix + "another-extension"
+	files.Seed(activeStage+"/main.go", []byte("checking"))
 	if err := Uninstall(files, clock, root, "acme.good"); err != nil {
 		t.Fatal(err)
+	}
+	if _, err := files.Lstat(activeStage); err != nil {
+		t.Fatalf("uninstall removed another extension's active staging directory: %v", err)
 	}
 	if err := Sweep(files, root); err != nil {
 		t.Fatal(err)
