@@ -13,6 +13,11 @@ import (
 )
 
 // EditRevision is an opaque manager-issued admission token. Its contents are never sent to a model.
+type editPrior struct {
+	files   map[string][]byte
+	current map[string][]byte
+}
+
 type EditRevision struct {
 	manager    *Manager
 	id         string
@@ -104,10 +109,18 @@ func (m *Manager) InstallEdit(ctx context.Context, id string, contents map[strin
 	}
 	m.editGeneration++
 	published, err = install.Publish(ctx, m.ports.Files, m.ports.Clock, m.root, id, staging)
-	if err != nil {
-		return published, err
+	if !published {
+		return false, err
 	}
-	return true, m.applyInstalledLocked(id, enable)
+	if m.editPrevious == nil {
+		m.editPrevious = make(map[string]editPrior)
+	}
+	if revision.exists {
+		m.editPrevious[id] = editPrior{files: cloneEditFiles(revision.files), current: cloneEditFiles(contents)}
+	} else {
+		delete(m.editPrevious, id)
+	}
+	return true, errors.Join(err, m.applyInstalledLocked(id, enable))
 }
 
 func cloneEditFiles(files map[string][]byte) map[string][]byte {
@@ -132,4 +145,24 @@ func equalEditFiles(a, b map[string][]byte) bool {
 		}
 	}
 	return true
+}
+
+// RestoreEdit restores the source preceding the last published AI edit in this manager session.
+// Obtain revision with EditSnapshot immediately before offering restore. A stale revision or manual
+// source change rejects the restore with ErrEditConflict. The returned boolean reports publication
+// even if reconciliation or cleanup fails. Like InstallEdit, external writers are not locked out.
+// A successful restore retains the displaced source as the one previous revision.
+func (m *Manager) RestoreEdit(ctx context.Context, id string, enable bool, revision *EditRevision) (bool, error) {
+	m.mu.Lock()
+	prior := m.editPrevious[id]
+	previous := cloneEditFiles(prior.files)
+	current := cloneEditFiles(prior.current)
+	m.mu.Unlock()
+	if previous == nil {
+		return false, errors.New("no previous edit revision")
+	}
+	if revision == nil || !revision.exists || !equalEditFiles(revision.files, current) {
+		return false, ErrEditConflict
+	}
+	return m.InstallEdit(ctx, id, previous, enable, revision)
 }

@@ -1,13 +1,13 @@
 // Package install writes and removes extension folders so that a reader never sees half of one. An install
 // stages the files in a hidden folder, loads them as a bundle, and only then renames the folder into place.
-// Replaced and removed folders are renamed to a hidden trash name first and deleted last, so a crash leaves
-// a hidden leftover that Sweep removes, never a visible half-written extension.
+// Replacements use recoverable hidden backups; uninstall trash is deleted by Sweep.
 //
 // Layer: ext. The package imports bundle, platform and the standard library only.
 package install
 
 import (
 	"context"
+	"encoding/base64"
 	"errors"
 	"fmt"
 	"io/fs"
@@ -20,10 +20,11 @@ import (
 )
 
 const (
-	stagingPrefix = ".staging-"
-	trashPrefix   = ".trash-"
-	dirMode       = 0o700
-	fileMode      = 0o600
+	stagingPrefix     = ".staging-"
+	trashPrefix       = ".trash-"
+	replacementPrefix = ".replacement-"
+	dirMode           = 0o700
+	fileMode          = 0o600
 )
 
 // Install writes files as the extension id under root. The files must include extension.json and main.go,
@@ -97,7 +98,8 @@ func Uninstall(files platform.FS, clock platform.Clock, root, id string) error {
 	return removeTree(files, trash)
 }
 
-// Sweep deletes staging and trash folders left by an interrupted install or uninstall.
+// Sweep restores interrupted replacements when their target is absent, and removes staging and uninstall trash.
+// When a target exists, replacement backups are retained for manual recovery.
 func Sweep(files platform.FS, root string) error {
 	entries, err := files.ReadDir(root)
 	if err != nil {
@@ -109,7 +111,19 @@ func Sweep(files platform.FS, root string) error {
 	var errs []error
 	for _, entry := range entries {
 		name := entry.Name()
-		if strings.HasPrefix(name, stagingPrefix) || strings.HasPrefix(name, trashPrefix) {
+		if strings.HasPrefix(name, replacementPrefix) {
+			encoded, _, ok := strings.Cut(strings.TrimPrefix(name, replacementPrefix), ".")
+			id, decodeErr := base64.RawURLEncoding.DecodeString(encoded)
+			if !ok || decodeErr != nil || len(id) == 0 || strings.ContainsAny(string(id), `/\`) || string(id) == "." || string(id) == ".." {
+				continue
+			}
+			target := filepath.Join(root, string(id))
+			if _, statErr := files.Lstat(target); errors.Is(statErr, fs.ErrNotExist) {
+				errs = append(errs, files.Rename(filepath.Join(root, name), target))
+			} else if statErr != nil {
+				errs = append(errs, statErr)
+			}
+		} else if strings.HasPrefix(name, stagingPrefix) || strings.HasPrefix(name, trashPrefix) {
 			errs = append(errs, removeTree(files, filepath.Join(root, name)))
 		}
 	}
@@ -131,7 +145,7 @@ func checkStaged(staged bundle.Bundle, id string) error {
 // back when the final rename fails.
 func swapIn(files platform.FS, clock platform.Clock, root, id, staging string) (bool, error) {
 	target := filepath.Join(root, id)
-	trash := filepath.Join(root, trashPrefix+id+"-"+strconv.FormatInt(clock.Now().UnixNano(), 36))
+	trash := filepath.Join(root, replacementPrefix+base64.RawURLEncoding.EncodeToString([]byte(id))+"."+strconv.FormatInt(clock.Now().UnixNano(), 36))
 	previousExists := false
 	if _, err := files.Lstat(target); err == nil {
 		previousExists = true
@@ -139,13 +153,16 @@ func swapIn(files platform.FS, clock platform.Clock, root, id, staging string) (
 			_ = removeTree(files, staging)
 			return false, fmt.Errorf("replace extension %s: %w", id, err)
 		}
+	} else if !errors.Is(err, fs.ErrNotExist) {
+		return false, errors.Join(err, removeTree(files, staging))
 	}
 	if err := files.Rename(staging, target); err != nil {
+		var rollbackErr error
 		if previousExists {
-			_ = files.Rename(trash, target)
+			rollbackErr = files.Rename(trash, target)
 		}
 		_ = removeTree(files, staging)
-		return false, fmt.Errorf("install extension %s: %w", id, err)
+		return false, errors.Join(fmt.Errorf("install extension %s: %w", id, err), rollbackErr)
 	}
 	if previousExists {
 		return true, removeTree(files, trash)
