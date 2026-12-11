@@ -9,12 +9,13 @@ import (
 )
 
 // Installed is one extension the builder can see before it writes: its id and title, whether it is on, and the
-// command and row titles its source declares.
+// command and row titles its source declares, and the capabilities it declares, which say how it gets its data.
 type Installed struct {
-	ID      string
-	Title   string
-	Enabled bool
-	Titles  []string
+	ID           string
+	Title        string
+	Enabled      bool
+	Titles       []string
+	Capabilities []string
 }
 
 // installedSection lists the installed extensions in the system prompt and tells the model not to write a duplicate.
@@ -25,7 +26,9 @@ func installedSection(installed []Installed) string {
 	lines := []string{
 		"## Installed extensions",
 		"",
-		"Check this list before you write an extension. If an installed extension already does what the user asks, do not write a duplicate of it: reply with one sentence that asks whether to change it, and no code blocks. " + extlink.ReplyRule(),
+		"Check this list before you write an extension. If an installed extension already does exactly what the user asks, name it instead of writing a duplicate. " +
+			"When one already gets the data the user asks about, such as a shell extension that runs gh, read it with read_extension and reuse its calls in the new extension. " +
+			"This chat changes only the extension it writes: to change another, the user opens that extension's own chat. " + extlink.ReplyRule(),
 		"",
 	}
 	for _, entry := range installed {
@@ -35,13 +38,17 @@ func installedSection(installed []Installed) string {
 }
 
 // installedLine describes one installed extension to the model: the link a reply names it with, whose address ends in
-// its id, then its state and row titles.
+// its id, then its state, row titles and capabilities.
 func installedLine(entry Installed) string {
 	state := "off"
 	if entry.Enabled {
 		state = "on"
 	}
-	return fmt.Sprintf("%s (%s); rows: %s", extlink.Markdown(entry.ID, entry.Title), state, strings.Join(quoteAll(entry.Titles), ", "))
+	line := fmt.Sprintf("%s (%s); rows: %s", extlink.Markdown(entry.ID, entry.Title), state, strings.Join(quoteAll(entry.Titles), ", "))
+	if len(entry.Capabilities) > 0 {
+		line += "; uses: " + strings.Join(entry.Capabilities, ", ")
+	}
+	return line
 }
 
 func quoteAll(titles []string) []string {
