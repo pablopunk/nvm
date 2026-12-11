@@ -85,7 +85,7 @@ func isLikelyCalculation(expression string, explicit bool) bool {
 		return true
 	case looksLikeDateTimeQuestion(expression):
 		return true
-	case looksLikeConversion(expression), looksLikeBaseConversion(expression):
+	case looksLikeConversion(expression), looksLikeBaseConversion(expression), looksLikeBillQuestion(expression):
 		return true
 	}
 	return unitOperatorPattern.MatchString(expression)

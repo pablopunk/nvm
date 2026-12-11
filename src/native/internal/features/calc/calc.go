@@ -61,6 +61,9 @@ func (c *Calculator) calculateWords(expression, query string) (Result, bool) {
 	if r, ok := calculateBaseConversion(expression, query); ok {
 		return r, true
 	}
+	if r, ok := calculateBill(expression, query); ok {
+		return r, true
+	}
 	now := c.clock.Now()
 	if r, ok := calculateDate(expression, query, dateCalendar{now: now, zone: c.zone}); ok {
 		return r, true
