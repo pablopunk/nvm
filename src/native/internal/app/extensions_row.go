@@ -3,6 +3,7 @@ package app
 import (
 	"github.com/egoist/mygo"
 	"github.com/egoist/mygo/ui"
+	"github.com/pablopunk/nvm/native/internal/design"
 	"github.com/pablopunk/nvm/native/internal/ext/manager"
 	"github.com/pablopunk/nvm/native/internal/palette"
 	"github.com/pablopunk/nvm/native/internal/search"
@@ -12,7 +13,7 @@ import (
 // its folder, capabilities and diagnostics the detail pane of the chosen row.
 func extensionListRow(p *App, ctl extensionController, l manager.Listing) search.Item {
 	return search.Item{
-		ID: l.ID, Title: extensionTitle(l), Subtitle: extensionSubtitle(l), Icon: "puzzle", Tone: extensionTone(l),
+		ID: l.ID, Title: extensionTitle(l), Subtitle: extensionSubtitle(l), Icon: design.FirstIcon(l.Icon), Tone: extensionTone(l),
 		Accessory: extensionStateLabel(l), Detail: extensionDetailPane(l), Actions: extensionRowActions(p, ctl, l),
 	}
 }

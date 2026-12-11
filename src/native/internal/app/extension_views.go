@@ -62,6 +62,7 @@ func (p *App) extensionViewDeps(m *manager.Manager) extview.Deps {
 		ChatExited:              p.builderLearningExit,
 		CommandSnapshots:        &p.commandSnapshots,
 		CommandSnapshotIdentity: m.SnapshotIdentity,
+		ExtensionIcon:           m.Icon,
 		InvokeRefresh: func(ctx context.Context, extID string, in api.Invocation, done func(api.Result, *api.Failure)) {
 			invoke(ctx, false, extID, in, done)
 		},

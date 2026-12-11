@@ -196,8 +196,9 @@ func toolCallReply(writer io.Writer, id, name string, args any) {
 // add 60. The widget strip adds 420, and showing, hiding and ordering widgets 124. The rule that a declared capability
 // is always granted, so System().HasCapability never probes it, adds 115: a live builder run checked
 // HasCapability("network") and its weather widget never fetched. The on-device model's languages (DictationLanguage,
-// DictationDeviceModel.Languages, DictationStartOptions.Language) add 110.
-const turnRequestBudgetBytes = 49717 + 667 + 30 + 30 + 40 + 10 + 15 + 300 + 120 + 274 + 317 + 356 + 620 + 120 + 60 + 420 + 124 + 115 + 110
+// DictationDeviceModel.Languages, DictationStartOptions.Language) add 110. The extension's own icon (Manifest.Icon) and
+// the rule that names it add 180.
+const turnRequestBudgetBytes = 49717 + 667 + 30 + 30 + 40 + 10 + 15 + 300 + 120 + 274 + 317 + 356 + 620 + 120 + 60 + 420 + 124 + 115 + 110 + 180
 
 // TestBuilderTurnWritesWithThePreloadedReferenceAndBindsTheChat runs one builder turn end to end on the fake backend:
 // the model writes the extension through write_extension from the terse reference it was given, and then answers in a
@@ -220,7 +221,7 @@ func TestBuilderTurnWritesWithThePreloadedReferenceAndBindsTheChat(t *testing.T)
 	source := "package main\n\nfunc SearchItems(ctx api.Context, query string) ([]api.Item, error) { return nil, nil }\n"
 	first := f.nextReply()
 	toolCallReply(first, "call-1", writeToolName, map[string]any{
-		"manifest": `{"apiVersion":"1.0","id":"user.clock","title":"Clock"}`,
+		"manifest": `{"apiVersion":"1.0","id":"user.clock","title":"Clock","icon":"clock"}`,
 		"source":   source,
 	})
 	_ = first.Close()

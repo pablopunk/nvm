@@ -22,7 +22,7 @@ func Commands(ctx api.Context) ([]api.Command, error) {
 `
 
 // systemThemeManifest is the manifest of a new extension under the id user.system-theme.
-const systemThemeManifest = `{"apiVersion":"1.0","id":"user.system-theme","title":"System Theme"}`
+const systemThemeManifest = `{"apiVersion":"1.0","id":"user.system-theme","title":"System Theme","icon":"clock"}`
 
 // TestSystemPromptListsTheInstalledExtensions: a new chat sees what is installed, with its id, state and rows, and the
 // rule not to write a duplicate of it.
