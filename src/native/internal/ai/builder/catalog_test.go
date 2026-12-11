@@ -24,13 +24,18 @@ func Commands(ctx api.Context) ([]api.Command, error) {
 // systemThemeManifest is the manifest of a new extension under the id user.system-theme.
 const systemThemeManifest = `{"apiVersion":"1.0","id":"user.system-theme","title":"System Theme","icon":"clock"}`
 
-// TestSystemPromptListsTheInstalledExtensions: a new chat sees what is installed, with its id, state and rows, and the
-// rule not to write a duplicate of it.
+// TestSystemPromptListsTheInstalledExtensions: a new chat sees what is installed, with its id, state, rows and
+// capabilities, the rule not to write a duplicate of it, and to reuse how one gets its data.
 func TestSystemPromptListsTheInstalledExtensions(t *testing.T) {
 	extensions := newFakeExtensions()
-	extensions.catalog = []Installed{systemThemeInstalled}
+	pullRequests := Installed{ID: "user.github", Title: "GitHub", Enabled: true, Titles: []string{"My Pull Requests"}, Capabilities: []string{"shell"}}
+	extensions.catalog = []Installed{systemThemeInstalled, pullRequests}
 	prompt := New(newFakeConversation(), extensions, func(func()) {}).SystemPrompt(chat.Chat{})
-	for _, want := range []string{"system.toggle-theme", `[Toggle System Theme](nvm://extension/system.toggle-theme) (on); rows: "Toggle System Theme"`, "do not write a duplicate"} {
+	for _, want := range []string{
+		"system.toggle-theme", `[Toggle System Theme](nvm://extension/system.toggle-theme) (on); rows: "Toggle System Theme"`,
+		`[GitHub](nvm://extension/user.github) (on); rows: "My Pull Requests"; uses: shell`,
+		"instead of writing a duplicate", "read it with read_extension and reuse its calls",
+	} {
 		if !strings.Contains(prompt, want) {
 			t.Errorf("the prompt does not contain %q", want)
 		}

@@ -73,7 +73,7 @@ func (e builderExtensions) Catalog() []builder.Installed {
 	entries := m.Catalog()
 	installed := make([]builder.Installed, 0, len(entries))
 	for _, entry := range entries {
-		installed = append(installed, builder.Installed{ID: entry.ID, Title: entry.Title, Enabled: entry.Enabled, Titles: entry.Titles})
+		installed = append(installed, builder.Installed{ID: entry.ID, Title: entry.Title, Enabled: entry.Enabled, Titles: entry.Titles, Capabilities: entry.Capabilities})
 	}
 	return installed
 }

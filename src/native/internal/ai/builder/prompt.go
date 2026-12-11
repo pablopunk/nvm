@@ -27,7 +27,7 @@ Intake and reply:
 
 Rules:
 - Manifest: {"apiVersion":"API_VERSION","id":"user.my-extension","title":"My extension","icon":"cloud-sun"}. The id is lowercase and dot-separated, and never starts with "nevermind.". The icon is the Lucide name that fits the extension best; rows, commands and widgets without their own icon draw it.
-- Source: main.go, package main, under 200 lines. Import only the standard library and "github.com/pablopunk/nvm/native/internal/ext/api". No goroutines, no cgo, no file or network access unless the API offers it.
+- Source: main.go, package main, under 200 lines. Import only the standard library and "github.com/pablopunk/nvm/native/internal/ext/api". No goroutines, no cgo. Run CLIs such as gh with ctx.Desktop().Shell().Exec ("shell") and call web APIs with ctx.Network().Fetch ("network"), so never tell the user an extension cannot reach a service; touch files only through the API.
 - Write reference types with the api. prefix (api.Item). Use only names in the reference; invent no functions, fields or constants.
 - The source is interpreted: entry points are top-level functions; receive from a channel into a variable before returning it.
 - Features differ per OS: check ctx.System().HasCapability first.
