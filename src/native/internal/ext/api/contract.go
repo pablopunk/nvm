@@ -60,8 +60,9 @@ type MenuBarProvider interface {
 
 // WidgetProvider contributes glanceable cards to the strip under the root search field (see Widget). The host renders
 // them each time the palette shows, every few seconds while the root is on top, and after a card's action runs; it
-// draws the cards it has while a render is in flight, so keep Widgets cheap and keep slow data, such as a forecast, in
-// Cache.
+// keeps drawing the cards it has while a render runs, so Widgets fetches what its cards show itself, such as a
+// forecast. Keep fetched data in Cache with a TTL so most renders return at once, and show Cache().Stale when a fetch
+// fails.
 type WidgetProvider interface {
 	Widgets(ctx Context) ([]Widget, error)
 }

@@ -13,8 +13,9 @@ const (
 )
 
 // Widget is one glanceable card in the strip under the root search field, such as the weather, the track that plays
-// or the next events of the day. The host draws every card at the same height and in the same style; an extension
-// says what a card shows, never how.
+// or the next events of the day. The card shows the information itself, such as "17°" and "Overcast"; it is never a
+// shortcut that says to open something, and its Action only opens more. The host draws every card at the same height
+// and in the same style; an extension says what a card shows, never how.
 //
 // A card shows either a headline (Title over Subtitle, with Detail over DetailSubtitle at its end) or, with Rows, a
 // short list under Header. Image, such as album art, sits at the card's start; Progress draws a thin bar under it.
