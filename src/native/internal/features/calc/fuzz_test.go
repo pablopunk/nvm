@@ -31,6 +31,8 @@ var fuzzSeeds = []string{
 	"20% tip on 84 split 3", "30% off 120", "84 + 21% tax", "84 split 3", "84 / 3 people", "split", "avogadro * planck",
 	"10 m2 in ft2", "30 mpg in l/100km", "0 mpg to l/100km", "100 km/h in mph", "5 ft 3 in in cm", "1h 30m in minutes", "1h30m to timespan",
 	"10 square meters to sq ft", "1 kwh to kj", "180° in rad", "sq ft in", "/ in /",
+	"time in buenos aires", "3pm madrid in new york", "now in UTC", "unix 1700000000", "now to unix", "unix 99999999999999999", "time in utc+99",
+	"time in America//New_York", "time in a/b/c/d", "now in ", "2026-02-30 to unix", "time in Etc/GMT+5",
 	strings.Repeat("9", 500), strings.Repeat("1+", 300) + "1", strings.Repeat("a", 300) + " in b",
 }
 
