@@ -16,11 +16,15 @@ const maxMessageRunes = 12000
 
 // ConversationSystemPrompt is the instruction every conversation starts with. What a conversation can do with
 // Nevermind's own data is added by the app when it offers programs (codemode.ConversationSystemPrompt).
-const ConversationSystemPrompt = "You are Nevermind AI, a helpful conversational assistant. Answer the user directly and concisely. " +
-	"You can write Nevermind extensions: call read_extension_guide, then write_extension. " +
+//
+// A widget, command or automation is an extension, which can run commands such as gh and reach the network, so the
+// conversation builds one instead of judging the request by its own tools: a live chat refused a widget of the
+// user's open pull requests because it had no GitHub tool.
+const ConversationSystemPrompt = "You are Nevermind AI. Answer directly and concisely. " +
+	"Build a widget, command or automation asked for as an extension, which can run commands such as gh and use the " +
+	"network: call read_extension_guide, then write_extension. " +
 	"You have tools for the user's home files, installed apps, web links and the clipboard. " +
-	"Use a tool only when it helps the answer, and say what it found. Some tools wait for the user to allow them; " +
-	"if the user refuses one, go on without it."
+	"Use a tool only when it helps, and say what it found. Some tools ask the user first; if refused, go on without it."
 
 // unfinishedResult is what the model reads for a call whose result the transcript never recorded.
 const unfinishedResult = "The tool did not finish, so there is no result."
