@@ -23,6 +23,7 @@ const (
 	stagingPrefix     = ".staging-"
 	trashPrefix       = ".trash-"
 	replacementPrefix = ".replacement-"
+	archivePrefix     = ".displaced-"
 	dirMode           = 0o700
 	fileMode          = 0o600
 )
@@ -60,7 +61,16 @@ func Publish(ctx context.Context, files platform.FS, clock platform.Clock, root,
 	if err := ctx.Err(); err != nil {
 		return false, errors.Join(err, Discard(files, staging))
 	}
-	return swapIn(files, clock, root, id, staging)
+	return swapIn(files, clock, root, id, staging, nil)
+}
+
+// PublishChecked validates the displaced directory before publishing a replacement.
+// A rejected directory is restored when possible and otherwise remains recoverable.
+func PublishChecked(ctx context.Context, files platform.FS, clock platform.Clock, root, id, staging string, check func(string) error) (bool, error) {
+	if err := ctx.Err(); err != nil {
+		return false, errors.Join(err, Discard(files, staging))
+	}
+	return swapIn(files, clock, root, id, staging, check)
 }
 
 // Stage writes files into a hidden staging folder and checks that they load as id. It returns the staging folder
@@ -87,6 +97,9 @@ func Discard(files platform.FS, staging string) error {
 
 // Uninstall removes the extension folder id. A missing folder is not an error.
 func Uninstall(files platform.FS, clock platform.Clock, root, id string) error {
+	if err := Sweep(files, root); err != nil {
+		return err
+	}
 	target := filepath.Join(root, id)
 	if _, err := files.Lstat(target); errors.Is(err, fs.ErrNotExist) {
 		return nil
@@ -99,8 +112,10 @@ func Uninstall(files platform.FS, clock platform.Clock, root, id string) error {
 }
 
 // Sweep restores interrupted replacements when their target is absent, and removes staging and uninstall trash.
-// When a target exists, replacement backups are retained for manual recovery.
-func Sweep(files platform.FS, root string) error {
+// When a target exists, replacement backups are marked as displaced for manual recovery.
+func Sweep(files platform.FS, root string) error { return sweep(files, root, "") }
+
+func sweep(files platform.FS, root, preserve string) error {
 	entries, err := files.ReadDir(root)
 	if err != nil {
 		if errors.Is(err, fs.ErrNotExist) {
@@ -109,8 +124,20 @@ func Sweep(files platform.FS, root string) error {
 		return err
 	}
 	var errs []error
+	counts := make(map[string]int)
+	for _, entry := range entries {
+		if strings.HasPrefix(entry.Name(), replacementPrefix) {
+			encoded, _, ok := strings.Cut(strings.TrimPrefix(entry.Name(), replacementPrefix), ".")
+			if ok {
+				counts[encoded]++
+			}
+		}
+	}
 	for _, entry := range entries {
 		name := entry.Name()
+		if filepath.Join(root, name) == preserve {
+			continue
+		}
 		if strings.HasPrefix(name, replacementPrefix) {
 			encoded, _, ok := strings.Cut(strings.TrimPrefix(name, replacementPrefix), ".")
 			id, decodeErr := base64.RawURLEncoding.DecodeString(encoded)
@@ -118,12 +145,23 @@ func Sweep(files platform.FS, root string) error {
 				continue
 			}
 			target := filepath.Join(root, string(id))
+			if counts[encoded] > 1 {
+				errs = append(errs, fmt.Errorf("ambiguous replacement backups for %s", id))
+				continue
+			}
 			if _, statErr := files.Lstat(target); errors.Is(statErr, fs.ErrNotExist) {
 				errs = append(errs, files.Rename(filepath.Join(root, name), target))
 			} else if statErr != nil {
 				errs = append(errs, statErr)
+			} else {
+				archive := filepath.Join(root, archivePrefix+strings.TrimPrefix(name, replacementPrefix))
+				if _, archiveErr := files.Lstat(archive); !errors.Is(archiveErr, fs.ErrNotExist) {
+					errs = append(errs, fmt.Errorf("displaced backup already exists or is inaccessible: %s", archive))
+					continue
+				}
+				errs = append(errs, files.Rename(filepath.Join(root, name), archive))
 			}
-		} else if strings.HasPrefix(name, stagingPrefix) || strings.HasPrefix(name, trashPrefix) {
+		} else if preserve == "" && (strings.HasPrefix(name, stagingPrefix) || strings.HasPrefix(name, trashPrefix)) {
 			errs = append(errs, removeTree(files, filepath.Join(root, name)))
 		}
 	}
@@ -143,9 +181,28 @@ func checkStaged(staged bundle.Bundle, id string) error {
 
 // swapIn moves the staged folder to its final name, moving any previous version aside first and rolling
 // back when the final rename fails.
-func swapIn(files platform.FS, clock platform.Clock, root, id, staging string) (bool, error) {
+func swapIn(files platform.FS, clock platform.Clock, root, id, staging string, check func(string) error) (bool, error) {
+	if err := sweep(files, root, staging); err != nil {
+		return false, err
+	}
 	target := filepath.Join(root, id)
-	trash := filepath.Join(root, replacementPrefix+base64.RawURLEncoding.EncodeToString([]byte(id))+"."+strconv.FormatInt(clock.Now().UnixNano(), 36))
+	base := base64.RawURLEncoding.EncodeToString([]byte(id)) + "." + strconv.FormatInt(clock.Now().UnixNano(), 36)
+	for n := 0; ; n++ {
+		candidate := base + "-" + strconv.Itoa(n)
+		_, pendingErr := files.Lstat(filepath.Join(root, replacementPrefix+candidate))
+		_, archiveErr := files.Lstat(filepath.Join(root, archivePrefix+candidate))
+		if errors.Is(pendingErr, fs.ErrNotExist) && errors.Is(archiveErr, fs.ErrNotExist) {
+			base = candidate
+			break
+		}
+		if pendingErr != nil && !errors.Is(pendingErr, fs.ErrNotExist) {
+			return false, pendingErr
+		}
+		if archiveErr != nil && !errors.Is(archiveErr, fs.ErrNotExist) {
+			return false, archiveErr
+		}
+	}
+	trash := filepath.Join(root, replacementPrefix+base)
 	previousExists := false
 	if _, err := files.Lstat(target); err == nil {
 		previousExists = true
@@ -156,6 +213,11 @@ func swapIn(files platform.FS, clock platform.Clock, root, id, staging string) (
 	} else if !errors.Is(err, fs.ErrNotExist) {
 		return false, errors.Join(err, removeTree(files, staging))
 	}
+	if previousExists && check != nil {
+		if err := check(filepath.Base(trash)); err != nil {
+			return false, errors.Join(err, files.Rename(trash, target))
+		}
+	}
 	if err := files.Rename(staging, target); err != nil {
 		var rollbackErr error
 		if previousExists {
@@ -165,7 +227,7 @@ func swapIn(files platform.FS, clock platform.Clock, root, id, staging string) (
 		return false, errors.Join(fmt.Errorf("install extension %s: %w", id, err), rollbackErr)
 	}
 	if previousExists {
-		return true, removeTree(files, trash)
+		return true, files.Rename(trash, filepath.Join(root, archivePrefix+strings.TrimPrefix(filepath.Base(trash), replacementPrefix)))
 	}
 	return true, nil
 }

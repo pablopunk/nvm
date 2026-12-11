@@ -12,12 +12,12 @@ import (
 	"github.com/pablopunk/nvm/native/internal/ext/install"
 )
 
-// EditRevision is an opaque manager-issued admission token. Its contents are never sent to a model.
 type editPrior struct {
 	files   map[string][]byte
 	current map[string][]byte
 }
 
+// EditRevision is an opaque manager-issued admission token. Its contents are never sent to a model.
 type EditRevision struct {
 	manager    *Manager
 	id         string
@@ -108,7 +108,13 @@ func (m *Manager) InstallEdit(ctx context.Context, id string, contents map[strin
 		return false, err
 	}
 	m.editGeneration++
-	published, err = install.Publish(ctx, m.ports.Files, m.ports.Clock, m.root, id, staging)
+	published, err = install.PublishChecked(ctx, m.ports.Files, m.ports.Clock, m.root, id, staging, func(displaced string) error {
+		snapshot, snapshotErr := install.SourceSnapshot(m.ports.Files, m.root, displaced)
+		if snapshotErr != nil || !equalEditFiles(snapshot, revision.files) {
+			return errors.Join(ErrEditConflict, snapshotErr)
+		}
+		return nil
+	})
 	if !published {
 		return false, err
 	}

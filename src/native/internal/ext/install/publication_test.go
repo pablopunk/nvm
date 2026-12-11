@@ -3,6 +3,7 @@ package install
 import (
 	"context"
 	"errors"
+	"io/fs"
 	"strings"
 	"testing"
 
@@ -11,11 +12,11 @@ import (
 
 type failedTrashCleanup struct{ *fake.FS }
 
-func (f failedTrashCleanup) Remove(name string) error {
-	if strings.Contains(name, replacementPrefix) {
+func (f failedTrashCleanup) Rename(old, name string) error {
+	if strings.Contains(name, archivePrefix) {
 		return errors.New("injected cleanup failure")
 	}
-	return f.FS.Remove(name)
+	return f.FS.Rename(old, name)
 }
 
 func TestPublicationReportedWhenOldVersionCleanupFails(t *testing.T) {
@@ -61,7 +62,7 @@ func TestSweepPreservesReplacementWhenTargetExists(t *testing.T) {
 	if err := Sweep(files, root); err != nil {
 		t.Fatal(err)
 	}
-	if data, err := files.ReadFile(backup + "/main.go"); err != nil || string(data) != "old" {
+	if data, err := files.ReadFile(root + "/" + archivePrefix + "YWNtZS5nb29k.1/main.go"); err != nil || string(data) != "old" {
 		t.Fatalf("backup %q: %v", data, err)
 	}
 }
@@ -96,5 +97,62 @@ func TestFailedPublicationAndRollbackPreservesRecoveryCopy(t *testing.T) {
 	data, err := files.ReadFile(root + "/acme.good/main.go")
 	if err != nil || string(data) != "package main\n// old\n" {
 		t.Fatalf("recovered %q: %v", data, err)
+	}
+}
+
+func TestCompletedReplacementCrashThenUninstallDoesNotRestore(t *testing.T) {
+	files := fake.NewFS()
+	clock := fake.NewClock()
+	files.Seed(root+"/"+replacementPrefix+"YWNtZS5nb29k.1/main.go", []byte("old"))
+	files.Seed(root+"/acme.good/main.go", []byte("new"))
+	if err := Uninstall(files, clock, root, "acme.good"); err != nil {
+		t.Fatal(err)
+	}
+	if err := Sweep(files, root); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := files.Lstat(root + "/acme.good"); !errors.Is(err, fs.ErrNotExist) {
+		t.Fatalf("uninstalled target: %v", err)
+	}
+	if data, err := files.ReadFile(root + "/" + archivePrefix + "YWNtZS5nb29k.1/main.go"); err != nil || string(data) != "old" {
+		t.Fatalf("displaced source %q: %v", data, err)
+	}
+}
+
+func TestSweepRefusesAmbiguousRecovery(t *testing.T) {
+	files := fake.NewFS()
+	files.Seed(root+"/"+replacementPrefix+"YWNtZS5nb29k.1/main.go", []byte("one"))
+	files.Seed(root+"/"+replacementPrefix+"YWNtZS5nb29k.2/main.go", []byte("two"))
+	if err := Sweep(files, root); err == nil {
+		t.Fatal("expected ambiguity error")
+	}
+	if _, err := files.Lstat(root + "/acme.good"); !errors.Is(err, fs.ErrNotExist) {
+		t.Fatalf("target: %v", err)
+	}
+}
+
+func TestPublishCheckedPreservesChangedDisplacedDirectory(t *testing.T) {
+	files := fake.NewFS()
+	clock := fake.NewClock()
+	if err := Install(files, clock, root, "acme.good", contents("acme.good", "package main\n// old\n")); err != nil {
+		t.Fatal(err)
+	}
+	staging, _, err := Stage(files, clock, root, "acme.good", contents("acme.good", "package main\n// new\n"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	conflict := errors.New("conflict")
+	published, err := PublishChecked(context.Background(), files, clock, root, "acme.good", staging, func(displaced string) error {
+		if err := files.WriteFile(root+"/"+displaced+"/main.go", []byte("manual edit"), 0600); err != nil {
+			return err
+		}
+		return conflict
+	})
+	if published || !errors.Is(err, conflict) {
+		t.Fatalf("published %v, error %v", published, err)
+	}
+	data, err := files.ReadFile(root + "/acme.good/main.go")
+	if err != nil || string(data) != "manual edit" {
+		t.Fatalf("source %q: %v", data, err)
 	}
 }
