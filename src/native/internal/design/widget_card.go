@@ -98,7 +98,7 @@ func WidgetCard(d WidgetCardData) {
 		default:
 			widgetStat(d, k)
 		}
-		if d.Stale {
+		if d.Stale && d.Kind != WidgetList {
 			widgetStaleMark(k)
 		}
 	})
@@ -191,8 +191,12 @@ func widgetProgress(fraction float32, fill s.Color, k *TokenSet) {
 }
 
 // widgetStaleMark is the small mark in a card's top corner that says its last render failed, so it shows what it
-// showed before.
+// showed before. A list shows it at the end of its header instead, where the corner holds its page.
 func widgetStaleMark(k *TokenSet) {
 	ui.Icon(Icon("circle-alert")).Label("Stale").Style(s.Position(s.Absolute), s.Top(6), s.Right(8), s.FontSize(11),
 		s.TextColor(k.Muted))
+}
+
+func widgetInlineStaleMark(k *TokenSet) {
+	ui.Icon(Icon("circle-alert")).Label("Stale").Style(s.FontSize(11), s.TextColor(k.Muted), s.NoShrink(true))
 }

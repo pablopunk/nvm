@@ -22,6 +22,9 @@ func widgetList(d WidgetCardData, k *TokenSet) {
 			if d.Pages > 1 {
 				ui.Text(fmt.Sprintf("%d/%d", d.Page, d.Pages)).Style(s.FontSize(10), s.TextColor(k.Muted), s.SingleLine(true), s.NoShrink(true))
 			}
+			if d.Stale {
+				widgetInlineStaleMark(k)
+			}
 		})
 		if len(d.Items) == 0 && d.Empty != "" {
 			widgetLine(d.Empty, fontListEmpty, k.Secondary)

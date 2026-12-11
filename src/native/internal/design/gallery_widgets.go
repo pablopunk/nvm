@@ -20,9 +20,9 @@ func galleryWidgets() {
 		WidgetCardData{Kind: WidgetStat, Icon: "mail", Value: "1,234.5k", Label: "Unread messages across every inbox and folder", Detail: "+12,345 today", Tone: "blue"},
 		WidgetCardData{Kind: WidgetStat, Icon: "git-pull-request", Value: "3", Label: "Reviews requested", Detail: "gh signed out", Tone: "red", Stale: true},
 	)
-	Section("List: page 1 of 2 with a count, a long title beside the widest badge with ⌘ held, and empty")
+	Section("List: page 1 of 2 with a count and stale, a long title beside the widest badge with ⌘ held, and empty")
 	galleryStrip(
-		WidgetCardData{Kind: WidgetList, Header: "Open PRs", Count: "4", Page: 1, Pages: 2, Items: []WidgetCardItem{
+		WidgetCardData{Kind: WidgetList, Header: "Open PRs", Count: "4", Page: 1, Pages: 2, Stale: true, Items: []WidgetCardItem{
 			{Title: "Fix the widget strip", Badge: "#375", Tone: "green"},
 			{Title: "Hyprland: new rules", Badge: "#371", Tone: "green"},
 			{Title: "Bump MyGo", Badge: "#368", Tone: "yellow"},
