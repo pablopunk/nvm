@@ -11,9 +11,9 @@ import (
 	"time"
 )
 
-// pullRequestsManifest and pullRequestsSource are the owner's own kind of extension: a list of their open pull
+// pullRequestsManifest and pullRequestsSource are the owner's own kind of extension, under an id only the rig uses: a list of their open pull
 // requests that it reads by running gh.
-const pullRequestsManifest = `{"apiVersion":"1.0","id":"user.github-prs","title":"GitHub PRs","icon":"git-pull-request","capabilities":["shell"]}`
+const pullRequestsManifest = `{"apiVersion":"1.0","id":"rig.live-github-prs","title":"GitHub PRs","icon":"git-pull-request","capabilities":["shell"]}`
 
 const pullRequestsSource = `package main
 
@@ -44,20 +44,48 @@ func RunAction(ctx api.Context, in api.Invocation) (api.Result, error) {
 // fakePullRequestTitle is the one open pull request the fake gh reports, which the root widget must show.
 const fakePullRequestTitle = "Fix the dropped first keystroke"
 
-// fakeGH answers every gh call with one open pull request, as gh search prs --json prints it.
+// fakeGH stands in for gh search prs over the owner's open pull requests: it reports one, as --json prints it, or its
+// title alone with --jq. Any other call, such as closed pull requests or another author, fails as gh does on a bad flag,
+// so a widget that asks the wrong question shows no pull request.
 const fakeGH = `#!/bin/sh
-printf '%s\n' '[{"number":1,"title":"` + fakePullRequestTitle + `","url":"https://github.com/acme/app/pull/1","repository":{"name":"app","nameWithOwner":"acme/app"},"state":"open"}]'
+[ "$1" = search ] && [ "$2" = prs ] || { echo "fake gh: only gh search prs" >&2; exit 1; }
+shift 2
+author= state= jq=
+while [ $# -gt 0 ]; do
+	case "$1" in
+	--author=*) author=${1#--author=} ;;
+	--author) author=$2; shift ;;
+	--state=*) state=${1#--state=} ;;
+	--state) state=$2; shift ;;
+	--jq=*|-q=*) jq=1 ;;
+	--jq|-q) jq=1; shift ;;
+	--json|--limit|-L|--sort|--order) shift ;;
+	--json=*|--limit=*|--sort=*|--order=*) ;;
+	*) echo "fake gh: unknown flag $1" >&2; exit 1 ;;
+	esac
+	shift
+done
+[ "$author" = @me ] && [ "$state" = open ] || { echo "fake gh: want --author=@me --state=open" >&2; exit 1; }
+if [ -n "$jq" ]; then
+	printf '%s\n' '` + fakePullRequestTitle + `'
+else
+	printf '%s\n' '[{"number":1,"title":"` + fakePullRequestTitle + `","url":"https://github.com/acme/app/pull/1","repository":{"name":"app","nameWithOwner":"acme/app"},"state":"open"}]'
+fi
 `
 
-// installFakeGH puts the fake gh on the rig's PATH unless a real one is there, and removes it after the test.
+// installFakeGH puts the fake gh on the rig's PATH, refusing to replace any gh already there, and removes it after.
 func installFakeGH(t *testing.T) {
 	t.Helper()
 	if _, err := exec.LookPath("gh"); err == nil {
 		t.Fatal("a real gh is on PATH; this journey needs the fake one")
 	}
 	const path = "/usr/local/bin/gh"
-	must(t, os.WriteFile(path, []byte(fakeGH), 0o755))
+	file, err := os.OpenFile(path, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o755)
+	must(t, err)
 	t.Cleanup(func() { _ = os.Remove(path) })
+	_, err = file.WriteString(fakeGH)
+	must(t, err)
+	must(t, file.Close())
 }
 
 // TestLivePlainChatBuildsAPullRequestWidget runs only with NVM_RIG_LIVE=1: with a gh pull request extension installed,
@@ -74,7 +102,7 @@ func TestLivePlainChatBuildsAPullRequestWidget(t *testing.T) {
 	// journey removes only the extensions it adds.
 	home := filepath.Join(filepath.Dir(filepath.Dir(ArtifactsDir(t))), "live-home")
 	extensions := filepath.Join(home, extensionsFolder)
-	seeded := filepath.Join(extensions, "user.github-prs")
+	seeded := filepath.Join(extensions, "rig.live-github-prs")
 	must(t, os.RemoveAll(seeded))
 	// A chat a previous run left would match the typed words as its "Continue AI chat" row, and Return would reopen it.
 	chats, _ := filepath.Glob(filepath.Join(home, ".local/share/nevermind/chats.json*"))
@@ -120,7 +148,7 @@ func TestLivePlainChatBuildsAPullRequestWidget(t *testing.T) {
 	shoot(t, app, "live-pr-widget-chat")
 	wrote := false
 	for name := range extensionNames(home) {
-		if kept[name] || name == "user.github-prs" {
+		if kept[name] || name == "rig.live-github-prs" {
 			continue
 		}
 		wrote = true
