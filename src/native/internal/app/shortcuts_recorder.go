@@ -4,6 +4,7 @@ import (
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 
+	"github.com/pablopunk/nvm/native/internal/design"
 	"github.com/pablopunk/nvm/native/internal/palette"
 	"github.com/pablopunk/nvm/native/internal/search"
 	"github.com/pablopunk/nvm/native/internal/shortcuts"
@@ -32,18 +33,32 @@ func (p *App) shortcutRecorderView(entry shortcuts.Entry) *palette.View {
 func (p *App) recorderView(recorder *shortcutRecorder) *palette.View {
 	manager := p.shortcutsManager()
 	manager.Suspend()
+	var shown search.Host
 	return &palette.View{
 		Title:     "Record Shortcut",
 		HideInput: true,
-		Hint:      "↵ Save   esc Back",
-		Body:      func(h search.Host) { recorder.draw() },
-		OnKey:     func(h search.Host, k ui.KeyEvent) bool { return p.recorderKeys(h, recorder, k) },
+		Primary:   recorderSaveHint,
+		FooterPrimary: func() {
+			if shown != nil {
+				p.saveRecorded(shown, recorder)
+			}
+		},
+		Body: func(h search.Host) {
+			shown = h
+			recorder.draw()
+		},
+		OnKey: func(h search.Host, k ui.KeyEvent) bool { return p.recorderKeys(h, recorder, k) },
 		OnLeave: func() {
 			if manager.Suspended() {
 				manager.Resume()
 			}
 		},
 	}
+}
+
+// recorderSaveHint is the footer's Save, which Enter runs, as the prompt composer's footer names its Enter.
+func recorderSaveHint() *design.KeyHint {
+	return &design.KeyHint{Title: "Save", Key: palette.KeyLabel("↵")}
 }
 
 // recorderKeys takes the keys while the recorder is on top: Escape goes back, Enter saves what was recorded, and any

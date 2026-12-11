@@ -33,7 +33,7 @@ type editorState struct {
 	// markdown draws the text as a Markdown editor rather than a plain text area.
 	markdown bool
 	rich     design.MarkdownSource
-	// focus is the Markdown editor, which the palette focuses because the page hides its search field.
+	// focus is the text area or the Markdown editor, which the palette focuses because the page hides its search field.
 	focus ui.Element
 }
 
@@ -54,9 +54,6 @@ func (s *Session) editorView(spec api.EditorSpec) *palette.View {
 	if spec.TitleFromLine {
 		fallback := s.view.Title
 		ed.page.TitleFn = func() string { return titleFromFirstLine(ed.text.Get(), fallback) }
-	}
-	if ed.markdown {
-		ed.page.Input = &ed.focus
 	}
 	ed.submitFn = func(h search.Host, text string) { ed.submitTo(h, spec.Submit, text) }
 	if spec.Draft != nil {
@@ -80,29 +77,37 @@ func newEditorState(s *Session, title, text, placeholder string, readOnly bool) 
 	ed := &editorState{sess: s, text: ui.NewSignal(text), countedText: text, placeholder: placeholder, readOnly: readOnly,
 		shown: ui.NewSignal[uint64](0)}
 	ed.page = &palette.View{
-		Title: title, HideInput: true, Hint: editorHint(),
+		Title: title, HideInput: true,
 		OnKey:   ed.key,
 		OnLeave: ed.leave,
 		Body:    ed.body,
+		// The text is the page's input, so the palette gives it the keyboard on open and back after Command-K closes.
+		Input: &ed.focus,
+	}
+	if !readOnly {
+		ed.page.Primary = ed.savePrimary
+		ed.page.FooterPrimary = ed.save
 	}
 	return ed
 }
 
-// body draws the text area and the status line under it. Every change of the text counts as an edit, however it
-// reached the text area, the way the notes editor does.
+// body draws the text on the page's text sheet, the prompt composer's card grown to fill the page, with the status
+// line under the text. Every change of the text counts as an edit, however it reached the text area, the way the notes
+// editor does.
 func (ed *editorState) body(_ search.Host) {
-	t := design.Tokens()
 	ui.Column().Style(style.Grow(1)).Children(func() {
 		switch {
 		case ed.markdown:
-			ui.Column().Style(style.Grow(1), style.Margin(12), style.Padding(8, 4)).Children(ed.markdownBody)
+			design.TextSheetCard(func() {
+				ui.Column().Style(style.Grow(1), style.Padding(design.Inset, design.ControlPad)).Children(ed.markdownBody)
+				design.TextSheetNote(ed.statusNow)
+			})
 		case ed.livePreview:
 			ed.livePreviewBody()
 		default:
-			ui.TextArea(ed.text).Placeholder(ed.placeholder).Style(style.Grow(1), style.Margin(12), style.Padding(10), style.FontSize(14)).ReadOnly(ed.readOnly).AutoFocus()
+			design.TextSheet(design.TextSheetData{Text: ed.text, Placeholder: ed.placeholder, ReadOnly: ed.readOnly, Note: ed.statusNow}).Ref(&ed.focus).AutoFocus()
 		}
 		ui.Watch(ed.text.Get, func(string, string) { ed.noticeTextChange() })
-		ui.Text(ed.statusNow).Style(style.FontSize(11), style.TextColor(t.Tertiary), style.Margin(12))
 	})
 }
 
@@ -156,6 +161,18 @@ func (ed *editorState) key(h search.Host, k ui.KeyEvent) bool {
 	}
 	ed.submitFn(h, ed.text.Peek())
 	return true
+}
+
+// savePrimary is the footer's Save, named with its Command-Enter, as the prompt composer names its Enter.
+func (ed *editorState) savePrimary() *design.KeyHint {
+	return &design.KeyHint{Title: saveTitle, Key: palette.KeyLabel("⌃↵")}
+}
+
+// save is a click on the footer's Save: the same submit as Command-Enter.
+func (ed *editorState) save() {
+	if h := ed.sess.host; h != nil {
+		ed.submitFn(h, ed.text.Peek())
+	}
 }
 
 // leave writes a pending draft before the page goes away, so leaving never loses typed text.
@@ -321,11 +338,8 @@ func (ed *editorState) applyConflict(result api.Result, failure *api.Failure, st
 	ed.armTimer()
 }
 
-// editorHint is the footer of an editor: the submit shortcut in the palette's modifier, then Back.
-func editorHint() string {
-	return saveHint() + "   esc Back"
-}
+const saveTitle = "Save"
 
 func saveHint() string {
-	return palette.KeyLabel("⌃↵") + " Save"
+	return palette.KeyLabel("⌃↵") + " " + saveTitle
 }

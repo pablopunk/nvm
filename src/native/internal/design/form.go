@@ -17,24 +17,28 @@ type FieldData struct {
 	Ref *ui.Element
 }
 
-// FormField draws a labelled input: a bold label over a single-line field, or over a multi-line editor that
-// takes the space left in its column.
+// FormField draws a labelled input: a bold label over a single-line field on the lens, or over a text sheet that
+// takes the space left in its column, so a form's inputs look like the prompt composer's.
 func FormField(d FieldData) {
 	k := Tokens()
 	ui.Text(d.Label).Style(s.FontSize(12), s.FontWeight(s.Bold), s.TextColor(k.Secondary))
 	if d.Multiline {
-		editor := ui.TextArea(d.Value).Placeholder(d.Placeholder).Style(s.Grow(1), s.FontSize(13))
-		keepFieldRef(editor, d.Ref)
+		editor := textSheetOn(s.Margin(0), TextSheetData{Text: d.Value, Placeholder: d.Placeholder, Label: d.Label})
+		keepFieldRef(editor.Element, d.Ref)
 		if d.Focus {
 			editor.AutoFocus(focusInPlace)
 		}
 		return
 	}
-	field := ui.TextInput(d.Value).Placeholder(d.Placeholder)
-	keepFieldRef(field.Element, d.Ref)
-	if d.Focus {
-		field.AutoFocus(focusInPlace)
-	}
+	card := ui.Column().Style(s.MinHeight(ControlHeight), s.Radius(ControlRadius), s.Justify(s.Center))
+	Lens(card, k).Children(func() {
+		field := ui.TextInputBase(d.Value).Placeholder(d.Placeholder)
+		field.Style(LensTextStyle(k)).Label(d.Label)
+		keepFieldRef(field.Element, d.Ref)
+		if d.Focus {
+			field.AutoFocus(focusInPlace)
+		}
+	})
 }
 
 func keepFieldRef(el ui.Element, ref *ui.Element) {

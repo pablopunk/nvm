@@ -20,9 +20,10 @@ type FormField struct {
 	Multiline   bool
 }
 
-// formFooterHintOn is the form's footer on goos: the submit key is the palette's modifier with Enter, and Escape cancels.
-func formFooterHintOn(goos string) string {
-	return palette.KeyLabelOn("⌃↵", goos) + " Save   esc Cancel"
+// formSaveHintOn is the form's footer Save on goos, named with its key, the palette's modifier with Enter, as the
+// prompt composer names its Enter.
+func formSaveHintOn(goos string) *design.KeyHint {
+	return &design.KeyHint{Title: "Save", Key: palette.KeyLabelOn("⌃↵", goos)}
 }
 
 // formView is a palette sub-view with stacked fields; the palette's modifier with Enter submits. onSubmit returns an
@@ -43,7 +44,9 @@ func (p *App) formView(title string, fields []*FormField, onSubmit func(vals []s
 		}
 	}
 	return &palette.View{
-		Title: title, HideInput: true, Hint: formFooterHintOn(runtime.GOOS), Input: firstField,
+		Title: title, HideInput: true, Input: firstField,
+		Primary:       func() *design.KeyHint { return formSaveHintOn(runtime.GOOS) },
+		FooterPrimary: submit,
 		OnKey: func(h search.Host, k ui.KeyEvent) bool {
 			if k.Mods == mod && k.Key == ui.KeyEnter {
 				submit()
