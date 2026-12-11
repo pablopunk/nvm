@@ -118,6 +118,7 @@ func (c extensionChatPages) StartAbout(prompt string, about api.ChatContext, typ
 		captured := askcontext.Capture(ctx, sources, askcontext.Want{Selection: about.Selection, Screen: about.Screen})
 		bundle := captured.Bundle(ctx, sources, true, fitWindowPicture)
 		p.onUI(func() {
+			p.presentPalette()
 			if captured.Empty() && len(bundle.Snippets) <= 1 && len(bundle.Pictures) == 0 {
 				done("", nil, firstNote(bundle.Notes))
 				return
@@ -182,4 +183,12 @@ func contextImages(bundle askcontext.Bundle) ([]chat.Image, []string) {
 		images = append(images, image)
 	}
 	return images, notes
+}
+
+// presentPalette shows the palette when a capture ends with it hidden, as after a dictation started by its shortcut, so the
+// chat that opens is seen.
+func (p *App) presentPalette() {
+	if p.Palette != nil && !p.Palette.Visible() {
+		p.Show()
+	}
 }

@@ -41,6 +41,22 @@ func (s *session) beginStart(target string, optIns privacyOptIns) {
 	s.starting, s.target, s.optIns = true, target, optIns
 }
 
+// setToAI says whether the dictation that starts now ends in a chat with AI instead of a paste.
+func (s *session) setToAI(toAI bool) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.toAI = toAI
+}
+
+// takeToAI returns whether the dictation ends in a chat with AI, and forgets it.
+func (s *session) takeToAI() bool {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	toAI := s.toAI
+	s.toAI = false
+	return toAI
+}
+
 func (s *session) endStart() {
 	s.mu.Lock()
 	defer s.mu.Unlock()

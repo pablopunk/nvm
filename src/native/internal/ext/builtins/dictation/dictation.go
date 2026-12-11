@@ -21,10 +21,13 @@ const ID = "nevermind.dictation"
 // host maps "command:dictate" and "command:dictation-history" to the 1.x keys, so the shortcuts keep working as in 1.x.
 const (
 	DictateCommandID    = "dictate"
+	DictateToAICommandID = "dictate-to-ai"
 	HistoryCommandID    = "dictation-history"
 	dictateTitle        = "Dictate"
 	historyTitle        = "Dictation History"
 	dictateSubtitle     = "Start or stop cloud voice dictation"
+	dictateToAITitle    = "Dictate to AI"
+	dictateToAISubtitle = "Speak a question, then ask AI about what you are looking at"
 	historySubtitle     = "Browse and copy previous dictations"
 	settingsTitle       = "Dictation Settings"
 	scoreRootCommand    = 12
@@ -61,6 +64,7 @@ type Legacy struct {
 type session struct {
 	mu          sync.Mutex
 	starting    bool
+	toAI        bool
 	target      string
 	optIns      privacyOptIns
 	microphones microphoneList
@@ -100,7 +104,11 @@ func (e Extension) Commands(ctx api.Context) ([]api.Command, error) {
 	} else {
 		publishNextMicrophone(ctx, e.learnMicrophones(ctx, devices), devices)
 	}
-	return []api.Command{dictateCommand(), historyCommand()}, nil
+	commands := []api.Command{dictateCommand(), historyCommand()}
+	if aiAvailable(ctx) {
+		commands = append(commands, dictateToAICommand())
+	}
+	return commands, nil
 }
 
 // dictateCommand starts or stops a dictation in the background. Its menu opens the settings.
@@ -111,6 +119,17 @@ func dictateCommand() api.Command {
 		Mode: api.ModeBackground, DismissAfterRun: true, Appearance: &api.Appearance{Foreground: api.ColorNone},
 		Section: search.KindCommands, LearnKey: "cmd:" + dictateTitle,
 		ActionPanel: api.Panel(api.Section("", api.Run(RefOpenSettings, "Settings", nil))),
+	}
+}
+
+// dictateToAICommand records like Dictate and, when stopped, opens a chat with the transcript as its first message and
+// the selection and window it dictated over attached. Either command stops the recording the other started.
+func dictateToAICommand() api.Command {
+	return api.Command{
+		ID: DictateToAICommandID, Title: dictateToAITitle, Subtitle: dictateToAISubtitle, Icon: "mic", Score: scoreRootCommand,
+		Aliases: []string{"dictate to ai", "ask ai by voice", "voice question"}, Keywords: []string{"dictate voice ask ai question speech context"},
+		Mode: api.ModeBackground, DismissAfterRun: true, Appearance: &api.Appearance{Foreground: api.ColorNone},
+		Section: search.KindCommands, LearnKey: "cmd:" + dictateToAITitle,
 	}
 }
 
@@ -128,7 +147,9 @@ func (e Extension) RunAction(ctx api.Context, in api.Invocation) (api.Result, er
 	args := in.Ref.Args
 	switch in.Ref.ID {
 	case DictateCommandID:
-		return e.toggle(ctx)
+		return e.toggle(ctx, false)
+	case DictateToAICommandID:
+		return e.toggle(ctx, true)
 	case HistoryCommandID:
 		return e.openHistory(ctx)
 	case RefOpenSettings:
