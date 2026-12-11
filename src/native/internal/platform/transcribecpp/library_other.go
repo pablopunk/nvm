@@ -1,6 +1,6 @@
 //go:build !darwin && !linux
 
-package parakeet
+package transcribecpp
 
 import "errors"
 

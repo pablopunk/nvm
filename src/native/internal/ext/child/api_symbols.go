@@ -557,6 +557,7 @@ func init() {
 		"DictationDevice":         reflect.ValueOf((*api.DictationDevice)(nil)),
 		"DictationDeviceModel":    reflect.ValueOf((*api.DictationDeviceModel)(nil)),
 		"DictationEngine":         reflect.ValueOf((*api.DictationEngine)(nil)),
+		"DictationLanguage":       reflect.ValueOf((*api.DictationLanguage)(nil)),
 		"DictationStartOptions":   reflect.ValueOf((*api.DictationStartOptions)(nil)),
 		"DictationStatus":         reflect.ValueOf((*api.DictationStatus)(nil)),
 		"Dimension":               reflect.ValueOf((*api.Dimension)(nil)),

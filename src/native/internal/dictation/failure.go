@@ -40,6 +40,9 @@ func FailureMessage(err error) string {
 	if errors.Is(err, devicemodel.ErrNotReady) {
 		return "Download the on-device model in Dictation Settings first."
 	}
+	if errors.Is(err, ErrUnsupportedLanguage) {
+		return "The on-device model does not transcribe the chosen language. Choose another in Dictation Settings."
+	}
 	if errors.Is(err, ErrDeviceUnavailable) {
 		return "On-device dictation is not available in this build. Choose Cloud in Dictation Settings."
 	}

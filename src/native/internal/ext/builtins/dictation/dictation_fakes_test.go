@@ -79,7 +79,8 @@ func (d *fakeDictation) DeviceModel() (api.DictationDeviceModel, error) {
 	if model.Status == "" {
 		model.Status = api.DictationModelMissing
 	}
-	model.Title, model.SizeBytes = "Parakeet v3", 670_000_000
+	model.Title, model.SizeBytes = "Tiny Speech", 335_000_000
+	model.Languages = []api.DictationLanguage{{Code: "en", Title: "English"}, {Code: "es", Title: "Spanish"}}
 	return model, nil
 }
 

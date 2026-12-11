@@ -9,12 +9,13 @@ import (
 	"encoding/json"
 	"errors"
 	"path/filepath"
+	"slices"
 	"sync"
 
 	"github.com/pablopunk/nvm/native/internal/platform"
 )
 
-//go:embed parakeet-v3.json
+//go:embed cohere-transcribe-2-nano.json
 var manifestJSON []byte
 
 // File is one file of the model, as the manifest pins it.
@@ -24,7 +25,14 @@ type File struct {
 	SHA256 string `json:"sha256"`
 }
 
-// Manifest names the model, where its files come from, and what they must be.
+// Language is a language the model transcribes: its short code, as the model takes it, and its English name.
+type Language struct {
+	Code  string `json:"code"`
+	Title string `json:"title"`
+}
+
+// Manifest names the model, where its files come from, what they must be, and the languages it transcribes. The first
+// file is the one the speech runtime opens.
 type Manifest struct {
 	Name    string `json:"name"`
 	Title   string `json:"title"`
@@ -32,7 +40,13 @@ type Manifest struct {
 	BaseURL string `json:"baseURL"`
 	Files   []File `json:"files"`
 	// Replaces names the folders of earlier versions of the model, removed once this one is on disk.
-	Replaces []string `json:"replaces,omitempty"`
+	Replaces  []string   `json:"replaces,omitempty"`
+	Languages []Language `json:"languages,omitempty"`
+}
+
+// HasLanguage reports whether the model transcribes the language with code.
+func (m Manifest) HasLanguage(code string) bool {
+	return slices.ContainsFunc(m.Languages, func(language Language) bool { return language.Code == code })
 }
 
 // Size is the bytes the model takes on disk.
@@ -44,8 +58,8 @@ func (m Manifest) Size() int64 {
 	return total
 }
 
-// Parakeet is the model dictation runs on the device.
-func Parakeet() Manifest {
+// Pinned is the model dictation runs on the device.
+func Pinned() Manifest {
 	var manifest Manifest
 	if err := json.Unmarshal(manifestJSON, &manifest); err != nil {
 		panic("devicemodel: the embedded manifest does not parse: " + err.Error())
@@ -97,6 +111,14 @@ func New(files platform.FS, downloads platform.FileDownloader, root string, mani
 // Dir is the folder that holds the model's files.
 func (m *Manager) Dir() string {
 	return m.dir
+}
+
+// ModelFile is the file the speech runtime opens.
+func (m *Manager) ModelFile() string {
+	if len(m.manifest.Files) == 0 {
+		return m.dir
+	}
+	return filepath.Join(m.dir, m.manifest.Files[0].Name)
 }
 
 // Manifest is the model this manager keeps.

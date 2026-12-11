@@ -8,7 +8,7 @@ import (
 	"github.com/pablopunk/nvm/native/internal/dictation/webm"
 )
 
-// pcmReader is a transcriber that reads a dictation whole from its raw samples when it stops, as Hex hands Parakeet
+// pcmReader is a transcriber that reads a dictation whole from its raw samples when it stops, as Hex hands its model
 // the microphone's audio: the on-device model reads any length at once with long-audio attention, so no pause or cut
 // ends a sentence, and it hears the audio before compression.
 type pcmReader interface {

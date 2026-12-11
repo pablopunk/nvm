@@ -174,7 +174,7 @@ func (p *App) dictationDeviceModel() *devicemodel.Manager {
 	if p.userReadOnly || p.ports.Downloads == nil {
 		return nil
 	}
-	return devicemodel.New(p.ports.FS, p.ports.Downloads, filepath.Join(dataDir(), "models"), devicemodel.Parakeet())
+	return devicemodel.New(p.ports.FS, p.ports.Downloads, filepath.Join(dataDir(), "models"), devicemodel.Pinned())
 }
 
 // dictationRecentStore keeps the audio of the last transcribed dictations, or nil when the data folder is read only.

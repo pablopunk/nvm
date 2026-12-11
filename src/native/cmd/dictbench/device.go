@@ -14,14 +14,15 @@ import (
 
 // runDevice measures dictations on the device through the real service: the model loads in a child process when the
 // microphone opens, each piece is transcribed at its pause, and the release waits only for the last one. modelsRoot
-// holds the model folder the manifest names.
-func runDevice(library, modelsRoot string, speech []int16, runs int, release time.Duration, stdout, stderr io.Writer) error {
+// holds the model folder the manifest names; language is the language spoken, or empty to detect it.
+func runDevice(library, modelsRoot, language string, speech []int16, runs int, release time.Duration, stdout, stderr io.Writer) error {
 	ports := real.NewPorts()
-	model := devicemodel.New(ports.FS, ports.Downloads, modelsRoot, devicemodel.Parakeet())
+	model := devicemodel.New(ports.FS, ports.Downloads, modelsRoot, devicemodel.Pinned())
 	if !model.Ready() {
-		return fmt.Errorf("the model is not in %s", filepath.Join(modelsRoot, devicemodel.Parakeet().Name))
+		return fmt.Errorf("the model is not in %s", filepath.Join(modelsRoot, devicemodel.Pinned().Name))
 	}
 	device := dictation.NewDeviceTranscriber(real.NewSpeechRecognizer(library), ports.Opus, model)
+	device.UseLanguage(language)
 	var results []runResult
 	for run := range runs {
 		service := dictation.NewService(dictation.Config{
