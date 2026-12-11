@@ -16,7 +16,7 @@ const guideFirstText = "Call " + guideToolName + " in this turn before writing a
 
 // privateTurnText refuses a write in a turn that read private data: an extension runs code whose effects the host cannot
 // see, so it could carry what the turn read off the computer.
-const privateTurnText = "This turn read private data, so it writes no extension. Say so; the user can ask again in a new message."
+const privateTurnText = "this turn read private data, so it writes no extension: say so, and the user can ask again in a new message"
 
 // guideMaxBytes bounds the guide a turn reads in one result, above the turn's usual limit on a tool's text: the rules
 // and the terse reference must arrive whole, as they did in a builder chat's instruction.
