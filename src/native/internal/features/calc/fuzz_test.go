@@ -33,6 +33,7 @@ var fuzzSeeds = []string{
 	"10 square meters to sq ft", "1 kwh to kj", "180° in rad", "sq ft in", "/ in /",
 	"time in buenos aires", "3pm madrid in new york", "now in UTC", "unix 1700000000", "now to unix", "unix 99999999999999999", "time in utc+99",
 	"time in America//New_York", "time in a/b/c/d", "now in ", "2026-02-30 to unix", "time in Etc/GMT+5",
+	"0.5 btc in usd", "100 eur in eth", "1 doge to btc", "1 btc in btc", "99999999999999999999 btc in eth",
 	strings.Repeat("9", 500), strings.Repeat("1+", 300) + "1", strings.Repeat("a", 300) + " in b",
 }
 

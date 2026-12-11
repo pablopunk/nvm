@@ -76,6 +76,8 @@ type Result struct {
 	// age; it is set only on rate results.
 	Stale    bool
 	CacheAge time.Duration
+	// StaleWindow is how old a quote may be before it is stale: a day for currencies, minutes for coins.
+	StaleWindow time.Duration
 	// Extra holds the facts that only some answers have, such as an integer in other bases or a tip breakdown. They
 	// follow the result in Detail.
 	Extra  []DetailLine
@@ -120,7 +122,7 @@ func describe(r Result) Result {
 	}
 	add("Swap", r.SwapQuery)
 	if r.Stale {
-		lines = append(lines, DetailLine{Label: "Stale", Value: "cached rate is older than a day"})
+		lines = append(lines, DetailLine{Label: "Stale", Value: "cached rate is older than " + staleWindowText(r.StaleWindow)})
 	}
 	r.Detail = lines
 	return r
@@ -140,4 +142,12 @@ func ageLabel(age time.Duration) string {
 		return fmt.Sprintf("%dh old", hours)
 	}
 	return fmt.Sprintf("%dd old", hours/24)
+}
+
+// staleWindowText names a stale window in words: "a day" for the daily fiat window, otherwise minutes.
+func staleWindowText(window time.Duration) string {
+	if window == 0 || window >= rateStaleAfter {
+		return "a day"
+	}
+	return fmt.Sprintf("%d minutes", int64(window/time.Minute))
 }
