@@ -161,6 +161,8 @@ type Palette struct {
 	menuBuild          uint64
 
 	notice *Notice
+	// strip is where the keyboard is on the root's widget strip (widget_keys.go).
+	strip stripFocus
 	// returnTo is the window the keyboard goes back to when the palette hides, captured when it was shown.
 	returnTo *platform.FocusTarget
 	// summoned is the window that had the keyboard before the palette was last shown. Unlike returnTo it survives the
@@ -254,12 +256,18 @@ func (p *Palette) SetQuery(q string) {
 // replaceQuery puts text the palette did not type into the search field, with the caret after its last rune. The
 // text is there to be continued, as a field's value is in Electron, so typing appends to it.
 func (p *Palette) replaceQuery(q string) {
+	if p.queryText() != q {
+		p.resetStrip()
+	}
 	p.hostWroteQuery = p.hostWroteQuery || p.queryText() != q
 	p.query.setByHost(q)
 }
 
 // clearQuery empties the search field as navigation and reopening do: what the human types next is theirs.
 func (p *Palette) clearQuery() {
+	if p.queryText() != "" {
+		p.resetStrip()
+	}
 	p.hostWroteQuery = p.hostWroteQuery || p.queryText() != ""
 	p.query.setByHost("")
 	p.draftTainted = false

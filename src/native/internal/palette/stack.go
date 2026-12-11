@@ -46,6 +46,7 @@ func (p *Palette) prepareShow() {
 	p.resetActionMenu()
 	p.shownView = nil
 	p.resetRootHistory()
+	p.strip = stripFocus{}
 	p.entryBoundary = 0
 }
 
@@ -182,6 +183,7 @@ func (p *Palette) push(v *View) {
 	p.pushes++
 	p.clearQuery()
 	p.resetActionMenu()
+	p.resetStrip()
 	p.syncActive(covered)
 	p.syncPresentation()
 	p.search()

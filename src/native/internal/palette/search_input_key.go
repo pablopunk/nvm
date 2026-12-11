@@ -13,6 +13,9 @@ func (p *Palette) onSearchInputKey(k ui.TextKey) bool {
 	if k.Key == ui.KeyEnter {
 		diag.ActionTrace("input-enter", logx.F{"menu_open": p.actionsOpen})
 	}
+	if k.Mods != 0 && !p.actionsOpen && p.stripShortcut(ui.KeyEvent{Mods: k.Mods, Key: k.Key}) {
+		return true
+	}
 	v := p.cur()
 	if k.Mods == 0 && k.Key == ui.KeyBackspace && k.Text() == "" && !p.actionsOpen &&
 		len(p.stack) > 1 && !v.HideInput && v.Body == nil {
@@ -26,6 +29,7 @@ func (p *Palette) onSearchInputKey(k ui.TextKey) bool {
 func (p *Palette) onSearchChange() {
 	p.query.noteFieldState()
 	p.resetRootHistory()
+	p.resetStrip()
 	p.search()
 	p.touch()
 }

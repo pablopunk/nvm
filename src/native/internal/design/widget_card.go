@@ -1,6 +1,9 @@
 package design
 
 import (
+	"fmt"
+	"strconv"
+
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 )
@@ -16,9 +19,13 @@ const (
 	cardPadY = 10
 )
 
-// WidgetCardData is what one card shows: a headline (Title over Subtitle, Detail over DetailSubtitle at its end) or,
-// with Rows, a short list under Header. Image sits at the start; Progress, from 0 to 1, draws a bar at the bottom
-// when HasProgress is set. Tone names the tint of the icon and the bar.
+// WidgetCardData is what one card shows: a headline (Title over Subtitle, Detail over DetailSubtitle at its end), a
+// short list of Rows under Header, one or two Rings, or a Chart beside a headline. Image sits at the start; Progress,
+// from 0 to 1, draws a bar at the bottom when HasProgress is set. Tone names the tint of the icon, the bar, the rings
+// and the chart.
+//
+// Focused rings the card that has the keyboard. ShowNumbers draws, on the rows that have an action, the number that
+// runs it with ⌘ in place of the dot. Page and Pages, counted from 1, show which page of a longer list Rows is.
 type WidgetCardData struct {
 	Title, Subtitle        string
 	Detail, DetailSubtitle string
@@ -26,19 +33,26 @@ type WidgetCardData struct {
 	Image                  *ui.Bitmap
 	Header                 string
 	Rows                   []WidgetCardRow
+	Rings                  []WidgetCardRing
+	Chart                  []float64
 	Progress               float32
 	HasProgress            bool
 	Tone                   string
+	Focused                bool
+	ShowNumbers            bool
+	Page, Pages            int
 	OnClick                func()
 }
 
 // WidgetCardRow is one line of a list card: a dot in the named tone, a title, and an accessory such as a time.
+// OnClick, when set, is the row's own action.
 type WidgetCardRow struct {
 	Title, Accessory, Tone string
+	OnClick                func()
 }
 
 // WidgetCard draws one card of the strip under the root search field: a lens plate that grows to share the strip's
-// width with its siblings.
+// width with its siblings, ringed while it has the keyboard.
 func WidgetCard(d WidgetCardData) {
 	k := Tokens()
 	card := ui.Row().Style(s.Grow(1), s.MinWidth(0), s.Height(WidgetCardHeight), s.Gap(10), s.Align(s.Center),
@@ -46,13 +60,22 @@ func WidgetCard(d WidgetCardData) {
 	if d.OnClick != nil {
 		card.OnClick(d.OnClick)
 	}
-	Lens(card, k).Children(func() {
+	card = Lens(card, k)
+	if d.Focused {
+		card = card.Style(s.Background(k.Selected), s.BorderWidth(2), s.BorderColor(k.Focus))
+	}
+	card.Children(func() {
 		if d.Image != nil {
 			ui.Image(d.Image).Fit(ui.Cover).Style(s.Width(widgetArtSize), s.Height(widgetArtSize), s.Radius(8), s.Overflow(s.Clip))
 		}
-		if len(d.Rows) > 0 {
+		switch {
+		case len(d.Rows) > 0:
 			widgetList(d, k)
-		} else {
+		case len(d.Rings) > 0:
+			widgetRings(d, k)
+		case len(d.Chart) > 1:
+			widgetChart(d, k)
+		default:
 			widgetHeadline(d, k)
 		}
 	})
@@ -121,15 +144,28 @@ func widgetProgress(fraction float32, fill s.Color, k *TokenSet) {
 	})
 }
 
-// widgetList is the list card: a small header, then a line per row with its dot, title and accessory.
+// widgetList is the list card: a small header with the page it shows, then a line per row with its dot (or, while ⌘
+// is held, the number that runs its action), title and accessory.
 func widgetList(d WidgetCardData, k *TokenSet) {
 	ui.Column().Style(s.Grow(1), s.MinWidth(0), s.Gap(3), s.Justify(s.Center)).Children(func() {
-		if d.Header != "" {
-			ui.Text(d.Header).Style(s.FontSize(11), s.FontWeight(600), s.TextColor(k.Muted), s.SingleLine(true))
-		}
-		for _, row := range d.Rows {
+		if d.Header != "" || d.Pages > 1 {
 			ui.Row().Style(s.Gap(6), s.Align(s.Center)).Children(func() {
-				if row.Tone != "" {
+				ui.Text(d.Header).Style(s.FontSize(11), s.FontWeight(600), s.TextColor(k.Muted), s.SingleLine(true), s.MinWidth(0), s.Grow(1))
+				if d.Pages > 1 {
+					ui.Text(fmt.Sprintf("%d/%d", d.Page, d.Pages)).Style(s.FontSize(10), s.TextColor(k.Muted), s.SingleLine(true), s.NoShrink(true))
+				}
+			})
+		}
+		for i, row := range d.Rows {
+			line := ui.Row().Style(s.Gap(6), s.Align(s.Center))
+			if row.OnClick != nil {
+				line.OnClick(row.OnClick)
+			}
+			line.Children(func() {
+				switch {
+				case d.ShowNumbers && row.OnClick != nil:
+					ui.Text(strconv.Itoa(i+1)).Style(s.FontSize(10), s.FontWeight(700), s.TextColor(k.Strong), s.Width(6), s.NoShrink(true))
+				case row.Tone != "":
 					ui.Box().Style(s.Width(6), s.Height(6), s.Radius(3), s.Background(widgetTint(row.Tone, k)), s.NoShrink(true))
 				}
 				ui.Text(row.Title).Style(s.FontSize(12), s.FontWeight(500), s.TextColor(k.Strong), s.SingleLine(true), s.MinWidth(0), s.Grow(1))

@@ -11,12 +11,19 @@ import (
 )
 
 func (p *Palette) openActionMenu(chosen int) {
-	if !p.admitPresentedChoice() {
+	// A card that went away since the last widget change leaves the strip first, so its menu never opens empty.
+	p.reconcileStrip()
+	card, _ := p.focusedCard()
+	onCard := p.strip.focused
+	if !onCard && !p.admitPresentedChoice() {
 		return
 	}
-	if p.usesPresentedActions() {
+	switch {
+	case onCard:
+		p.buildMenuFrom(card.menuActions())
+	case p.usesPresentedActions():
 		p.buildMenuFrom(p.presented.actions)
-	} else {
+	default:
 		p.buildMenuFrom(p.actions())
 	}
 	p.menuOwner = p.menuOwnerKey()
@@ -57,7 +64,7 @@ func (p *Palette) pageActionsVersion() string {
 // rebuildMenuWhenPageActionsChange builds the open menu again from the page's actions when their version moved since
 // it opened, keeping what the user typed in the menu's search.
 func (p *Palette) rebuildMenuWhenPageActionsChange() {
-	if !p.actionsOpen || p.usesPresentedActions() {
+	if !p.actionsOpen || p.strip.focused || p.usesPresentedActions() {
 		return
 	}
 	version := p.pageActionsVersion()
@@ -225,7 +232,13 @@ func (p *Palette) submitMenu() {
 	p.touch()
 }
 
+// widgetMenuOwner starts the owner key of a widget card's action menu.
+const widgetMenuOwner = "widget:"
+
 func (p *Palette) menuOwnerKey() string {
+	if p.strip.focused {
+		return widgetMenuOwner + p.strip.key
+	}
 	if row := p.chosenItem(); row != nil {
 		return fmt.Sprintf("%q:%q:%q:%q:%d:%d", row.Provider, row.Source, row.Kind, row.ID, row.Publication, p.rowsVersion)
 	}

@@ -37,6 +37,7 @@ func (p *Palette) routeKey(v *View, k ui.KeyEvent) bool {
 		p.escape(v)
 	case is(k, 0, ui.KeyBackspace) && p.backspaceLeaves(v):
 		p.Pop()
+	case k.Mods == 0 && p.stripArrowKey(k.Key):
 	case v.Body == nil && p.navigateRows(v, k):
 	default:
 		return p.runActionShortcut(k)
@@ -103,6 +104,12 @@ func (p *Palette) runActionShortcut(k ui.KeyEvent) bool {
 	if k.Key == 0 {
 		return false
 	}
+	if p.strip.focused && p.actionsOpen {
+		return p.stripShortcut(k)
+	}
+	if p.strip.focused {
+		return p.stripShortcut(k) || p.runPageShortcut(k)
+	}
 	before := p.chosen
 	if !p.admitPresentedChoice() {
 		return p.runPageShortcut(k)
@@ -168,6 +175,7 @@ func (p *Palette) runPageShortcut(k ui.KeyEvent) bool {
 func (p *Palette) escape(v *View) {
 	switch {
 	case p.restoreRootDraft():
+	case p.stripEscape():
 	case v.OnEscape != nil && v.OnEscape():
 	case len(p.stack) > 1:
 		if p.entryBoundary > 0 && len(p.stack) == p.entryBoundary+1 {

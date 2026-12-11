@@ -14,6 +14,9 @@ func (p *Palette) onSearchKey(k ui.TextKey) bool {
 	if k.Mods != 0 {
 		return false
 	}
+	if p.stripArrowKey(k.Key) {
+		return true
+	}
 	switch k.Key {
 	case ui.KeyEnter:
 		p.onEnter()

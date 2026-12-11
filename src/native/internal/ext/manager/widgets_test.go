@@ -70,3 +70,18 @@ func TestFailingWidgetRenderIsAFailure(t *testing.T) {
 		t.Fatalf("broken render = %+v, failure %+v", widgets, failure)
 	}
 }
+
+func TestRichWidgetsRenderRingsAChartAndAPagedList(t *testing.T) {
+	h := newWidgetsHarness(t)
+	if widgets, _ := renderWidgets(t, h); len(widgets[2].Rows) == 0 || widgets[2].Rows[0].Action == nil || len(widgets[0].Actions) != 1 {
+		t.Fatalf("plain cards lack row or card actions: %+v", widgets)
+	}
+	runWidgetAction(t, h, "rich")
+	widgets, failure := renderWidgets(t, h)
+	if failure != nil || len(widgets) != 3 || len(widgets[0].Rings) != 2 || len(widgets[1].Chart) < 2 || len(widgets[2].Rows) <= api.WidgetPageRows {
+		t.Fatalf("rich = %+v, failure %+v", widgets, failure)
+	}
+	if err := api.ValidateWidgets(widgets); err != nil {
+		t.Fatalf("rich cards are invalid: %v", err)
+	}
+}
