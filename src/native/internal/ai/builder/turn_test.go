@@ -201,8 +201,10 @@ func toolCallReply(writer io.Writer, id, name string, args any) {
 // extension's own icon (Manifest.Icon) and the rule that names it add 190. Any conversation now writes extensions: it
 // reads the guide as a tool result, whose JSON escaping, with the conversation's own instruction and the guide tool,
 // adds 1000. write_extension saying what an extension can do (run gh, use the network) adds 100: a live chat refused
-// a widget of the user's open pull requests because it had no GitHub tool.
-const turnRequestBudgetBytes = 49717 + 667 + 30 + 30 + 40 + 10 + 15 + 300 + 120 + 274 + 317 + 356 + 620 + 120 + 60 + 420 + 124 + 115 + 110 + 160 + 190 + 1000 + 100
+// a widget of the user's open pull requests because it had no GitHub tool. Naming Shell().Exec and Network().Fetch in
+// the rules, each installed extension's capabilities and the rule to reuse one that gets the data add 160: with the
+// guide read, a live chat still said an extension could not reach GitHub, though the user's own PR extension runs gh.
+const turnRequestBudgetBytes = 49717 + 667 + 30 + 30 + 40 + 10 + 15 + 300 + 120 + 274 + 317 + 356 + 620 + 120 + 60 + 420 + 124 + 115 + 110 + 160 + 190 + 1000 + 100 + 160
 
 // conversationPrompt is a conversation's instruction as the app builds it: the conversation's own, and for a chat that
 // writes an extension the builder's guide and its extension's source too.
