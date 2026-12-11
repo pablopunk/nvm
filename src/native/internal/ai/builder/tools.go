@@ -85,12 +85,14 @@ func read1xMappingTool() agent.Tool {
 // A write checks the extension in a child process and installs it, so it runs longer than a conversation's other tools.
 func (w *Workshop) writeTool(chatID string, reads *editReads, guide *guideRead, turn *chat.BuilderTurn) agent.Tool {
 	return agent.Tool{
-		Name:        writeToolName,
-		Description: "Check, install and enable an extension. It reports the result: when it fails, fix the code and call it again.",
-		Label:       "Writing extension",
-		Schema:      writeSchema,
-		Summarize:   summarizeWrite,
-		Timeout:     writeTimeout,
+		Name: writeToolName,
+		Description: "Check, install and enable an extension: a widget, command, menu bar item or automation that can run " +
+			"commands such as gh and use the network, so it does what this chat's own tools cannot. " +
+			"It reports the result: when it fails, fix the code and call it again.",
+		Label:     "Writing extension",
+		Schema:    writeSchema,
+		Summarize: summarizeWrite,
+		Timeout:   writeTimeout,
 		Run: func(ctx context.Context, args json.RawMessage) (agent.Result, error) {
 			return w.writeWithReads(ctx, chatID, args, reads, guide, turn)
 		},
