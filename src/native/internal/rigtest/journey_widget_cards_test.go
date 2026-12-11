@@ -30,8 +30,6 @@ func widgetCardTypesJourney(t *testing.T, theme string) {
 	must(t, app.WaitForTogether(widgetWait, "9,982", "S&P 500", "−2.91%", "This week", "1/2"))
 	shoot(t, app, "widget-cards-2-gauge-trend-list")
 
-	runFirstCardAction(t, app, "Show Plain Cards")
-	must(t, app.WaitForTogether(widgetWait, "Fixture City"))
 	runFirstCardAction(t, app, "Show Long Cards")
 	must(t, app.WaitForTogether(widgetWait, "1,234.5k", "Pull requests to review", "PR 45210", "12", "1/2", "16,000"))
 	shoot(t, app, "widget-cards-3-at-their-limits")

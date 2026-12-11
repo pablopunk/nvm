@@ -64,14 +64,14 @@ func Widgets(ctx api.Context) ([]api.Widget, error) {
 
 // richWidgets are the gauge, trend and paged list cards.
 func richWidgets() []api.Widget {
-	plain := api.Run("plain", "Show Plain Cards", nil)
+	plain, long := api.Run("plain", "Show Plain Cards", nil), api.Run("long", "Show Long Cards", nil)
 	var agenda []api.ListItem
 	for i, title := range []string{"Standup", "Design review", "Lunch", "Planning", "Retro"} {
 		join := api.Run("bump", "Join "+title, nil)
 		agenda = append(agenda, api.ListItem{Title: title, Badge: fmt.Sprintf("%d:00", 9+2*i), Color: api.ColorTeal, Action: &join})
 	}
 	return []api.Widget{
-		{ID: "rings", Accent: api.ColorPurple, Actions: []api.Action{plain}, Gauge: &api.GaugeCard{Rings: []api.GaugeRing{
+		{ID: "rings", Accent: api.ColorPurple, Actions: []api.Action{plain, long}, Gauge: &api.GaugeCard{Rings: []api.GaugeRing{
 			{Value: "9,982", Label: "of 16,000 credits", Fraction: 9982.0 / 16000},
 			{Value: "9%", Label: "Weekly", Fraction: 0.09, Color: api.ColorGreen},
 		}}},
