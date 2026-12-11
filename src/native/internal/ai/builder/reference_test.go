@@ -80,8 +80,10 @@ func TestReferenceNamesTheEntryPointsAndTheirContext(t *testing.T) {
 // WidgetRing, Widget.Rings and Chart, WidgetPageRows) added 924: generated widgets had one action and a headline, so a
 // list of meetings could not join one and usage stats read as text. The closed set of card types (StatCard, ListCard
 // and ListItem, GaugeCard and GaugeRing, TrendCard, MediaCard, WidgetKind) with each slot's limit added 230: a live PR
-// widget put a repository in a row's accessory, and nothing told it the title would be squeezed to nothing.
-const maxReferenceBytes = 63<<10 + 1536 + 1574 + 30 + 232 + 31 + 100 + 159 + 131 + 42 + 97 + 20 + 220 + 848 + 673 + 73 + 730 + 501 + 372 + 1390 + 340 + 75 + 238 + 1780 + 210 + 130 + 100 + 80 + 924 + 230
+// widget put a repository in a row's accessory, and nothing told it the title would be squeezed to nothing. Saying a
+// refused card shows the host's card asking for an update (WidgetProvider) added 56, so a builder knows an invalid
+// card is not silently kept.
+const maxReferenceBytes = 63<<10 + 1536 + 1574 + 30 + 232 + 31 + 100 + 159 + 131 + 42 + 97 + 20 + 220 + 848 + 673 + 73 + 730 + 501 + 372 + 1390 + 340 + 75 + 238 + 1780 + 210 + 130 + 100 + 80 + 924 + 230 + 56
 
 func TestReferenceStaysWithinItsSizeBudget(t *testing.T) {
 	if len(apiReference) > maxReferenceBytes {

@@ -6,7 +6,8 @@ import "testing"
 
 // TestJourneyWidgetCardTypesAtTheirLimitsAndStale shows every widget card type in the real strip, then the cards at
 // their limits: the pull request list keeps a readable title beside the widest badge and a header with its count and
-// page. A failing render then keeps the long cards, marked stale, until a render succeeds again.
+// page. A failing render then keeps the long cards, marked stale, until a render succeeds again. Cards the host refuses
+// show its card saying the widget needs updating, whose Tweak with AI opens the extension's chat with a drafted message.
 func TestJourneyWidgetCardTypesAtTheirLimitsAndStale(t *testing.T) {
 	for _, theme := range []string{"light", "dark"} {
 		t.Run(theme, func(t *testing.T) { widgetCardTypesJourney(t, theme) })
@@ -44,6 +45,15 @@ func widgetCardTypesJourney(t *testing.T, theme string) {
 	runFirstCardAction(t, app, "Fix Renders")
 	must(t, app.WaitForTogether(widgetWait, "1,234.5k"))
 	waitForRowGone(t, app, "Stale", widgetWait)
+
+	runFirstCardAction(t, app, "Refuse Renders")
+	must(t, app.WaitForTogether(widgetWait, "Widgets fixture", "This widget needs updating"))
+	shoot(t, app, "widget-cards-5-needs-update")
+	must(t, app.Key("Down"))
+	must(t, app.Key("Return"))
+	_, err = app.WaitFor("The strip refused this extension's widgets", elementWait)
+	must(t, err)
+	shoot(t, app, "widget-cards-6-tweak-with-ai")
 }
 
 // runFirstCardAction runs the action titled title from the first card's action menu, reached with the keyboard, and

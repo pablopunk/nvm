@@ -32,11 +32,14 @@ type Source interface {
 	Widgets(ctx context.Context, id string) ([]api.Widget, *api.Failure, error)
 	// Icon is the icon an extension names in its manifest, or "".
 	Icon(id string) string
+	// Title is an extension's title, or its id.
+	Title(id string) string
 }
 
 // Deps are the host's ports. Source is nil while extensions load. OnUI runs a function on the UI thread, Redraw
 // draws the palette again, Action maps a card's action to one the palette runs for its extension, as a root row's
-// action is, and LoadImage decodes a card's picture.
+// action is, LoadImage decodes a card's picture, and Tweak opens the extension's own AI chat with draft in its composer,
+// as its Tweak with AI does.
 type Deps struct {
 	Source    func() Source
 	Layout    *Layout
@@ -44,10 +47,12 @@ type Deps struct {
 	Redraw    func()
 	Action    func(extID string, action api.Action) search.Action
 	LoadImage func(ctx context.Context, ref string) *ui.Bitmap
+	Tweak     func(extID, draft string) search.Action
 }
 
 // Host keeps the last good cards of each shown extension and draws them in the root's strip. A render that fails keeps
-// what the extension showed before; an extension that stops offering widgets, or that the user hides, loses its cards.
+// what the extension showed before; a render whose cards the host refuses shows the host's card asking for an update in
+// their place, until a render passes; an extension that stops offering widgets, or that the user hides, loses its cards.
 type Host struct {
 	deps Deps
 
@@ -57,7 +62,10 @@ type Host struct {
 	// mapped are each extension's cards' actions as the palette runs them, made once per render of those cards.
 	mapped map[string][]mappedActions
 	// stale marks the extensions whose last render failed, so their cards show what they showed before, marked.
-	stale   map[string]bool
+	stale map[string]bool
+	// refused holds, for the extensions whose last render the host refused, why: they show the host's card asking for
+	// an update instead of their own.
+	refused map[string]string
 	images  map[string]*ui.Bitmap
 	loading map[string]bool
 	tick    chan struct{}
@@ -70,7 +78,7 @@ type Host struct {
 // New is a host with no cards yet.
 func New(deps Deps) *Host {
 	return &Host{deps: deps, byExt: map[string][]api.Widget{}, mapped: map[string][]mappedActions{}, stale: map[string]bool{},
-		images: map[string]*ui.Bitmap{}, loading: map[string]bool{}}
+		refused: map[string]string{}, images: map[string]*ui.Bitmap{}, loading: map[string]bool{}}
 }
 
 // Strip is the root view's widget strip over these cards.
@@ -146,6 +154,10 @@ func (h *Host) Render() {
 		for _, id := range ids {
 			wg.Go(func() {
 				widgets, failure, err := source.Widgets(ctx, id)
+				if err == nil && failure != nil && failure.Code == api.CodeInvalid {
+					h.redrawIf(h.refuse(id, failure.Message))
+					return
+				}
 				if failure != nil || err != nil {
 					h.redrawIf(h.markStale(id))
 					return
@@ -194,8 +206,14 @@ func (h *Host) list(ids []string) bool {
 		}
 	}
 	changed = changed || len(kept) != len(h.byExt)
+	for id := range h.refused {
+		if !slices.Contains(ids, id) {
+			delete(h.refused, id)
+			changed = true
+		}
+	}
 	for id := range h.mapped {
-		if _, ok := kept[id]; !ok {
+		if _, ok := kept[id]; !ok && h.refused[id] == "" {
 			delete(h.mapped, id)
 		}
 	}
@@ -217,10 +235,14 @@ func (h *Host) apply(id string, widgets []api.Widget) bool {
 	if !slices.Contains(h.order, id) {
 		return false
 	}
-	wasStale := h.stale[id]
+	wasStale, wasRefused := h.stale[id], h.refused[id] != ""
 	delete(h.stale, id)
+	delete(h.refused, id)
+	if wasRefused {
+		delete(h.mapped, id)
+	}
 	if reflect.DeepEqual(h.byExt[id], widgets) {
-		return wasStale
+		return wasStale || wasRefused
 	}
 	h.byExt[id] = widgets
 	delete(h.mapped, id)
@@ -236,6 +258,21 @@ func (h *Host) markStale(id string) bool {
 		return false
 	}
 	h.stale[id] = true
+	return true
+}
+
+// refuse shows the host's card asking for an update in place of an extension's cards, because the host refused its
+// render for reason, and reports whether that changed what the strip shows.
+func (h *Host) refuse(id, reason string) bool {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	if !slices.Contains(h.order, id) || h.refused[id] == reason {
+		return false
+	}
+	h.refused[id] = reason
+	delete(h.byExt, id)
+	delete(h.stale, id)
+	delete(h.mapped, id)
 	return true
 }
 

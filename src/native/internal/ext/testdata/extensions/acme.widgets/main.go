@@ -12,15 +12,18 @@ import (
 // them for a Gauge of two rings ("rings"), a Trend ("chart") and a List of five items that pages ("agenda"); "long"
 // swaps them for cards at their limits, with a long title beside the widest badge; "plain" swaps back. The "bump"
 // action changes the stat and the progress, "empty" hides every card, "show" brings them back, "break" makes the render
-// fail so the strip keeps the last good cards marked stale (the long stat offers it as "Fail Renders"), and "fix"
-// clears it.
+// fail so the strip keeps the last good cards marked stale (the long stat offers it as "Fail Renders"), "refuse" returns
+// a card of no type, which the host refuses and replaces with its card asking for an update (the long stat offers it as
+// "Refuse Renders"), and "fix" clears both.
 
 type fixtureState struct {
 	Count  int  `json:"count"`
 	Empty  bool `json:"empty"`
 	Broken bool `json:"broken"`
-	Rich   bool `json:"rich"`
-	Long   bool `json:"long"`
+	// Refused makes Widgets return a card of no type, as an extension written before the card types would.
+	Refused bool `json:"refused"`
+	Rich    bool `json:"rich"`
+	Long    bool `json:"long"`
 }
 
 func Widgets(ctx api.Context) ([]api.Widget, error) {
@@ -31,6 +34,8 @@ func Widgets(ctx api.Context) ([]api.Widget, error) {
 	switch {
 	case state.Broken:
 		return nil, errors.New("the fixture was told to fail")
+	case state.Refused:
+		return []api.Widget{{ID: "untyped", Accent: api.ColorBlue}}, nil
 	case state.Empty:
 		return nil, nil
 	case state.Long:
@@ -81,9 +86,9 @@ func richWidgets() []api.Widget {
 func longWidgets() []api.Widget {
 	plain := api.Run("plain", "Show Plain Cards", nil)
 	review := api.Run("bump", "Open the pull request", nil)
-	fail, fix := api.Run("break", "Fail Renders", nil), api.Run("fix", "Fix Renders", nil)
+	fail, fix, refuse := api.Run("break", "Fail Renders", nil), api.Run("fix", "Fix Renders", nil), api.Run("refuse", "Refuse Renders", nil)
 	return []api.Widget{
-		{ID: "long-stat", Accent: api.ColorBlue, Actions: []api.Action{plain, fail, fix}, Stat: &api.StatCard{Value: "1,234.5k",
+		{ID: "long-stat", Accent: api.ColorBlue, Actions: []api.Action{plain, fail, fix, refuse}, Stat: &api.StatCard{Value: "1,234.5k",
 			Label: "Unread messages across every inbox and folder", Detail: "+12,345 today", Icon: "mail"}},
 		{ID: "long-list", Actions: []api.Action{plain}, List: &api.ListCard{Header: "Pull requests to review", Count: 12, Items: []api.ListItem{
 			{Title: "Make the extension builder render every widget it writes and report what was cut", Badge: "PR 45210", Color: api.ColorGreen, Action: &review},
@@ -111,8 +116,10 @@ func RunAction(ctx api.Context, in api.Invocation) (api.Result, error) {
 		state.Empty = false
 	case "break":
 		state.Broken = true
+	case "refuse":
+		state.Refused = true
 	case "fix":
-		state.Broken = false
+		state.Broken, state.Refused = false, false
 	case "rich":
 		state.Rich, state.Long = true, false
 	case "long":

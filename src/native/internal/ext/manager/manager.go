@@ -20,6 +20,7 @@ import (
 	"github.com/pablopunk/nvm/native/internal/ext/bundle"
 	"github.com/pablopunk/nvm/native/internal/ext/enablement"
 	"github.com/pablopunk/nvm/native/internal/ext/install"
+	"github.com/pablopunk/nvm/native/internal/ext/protocol"
 	"github.com/pablopunk/nvm/native/internal/ext/services"
 	"github.com/pablopunk/nvm/native/internal/ext/sourcecheck"
 	"github.com/pablopunk/nvm/native/internal/ext/supervisor"
@@ -190,6 +191,9 @@ type entry struct {
 	enabledApplied bool
 	// generation names this load of the extension; see api.AIToolRecord.Generation.
 	generation uint64
+	// drawsWidgets says the source declares Widgets, read from the text, so a source that no longer loads still asks
+	// the strip for a card that says it needs updating.
+	drawsWidgets bool
 }
 
 // New opens the extensions folder root, removes leftovers of interrupted installs, and loads every extension.
@@ -335,7 +339,8 @@ func (m *Manager) replaceLocked(key string, loaded bundle.Bundle) {
 		m.commands.forget(old.bundle.Manifest.ID)
 	}
 	m.commands.forget(loaded.Manifest.ID)
-	next := &entry{bundle: loaded, platforms: sourcecheck.SupportedPlatforms(loaded.Sources), generation: m.nextLoadGenerationLocked()}
+	next := &entry{bundle: loaded, platforms: sourcecheck.SupportedPlatforms(loaded.Sources), generation: m.nextLoadGenerationLocked(),
+		drawsWidgets: loaded.Declares(protocol.EntryPoints[protocol.MethodWidgets])}
 	if loaded.Runnable() {
 		next.host = services.NewForInstallation(m.serviceDeps, loaded.Manifest, loaded.Hash)
 		next.runtime = supervisor.NewForRevision(m.config, loaded.Manifest.Identity, filepath.Join(loaded.Dir, bundle.SourceFile), loaded.Hash, next.host)

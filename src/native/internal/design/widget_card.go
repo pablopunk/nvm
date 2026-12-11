@@ -29,6 +29,9 @@ const (
 	WidgetGauge
 	WidgetTrend
 	WidgetMedia
+	// WidgetNotice is the host's own card for an extension whose cards it refused: Icon and Title name the extension,
+	// Label says what is wrong. An extension never draws one.
+	WidgetNotice
 )
 
 // WidgetCardData is what one card shows. Kind picks the layout and the fields it reads:
@@ -37,6 +40,7 @@ const (
 //   - Gauge: one or two Rings.
 //   - Trend: Label, Value and Detail (the change) beside a sparkline of Points.
 //   - Media: Image beside Title over Subtitle, and a bar at Progress when HasProgress is set.
+//   - Notice: Icon and Title of the extension, Label under them.
 //
 // Tone names the tint of the icon, rings, sparkline and bar. Focused rings the card that has the keyboard.
 // ShowNumbers draws, on the items that have an action, the number that runs it with ⌘ in place of the dot. Page and
@@ -95,6 +99,8 @@ func WidgetCard(d WidgetCardData) {
 			widgetTrend(d, k)
 		case WidgetMedia:
 			widgetMedia(d, k)
+		case WidgetNotice:
+			widgetNotice(d, k)
 		default:
 			widgetStat(d, k)
 		}

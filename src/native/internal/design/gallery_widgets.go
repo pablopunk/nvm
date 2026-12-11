@@ -35,11 +35,11 @@ func galleryWidgets() {
 			}},
 		WidgetCardData{Kind: WidgetList, Header: "Open PRs", Empty: "No open pull requests"},
 	)
-	Section("Gauge: one ring, two rings, and two rings at their limits")
+	Section("Gauge: one ring, two rings with one empty, and two full rings at their limits")
 	galleryStrip(
 		WidgetCardData{Kind: WidgetGauge, Tone: "purple", Rings: []WidgetCardRing{{Value: "62%", Label: "Monthly credits", Fraction: 0.62}}},
-		WidgetCardData{Kind: WidgetGauge, Tone: "purple", Rings: []WidgetCardRing{{Value: "9,982", Label: "Credits", Fraction: 0.62}, {Value: "9%", Label: "Weekly", Fraction: 0.09, Tone: "green"}}},
-		WidgetCardData{Kind: WidgetGauge, Tone: "orange", Rings: []WidgetCardRing{{Value: "16,000", Label: "Credits used of the monthly allowance", Fraction: 1}, {Value: "100.0%", Label: "Weekly limit reached", Fraction: 0}}},
+		WidgetCardData{Kind: WidgetGauge, Tone: "purple", Rings: []WidgetCardRing{{Value: "9,982", Label: "Credits", Fraction: 0.62}, {Value: "0%", Label: "Weekly", Fraction: 0, Tone: "green"}}},
+		WidgetCardData{Kind: WidgetGauge, Tone: "orange", Rings: []WidgetCardRing{{Value: "16,000", Label: "Credits left of the monthly allowance", Fraction: 1}, {Value: "100.0%", Label: "Weekly limit reached", Fraction: 1}}},
 	)
 	Section("Trend: best and at its limits; Media: best")
 	galleryStrip(
@@ -55,6 +55,12 @@ func galleryWidgets() {
 			Image: galleryArt(), Progress: 1, HasProgress: true, Tone: "blue"},
 		WidgetCardData{Kind: WidgetMedia, Title: "Episode 214: Glanceable", Subtitle: "A podcast", Progress: 0.1, HasProgress: true},
 		WidgetCardData{Kind: WidgetMedia, Title: "Paused", Subtitle: "Nothing plays", Image: galleryArt(), Focused: true},
+	)
+	Section("Notice: the host's card for refused cards, with a long title, and focused")
+	galleryStrip(
+		WidgetCardData{Kind: WidgetNotice, Icon: "git-pull-request", Title: "PR reviews", Label: WidgetNeedsUpdate, Tone: "yellow"},
+		WidgetCardData{Kind: WidgetNotice, Icon: "cloud-sun", Title: "Weather for every city I have ever lived in", Label: WidgetNeedsUpdate, Tone: "yellow"},
+		WidgetCardData{Kind: WidgetNotice, Title: "Inbox", Label: WidgetNeedsUpdate, Tone: "yellow", Focused: true},
 	)
 }
 

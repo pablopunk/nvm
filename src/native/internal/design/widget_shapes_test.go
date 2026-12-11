@@ -1,6 +1,7 @@
 package design
 
 import (
+	"image"
 	"math"
 	"testing"
 
@@ -50,5 +51,26 @@ func TestListTitleStaysReadableBesideTheWidestBadge(t *testing.T) {
 	}
 	if title.Shown < 16 || title.Total != len(long) {
 		t.Fatalf("the title shows %d of %d characters beside the widest badge; want at least 16", title.Shown, title.Total)
+	}
+}
+
+// TestRingFillsNothingAtZeroAndTheWholeTurnAtOne renders a ring empty, half and full and compares the track at three
+// and nine o'clock: a half ring fills the right side only, a full one both, an empty one neither.
+func TestRingFillsNothingAtZeroAndTheWholeTurnAtOne(t *testing.T) {
+	const side = 40
+	k := TokensFor(false)
+	ring := func(fraction float32) image.Image {
+		tt := ui.NewTester(func() { widgetRing(side, fraction, k.Tones["red"], k) }, side, side)
+		tt.Frame()
+		return tt.Image()
+	}
+	empty, half, full := ring(0), ring(0.5), ring(1)
+	right, left := image.Pt(side-widgetRingStroke/2, side/2), image.Pt(widgetRingStroke/2, side/2)
+	same := func(a, b image.Image, at image.Point) bool { return a.At(at.X, at.Y) == b.At(at.X, at.Y) }
+	if same(empty, full, right) || same(empty, full, left) {
+		t.Fatal("a full ring draws the same track as an empty one")
+	}
+	if !same(half, full, right) || !same(half, empty, left) {
+		t.Fatal("a half ring does not fill the right side only")
 	}
 }

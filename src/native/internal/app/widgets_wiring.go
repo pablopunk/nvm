@@ -21,7 +21,7 @@ func (p *App) widgetHost() *widgetstrip.Host {
 		}
 		p.widgets = widgetstrip.New(widgetstrip.Deps{
 			Source: p.widgetSource, Layout: layout, OnUI: p.onUI, Redraw: p.redrawWidgets, Action: p.widgetAction,
-			LoadImage: p.loadWidgetImage,
+			LoadImage: p.loadWidgetImage, Tweak: p.tweakWidgetExtension,
 		})
 	})
 	return p.widgets
@@ -48,6 +48,14 @@ func (p *App) widgetAction(extID string, action api.Action) search.Action {
 		return search.Action{Title: action.Title, Disabled: "Extensions are still loading"}
 	}
 	return extview.ActionFor(p.extensionViewDeps(m), extID, action)
+}
+
+// tweakWidgetExtension opens the extension's own builder chat, as its Tweak with AI does, with draft in the composer for
+// the user to send.
+func (p *App) tweakWidgetExtension(extID, draft string) search.Action {
+	return search.Action{Title: "Tweak with AI", Dismiss: search.DismissNever, Run: func(h search.Host) {
+		h.Push(p.startedChatViewWithDraft("builder", "", extID, draft, false))
+	}}
 }
 
 func (p *App) loadWidgetImage(ctx context.Context, ref string) *ui.Bitmap {

@@ -2,9 +2,12 @@ package manager
 
 import (
 	"context"
+	"slices"
+	"strings"
 	"testing"
 
 	"github.com/pablopunk/nvm/native/internal/ext/api"
+	"github.com/pablopunk/nvm/native/internal/ext/supervisor"
 )
 
 func newWidgetsHarness(t *testing.T) *harness {
@@ -94,5 +97,58 @@ func TestLongWidgetsAreValidAtTheirLimits(t *testing.T) {
 	widgets, failure := renderWidgets(t, h)
 	if failure != nil || len(widgets) != 3 || widgets[1].List == nil || widgets[1].List.Items[0].Badge != "PR 45210" {
 		t.Fatalf("long = %+v, failure %+v", widgets, failure)
+	}
+}
+
+// TestRefusedCardsAskForAnUpdateWhileAFailedRenderDoesNot keeps the two failures apart: a card the host refuses is an
+// invalid-input failure that names the rule, and the extension's own failure is not, so the strip rides it out.
+func TestRefusedCardsAskForAnUpdateWhileAFailedRenderDoesNot(t *testing.T) {
+	h := newWidgetsHarness(t)
+	runWidgetAction(t, h, "refuse")
+	if _, failure := renderWidgets(t, h); failure == nil || failure.Code != api.CodeInvalid || !strings.Contains(failure.Message, "untyped") {
+		t.Fatalf("refused render failure = %+v; want invalid input naming the card", failure)
+	}
+	runWidgetAction(t, h, "fix")
+	runWidgetAction(t, h, "break")
+	if _, failure := renderWidgets(t, h); failure == nil || failure.Code == api.CodeInvalid {
+		t.Fatalf("failed render failure = %+v; want a failure that is not invalid input", failure)
+	}
+}
+
+// TestOldWidgetSourceIsListedAndRefusedWithItsLoadError is an extension written against the card fields before the
+// closed card types: its source no longer compiles, so the strip still lists it and its render is the invalid-input
+// failure that asks for an update, naming the compile error.
+func TestOldWidgetSourceIsListedAndRefusedWithItsLoadError(t *testing.T) {
+	h := newHarness(t)
+	if err := h.m.Install("acme.oldwidgets", fixtureContents(t, "acme.oldwidgets"), true); err != nil {
+		t.Fatalf("Install: %v", err)
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), waitTimeout)
+	defer cancel()
+	if err := h.m.WaitFor(ctx, "acme.oldwidgets", func(s supervisor.Status) bool { return s.State == supervisor.StateBroken }); err != nil {
+		t.Fatalf("waiting for broken: %v", err)
+	}
+	if listed := h.m.WidgetExtensions(); !slices.Equal(listed, []string{"acme.oldwidgets"}) {
+		t.Fatalf("WidgetExtensions = %v; want the broken widget extension", listed)
+	}
+	widgets, failure, err := h.m.Widgets(ctx, "acme.oldwidgets")
+	if err != nil || widgets != nil || failure == nil || failure.Code != api.CodeInvalid || !strings.Contains(failure.Message, "Title") {
+		t.Fatalf("Widgets = %+v, %+v, %v; want an invalid-input failure naming the old field", widgets, failure, err)
+	}
+}
+
+// TestBrokenSourceWithoutWidgetsIsNotAWidgetExtension keeps a broken extension that never drew widgets out of the strip.
+func TestBrokenSourceWithoutWidgetsIsNotAWidgetExtension(t *testing.T) {
+	h := newHarness(t)
+	if err := h.m.Install("acme.syntax", fixtureContents(t, "acme.syntax"), true); err != nil {
+		t.Fatalf("Install: %v", err)
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), waitTimeout)
+	defer cancel()
+	if err := h.m.WaitFor(ctx, "acme.syntax", func(s supervisor.Status) bool { return s.State == supervisor.StateBroken }); err != nil {
+		t.Fatalf("waiting for broken: %v", err)
+	}
+	if listed := h.m.WidgetExtensions(); len(listed) != 0 {
+		t.Fatalf("WidgetExtensions = %v; want none", listed)
 	}
 }

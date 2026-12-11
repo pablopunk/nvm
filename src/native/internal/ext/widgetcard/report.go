@@ -63,3 +63,11 @@ func cardLine(i int, widget api.Widget, fits []design.WidgetTextFit) string {
 	}
 	return line + "; " + strings.Join(cut, "; ") + ". Shorten what is cut, or move detail to a slot that has room."
 }
+
+// UpdateRequest is the message the host's card for refused widgets puts in the extension's own AI chat: what the host
+// refused, and what to change so the cards show again.
+func UpdateRequest(reason string) string {
+	return "The strip refused this extension's widgets: " + reason + "\n\nRewrite Widgets so every card is one of the card " +
+		"types (Stat, List, Gauge, Trend or Media) and each slot is within its limit, then fix what write_extension's widget " +
+		"report says is refused or cut."
+}
