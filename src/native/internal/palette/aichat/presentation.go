@@ -66,11 +66,15 @@ func presentChatInto(messages []chat.Message, visible []int) chatPresentation {
 }
 
 // transcriptRow is one entry the transcript shows: its place in the transcript, the entry, and whether it is the reply
-// still arriving. A row is made again only when its entry changes, so a streamed token remakes the newest row alone.
+// still arriving. A row is made again only when its entry changes. The arriving reply's row leaves out its text and
+// reasoning, which its Markdown and reasoning block read live: a streamed token then changes no row, so the reply's
+// view, and how much of it shows, lives as long as the reply instead of starting over, blank, at every token.
 type transcriptRow struct {
 	index    int
 	message  chat.Message
 	arriving bool
+	// hasText and hasReasoning tell what the arriving reply shows so far, whose text and reasoning the row leaves out.
+	hasText, hasReasoning bool
 }
 
 // transcriptRowKey keys a row by its place in the transcript.
@@ -82,10 +86,29 @@ func (x *ExtensionChat) transcriptRows() []transcriptRow {
 	messages := x.spec.Messages
 	rows := make([]transcriptRow, 0, len(x.presentation.visible))
 	for _, index := range x.presentation.visible {
-		m := messages[index]
-		rows = append(rows, transcriptRow{index: index, message: m, arriving: m.Status == chat.StatusStreaming && index == len(messages)-1})
+		rows = append(rows, rowOf(messages, index))
 	}
 	return rows
+}
+
+// rowOf is the row of entry index of messages, the arriving reply's without what still streams into it.
+func rowOf(messages []chat.Message, index int) transcriptRow {
+	m := messages[index]
+	if m.Status != chat.StatusStreaming || index != len(messages)-1 {
+		return transcriptRow{index: index, message: m}
+	}
+	row := transcriptRow{index: index, message: m, arriving: true, hasText: strings.TrimSpace(m.Text) != "", hasReasoning: m.Reasoning != ""}
+	row.message.Text, row.message.Reasoning = "", ""
+	return row
+}
+
+// liveMessage is entry index of the transcript now, for a binding that follows what streams into it.
+func (x *ExtensionChat) liveMessage(index int) chat.Message {
+	x.follow()
+	if index < 0 || index >= len(x.spec.Messages) {
+		return chat.Message{}
+	}
+	return x.spec.Messages[index]
 }
 
 // sameTranscript reports whether two transcripts show the same rows.

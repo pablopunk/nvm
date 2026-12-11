@@ -116,7 +116,7 @@ func (p *App) chatSettled(id string, outcome chat.Outcome) {
 }
 
 // drawReply draws a chat reply as Markdown with the app's reply options.
-func (p *App) drawReply(src string, streaming bool) {
+func (p *App) drawReply(src func() string, streaming bool) {
 	replyMarkdown(src, streaming, &p.md)
 }
 

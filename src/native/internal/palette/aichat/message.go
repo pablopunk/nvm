@@ -11,7 +11,7 @@ import (
 )
 
 // renderMessage draws one transcript entry: the user's line as a bubble, a notice as a card, and a reply as Markdown.
-// The row is made again only when its entry changes, as a streamed reply does.
+// The row is made again only when its entry changes; a reply streaming in keeps its row and follows its text.
 func renderMessage(p *page, row transcriptRow) {
 	m := row.message
 	switch m.Author {
@@ -35,20 +35,21 @@ func renderMessage(p *page, row transcriptRow) {
 }
 
 // reply draws an assistant entry: its reasoning as a block that opens on request, then its text. A reply with no text
-// yet shows the progress of the turn, and a reply that stopped says so.
+// yet shows the progress of the turn, and a reply that stopped says so. A reply still arriving reads its text and
+// reasoning live, so its row stays while they stream in.
 func reply(p *page, row transcriptRow) {
 	k := design.Tokens()
 	m := row.message
-	if m.Reasoning != "" {
-		reasoningBlock(p, row.index, m.Reasoning)
+	if m.Reasoning != "" || row.hasReasoning {
+		reasoningBlock(p, row.index, p.reasoningText(row))
 	}
-	if strings.TrimSpace(m.Text) == "" {
+	if strings.TrimSpace(m.Text) == "" && !row.hasText {
 		if m.Status == chat.StatusStopped {
 			ui.Text("Stopped").Style(s.FontSize(11), s.TextColor(k.Tertiary))
 		}
 		return
 	}
-	p.deps.Reply(m.Text, row.arriving)
+	p.deps.Reply(p.replyText(row), row.arriving)
 	if m.Status == chat.StatusStopped {
 		ui.Text("Stopped").Style(s.FontSize(11), s.TextColor(k.Tertiary))
 	}

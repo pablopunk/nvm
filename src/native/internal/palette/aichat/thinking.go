@@ -14,11 +14,11 @@ import (
 const shownReasoningBytes = 4000
 
 // reasoningBlock is the model's reasoning of entry index, a disclosure titled Thinking. It is closed until the user
-// opens it, and while it is open it shows the newest part of the reasoning.
-func reasoningBlock(p *page, index int, reasoning string) {
+// opens it, and while it is open it shows the newest part of the reasoning, which follows reasoning as it streams in.
+func reasoningBlock(p *page, index int, reasoning func() string) {
 	k := design.Tokens()
 	ui.Collapsible("Thinking", p.thinkingSignal(index), func() {
-		ui.Text(reasoningTail(reasoning)).Style(s.FontSize(12), s.TextColor(k.Muted))
+		ui.Text(func() string { return reasoningTail(reasoning()) }).Style(s.FontSize(12), s.TextColor(k.Muted))
 	})
 }
 

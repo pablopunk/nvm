@@ -42,7 +42,7 @@ func (o *streamingOwner) change(tester *ui.Tester, edit func(newest *chat.Messag
 // runs again.
 func TestATypicalChatSessionReadsNoSignalOnce(t *testing.T) {
 	o := &streamingOwner{r: newRig(t, nil)}
-	x := NewExtensionChat(func(text string, _ bool) { ui.Text(text) }, func() time.Time { return goldenNow })
+	x := NewExtensionChat(func(text func() string, _ bool) { ui.Text(text) }, func() time.Time { return goldenNow })
 	x.SpecFrom(o.spec)
 	o.r.open(x.View())
 	tester := ui.NewTester(o.r.palette.View, goldenWidth, goldenHeight)
