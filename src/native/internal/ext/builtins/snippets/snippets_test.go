@@ -265,8 +265,9 @@ func TestCreateSnippetOpensOneDirectTextInput(t *testing.T) {
 		t.Fatalf("create = %+v, %v; want a prompt", result, err)
 	}
 	form := result.View.Form
-	if !form.Composer || len(form.Fields) != 1 || form.Fields[0].Type != api.FieldTextarea || form.Submit.Ref.ID != refSave {
-		t.Fatalf("create prompt = %+v; want one direct textarea that saves", form)
+	layout, ok := form.PromptLayout()
+	if !form.Composer || !ok || layout.Main.Type != api.FieldTextarea || len(layout.Options) != 2 || form.Submit.Ref.ID != refSave {
+		t.Fatalf("create prompt = %+v; want one direct textarea with the name and keyword as options", form)
 	}
 }
 

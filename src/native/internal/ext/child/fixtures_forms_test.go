@@ -44,7 +44,7 @@ func TestFormFixtureDeclaresEverySixteenFieldType(t *testing.T) {
 	}
 }
 
-func TestPromptFixtureOpensItsFieldsAsAFormAction(t *testing.T) {
+func TestPromptFixtureOpensItsNameWithPriorityAsAnOption(t *testing.T) {
 	result := runFixtureCommand(t, "acme.form", "prompt")
 	if result.View == nil || len(result.View.Items) != 1 {
 		t.Fatalf("view = %+v; want one list item that opens the prompt", result.View)
@@ -53,8 +53,10 @@ func TestPromptFixtureOpensItsFieldsAsAFormAction(t *testing.T) {
 	if primary == nil || primary.Kind != api.ActionPushView || primary.View == nil {
 		t.Fatalf("primary = %+v; want a push-view action", primary)
 	}
-	if primary.View.Kind != api.ViewForm || primary.View.Form.SubmitTitle != "Create" || primary.View.Form.Composer {
-		t.Fatalf("prompt view = %+v; want a form titled to submit as Create", primary.View)
+	layout, ok := primary.View.Form.PromptLayout()
+	if primary.View.Kind != api.ViewForm || primary.View.Form.SubmitTitle != "Create" || !primary.View.Form.Composer || !ok ||
+		layout.Main.ID != "name" || len(layout.Options) != 1 || layout.Options[0].ID != "priority" {
+		t.Fatalf("prompt view = %+v; want the name input with priority as an option, submitting as Create", primary.View)
 	}
 	if got := primary.View.Form.Fields[0]; got.Type != api.FieldDescription || got.Description == "" {
 		t.Fatalf("first prompt row = %+v; want the message", got)

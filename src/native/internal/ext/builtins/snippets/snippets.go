@@ -1,7 +1,7 @@
 // Package snippets is the built-in that keeps named pieces of text the user pastes often. A keyword typed at the root
 // finds a snippet, the Snippets command lists them, and Enter pastes the text into the app that had focus after its
-// {clipboard} and {date} placeholders are filled. Create Snippet is one input for the text, the form edits a snippet's
-// name and keyword, and a delete asks first.
+// {clipboard} and {date} placeholders are filled. Create and Edit are one input for the text, with the name and keyword
+// as options under it, and a delete asks first.
 //
 // Layer: ext. The package imports api, search and the standard library.
 package snippets
@@ -163,7 +163,7 @@ func (e Extension) edit(ctx api.Context, id string) (api.Result, error) {
 	if err != nil {
 		return api.Result{}, err
 	}
-	return pushView(ctx, formView(editTitle, sn, api.Run(refSave, "Save", map[string]string{argID: id}))), nil
+	return pushView(ctx, formView(editTitle, sn, api.Run(refSave, "Save Snippet", map[string]string{argID: id}))), nil
 }
 
 // delete removes the snippet the user confirmed, and shows the list without it.

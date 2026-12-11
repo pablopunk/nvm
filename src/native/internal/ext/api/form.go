@@ -112,8 +112,9 @@ func ListValue(items ...string) FormValue { return FormValue{Kind: FormList, Lis
 // FormValues maps field ids to submitted values. The host injects it into the submit action.
 type FormValues map[string]FormValue
 
-// FormSpec is a structured input view. The host shows fields as searchable rows or a compact composer. Submit
-// runs with Invocation.Form holding every field's value.
+// FormSpec is an input view. Submit runs with Invocation.Form holding every field's value. A form that is one value
+// (see PromptLayout) opens in that input with its optional fields as rows under it; any other form shows a row per
+// field and a save row.
 type FormSpec struct {
 	Fields []Field `json:"fields"`
 	Submit *Action `json:"submit,omitempty"`
@@ -122,7 +123,7 @@ type FormSpec struct {
 	// SaveOnChange suits settings: Submit runs whenever a field's value changes, with no save row or shortcut. The
 	// form stays open; only the result's toast is shown.
 	SaveOnChange bool `json:"saveOnChange,omitempty"`
-	// Composer opens directly in a text input. Input.Prompt sets it for one enabled text-like field.
+	// Composer opens directly in a text input. Input.Prompt sets it when PromptLayout holds.
 	//
 	//apiref:hidden
 	Composer bool `json:"composer,omitempty"`
@@ -131,7 +132,7 @@ type FormSpec struct {
 // Validate checks field ids and types. Value validation is ValidateFieldValue.
 func (f FormSpec) Validate() error {
 	if f.Composer && !f.validComposer() {
-		return errors.New("a direct prompt requires one enabled text-like field, an optional description, and a Run submit action without confirmation")
+		return errors.New("a direct prompt requires one Required enabled text-like field, at most four optional text, checkbox or choice fields, an optional leading description, and a Run submit action without confirmation")
 	}
 	seen := map[string]bool{}
 	for _, field := range f.Fields {
@@ -150,11 +151,6 @@ func (f FormSpec) Validate() error {
 }
 
 func (f FormSpec) validComposer() bool {
-	if f.SaveOnChange || f.Submit == nil || f.Submit.Kind != ActionRun || f.Submit.Ref == nil || f.Submit.Confirm != nil ||
-		len(f.Fields) == 0 || len(f.Fields) > 2 {
-		return false
-	}
-	field := f.Fields[len(f.Fields)-1]
-	return oneOf(field.Type, FieldText, FieldTextarea, FieldPassword, FieldEmail, FieldURL, FieldNumber, FieldDate) &&
-		!field.Disabled && (len(f.Fields) == 1 || f.Fields[0].Type == FieldDescription)
+	_, ok := f.PromptLayout()
+	return ok
 }

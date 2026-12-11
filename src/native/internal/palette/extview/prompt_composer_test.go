@@ -133,3 +133,45 @@ func openPromptPage(t *testing.T, view api.View, deps Deps) (*palette.Palette, *
 	tt.Frame()
 	return p, tt
 }
+
+func TestPromptOptionsAreRowsUnderTheInputThatEnterCanSkip(t *testing.T) {
+	body := api.FieldOf("body", api.FieldTextarea, "Snippet")
+	body.Required = true
+	keyword := api.FieldOf("keyword", api.FieldText, "Keyword")
+	pin := api.FieldOf("pin", api.FieldCheckbox, "Pin")
+	prompt := api.NewInput().Prompt(api.PromptSpec{
+		Title: "Create Snippet", Fields: []api.Field{body, keyword, pin},
+		Action: api.Run("save", "Save", nil), SubmitTitle: "Save Snippet",
+	})
+	var got []api.FormValues
+	_, tt := openPromptPage(t, *prompt.View, Deps{Invoke: func(_ string, in api.Invocation, done func(api.Result, *api.Failure)) {
+		got = append(got, in.Form)
+		done(api.Result{}, nil)
+	}})
+	press := func(mods ui.Modifiers, key ui.Key) {
+		tt.Key(mods, key)
+		tt.Frame()
+	}
+	if !tt.HasText("Keyword") || !tt.HasText("Pin") {
+		t.Fatal("the optional fields are not rows under the input")
+	}
+	tt.Type("Kind regards")
+	tt.Frame()
+	press(0, ui.KeyDown)
+	press(0, ui.KeyEnter)
+	tt.Type(";kr")
+	tt.Frame()
+	press(0, ui.KeyEnter)
+	if !tt.HasText(";kr") {
+		t.Fatal("the keyword input did not return its value to the prompt")
+	}
+	press(0, ui.KeyTab)
+	press(0, ui.KeyTab)
+	press(0, ui.KeyEnter)
+	press(0, ui.KeyUp)
+	press(0, ui.KeyUp)
+	press(0, ui.KeyEnter)
+	if len(got) != 1 || got[0]["body"].Text != "Kind regards" || got[0]["keyword"].Text != ";kr" || !got[0]["pin"].Flag {
+		t.Fatalf("submissions = %+v; want the text with its keyword and pin", got)
+	}
+}

@@ -172,7 +172,7 @@ func TestTextFieldIsEditedInTheSearchFieldAndCommitted(t *testing.T) {
 func TestRequiredFieldBlocksSaveAndMarksItsRow(t *testing.T) {
 	name := textField("name", "Name")
 	name.Required = true
-	r := openForm(t, api.FormSpec{Fields: []api.Field{name}, Submit: &api.Action{Kind: api.ActionRun, Ref: &api.ActionRef{ID: "create"}}})
+	r := openForm(t, api.FormSpec{Fields: []api.Field{name, requiredTeam()}, Submit: &api.Action{Kind: api.ActionRun, Ref: &api.ActionRef{ID: "create"}}})
 
 	r.pressTitled("Save")
 	if len(r.invokes) != 0 {
@@ -190,8 +190,8 @@ func TestRequiredFieldBlocksSaveAndMarksItsRow(t *testing.T) {
 
 func TestEmailFieldReportsTheValidatorCopy(t *testing.T) {
 	email := api.FieldOf("email", api.FieldEmail, "Email")
-	email.Value = api.TextValue("not-an-address")
-	r := openForm(t, api.FormSpec{Fields: []api.Field{email}, Submit: &api.Action{Kind: api.ActionRun, Ref: &api.ActionRef{ID: "create"}}})
+	email.Value, email.Required = api.TextValue("not-an-address"), true
+	r := openForm(t, api.FormSpec{Fields: []api.Field{email, requiredTeam()}, Submit: &api.Action{Kind: api.ActionRun, Ref: &api.ActionRef{ID: "create"}}})
 
 	r.pressTitled("Save")
 	if got := r.subtitleOf("Email"); got != "Enter an email address" {
