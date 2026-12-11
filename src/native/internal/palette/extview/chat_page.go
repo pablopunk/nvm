@@ -61,11 +61,11 @@ func (s *Session) now() time.Time {
 }
 
 // replyRenderer is the Markdown drawer for replies, or plain text when the host gave none.
-func (s *Session) replyRenderer() func(src string, streaming bool) {
+func (s *Session) replyRenderer() func(src func() string, streaming bool) {
 	if s.deps.Reply != nil {
 		return s.deps.Reply
 	}
-	return func(src string, _ bool) { ui.Text(src).Style(style.FontSize(13)) }
+	return func(src func() string, _ bool) { ui.Text(src).Style(style.FontSize(13)) }
 }
 
 // chatAnswering reports whether the chat store still runs a turn of the built-in's chat this page shows. The store is

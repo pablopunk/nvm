@@ -41,7 +41,7 @@ func extensionChatFixture(t *testing.T) (ExtensionChatSpec, *palette.View) {
 func TestExtensionChatGoldens(t *testing.T) {
 	r := newRig(t, nil)
 	spec, _ := extensionChatFixture(t)
-	x := NewExtensionChat(func(src string, _ bool) { ui.Text(src).Style(s.FontSize(13)) }, func() time.Time { return goldenNow })
+	x := NewExtensionChat(func(src func() string, _ bool) { ui.Text(src).Style(s.FontSize(13)) }, func() time.Time { return goldenNow })
 	x.SetSpec(spec)
 	x.attached.Set(chat.Attachments{Images: []chat.Image{testPicture(t, "shot.png", 64, 48, 200)}, Files: []chat.File{chat.NewFile("/home/u/report.pdf")}})
 	r.open(x.View())

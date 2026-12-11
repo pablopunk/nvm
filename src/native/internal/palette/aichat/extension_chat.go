@@ -94,14 +94,15 @@ type ExtensionChat struct {
 }
 
 // NewExtensionChat returns the renderer. reply draws a reply's Markdown and now reads the clock for the progress rows.
-func NewExtensionChat(reply func(src string, streaming bool), now func() time.Time) *ExtensionChat {
-	return &ExtensionChat{
-		page:         newPage(renderDeps{Reply: reply, Now: now}),
+func NewExtensionChat(reply func(src func() string, streaming bool), now func() time.Time) *ExtensionChat {
+	x := &ExtensionChat{
 		presentation: presentChat(nil),
 		rev:          ui.NewSignal[uint64](0),
 		draft:        ui.NewSignal(""),
 		attached:     ui.NewSignalFunc(chat.Attachments{}, sameAttachments),
 	}
+	x.page = newPage(renderDeps{Reply: reply, Now: now}, x.liveMessage)
+	return x
 }
 
 // sameAttachments reports whether two sets of attachments carry the same pictures and files.
