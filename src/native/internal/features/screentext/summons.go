@@ -34,6 +34,14 @@ type Summon struct {
 // WindowReader captures one window alone and reads its text: the OCR service.
 type WindowReader interface {
 	Window(ctx context.Context, window platform.ScreenWindow, opts ocr.Options) (platform.TextResult, error)
+	WindowWithPicture(ctx context.Context, window platform.ScreenWindow, opts ocr.Options) (ocr.WindowReading, error)
+}
+
+// Reading is what a read of one window found: the text it shows and the PNG of the window alone. The bytes belong to
+// the caller; nothing here keeps them.
+type Reading struct {
+	Text string
+	PNG  []byte
 }
 
 // Summons records the app each summon of the palette opened over, and resolves and reads its window only for a call
@@ -124,22 +132,38 @@ func (s *Summons) Resolve(ctx context.Context, summon Summon) (Summon, error) {
 // Read captures the window summon resolved, once summon is still the running one, and returns the text it shows. Text
 // that arrives after the summon ended is dropped.
 func (s *Summons) Read(ctx context.Context, summon Summon) (string, error) {
+	reading, err := s.read(ctx, summon, false)
+	return reading.Text, err
+}
+
+// ReadPicture is Read that also returns the PNG of the captured window, for a read whose picture goes to a model that
+// sees pictures. A picture that arrives after the summon ended is dropped with the text.
+func (s *Summons) ReadPicture(ctx context.Context, summon Summon) (Reading, error) {
+	return s.read(ctx, summon, true)
+}
+
+func (s *Summons) read(ctx context.Context, summon Summon, picture bool) (Reading, error) {
 	if summon.Window.Number == 0 {
-		return "", ErrNoRecordedApp
+		return Reading{}, ErrNoRecordedApp
 	}
 	record, callCtx, release, err := s.admit(ctx, summon)
 	if err != nil {
-		return "", err
+		return Reading{}, err
 	}
 	defer release()
-	result, err := s.reader.Window(callCtx, summon.Window, ocr.Options{Timeout: readTimeout})
+	var reading ocr.WindowReading
+	if picture {
+		reading, err = s.reader.WindowWithPicture(callCtx, summon.Window, ocr.Options{Timeout: readTimeout})
+	} else {
+		reading.Text, err = s.reader.Window(callCtx, summon.Window, ocr.Options{Timeout: readTimeout})
+	}
 	if s.hasEnded(record) {
-		return "", ErrSummonChanged
+		return Reading{}, ErrSummonChanged
 	}
 	if err != nil {
-		return "", readError(err)
+		return Reading{}, readError(err)
 	}
-	return result.Text, nil
+	return Reading{Text: reading.Text.Text, PNG: reading.PNG}, nil
 }
 
 // admit registers a call bound to summon under the summon's lock, so an End that returns has cancelled it.

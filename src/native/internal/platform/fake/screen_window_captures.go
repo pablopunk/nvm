@@ -9,7 +9,7 @@ import (
 )
 
 // ScreenWindows names the window shown with Show and records every resolve and every written capture. A capture writes
-// nothing: the text recognizer answers for the capture's path.
+// nothing, unless DrawPicture was set: the text recognizer answers for the capture's path.
 type ScreenWindows struct {
 	mu            sync.Mutex
 	window        platform.ScreenWindow
@@ -24,6 +24,8 @@ type ScreenWindows struct {
 	captures      []ScreenWindowCapture
 	discarded     int
 	admission     *captureAdmission
+	picture       []byte
+	pictureFS     platform.FS
 }
 
 // captureAdmission holds a capture after its checks and before it is admitted, until released.
@@ -50,6 +52,13 @@ func (s *ScreenWindows) Show(window platform.ScreenWindow) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	s.window, s.shown, s.gone, s.title, s.panelInFront = window, true, false, window.Title, false
+}
+
+// DrawPicture makes each capture write png to its path on fs, as the real port writes the window's picture.
+func (s *ScreenWindows) DrawPicture(fs platform.FS, png []byte) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.pictureFS, s.picture = fs, png
 }
 
 // ShowPanelInFront puts a floating panel or a sheet of the shown window's app in front of it, so a resolve is
@@ -169,6 +178,11 @@ func (s *ScreenWindows) CaptureWindow(ctx context.Context, window platform.Scree
 	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	if s.pictureFS != nil {
+		if err := s.pictureFS.WriteFile(dst, s.picture, 0o600); err != nil {
+			return err
+		}
+	}
 	s.captures = append(s.captures, ScreenWindowCapture{Window: window, Dst: dst})
 	return nil
 }

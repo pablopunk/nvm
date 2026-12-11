@@ -25,23 +25,45 @@ const windowCaptureFile = "window.png"
 // The picture lives in a folder of its own under WindowCaptureDir, made for this read only, and both are removed
 // before Window returns.
 func (s *Service) Window(ctx context.Context, window platform.ScreenWindow, opts Options) (platform.TextResult, error) {
+	reading, err := s.window(ctx, window, opts, false)
+	return reading.Text, err
+}
+
+// WindowReading is the text a window shows and, when asked for, the PNG it was read from.
+type WindowReading struct {
+	Text platform.TextResult
+	PNG  []byte
+}
+
+// WindowWithPicture is Window that also returns the PNG of the capture, for the one caller that sends the picture on.
+// The files are removed before it returns; the bytes are the caller's to keep or drop.
+func (s *Service) WindowWithPicture(ctx context.Context, window platform.ScreenWindow, opts Options) (WindowReading, error) {
+	return s.window(ctx, window, opts, true)
+}
+
+func (s *Service) window(ctx context.Context, window platform.ScreenWindow, opts Options, picture bool) (WindowReading, error) {
 	if s == nil || s.deps.Windows == nil || s.deps.Text == nil || s.deps.FS == nil {
-		return platform.TextResult{}, platform.ErrUnsupported
+		return WindowReading{}, platform.ErrUnsupported
 	}
 	if s.deps.WindowCaptureDir == "" {
-		return platform.TextResult{}, ErrNoTempFolder
+		return WindowReading{}, ErrNoTempFolder
 	}
 	ctx, cancel := context.WithTimeout(ctx, boundedTimeout(opts.Timeout))
 	defer cancel()
 	dst, err := s.newPrivateCaptureFile()
 	if err != nil {
-		return platform.TextResult{}, err
+		return WindowReading{}, err
 	}
 	defer s.removeCaptureFile(dst)
 	if err := s.deps.Windows.CaptureWindow(ctx, window, dst); err != nil {
-		return platform.TextResult{}, err
+		return WindowReading{}, err
 	}
-	return s.recognize(ctx, dst, opts.Languages)
+	text, err := s.recognize(ctx, dst, opts.Languages)
+	if err != nil || !picture {
+		return WindowReading{Text: text}, err
+	}
+	png, err := s.deps.FS.ReadFile(dst)
+	return WindowReading{Text: text, PNG: png}, err
 }
 
 // newPrivateCaptureFile makes a folder only the user can open, for one capture, and the empty file the capture writes.
