@@ -14,6 +14,8 @@ import (
 // Host is the part of the extension manager the adapter uses. *manager.Manager satisfies it.
 type Host interface {
 	Commands(ctx context.Context) []manager.CommandResult
+	// Run runs one of an extension's actions, as a palette action runs.
+	Run(ctx context.Context, id string, invocation api.Invocation) (api.Result, *api.Failure, error)
 	// RunCommandFor runs a command on the installation that declared it, and refuses with
 	// manager.ErrStaleCommandTarget once that installation was replaced or no longer declares what the run needs.
 	RunCommandFor(ctx context.Context, target manager.CommandTarget, invocation api.Invocation) (api.Result, *api.Failure, error)

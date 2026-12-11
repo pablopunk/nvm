@@ -47,6 +47,17 @@ func (h *fakeHost) setCommands(results ...manager.CommandResult) {
 	h.commands = results
 }
 
+// Run records the invocation of a run-time schedule, as the manager would run the action.
+func (h *fakeHost) Run(_ context.Context, id string, invocation api.Invocation) (api.Result, *api.Failure, error) {
+	if id != extensionID {
+		return api.Result{}, nil, manager.ErrUnknownExtension
+	}
+	h.invocations <- invocation
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	return api.Result{}, h.failure, nil
+}
+
 // RunCommandFor refuses a target admit rejects, as the manager does for a replaced installation, and records the rest.
 func (h *fakeHost) RunCommandFor(_ context.Context, target manager.CommandTarget, invocation api.Invocation) (api.Result, *api.Failure, error) {
 	h.mu.Lock()

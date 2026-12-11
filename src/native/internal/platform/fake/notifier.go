@@ -12,6 +12,7 @@ const OpNotifierShow = "Show"
 
 // Notification is one notification the fake was asked to show.
 type Notification struct {
+	ID    string
 	Title string
 	Body  string
 }
@@ -23,6 +24,7 @@ type Notification struct {
 type Notifier struct {
 	mu     sync.Mutex
 	shown  []Notification
+	clicks []func(id string)
 	faults faultSet
 }
 
@@ -47,6 +49,40 @@ func (n *Notifier) Show(title, body string) error {
 	defer n.mu.Unlock()
 	n.shown = append(n.shown, Notification{Title: title, Body: body})
 	return nil
+}
+
+// Post records the notification with its ID.
+func (n *Notifier) Post(notice platform.Notice) error {
+	if err := n.faults.take(OpNotifierShow); err != nil {
+		return err
+	}
+	n.mu.Lock()
+	defer n.mu.Unlock()
+	n.shown = append(n.shown, Notification{ID: notice.ID, Title: notice.Title, Body: notice.Body})
+	return nil
+}
+
+// OnClick registers fn for the clicks Click reports.
+func (n *Notifier) OnClick(fn func(id string)) (off func()) {
+	n.mu.Lock()
+	defer n.mu.Unlock()
+	n.clicks = append(n.clicks, fn)
+	index := len(n.clicks) - 1
+	return func() {
+		n.mu.Lock()
+		defer n.mu.Unlock()
+		n.clicks[index] = func(string) {}
+	}
+}
+
+// Click reports that the user clicked the notification with id, as the OS does.
+func (n *Notifier) Click(id string) {
+	n.mu.Lock()
+	handlers := slices.Clone(n.clicks)
+	n.mu.Unlock()
+	for _, fn := range handlers {
+		fn(id)
+	}
 }
 
 // Shown returns the recorded notifications in order.

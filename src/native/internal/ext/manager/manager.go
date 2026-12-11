@@ -60,6 +60,8 @@ type Ports struct {
 	Menus     services.MenuPort
 	// Notifier shows the notifications of the system service. Nil answers unavailable.
 	Notifier platform.Notifier
+	// NoticeActions keeps what a click on an extension's notification runs. Nil refuses notifications with an action.
+	NoticeActions services.NoticeActions
 	// Permissions reads and acts on the OS permissions of the system service. Nil lists none.
 	Permissions services.PermissionSurface
 	// Updates reads the state of the app's updater for the updates service. Nil answers unavailable.
@@ -68,6 +70,8 @@ type Ports struct {
 	Diagnostics services.DiagnosticsSurface
 	// Jobs lists the background jobs and changes them for the jobs service. Nil lists none.
 	Jobs       services.JobsSurface
+	// Schedules keeps the recurring runs extensions register. Nil answers unavailable.
+	Schedules services.SchedulesSurface
 	Extensions services.ExtensionsEditor
 	Shortcuts  services.ShortcutTable
 	// Preferences reads and changes every extension's declared settings for extensions that declare preferences.
@@ -253,10 +257,12 @@ func New(ports Ports, root string, enabled *enablement.Set, opts Options) (*Mana
 			Frontmost:       ports.Frontmost,
 			Menus:           ports.Menus,
 			Notifier:        ports.Notifier,
+			NoticeActions:   ports.NoticeActions,
 			Permissions:     ports.Permissions,
 			Updates:         ports.Updates,
 			Diagnostics:     ports.Diagnostics,
 			Jobs:            ports.Jobs,
+			Schedules:       ports.Schedules,
 			Extensions:      ports.Extensions,
 			Preferences:     ports.Preferences,
 			Tools:           ports.Tools,

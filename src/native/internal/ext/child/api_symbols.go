@@ -233,6 +233,7 @@ func init() {
 		"JobStatusRunning":                reflect.ValueOf(constant.MakeFromLiteral("\"running\"", token.STRING, 0)),
 		"JobStatusSucceeded":              reflect.ValueOf(constant.MakeFromLiteral("\"succeeded\"", token.STRING, 0)),
 		"JobTriggerEvent":                 reflect.ValueOf(constant.MakeFromLiteral("\"event\"", token.STRING, 0)),
+		"JobTriggerSchedule":              reflect.ValueOf(constant.MakeFromLiteral("\"schedule\"", token.STRING, 0)),
 		"JobTriggerInterval":              reflect.ValueOf(constant.MakeFromLiteral("\"interval\"", token.STRING, 0)),
 		"JobTriggerStartup":               reflect.ValueOf(constant.MakeFromLiteral("\"startup\"", token.STRING, 0)),
 		"KnownCapabilities":               reflect.ValueOf(api.KnownCapabilities),
@@ -266,6 +267,20 @@ func init() {
 		"MaxLaunchApps":                   reflect.ValueOf(constant.MakeFromLiteral("50", token.INT, 0)),
 		"MaxRunningPaths":                 reflect.ValueOf(constant.MakeFromLiteral("30", token.INT, 0)),
 		"MaxScheduledRuns":                reflect.ValueOf(constant.MakeFromLiteral("16", token.INT, 0)),
+		"MaxScheduleTriggers":             reflect.ValueOf(constant.MakeFromLiteral("8", token.INT, 0)),
+		"MaxSchedules":                    reflect.ValueOf(constant.MakeFromLiteral("32", token.INT, 0)),
+		"Monday":                          reflect.ValueOf(api.Monday),
+		"Tuesday":                         reflect.ValueOf(api.Tuesday),
+		"Wednesday":                       reflect.ValueOf(api.Wednesday),
+		"Thursday":                        reflect.ValueOf(api.Thursday),
+		"Friday":                          reflect.ValueOf(api.Friday),
+		"Saturday":                        reflect.ValueOf(api.Saturday),
+		"Sunday":                          reflect.ValueOf(api.Sunday),
+		"ParseClockTime":                  reflect.ValueOf(api.ParseClockTime),
+		"WeekdayOf":                       reflect.ValueOf(api.WeekdayOf),
+		"WeekdayName":                     reflect.ValueOf(api.WeekdayName),
+		"Weekdays":                        reflect.ValueOf(api.Weekdays),
+		"TriggerSchedule":                 reflect.ValueOf(api.TriggerSchedule),
 		"MenuBarIcons":                    reflect.ValueOf(&api.MenuBarIcons).Elem(),
 		"MenuIconDefault":                 reflect.ValueOf(api.MenuIconDefault),
 		"MetadataLink":                    reflect.ValueOf(api.MetadataLink),
@@ -661,6 +676,12 @@ func init() {
 		"Network":                 reflect.ValueOf((*api.Network)(nil)),
 		"Note":                    reflect.ValueOf((*api.Note)(nil)),
 		"NoteMatch":               reflect.ValueOf((*api.NoteMatch)(nil)),
+		"Notification":            reflect.ValueOf((*api.Notification)(nil)),
+		"NotificationAction":      reflect.ValueOf((*api.NotificationAction)(nil)),
+		"Schedule":                reflect.ValueOf((*api.Schedule)(nil)),
+		"ScheduleEntry":           reflect.ValueOf((*api.ScheduleEntry)(nil)),
+		"Schedules":               reflect.ValueOf((*api.Schedules)(nil)),
+		"Weekday":                 reflect.ValueOf((*api.Weekday)(nil)),
 		"Notes":                   reflect.ValueOf((*api.Notes)(nil)),
 		"OCR":                     reflect.ValueOf((*api.OCR)(nil)),
 		"OCRBlock":                reflect.ValueOf((*api.OCRBlock)(nil)),
@@ -827,6 +848,7 @@ func init() {
 		"_RootProvider":      reflect.ValueOf((*_github_com_pablopunk_nvm_native_internal_ext_api_RootProvider)(nil)),
 		"_RowActionProvider": reflect.ValueOf((*_github_com_pablopunk_nvm_native_internal_ext_api_RowActionProvider)(nil)),
 		"_Scheduler":         reflect.ValueOf((*_github_com_pablopunk_nvm_native_internal_ext_api_Scheduler)(nil)),
+		"_Schedules":         reflect.ValueOf((*_github_com_pablopunk_nvm_native_internal_ext_api_Schedules)(nil)),
 		"_SearchProvider":    reflect.ValueOf((*_github_com_pablopunk_nvm_native_internal_ext_api_SearchProvider)(nil)),
 		"_Secrets":           reflect.ValueOf((*_github_com_pablopunk_nvm_native_internal_ext_api_Secrets)(nil)),
 		"_Selection":         reflect.ValueOf((*_github_com_pablopunk_nvm_native_internal_ext_api_Selection)(nil)),
@@ -1263,6 +1285,7 @@ type _github_com_pablopunk_nvm_native_internal_ext_api_Context struct {
 	WPalette     func() api.Palette
 	WPreferences func() api.Preferences
 	WScheduler   func() api.Scheduler
+	WSchedules   func() api.Schedules
 	WSecrets     func() api.Secrets
 	WSelf        func() api.Self
 	WSettings    func() api.Settings
@@ -1364,6 +1387,9 @@ func (W _github_com_pablopunk_nvm_native_internal_ext_api_Context) Preferences()
 }
 func (W _github_com_pablopunk_nvm_native_internal_ext_api_Context) Scheduler() api.Scheduler {
 	return W.WScheduler()
+}
+func (W _github_com_pablopunk_nvm_native_internal_ext_api_Context) Schedules() api.Schedules {
+	return W.WSchedules()
 }
 func (W _github_com_pablopunk_nvm_native_internal_ext_api_Context) Secrets() api.Secrets {
 	return W.WSecrets()
@@ -2007,6 +2033,24 @@ func (W _github_com_pablopunk_nvm_native_internal_ext_api_RowActionProvider) Row
 	return W.WRowActions(ctx, row)
 }
 
+// _github_com_pablopunk_nvm_native_internal_ext_api_Schedules is an interface wrapper for Schedules type
+type _github_com_pablopunk_nvm_native_internal_ext_api_Schedules struct {
+	IValue  interface{}
+	WList   func() ([]api.ScheduleEntry, error)
+	WRemove func(key string) (bool, error)
+	WSet    func(key string, schedule api.Schedule) error
+}
+
+func (W _github_com_pablopunk_nvm_native_internal_ext_api_Schedules) List() ([]api.ScheduleEntry, error) {
+	return W.WList()
+}
+func (W _github_com_pablopunk_nvm_native_internal_ext_api_Schedules) Remove(key string) (bool, error) {
+	return W.WRemove(key)
+}
+func (W _github_com_pablopunk_nvm_native_internal_ext_api_Schedules) Set(key string, schedule api.Schedule) error {
+	return W.WSet(key, schedule)
+}
+
 // _github_com_pablopunk_nvm_native_internal_ext_api_Scheduler is an interface wrapper for Scheduler type
 type _github_com_pablopunk_nvm_native_internal_ext_api_Scheduler struct {
 	IValue   interface{}
@@ -2219,6 +2263,7 @@ type _github_com_pablopunk_nvm_native_internal_ext_api_System struct {
 	WHasCapability      func(name string) bool
 	WLabels             func() api.SystemLabels
 	WNotify             func(title string, body string) error
+	WNotifyWith         func(notification api.Notification) error
 	WOS                 func() string
 	WOpenPermissionPane func(kind string) error
 	WPermissions        func() []api.PermissionStatus
@@ -2235,6 +2280,9 @@ func (W _github_com_pablopunk_nvm_native_internal_ext_api_System) Labels() api.S
 }
 func (W _github_com_pablopunk_nvm_native_internal_ext_api_System) Notify(title string, body string) error {
 	return W.WNotify(title, body)
+}
+func (W _github_com_pablopunk_nvm_native_internal_ext_api_System) NotifyWith(notification api.Notification) error {
+	return W.WNotifyWith(notification)
 }
 func (W _github_com_pablopunk_nvm_native_internal_ext_api_System) OS() string {
 	return W.WOS()

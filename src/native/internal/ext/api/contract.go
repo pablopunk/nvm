@@ -129,6 +129,7 @@ type Context interface {
 	Account() Account
 	Indicators() Indicators
 	Scheduler() Scheduler
+	Schedules() Schedules
 	System() System
 	Updates() Updates
 	Diagnostics() Diagnostics

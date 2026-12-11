@@ -46,6 +46,7 @@ func (p *App) startJobs() {
 	triggerCfg := extjobs.Config{Host: p.extensionTriggerHost, Registry: sched, Files: p.ports.FS, Home: home, FrontmostChanges: p.ports.FrontmostChanges, AppLifecycle: p.ports.AppLifecycle}
 	triggers := extjobs.New(context.Background(), triggerCfg)
 	p.registerHostJob(triggers.SyncJob())
+	p.startSchedules(sched)
 	stopForwarding := p.forwardClipboardChanges()
 	p.stopJobs = sync.OnceFunc(func() {
 		stopForwarding()
@@ -128,4 +129,14 @@ func newestClipboardID(history *clipboard.History) string {
 func (p *App) backgroundTasksPage() *palette.View {
 	fallback := &palette.View{Title: "Background Tasks", Placeholder: "Search background tasks", EmptyTitle: "No background tasks registered.", Search: func(string) []search.Item { return nil }}
 	return p.builtInOpenPage(backgroundtasksbuiltin.ID, fallback)
+}
+
+// startSchedules brings back the recurring runs extensions registered, as jobs of the scheduler. They need the user store
+// to be saved; without one, extensions are told schedules are not available.
+func (p *App) startSchedules(sched *jobs.Scheduler) {
+	if p.userStore == nil || p.userReadOnly {
+		return
+	}
+	p.schedules = extjobs.NewScheduleBook(sched, p.extensionTriggerHost, extjobs.ScheduleDocument(p.userStore), logx.Default())
+	p.schedules.Restore()
 }
