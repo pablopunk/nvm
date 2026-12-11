@@ -35,6 +35,8 @@ type Settings struct {
 	CopyToClipboard  bool
 	UseScreenContext bool
 	Engine           api.DictationEngine
+	// Language is the language the user speaks, or languageAutomatic.
+	Language string
 	// EngineUnreadable is why the host could not read the engine. A dictation or retry then does not run.
 	EngineUnreadable error
 }
@@ -53,6 +55,7 @@ func settingDefinitions() []api.SettingDefinition {
 			Description: `The microphones dictation has seen, by priority: it records from the first that works. "default" is the system microphone.`},
 		{ID: SettingEngine, Title: "Transcription", Type: api.SettingString, Value: jsonOf(string(api.DictationEngineCloud)),
 			Choices: engineChoices, Description: "Where speech becomes text: the cloud, or the free on-device model."},
+		languageDefinition(),
 		{ID: SettingCleanup, Title: "Clean with AI", Type: api.SettingBoolean, Value: jsonOf(false),
 			Description: "Send the transcript to Fast AI to correct punctuation, grammar, and transcription errors before pasting."},
 		{ID: SettingDictionary, Title: "Custom Dictionary", Type: api.SettingString, Value: jsonOf(""),
@@ -74,6 +77,8 @@ func readSettings(ctx api.Context) Settings {
 	var settings Settings
 	store := ctx.Settings()
 	settings.Engine, settings.EngineUnreadable = readEngine(store)
+	settings.Language = languageAutomatic
+	_ = store.Get(SettingLanguage, &settings.Language)
 	_ = store.Get(SettingMicrophones, &settings.Microphones)
 	settings.Microphones = normalMicrophones(settings.Microphones)
 	_ = store.Get(SettingCleanup, &settings.CleanupWithAI)

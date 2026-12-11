@@ -18,7 +18,7 @@ func checksum(content string) string {
 }
 
 func TestTheEmbeddedManifestPinsEveryFileTheModelNeeds(t *testing.T) {
-	manifest := Parakeet()
+	manifest := Pinned()
 	if manifest.Name == "" || manifest.Title == "" || manifest.Credit == "" || manifest.BaseURL == "" {
 		t.Fatalf("manifest = %+v; want it named, credited and sourced", manifest)
 	}
@@ -29,10 +29,24 @@ func TestTheEmbeddedManifestPinsEveryFileTheModelNeeds(t *testing.T) {
 		}
 		names[file.Name] = true
 	}
-	for _, need := range []string{"parakeet-tdt-0.6b-v3-Q8_0.gguf"} {
-		if !names[need] {
-			t.Fatalf("the manifest lacks %s", need)
+	if len(manifest.Files) == 0 || filepath.Ext(manifest.Files[0].Name) != ".gguf" {
+		t.Fatalf("files = %+v; want the GGUF the runtime opens first", manifest.Files)
+	}
+	if !manifest.HasLanguage("en") || !manifest.HasLanguage("es") || manifest.HasLanguage("") {
+		t.Fatalf("languages = %+v; want English and Spanish, and no empty code", manifest.Languages)
+	}
+	for _, language := range manifest.Languages {
+		if language.Code == "" || language.Title == "" {
+			t.Fatalf("language %+v needs a code and a title", language)
 		}
+	}
+}
+
+func TestTheModelFileIsTheFirstFileInTheModelFolder(t *testing.T) {
+	manifest := Manifest{Name: "tiny", Files: []File{{Name: "model.gguf"}, {Name: "notes.txt"}}}
+	model := New(fake.NewFS(), fake.NewDownloads(), "/models", manifest)
+	if got := model.ModelFile(); got != filepath.Join("/models", "tiny", "model.gguf") {
+		t.Fatalf("model file = %s", got)
 	}
 }
 

@@ -15,7 +15,7 @@ import (
 	"sync"
 
 	"github.com/pablopunk/nvm/native/internal/platform"
-	"github.com/pablopunk/nvm/native/internal/platform/parakeet"
+	"github.com/pablopunk/nvm/native/internal/platform/transcribecpp"
 )
 
 // errSpeechSessionClosed is a request to a session that was closed or whose child ended.
@@ -28,13 +28,13 @@ type speechRecognizer struct {
 }
 
 // NewSpeechRecognizer runs the on-device model on the transcribe.cpp library at library, for tools that run outside the
-// packaged app. The binary that calls it must serve parakeet.Main, since the child is the same binary.
+// packaged app. The binary that calls it must serve transcribecpp.Main, since the child is the same binary.
 func NewSpeechRecognizer(library string) platform.SpeechRecognizer {
 	return speechRecognizer{library: library}
 }
 
-// Open starts the child that loads the model in dir.
-func (r speechRecognizer) Open(dir string) (platform.SpeechSession, error) {
+// Open starts the child that loads the model file at model.
+func (r speechRecognizer) Open(model string) (platform.SpeechSession, error) {
 	library := r.library
 	if library == "" {
 		library = existingBundledResource("lib", transcribeLibraryName(runtime.GOOS))
@@ -46,7 +46,7 @@ func (r speechRecognizer) Open(dir string) (platform.SpeechSession, error) {
 	if err != nil {
 		return nil, err
 	}
-	return startSpeechChild(exec.Command(executable, parakeet.ChildFlag, library, dir))
+	return startSpeechChild(exec.Command(executable, transcribecpp.ChildFlag, library, model))
 }
 
 // speechChild is one running child. Requests go out one at a time; the replies come back in order.
@@ -100,7 +100,7 @@ func (c *speechChild) awaitReady() {
 
 // Transcribe sends pcm and waits for its text. A cancelled request ends the child, since a request cannot be taken
 // back; the next session starts a new one.
-func (c *speechChild) Transcribe(ctx context.Context, pcm []int16) (string, error) {
+func (c *speechChild) Transcribe(ctx context.Context, pcm []int16, language string) (string, error) {
 	select {
 	case <-c.ready:
 	case <-ctx.Done():
@@ -112,12 +112,12 @@ func (c *speechChild) Transcribe(ctx context.Context, pcm []int16) (string, erro
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	type answer struct {
-		reply parakeet.Reply
+		reply transcribecpp.Reply
 		err   error
 	}
 	done := make(chan answer, 1)
 	go func() {
-		if err := parakeet.WriteRequest(c.stdin, pcm); err != nil {
+		if err := transcribecpp.WriteRequest(c.stdin, pcm, language); err != nil {
 			done <- answer{err: c.failure(err)}
 			return
 		}
@@ -140,14 +140,14 @@ func (c *speechChild) Transcribe(ctx context.Context, pcm []int16) (string, erro
 	}
 }
 
-func (c *speechChild) readReply() (parakeet.Reply, error) {
+func (c *speechChild) readReply() (transcribecpp.Reply, error) {
 	line, err := c.replies.ReadBytes('\n')
 	if err != nil {
-		return parakeet.Reply{}, c.failure(err)
+		return transcribecpp.Reply{}, c.failure(err)
 	}
-	var reply parakeet.Reply
+	var reply transcribecpp.Reply
 	if err := json.Unmarshal(line, &reply); err != nil {
-		return parakeet.Reply{}, fmt.Errorf("the speech model answered %q: %w", strings.TrimSpace(string(line)), err)
+		return transcribecpp.Reply{}, fmt.Errorf("the speech model answered %q: %w", strings.TrimSpace(string(line)), err)
 	}
 	return reply, nil
 }

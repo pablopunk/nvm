@@ -6,14 +6,14 @@ import (
 	"io"
 	"time"
 
-	"github.com/pablopunk/nvm/native/internal/platform/parakeet"
+	"github.com/pablopunk/nvm/native/internal/platform/transcribecpp"
 )
 
-// runLocal loads the on-device model in this process and transcribes the clip whole, reporting the load time and how
-// much faster than real time the transcription ran.
-func runLocal(library, dir string, speech []int16, stdout io.Writer) error {
+// runLocal loads the on-device model file in this process and transcribes the clip whole in language (empty detects
+// it), reporting the load time and how much faster than real time the transcription ran.
+func runLocal(library, modelFile, language string, speech []int16, stdout io.Writer) error {
 	began := time.Now()
-	model, err := parakeet.Load(library, dir)
+	model, err := transcribecpp.Load(library, modelFile)
 	if err != nil {
 		return err
 	}
@@ -25,7 +25,7 @@ func runLocal(library, dir string, speech []int16, stdout io.Writer) error {
 	}
 	for run := range 3 {
 		began = time.Now()
-		text, err := model.Transcribe(context.Background(), samples)
+		text, err := model.Transcribe(context.Background(), samples, language)
 		if err != nil {
 			return err
 		}

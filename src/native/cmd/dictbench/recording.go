@@ -14,11 +14,13 @@ import (
 )
 
 // replayRecording transcribes a saved dictation on the device the way a History retry does, then each of its segments
-// alone, so a transcript that lost words can be traced to the audio or to the transcription.
-func replayRecording(library, modelsRoot, dir, id string, stdout io.Writer) error {
+// alone, in language (empty detects it), so a transcript that lost words can be traced to the audio or to the
+// transcription.
+func replayRecording(library, modelsRoot, language, dir, id string, stdout io.Writer) error {
 	ports := real.NewPorts()
-	model := devicemodel.New(ports.FS, ports.Downloads, modelsRoot, devicemodel.Parakeet())
+	model := devicemodel.New(ports.FS, ports.Downloads, modelsRoot, devicemodel.Pinned())
 	device := dictation.NewDeviceTranscriber(real.NewSpeechRecognizer(library), ports.Opus, model)
+	device.UseLanguage(language)
 	store := recordings.New(ports.FS, dir, time.Now)
 	segments, err := store.Load(id)
 	if err != nil {

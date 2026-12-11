@@ -11,7 +11,7 @@ import (
 	"github.com/pablopunk/nvm/native/internal/app"
 	"github.com/pablopunk/nvm/native/internal/ext/child"
 	"github.com/pablopunk/nvm/native/internal/platform/onnxocr"
-	"github.com/pablopunk/nvm/native/internal/platform/parakeet"
+	"github.com/pablopunk/nvm/native/internal/platform/transcribecpp"
 	"github.com/pablopunk/nvm/native/internal/shortcuts/actioncli"
 )
 
@@ -25,7 +25,7 @@ func main() {
 	if code, handled := onnxocr.Main(os.Args, os.Stdout, os.Stderr); handled {
 		os.Exit(code)
 	}
-	if code, handled := parakeet.Main(os.Args, os.Stdin, os.Stdout, os.Stderr); handled {
+	if code, handled := transcribecpp.Main(os.Args, os.Stdin, os.Stdout, os.Stderr); handled {
 		os.Exit(code)
 	}
 	if actioncli.IsCommand(os.Args[1:]) {

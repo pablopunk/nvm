@@ -16,6 +16,9 @@ import (
 // cannot run it. Trying again does not help.
 var ErrDeviceUnavailable = errors.New("on-device dictation is not available")
 
+// ErrUnsupportedLanguage is a dictation on the device in a language its model does not list.
+var ErrUnsupportedLanguage = errors.New("the on-device model does not transcribe this language")
+
 // ErrDeviceFailed is an on-device transcription that failed while it ran. A new attempt starts a fresh model process.
 var ErrDeviceFailed = errors.New("on-device transcription failed")
 
@@ -32,11 +35,12 @@ type DeviceTranscriber struct {
 	model  *devicemodel.Manager
 	linger time.Duration
 
-	mu      sync.Mutex
-	session platform.SpeechSession
-	holds   int
-	held    map[string]bool
-	idle    *time.Timer
+	mu       sync.Mutex
+	language string
+	session  platform.SpeechSession
+	holds    int
+	held     map[string]bool
+	idle     *time.Timer
 }
 
 // NewDeviceTranscriber returns a transcriber over the model that model keeps.
@@ -44,17 +48,25 @@ func NewDeviceTranscriber(speech platform.SpeechRecognizer, codec platform.OpusC
 	return &DeviceTranscriber{speech: speech, codec: codec, model: model, linger: deviceLinger, held: map[string]bool{}}
 }
 
+// UseLanguage makes the next transcriptions read speech in language, a code the model lists; empty detects it.
+func (d *DeviceTranscriber) UseLanguage(language string) {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	d.language = language
+}
+
 // TranscribePCM reads a whole dictation from its raw samples, as Hex hands this model the microphone's audio. The model
 // loads while the user speaks, so the reading is all the wait.
 func (d *DeviceTranscriber) TranscribePCM(ctx context.Context, pcm []int16) (string, error) {
 	d.mu.Lock()
 	session, err := d.acquireLocked()
+	language := d.language
 	d.mu.Unlock()
 	if err != nil {
 		return "", err
 	}
 	defer d.release()
-	text, err := session.Transcribe(ctx, pcm)
+	text, err := session.Transcribe(ctx, pcm, language)
 	if err != nil && ctx.Err() == nil {
 		d.discard(session)
 		return "", fmt.Errorf("%w: %w", ErrDeviceFailed, err)
@@ -84,12 +96,13 @@ func (d *DeviceTranscriber) Transcribe(ctx context.Context, segment Segment) (st
 	}
 	d.mu.Lock()
 	session, err := d.acquireLocked()
+	language := d.language
 	d.mu.Unlock()
 	if err != nil {
 		return "", err
 	}
 	defer d.release()
-	text, err := session.Transcribe(ctx, pcm)
+	text, err := session.Transcribe(ctx, pcm, language)
 	if err != nil && ctx.Err() == nil {
 		d.discard(session)
 		return "", fmt.Errorf("%w: %w", ErrDeviceFailed, err)
@@ -124,7 +137,7 @@ func (d *DeviceTranscriber) acquireLocked() (platform.SpeechSession, error) {
 		d.idle = nil
 	}
 	if d.session == nil {
-		session, err := d.speech.Open(d.model.Dir())
+		session, err := d.speech.Open(d.model.ModelFile())
 		if err != nil {
 			return nil, fmt.Errorf("%w: %w", ErrDeviceUnavailable, err)
 		}

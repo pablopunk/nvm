@@ -1,13 +1,13 @@
 #!/usr/bin/env bash
-# Builds transcribe.cpp, the engine Hex runs Parakeet on, into one shared library in resources/<os>-<arch>/lib, where
-# mygo build ships it beside the app's other natives and mygo signs it. It is the commit Hex pins (its Cargo.toml),
-# checked out by hash. The static libraries (transcribe and ggml, with Metal on Apple Silicon) are linked into one
+# Builds transcribe.cpp, the engine the on-device dictation model runs on, into one shared library in
+# resources/<os>-<arch>/lib, where mygo build ships it beside the app's other natives and mygo signs it. It is the v0.6.0
+# release, the first with Cohere Transcribe 2, checked out by hash. The static libraries (transcribe and ggml, with Metal on Apple Silicon) are linked into one
 # library so the app loads a single file. Needs git, cmake and a C++ compiler.
 set -euo pipefail
 
-TRANSCRIBE_REPO=https://github.com/anomalyco/transcribe.cpp
-TRANSCRIBE_COMMIT=60bed89dab84f7c1fddc3a17ad7fa8a27ddfba19
-REQUIRED_SYMBOLS="transcribe_open transcribe_run transcribe_full_text transcribe_close transcribe_status_string"
+TRANSCRIBE_REPO=https://github.com/handy-computer/transcribe.cpp
+TRANSCRIBE_COMMIT=fcdf11ce393741db1bf7a84c9d3b6d74c6684866
+REQUIRED_SYMBOLS="transcribe_open transcribe_run transcribe_run_params_init transcribe_full_text transcribe_close transcribe_status_string"
 
 root="$(cd "$(dirname "$0")/../.." && pwd)"
 goos="$(uname -s | tr '[:upper:]' '[:lower:]')"

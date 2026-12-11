@@ -1,6 +1,6 @@
 //go:build darwin || linux
 
-package parakeet
+package transcribecpp
 
 import (
 	"fmt"
@@ -25,11 +25,12 @@ func loadLibrary(path string) (*library, error) {
 		}
 		lib := &library{}
 		loadErr = bind(handle, map[string]any{
-			"transcribe_open":          &lib.open,
-			"transcribe_run":           &lib.run,
-			"transcribe_full_text":     &lib.fullText,
-			"transcribe_close":         &lib.close,
-			"transcribe_status_string": &lib.status,
+			"transcribe_open":            &lib.open,
+			"transcribe_run":             &lib.run,
+			"transcribe_run_params_init": &lib.initParams,
+			"transcribe_full_text":       &lib.fullText,
+			"transcribe_close":           &lib.close,
+			"transcribe_status_string":   &lib.status,
 		})
 		if loadErr == nil {
 			loaded = lib

@@ -31,8 +31,11 @@ func (e Extension) settingsView(ctx api.Context) api.View {
 	model := deviceModelOrFailure(ctx)
 	settings := readSettings(ctx)
 	rows := microphoneRows(e.session.lastListedMicrophones(), settings.Microphones)
+	rows = append(rows, engineRow(model))
+	if language, ok := languageRow(model); ok {
+		rows = append(rows, language)
+	}
 	rows = append(rows,
-		engineRow(model),
 		cleanupRow(),
 		dictionaryRow(),
 		toggleRow(SettingClipboard, "Copy Transcription to Clipboard", "clipboard", "Keep the transcription on the clipboard after pasting."),

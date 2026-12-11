@@ -47,7 +47,7 @@ func TestTheSettingsPageOffersTheModelDownloadUntilItIsReady(t *testing.T) {
 		t.Fatalf("engine row %+v; want the download offered", row)
 	}
 	result := run(t, New(Legacy{}), ctx, refInstallModel, nil, nil)
-	if ctx.dictation.installs != 1 || result.Toast == nil || !strings.Contains(result.Toast.Message, "670 MB") {
+	if ctx.dictation.installs != 1 || result.Toast == nil || !strings.Contains(result.Toast.Message, "335 MB") {
 		t.Fatalf("installs = %d, toast = %+v; want the download started and announced with its size", ctx.dictation.installs, result.Toast)
 	}
 	if result.View == nil || result.Navigation != api.NavReplace || result.View.Refresh == nil || result.View.Refresh.Ref.ID != refRefreshSettings {

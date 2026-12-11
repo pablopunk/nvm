@@ -67,15 +67,16 @@ type OpusEncoder interface {
 // SpeechRecognizer is the intent "turn speech into text on this device". Open returns ErrUnsupported where the
 // runtime the model needs is missing.
 type SpeechRecognizer interface {
-	// Open starts loading the model in dir and returns at once, so the load runs while the user speaks. The model's
-	// memory is held until the session is closed.
-	Open(dir string) (SpeechSession, error)
+	// Open starts loading the model file at model and returns at once, so the load runs while the user speaks. The
+	// model's memory is held until the session is closed.
+	Open(model string) (SpeechSession, error)
 }
 
 // SpeechSession is one loaded model. It is safe for concurrent use; requests are answered one at a time.
 type SpeechSession interface {
-	// Transcribe returns the text of 16 kHz mono PCM. The first call waits for the model to finish loading.
-	Transcribe(ctx context.Context, pcm []int16) (string, error)
+	// Transcribe returns the text of 16 kHz mono PCM spoken in language, a short code the model lists such as "en";
+	// an empty language lets the model detect it. The first call waits for the model to finish loading.
+	Transcribe(ctx context.Context, pcm []int16, language string) (string, error)
 	// Close gives the model's memory back. A request in flight fails.
 	Close() error
 }

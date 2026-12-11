@@ -1,0 +1,26 @@
+{
+  "name": "cohere-transcribe-2.0-nano-gguf",
+  "title": "Cohere Transcribe 2 Nano",
+  "credit": "Cohere Transcribe 2 Nano (Apache 2.0), the Q4_K_M GGUF by handy-computer",
+  "baseURL": "https://huggingface.co/handy-computer/cohere-transcribe-2.0-nano-gguf/resolve/e964315c3683c5c767418452ccce0819f455ac11",
+  "replaces": ["parakeet-tdt-0.6b-v3-gguf", "parakeet-tdt-0.6b-v3"],
+  "files": [
+    {"name": "cohere-transcribe-2.0-nano-Q4_K_M.gguf", "size": 334728224, "sha256": "96685bb54510d43e6cd7c729d02931a232466721cc4de3cec5d5d4f3438bcf81"}
+  ],
+  "languages": [
+    {"code": "en", "title": "English"},
+    {"code": "es", "title": "Spanish"},
+    {"code": "fr", "title": "French"},
+    {"code": "de", "title": "German"},
+    {"code": "it", "title": "Italian"},
+    {"code": "pt", "title": "Portuguese"},
+    {"code": "nl", "title": "Dutch"},
+    {"code": "pl", "title": "Polish"},
+    {"code": "el", "title": "Greek"},
+    {"code": "ar", "title": "Arabic"},
+    {"code": "zh", "title": "Chinese"},
+    {"code": "ja", "title": "Japanese"},
+    {"code": "ko", "title": "Korean"},
+    {"code": "vi", "title": "Vietnamese"}
+  ]
+}
