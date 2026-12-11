@@ -27,6 +27,7 @@ import (
 	permissionsbuiltin "github.com/pablopunk/nvm/native/internal/ext/builtins/permissions"
 	placesbuiltin "github.com/pablopunk/nvm/native/internal/ext/builtins/places"
 	"github.com/pablopunk/nvm/native/internal/ext/builtins/quicklinks"
+	scriptcommandsbuiltin "github.com/pablopunk/nvm/native/internal/ext/builtins/scriptcommands"
 	settingsbuiltin "github.com/pablopunk/nvm/native/internal/ext/builtins/settings"
 	shortcutsbuiltin "github.com/pablopunk/nvm/native/internal/ext/builtins/shortcuts"
 	snippetsbuiltin "github.com/pablopunk/nvm/native/internal/ext/builtins/snippets"
@@ -72,7 +73,7 @@ func builtInExtensions(in builtInInputs) []api.Extension {
 		syspanes.Extension{}, systemcommands.Extension{}, appcommands.Extension{}, placesbuiltin.Extension{},
 		calculatorbuiltin.New(in.Rates, in.Zone), classifyimage.Extension{}, aicommands.New(), aichats.New(), learningsbuiltin.New(), toolserversbuiltin.New(),
 		quicklinks.New(in.Quicklinks), snippetsbuiltin.New(in.Snippets), dictationbuiltin.New(in.Dictation), gettingstarted.New(in.GuideDone), websearch.New(in.SearchEngine),
-		timersbuiltin.New(), dictionarybuiltin.New(), notesbuiltin.New(), menusbuiltin.New(in.MenusAvailable),
+		timersbuiltin.New(), dictionarybuiltin.New(), scriptcommandsbuiltin.New(), notesbuiltin.New(), menusbuiltin.New(in.MenusAvailable),
 		appsbuiltin.New(), emojibuiltin.New(in.Clock, in.EmojiSkinTone).WithDecider(in.EmojiDecider), filesbuiltin.New(),
 		clipboardbuiltin.New(in.Clipboard), windowmanagementbuiltin.New(in.WindowSettings),
 		settingsbuiltin.New(), permissionsbuiltin.New(), updatesbuiltin.New(), diagnosticsbuiltin.New(), backgroundtasksbuiltin.New(), shortcutsbuiltin.New(),
