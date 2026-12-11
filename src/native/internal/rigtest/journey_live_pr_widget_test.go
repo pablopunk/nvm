@@ -4,6 +4,7 @@ package rigtest
 
 import (
 	"os"
+	"os/exec"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -40,24 +41,58 @@ func RunAction(ctx api.Context, in api.Invocation) (api.Result, error) {
 }
 `
 
+// fakePullRequestTitle is the one open pull request the fake gh reports, which the root widget must show.
+const fakePullRequestTitle = "Fix the dropped first keystroke"
+
+// fakeGH answers every gh call with one open pull request, as gh search prs --json prints it.
+const fakeGH = `#!/bin/sh
+printf '%s\n' '[{"number":1,"title":"` + fakePullRequestTitle + `","url":"https://github.com/acme/app/pull/1","repository":{"name":"app","nameWithOwner":"acme/app"},"state":"open"}]'
+`
+
+// installFakeGH puts the fake gh on the rig's PATH unless a real one is there, and removes it after the test.
+func installFakeGH(t *testing.T) {
+	t.Helper()
+	if _, err := exec.LookPath("gh"); err == nil {
+		t.Fatal("a real gh is on PATH; this journey needs the fake one")
+	}
+	const path = "/usr/local/bin/gh"
+	must(t, os.WriteFile(path, []byte(fakeGH), 0o755))
+	t.Cleanup(func() { _ = os.Remove(path) })
+}
+
 // TestLivePlainChatBuildsAPullRequestWidget runs only with NVM_RIG_LIVE=1: with a gh pull request extension installed,
 // a plain AI chat is asked the owner's words for a widget of their open pull requests. It must write an extension that
-// runs gh through the shell, not say an extension cannot reach GitHub. It sends billed requests, so CI never runs it.
+// runs gh through the shell, not say an extension cannot reach GitHub, and the root must show the pull request a fake
+// gh reports. It sends billed requests, so CI never runs it.
 func TestLivePlainChatBuildsAPullRequestWidget(t *testing.T) {
 	if os.Getenv("NVM_RIG_LIVE") != "1" {
 		t.Skip("set NVM_RIG_LIVE=1 to sign in to production and run the real builder")
 	}
+	installFakeGH(t)
 	origin := startLiveProxy(t)
+	// The HOME is the other live journey's, whose sign-in it reuses. Its extensions stay for NVM_RIG_LIVE_REUSE: this
+	// journey removes only the extensions it adds.
 	home := filepath.Join(filepath.Dir(filepath.Dir(ArtifactsDir(t))), "live-home")
 	extensions := filepath.Join(home, extensionsFolder)
-	must(t, os.RemoveAll(extensions))
 	seeded := filepath.Join(extensions, "user.github-prs")
+	must(t, os.RemoveAll(seeded))
+	// A chat a previous run left would match the typed words as its "Continue AI chat" row, and Return would reopen it.
+	chats, _ := filepath.Glob(filepath.Join(home, ".local/share/nevermind/chats.json*"))
+	for _, path := range chats {
+		must(t, os.Remove(path))
+	}
+	kept := extensionNames(home)
 	must(t, os.MkdirAll(seeded, 0o755))
 	must(t, os.WriteFile(filepath.Join(seeded, "extension.json"), []byte(pullRequestsManifest), 0o644))
 	must(t, os.WriteFile(filepath.Join(seeded, "main.go"), []byte(pullRequestsSource), 0o644))
 	t.Setenv("NVM_RIG_KEYCHAIN_FILE", filepath.Join(home, "rig-keychain.json"))
 	t.Cleanup(func() {
-		_ = os.CopyFS(filepath.Join(ArtifactsDir(t), "extensions"), os.DirFS(extensions))
+		for name := range extensionNames(home) {
+			if !kept[name] {
+				_ = os.CopyFS(filepath.Join(ArtifactsDir(t), "extensions", name), os.DirFS(filepath.Join(extensions, name)))
+				_ = os.RemoveAll(filepath.Join(extensions, name))
+			}
+		}
 	})
 	app := Launch(t, Options{Home: home, Backend: origin, Theme: "dark"})
 	time.Sleep(30 * time.Second)
@@ -78,29 +113,42 @@ func TestLivePlainChatBuildsAPullRequestWidget(t *testing.T) {
 	time.Sleep(time.Second)
 	must(t, app.Key("Return"))
 	deadline := time.Now().Add(6 * time.Minute)
-	for extensionCount(home) == 1 && time.Now().Before(deadline) {
+	for len(extensionNames(home)) == len(kept)+1 && time.Now().Before(deadline) {
 		time.Sleep(2 * time.Second)
 	}
 	time.Sleep(30 * time.Second)
 	shoot(t, app, "live-pr-widget-chat")
-	if extensionCount(home) == 1 {
-		t.Fatal("the chat wrote no extension")
-	}
-	entries, err := os.ReadDir(extensions)
-	must(t, err)
-	for _, entry := range entries {
-		if entry.Name() == "user.github-prs" {
+	wrote := false
+	for name := range extensionNames(home) {
+		if kept[name] || name == "user.github-prs" {
 			continue
 		}
-		manifest, _ := os.ReadFile(filepath.Join(extensions, entry.Name(), "extension.json"))
-		source, _ := os.ReadFile(filepath.Join(extensions, entry.Name(), "main.go"))
-		t.Logf("wrote %s: %s", entry.Name(), manifest)
+		wrote = true
+		manifest, _ := os.ReadFile(filepath.Join(extensions, name, "extension.json"))
+		source, _ := os.ReadFile(filepath.Join(extensions, name, "main.go"))
+		t.Logf("wrote %s: %s", name, manifest)
 		if !strings.Contains(string(source), "Widgets(") || !strings.Contains(string(source), `"gh"`) {
-			t.Errorf("%s is not a gh widget:\n%s", entry.Name(), source)
+			t.Errorf("%s is not a gh widget:\n%s", name, source)
 		}
+	}
+	if !wrote {
+		t.Fatal("the chat wrote no extension")
 	}
 	hidePalette(t, app)
 	must(t, app.SummonPalette())
-	time.Sleep(20 * time.Second)
+	_, err := app.WaitFor(fakePullRequestTitle, time.Minute)
 	shoot(t, app, "live-pr-widget-root")
+	if err != nil {
+		t.Fatalf("the root shows no widget with the pull request gh reports: %v", err)
+	}
+}
+
+// extensionNames is the set of extension folders in home.
+func extensionNames(home string) map[string]bool {
+	entries, _ := os.ReadDir(filepath.Join(home, extensionsFolder))
+	names := map[string]bool{}
+	for _, entry := range entries {
+		names[entry.Name()] = true
+	}
+	return names
 }
