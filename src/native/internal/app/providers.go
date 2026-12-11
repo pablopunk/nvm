@@ -58,6 +58,7 @@ func (p *App) commandSlots() []command {
 func leadingCommands(p *App) []command {
 	return []command{
 		completedNavigation(command{ID: shortcuts.CommandExtensions, Title: "Extensions", Keywords: "extensions manage plugins create builder", Icon: "puzzle", Subtitle: "Manage and create extensions"}, func(h search.Host) { h.Push(p.extensionsView()) }),
+		p.portRaycastCommand(),
 	}
 }
 

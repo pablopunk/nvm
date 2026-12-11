@@ -1,0 +1,111 @@
+# Porting a Raycast extension to a Nevermind extension
+
+Workflow: fetch_raycast_extension gives the extension's package.json facts and sources. Read this guide, then read_extension_api for the exact types, then write_extension once. A Nevermind extension is one manifest and Go files (package main, only the standard library and the api package, interpreted, no goroutines). Port behavior, not React: Raycast renders components, Nevermind returns data. Each Raycast command becomes a api.Command (or a root/search row); each screen becomes a View returned from RunAction.
+
+Rules for the port:
+- Keep the user's intent: same commands, titles, subtitles, icons (use a Lucide name) and primary actions. The assets/ icons are not bundled; pick a Lucide icon.
+- Credit the original in the manifest subtitle or a comment ("Ported from Raycast: <author>, <license>, <sourceUrl>"). Keep the license in mind: the repository is MIT; honor a stricter license field by saying so in your reply.
+- Declare every capability the source uses in the manifest (network for Network().Fetch, shell for Shell().Exec, desktop.clipboard, desktop.selection, desktop.files, desktop.apps, notify, jobs, ai, preferences...).
+- Never invent API names. When a Raycast feature has no equivalent (see Gaps), say so in your reply and degrade as described. Do not silently drop a feature the extension is built around: if the port would be hollow, tell the user instead of writing it.
+- macOS-only Raycast features (AppleScript, menu bar of other apps) may exist only on macOS here: gate them with ctx.System().HasCapability or ctx.System().OS().
+- Source stays under the host's size limit: port the commands that matter most first, and name the commands you left out.
+
+## Manifest and commands
+
+Raycast package.json -> Nevermind manifest:
+- name / title / description -> manifest id "user.<name>" (lowercase, dot-separated, never "nevermind."), title, subtitle.
+- commands[].name/title/subtitle/description -> api.Command ID/Title/Subtitle, Keywords from the description. Keep command ids stable.
+- commands[].mode "view" -> api.ModeView (RunAction returns a Result with View). "no-view" -> api.ModeNoView (do the work, return Result{Toast}). "menu-bar" -> a MenuBarProvider (see below).
+- commands[].arguments (type text/password/dropdown) -> Command.Arguments ([]api.CommandArgument, name and type, Required) read with ctx.Launch().Argument(name); or, for a typed query, an action from ctx.Input().Prompt(api.PromptSpec{...}) or a Form. Prefer a one-field Prompt for a single required argument.
+- commands[].interval ("1m", "1h") on a background or menu-bar command -> Command.Triggers: []api.Trigger{{Type: api.TriggerInterval, Every: "1m"}}. The minimum is one second.
+- platforms ["macOS","Windows"] -> check ctx.System().OS() and say which OS the port runs on.
+- categories, keywords -> Command.Keywords.
+
+Raycast preferences (extension-level and command-level) -> manifest settings (api.SettingDefinition, types "string", "boolean", "number"; Choices for a dropdown), read with ctx.Settings().Get(id, &value). A password or token preference is NOT a setting: store it with ctx.Secrets().Set/Get and collect it with a Form field of type api.FieldPassword (see Gaps: OAuth). A file or directory preference -> a string setting holding the path. appPicker -> a string setting holding the app path.
+
+## Components
+
+- List, List.Item, List.Section, accessories, subtitle, keywords -> api.ListView(title, items...) with api.Item{ID, Title, Subtitle, Icon, Accessories []api.Accessory{{Text, Icon, Tone}}, Section, Keywords, Actions}. Section groups items by Item.Section. List filtering is done by the host on titles and keywords; set List's onSearchTextChange behavior with a SearchProvider or a view's search action only when the data is remote.
+- List.Item.Detail / List isShowingDetail -> Item.Detail: &api.Detail{Markdown, Text, Metadata []api.Metadata, Facts}. List.Item.Detail.Metadata.Label -> api.Metadata entries.
+- List.EmptyView -> a single api.Item explaining the empty state only when it is an active result list.
+- isLoading / throttle -> return a Source-backed view with ctx.Data().Loader(...) and implement DataLoader.LoadItems; the host shows the loading state.
+- Grid, Grid.Item -> api.GridView(title, columns, items...) with Item.Image (api.Image{Src}) or Item.File.
+- Detail (markdown, metadata) -> api.PreviewView(title, markdown); metadata goes in the markdown or Item.Detail.Metadata.
+- Form, Form.TextField / PasswordField / TextArea / Checkbox / Dropdown / DatePicker / TagPicker / FilePicker / Separator / Description -> api.FormView(title, fields, submit) with api.FieldOf(id, type, label): FieldText, FieldPassword, FieldTextarea, FieldCheckbox, FieldDropdown (Options []api.Option{Title, Value}), FieldDate, FieldMultiselect, FieldFile(s)/FieldFolder, FieldDescription, FieldSeparator. Read the submit with Invocation.Form. For one answer prefer ctx.Input().Prompt; use FormView for structured forms. Raycast's validation (error props) -> Field.Rules and Field.Error.
+- ActionPanel, ActionPanel.Section, Action -> Item.Actions / Item.ActionPanel (api.Panel(api.Section(title, actions...))). Actions[0], or Item.Primary, is what Enter runs. Do not put shortcuts in titles; users bind their own, so drop Raycast's shortcut props.
+- Action.OpenInBrowser / Action.Open -> api.OpenURL(title, url) / api.OpenPath(title, path).
+- Action.CopyToClipboard -> api.CopyText(title, text, concealed). Action.Paste -> api.PasteText(title, text).
+- Action.ShowInFinder -> api.RevealPath(title, path). Action.Trash -> api.Trash(title, paths...). Action.OpenWith -> api.OpenWith. Action.ToggleQuickLook / Action.PreviewFile -> api.QuickLook / api.PreviewFile.
+- Action.Push(target) -> api.PushView(title, view). Action.SubmitForm -> the form's submit action (api.Run(id, title, args)). Action (custom onAction) -> api.Run(id, title, args) handled in RunAction by Invocation.Ref.ID; pass data in args (strings only).
+- Action.CreateSnippet / Action.CreateQuicklink / Action.PickDate -> no equivalent; use a Form or Prompt, or drop it and say so.
+- Alert.confirm / confirmAlert / destructive actions -> api.WithConfirmation(action, api.Confirmation{Title, Message, ConfirmLabel, Destructive: true}) or api.Destructive(action). The host asks; the handler runs only after confirmation.
+- useNavigation().pop/push -> Result.Navigation (api.NavPop, api.NavPush, api.NavReplace, api.NavRoot) and api.PushView. popToRoot / closeMainWindow -> Action.DismissAfterRun = true.
+
+## Feedback
+
+- showToast({style: Success}) / showHUD -> return api.Result{Toast: &api.Toast{Message: "...", Tone: "success"}} (tones "success", "error", "default"). A failure -> return the error or Tone "error". Animated toasts that update (Toast.Style.Animated) -> a view that is Busy, or ctx.Indicators().Show/Update/Hide for long work.
+- showFailureToast -> Result.Toast with Tone "error".
+- System notification -> ctx.System().Notify(title, body) with the notify capability.
+
+## Storage and state
+
+- LocalStorage.getItem/setItem/removeItem/allItems/clear -> ctx.Storage().Get(key, &v) / Set / Delete / Clear. Values are JSON.
+- Cache (Raycast Cache class) and useCachedState -> ctx.Cache() (memory, TTL; Stale for stale-while-revalidate) or ctx.Storage().Memo/MemoStale for persisted memoization with a TTL.
+- useCachedPromise / usePromise / useFetch -> fetch inside RunAction/LoadItems/SearchItems. For a first-paint snapshot plus refresh, use ctx.Data().StaleWhileRevalidate(loader, cacheKey, ttl, staleTTL, retry) and implement DataLoader.LoadItems; use api.Memo[T](ctx.Storage(), key, ttl, func() (T, error)) for plain cached JSON.
+- useState/useEffect/useRef/useMemo -> plain Go locals inside one call; state that lives across calls goes in Storage or Cache.
+- environment (extensionName, commandName, supportPath, assetsPath, isDevelopment, theme, launchType, textSize) -> Invocation.Ref / Launch().Reason; there is no support path: use Storage. No assets path: icons are Lucide names. Theme is drawn by the host.
+- getPreferenceValues() -> ctx.Settings().Get(id, &v) and ctx.Secrets().Get(name).
+- LocalStorage of tokens -> ctx.Secrets().
+
+## System and desktop
+
+- Clipboard.copy / paste / readText / read / clear -> ctx.Desktop().Clipboard().WriteText(text, concealed) / ReadText(); paste into the focused app with api.PasteText or ctx.Desktop().Keyboard().TypeText. Capability desktop.clipboard (and desktop.keyboard for typing).
+- getSelectedText() -> ctx.Desktop().Selection().Text() (returns found=false when nothing is selected). getSelectedFinderItems() -> Selection().Files(). Capability desktop.selection.
+- getFrontmostApplication() -> ctx.Desktop().Apps().Frontmost(). getApplications() -> Apps().List() / Search(q). Application icons -> Apps().Icon(path). open(target, app) -> api.OpenURL / api.OpenPath / api.OpenWith. Capability desktop.apps / desktop.files.
+- open(url) / showInFinder(path) / trash(paths) -> api.OpenURL, api.RevealPath, api.Trash (or ctx.Desktop().Files().Open / Reveal). Capability desktop.files.
+- runAppleScript -> ctx.Desktop().Shell().AppleScript(script, options) (macOS only; capability shell). showInFinder, Finder APIs -> Files().
+- Shell scripts, child_process -> ctx.Desktop().Shell().Exec(command, args, api.ShellOptions{TimeoutMs, CWD, Env}) returns Stdout, Stderr, ExitCode. Exec joins into one /bin/sh -c line only when options.Shell is true, so pass arguments as an argv slice. Use Which(cmd) to test for a CLI first and tell the user to install it when it is missing.
+- Window management (WindowManagement API) -> ctx.Desktop().WindowManagement().
+- MenuBarExtra, MenuBarExtra.Item/Section/Submenu, mode "menu-bar" + interval -> implement MenuBarProvider: MenuBarTriggers() returns []api.Trigger{{Type: api.TriggerInterval, Every: "5m"}} (and TriggerStartup), MenuBars(ctx) returns []api.MenuBar{{ID, Icon, Title, Sections: []api.MenuSection{{Rows: []api.MenuRow{{ID, Title, Action}}}}}}. Refresh on demand with ctx.Views().RefreshMenuBar(). Row actions are api.Actions as above.
+- launchCommand({name}) -> api.Run(commandId, title, args) as a next Action in the Result (Result.Next), or a Command with a Trigger. Cross-extension launch has no equivalent: say so.
+- AI.ask(prompt, {model, creativity}) -> ctx.AI().Ask(prompt, api.AIOptions{Model: api.ModelFast or api.ModelSmart, System: "..."}) with capability ai. Streaming -> ctx.AI().Stream. Never name a model id; choose a tier. Raycast creativity has no equivalent.
+- environment.canAccess(AI) -> ctx.AI().IsAvailable().
+- Timers, background refresh -> Command.Triggers with TriggerInterval (host-scheduled; no goroutines or time.Sleep loops). One-shot future work -> ctx.Scheduler().Once(key, at, ref).
+
+## Data fetching
+
+useFetch(url, {headers, parse, mapResult}) and fetch() -> ctx.Network().Fetch(api.FetchRequest{Method, URL, Headers, Body, TimeoutMs, MaxBytes}) returns api.FetchResponse{Status, Body, Headers}; decode with encoding/json from Body. Capability network. Public hosts only (loopback and private addresses are refused). No streaming, no cookies, no custom TLS. Check Status yourself: Fetch returns non-2xx responses, not errors. Wrap authenticated requests in a Headers map: "Authorization": "Bearer " + token read from ctx.Secrets().
+
+## Replacing npm dependencies
+
+Interpreted Go has no npm. Rewrite what the dependency did with the standard library and the API:
+- node-fetch, axios, got, ky, cross-fetch, @raycast/utils fetch helpers -> ctx.Network().Fetch plus encoding/json and net/url (url.Values for query strings).
+- @octokit/rest, octokit, graphql-request, graphql, @apollo/client -> Fetch POST to https://api.github.com/graphql or the REST URL with a JSON body and an Authorization header; write the query as a Go string constant and decode the JSON response into small structs. Ask the user for a personal access token (see Gaps).
+- execa, child_process, shelljs, cross-spawn, node-pty -> ctx.Desktop().Shell().Exec / Script. Capability shell.
+- date-fns, dayjs, moment, luxon -> package time (time.Parse, Format, Add, Sub, time.Since) with ctx.Clock().Now() for the current time; write short helper functions for "x minutes ago".
+- lodash, ramda, underscore -> plain Go loops, sort, slices and maps (standard library).
+- uuid, nanoid -> read a UUID with crypto/rand and encoding/hex, or use time-based ids.
+- zod, yup, joi -> field checks in Go; Form Field.Rules for forms.
+- fs-extra, node:fs, glob, chokidar -> ctx.Desktop().Files() (Find, ReadText) with desktop.files; a files.changed Trigger replaces a watcher. No writing arbitrary files unless the API offers it: say so.
+- cheerio, jsdom, node-html-parser, turndown -> strings and regexp over the Fetch body; keep it small, and say when a page needs real HTML parsing.
+- marked, remark, markdown-it -> pass Markdown to api.PreviewView or Item.Detail.Markdown: the host renders it.
+- fuse.js, fuzzysort -> the host filters rows by Title and Keywords; implement scoring only for remote search in SearchItems.
+- sqlite/better-sqlite3, any native module, puppeteer, playwright, sharp -> not portable. Use a CLI through Shell when one exists, otherwise say the feature is not available.
+- @raycast/api, @raycast/utils -> the mappings in this guide. React hooks and components disappear.
+- runAppleScript from @raycast/utils -> Shell().AppleScript.
+- Other packages: identify what the code calls, then use the standard library, Fetch or Shell; do not import anything else.
+
+## Gaps and how to degrade
+
+State each gap you hit in your reply.
+- OAuth (OAuth.PKCEClient, getAccessToken, withAccessToken, authorize): Nevermind extensions have no OAuth PKCE flow and no redirect handler. Degrade to a personal access token or API key: add a Form field of type api.FieldPassword (or ctx.Input().Prompt) shown when ctx.Secrets().Get returns not found, store it with ctx.Secrets().Set, and send it as a Bearer or Basic header. Tell the user which token scopes the original needed and where to create one. Never invent an OAuth API.
+- Browser extension (BrowserExtension.getContent/getTabs, @raycast/api browser APIs): not available. Use a URL the user pastes (Prompt with FieldURL) and fetch it, or drop the feature.
+- Raycast AI extras (AI.Model enum, creativity, Tools, evals), Raycast Pro features, Raycast Notes, Raycast "Ask" integration (ai tools in package.json "tools"): no direct equivalent; ctx.AI().Ask covers plain prompts only. Extension AI tools are api.AITool entries in the manifest only when the API reference says so; otherwise skip them.
+- Keyboard shortcut props on actions and Detail.Metadata.TagList colors, Image.Mask, Color / Icon enums: Nevermind draws its own; map icons to Lucide names and tones to api.Tone values from the reference.
+- Raycast Window management API, Clipboard history of other apps, Application "bundleId" lookups, Alert with custom icons: use the closest API call named above, otherwise drop and say so.
+- Deeplinks (raycast://extensions/...), createDeeplink, Action.CreateQuicklink, Toast primary/secondary actions: no equivalent.
+- Local assets (assets/*.png, bundled json/data files): not bundled. Fetch the data from its URL at run time, inline small constants in Go, or drop the image.
+- Streaming useExec/useStreamJSON/useSQL: do the work in one call with Shell/Fetch; no streaming.
+- React rendering details (keys, memo, effects, context): irrelevant; do not port them.
+
+After write_extension succeeds, tell the user: the commands ported, the commands or features left out and why, the settings or token the extension needs on first run, and that it is installed and not verified.

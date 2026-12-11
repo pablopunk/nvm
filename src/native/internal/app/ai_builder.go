@@ -8,7 +8,7 @@ import (
 
 // newBuilder wires the extension builder to the chat service, the extension manager and the UI thread.
 func (p *App) newBuilder() *builder.Workshop {
-	return builder.New(p.chats, builderExtensions{app: p}, p.onUI)
+	return builder.New(p.chats, builderExtensions{app: p}, p.onUI).WithRaycastSource(p.raycastGetter())
 }
 
 // builderToolset returns the tools of a builder chat for one turn: none until the builder exists.
