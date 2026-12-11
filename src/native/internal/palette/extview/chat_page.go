@@ -83,6 +83,7 @@ func (s *Session) chatSpec() aichat.ExtensionChatSpec {
 		Messages:    chatMessages(spec.Messages, s.now()),
 		Placeholder: spec.Placeholder,
 		Draft:       spec.Draft,
+		DraftAttachments: chat.Attachments{Images: chatImages(spec.DraftImages), Files: chat.FilesFromAPI(spec.DraftFiles)},
 		Answering:   s.chatAnswering(),
 		Tier:        chatTier(spec.Tier),
 		Actions:     s.pageActions,

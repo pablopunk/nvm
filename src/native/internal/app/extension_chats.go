@@ -261,7 +261,7 @@ func apiChatMessage(message chat.Message) api.ChatMessage {
 func apiChatMessageShown(message chat.Message) api.ChatMessage {
 	switch message.Author {
 	case chat.AuthorUser:
-		return api.ChatMessage{Role: "user", Content: message.Text, Images: apiChatImages(message.Images), Files: chat.APIFiles(message.Files)}
+		return api.ChatMessage{Role: "user", Content: message.Text, Images: apiChatImages(message.Images), Files: append(chat.APIFiles(message.Files), snippetChips(message.Snippets)...)}
 	case chat.AuthorTool:
 		return api.ChatMessage{Role: "assistant", Tool: apiChatTool(message)}
 	case chat.AuthorNotice:

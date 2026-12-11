@@ -82,7 +82,7 @@ func turnsOf(message Message, answers []callAnswer, ids *wireCallIDs, sendPictur
 func textTurnsOf(message Message, sendPictures bool) []backend.Message {
 	settled := message.Status != StatusStreaming
 	switch {
-	case message.Author == AuthorUser && (message.Text != "" || len(message.Images) > 0 || len(message.Files) > 0):
+	case message.Author == AuthorUser && (message.Text != "" || len(message.Images) > 0 || len(message.Files) > 0 || len(message.Snippets) > 0):
 		return []backend.Message{{Role: backend.RoleUser, Content: userContent(message, sendPictures)}}
 	case message.Author == AuthorAssistant && settled && message.Text != "":
 		return []backend.Message{{Role: backend.RoleAssistant, Content: backend.TextContent(truncateRunes(message.Text))}}
@@ -155,11 +155,14 @@ func latestPictureMessage(messages []Message) int {
 // sendPictures is set. A message of attachments alone is asked about them, as the desktop app asks.
 func userContent(message Message, sendPictures bool) json.RawMessage {
 	text := truncateRunes(message.Text)
-	if text == "" && (len(message.Images) > 0 || len(message.Files) > 0) {
+	if text == "" && (len(message.Images) > 0 || len(message.Files) > 0 || len(message.Snippets) > 0) {
 		text = attachmentPrompt(message)
 	}
 	if len(message.Files) > 0 {
 		text += "\n\n" + fileNote(message.Files)
+	}
+	if len(message.Snippets) > 0 {
+		text += "\n\n" + snippetNote(message.Snippets)
 	}
 	if len(message.Images) == 0 {
 		return backend.TextContent(text)
