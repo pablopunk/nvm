@@ -23,6 +23,8 @@ type Ports struct {
 	Clipboard    Clipboard
 	Paster       Paster
 	SelectedText SelectedText
+	// PrimarySelection reads the selected text without a keystroke, where the OS keeps a primary selection.
+	PrimarySelection PrimarySelection
 	Shell        Shell
 	Screens      Screens
 	Notifier     Notifier

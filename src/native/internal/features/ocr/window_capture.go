@@ -25,7 +25,7 @@ const windowCaptureFile = "window.png"
 // The picture lives in a folder of its own under WindowCaptureDir, made for this read only, and both are removed
 // before Window returns.
 func (s *Service) Window(ctx context.Context, window platform.ScreenWindow, opts Options) (platform.TextResult, error) {
-	reading, err := s.window(ctx, window, opts, false)
+	reading, err := s.window(ctx, window, opts, readText)
 	return reading.Text, err
 }
 
@@ -38,10 +38,25 @@ type WindowReading struct {
 // WindowWithPicture is Window that also returns the PNG of the capture, for the one caller that sends the picture on.
 // The files are removed before it returns; the bytes are the caller's to keep or drop.
 func (s *Service) WindowWithPicture(ctx context.Context, window platform.ScreenWindow, opts Options) (WindowReading, error) {
-	return s.window(ctx, window, opts, true)
+	return s.window(ctx, window, opts, readText|readPicture)
 }
 
-func (s *Service) window(ctx context.Context, window platform.ScreenWindow, opts Options, picture bool) (WindowReading, error) {
+// WindowPicture is the PNG of window captured alone, with no recognition: for a caller that sends the picture on and
+// reads its text only when it must. The files are removed before it returns.
+func (s *Service) WindowPicture(ctx context.Context, window platform.ScreenWindow, opts Options) ([]byte, error) {
+	reading, err := s.window(ctx, window, opts, readPicture)
+	return reading.PNG, err
+}
+
+// windowParts say what a window capture is used for: its text, its picture, or both.
+type windowParts int
+
+const (
+	readText windowParts = 1 << iota
+	readPicture
+)
+
+func (s *Service) window(ctx context.Context, window platform.ScreenWindow, opts Options, parts windowParts) (WindowReading, error) {
 	if s == nil || s.deps.Windows == nil || s.deps.Text == nil || s.deps.FS == nil {
 		return WindowReading{}, platform.ErrUnsupported
 	}
@@ -58,12 +73,16 @@ func (s *Service) window(ctx context.Context, window platform.ScreenWindow, opts
 	if err := s.deps.Windows.CaptureWindow(ctx, window, dst); err != nil {
 		return WindowReading{}, err
 	}
-	text, err := s.recognize(ctx, dst, opts.Languages)
-	if err != nil || !picture {
-		return WindowReading{Text: text}, err
+	var reading WindowReading
+	if parts&readText != 0 {
+		if reading.Text, err = s.recognize(ctx, dst, opts.Languages); err != nil {
+			return WindowReading{}, err
+		}
 	}
-	png, err := s.deps.FS.ReadFile(dst)
-	return WindowReading{Text: text, PNG: png}, err
+	if parts&readPicture != 0 {
+		reading.PNG, err = s.deps.FS.ReadFile(dst)
+	}
+	return reading, err
 }
 
 // newPrivateCaptureFile makes a folder only the user can open, for one capture, and the empty file the capture writes.

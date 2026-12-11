@@ -34,6 +34,7 @@ type Summon struct {
 // WindowReader captures one window alone and reads its text: the OCR service.
 type WindowReader interface {
 	Window(ctx context.Context, window platform.ScreenWindow, opts ocr.Options) (platform.TextResult, error)
+	WindowPicture(ctx context.Context, window platform.ScreenWindow, opts ocr.Options) ([]byte, error)
 	WindowWithPicture(ctx context.Context, window platform.ScreenWindow, opts ocr.Options) (ocr.WindowReading, error)
 }
 
@@ -132,17 +133,30 @@ func (s *Summons) Resolve(ctx context.Context, summon Summon) (Summon, error) {
 // Read captures the window summon resolved, once summon is still the running one, and returns the text it shows. Text
 // that arrives after the summon ended is dropped.
 func (s *Summons) Read(ctx context.Context, summon Summon) (string, error) {
-	reading, err := s.read(ctx, summon, false)
+	reading, err := s.read(ctx, summon, textOnly)
 	return reading.Text, err
 }
 
 // ReadPicture is Read that also returns the PNG of the captured window, for a read whose picture goes to a model that
 // sees pictures. A picture that arrives after the summon ended is dropped with the text.
 func (s *Summons) ReadPicture(ctx context.Context, summon Summon) (Reading, error) {
-	return s.read(ctx, summon, true)
+	return s.read(ctx, summon, textAndPicture)
 }
 
-func (s *Summons) read(ctx context.Context, summon Summon, picture bool) (Reading, error) {
+// Picture is the PNG of the window summon resolved, captured alone, with nothing recognized: the palette is not in it.
+func (s *Summons) Picture(ctx context.Context, summon Summon) ([]byte, error) {
+	reading, err := s.read(ctx, summon, pictureOnly)
+	return reading.PNG, err
+}
+
+// parts of a read.
+const (
+	textOnly = iota
+	textAndPicture
+	pictureOnly
+)
+
+func (s *Summons) read(ctx context.Context, summon Summon, parts int) (Reading, error) {
 	if summon.Window.Number == 0 {
 		return Reading{}, ErrNoRecordedApp
 	}
@@ -152,9 +166,12 @@ func (s *Summons) read(ctx context.Context, summon Summon, picture bool) (Readin
 	}
 	defer release()
 	var reading ocr.WindowReading
-	if picture {
+	switch parts {
+	case textAndPicture:
 		reading, err = s.reader.WindowWithPicture(callCtx, summon.Window, ocr.Options{Timeout: readTimeout})
-	} else {
+	case pictureOnly:
+		reading.PNG, err = s.reader.WindowPicture(callCtx, summon.Window, ocr.Options{Timeout: readTimeout})
+	default:
 		reading.Text, err = s.reader.Window(callCtx, summon.Window, ocr.Options{Timeout: readTimeout})
 	}
 	if s.hasEnded(record) {

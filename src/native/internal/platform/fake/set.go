@@ -14,6 +14,7 @@ type Set struct {
 	Clipboard     *Clipboard
 	Paster        *Paster
 	SelectedText  *SelectedText
+	PrimarySelection *PrimarySelection
 	Shell         *Shell
 	Screens       *Screens
 	Notifier      *Notifier
@@ -58,6 +59,7 @@ func NewSet() *Set {
 		Clipboard:     clipboard,
 		Paster:        NewPaster(),
 		SelectedText:  NewSelectedText(clipboard),
+		PrimarySelection: NewPrimarySelection(),
 		Shell:         NewShell(),
 		Screens:       NewScreens(),
 		Notifier:      NewNotifier(),
@@ -102,6 +104,7 @@ func (s *Set) Ports() platform.Ports {
 		Clipboard:     s.Clipboard,
 		Paster:        s.Paster,
 		SelectedText:  s.SelectedText,
+		PrimarySelection: s.PrimarySelection,
 		Shell:         s.Shell,
 		Screens:       s.Screens,
 		Notifier:      s.Notifier,
