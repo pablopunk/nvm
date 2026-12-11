@@ -20,6 +20,16 @@ import (
 // maxImages caps the decoded pictures kept, such as the album art of the last tracks.
 const maxImages = 16
 
+const (
+	imageRetryBase = time.Second
+	imageRetryMax  = time.Minute
+)
+
+type imageFailure struct {
+	attempts int
+	retryAt  time.Time
+}
+
 // cards are the strip's cards in the user's order, at most the strip's width of them.
 func (h *Host) cards() []palette.WidgetCard {
 	h.mu.Lock()
@@ -155,6 +165,9 @@ func (h *Host) imageLocked(image *api.Image) *ui.Bitmap {
 	if h.loading[ref] {
 		return nil
 	}
+	if h.imageRetryPending(ref) {
+		return nil
+	}
 	h.loading[ref] = true
 	safego.Go("widgets.image", func(ctx context.Context) {
 		bitmap := h.deps.LoadImage(ctx, ref)
@@ -163,19 +176,48 @@ func (h *Host) imageLocked(image *api.Image) *ui.Bitmap {
 	return nil
 }
 
+func (h *Host) imageRetryPending(ref string) bool {
+	failed, ok := h.imageFailures[ref]
+	return ok && h.now().Before(failed.retryAt)
+}
+
 func (h *Host) keepImage(ref string, bitmap *ui.Bitmap) {
 	h.mu.Lock()
 	delete(h.loading, ref)
 	if bitmap != nil {
+		delete(h.imageFailures, ref)
 		if len(h.images) >= maxImages {
 			clear(h.images)
 		}
 		h.images[ref] = bitmap
+	} else {
+		failed := h.imageFailures[ref]
+		failed.attempts++
+		failed.retryAt = h.now().Add(imageRetryDelay(failed.attempts))
+		h.imageFailures[ref] = failed
 	}
 	h.mu.Unlock()
 	if bitmap != nil {
 		h.bump()
 	}
+}
+
+func (h *Host) now() time.Time {
+	if h.deps.Now != nil {
+		return h.deps.Now()
+	}
+	return time.Now()
+}
+
+func imageRetryDelay(attempt int) time.Duration {
+	delay := imageRetryBase
+	for i := 1; i < attempt && delay < imageRetryMax; i++ {
+		delay *= 2
+	}
+	if delay > imageRetryMax {
+		return imageRetryMax
+	}
+	return delay
 }
 
 func imageAllowed(ref string) bool {
