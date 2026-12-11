@@ -63,6 +63,7 @@ func contentField(text string) api.Field {
 	field := api.FieldOf(fieldContent, api.FieldTextarea, "Snippet")
 	field.Placeholder = "Paste or type the text to save…"
 	field.Required = true
+	field.Rows = 6
 	field.Value = api.TextValue(text)
 	return field
 }

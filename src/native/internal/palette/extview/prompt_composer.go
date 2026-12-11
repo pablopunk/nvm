@@ -13,10 +13,9 @@ import (
 )
 
 // promptComposer is the page of a prompt: a short message, one input of the prompt's main field, the line under it
-// that names the problem with the draft or how to start a new line, and the optional fields as rows under the input.
-// The draft, the problem, the options' revision and the selected option are signals the page follows; pending is read
-// by the footer, which the palette redraws. send delivers an accepted draft: the main prompt runs its submit action,
-// and the input of one option stores the value on the prompt below it.
+// that names the problem with the draft or how to start a new line, and the optional fields as small fields under it.
+// The draft, the problem, the options' revision and the selected stop are signals the page follows; pending is read
+// by the footer, which the palette redraws. send delivers an accepted draft to the prompt's submit action.
 type promptComposer struct {
 	session        *Session
 	host           search.Host
@@ -27,7 +26,7 @@ type promptComposer struct {
 	input          ui.Element
 	composing      func() bool
 	pending        bool
-	options        []api.Field
+	options        []*promptOption
 	values         api.FormValues
 	revision       *ui.Signal[int]
 	selected       *ui.Signal[int]
@@ -48,10 +47,7 @@ func (s *Session) promptComposerPage() *palette.View {
 	if layout.Message != nil {
 		p.message = orDefault(layout.Message.Description, layout.Message.Label)
 	}
-	p.options = layout.Options
-	for _, option := range layout.Options {
-		p.values[option.ID] = defaultFieldValue(option)
-	}
+	p.options = newPromptOptions(layout.Options, p.values)
 	submit := spec.Submit
 	p.send = func(h search.Host, value api.FormValue, draft string) { p.invokeSubmit(h, submit, value, draft) }
 	return p.page(s.view.Title)
@@ -92,7 +88,7 @@ func (p *promptComposer) draw(h search.Host) {
 					style.Margin(0, design.ControlPad, design.Inset))
 			})
 		})
-		p.optionRows()
+		p.optionFields(k)
 	})
 	p.announceProblems()
 }
@@ -113,7 +109,7 @@ func (p *promptComposer) textInput() ui.Element {
 	return in.Element
 }
 
-// draftChanged follows an edit of the draft: the problem of an earlier draft goes, typing leaves the options, and the
+// draftChanged follows an edit of the draft: the problem of an earlier draft goes, typing leaves a selected cell, and the
 // footer's Save follows.
 func (p *promptComposer) draftChanged() {
 	p.selected.Set(noOption)
@@ -130,7 +126,7 @@ func (p *promptComposer) hintNow() string {
 	}
 	switch {
 	case p.field.Type == api.FieldTextarea && len(p.options) > 0:
-		return "⇧↵ for a new line, ⇥ for options"
+		return "⇧↵ for a new line, ⇥ for the next field"
 	case p.field.Type == api.FieldTextarea:
 		return "⇧↵ for a new line"
 	}
@@ -161,8 +157,8 @@ func (p *promptComposer) refuse(message, draft string) {
 }
 
 func (p *promptComposer) primary() *design.KeyHint {
-	if option, ok := p.selectedOption(); ok {
-		return &design.KeyHint{Title: optionVerb(option), Key: palette.KeyLabel("↵")}
+	if i, ok := p.selectedChoice(); ok {
+		return &design.KeyHint{Title: optionVerb(p.options[i].field), Key: palette.KeyLabel("↵")}
 	}
 	disabled := p.pending || p.composing() || (p.field.Required && strings.TrimSpace(p.draft.Peek()) == "")
 	return &design.KeyHint{Title: p.label, Key: palette.KeyLabel("↵"), Disabled: disabled}
@@ -183,10 +179,10 @@ func (p *promptComposer) key(key ui.TextKey) bool {
 	return true
 }
 
-// enter opens the selected option, or sends the draft when no option is selected.
+// enter flips or opens the selected checkbox or choice, or else sends the prompt.
 func (p *promptComposer) enter() {
-	if option, ok := p.selectedOption(); ok {
-		p.openOption(option)
+	if i, ok := p.selectedChoice(); ok {
+		p.openOption(i)
 		return
 	}
 	p.continuePrompt()

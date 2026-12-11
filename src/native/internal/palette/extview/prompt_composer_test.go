@@ -134,7 +134,7 @@ func openPromptPage(t *testing.T, view api.View, deps Deps) (*palette.Palette, *
 	return p, tt
 }
 
-func TestPromptOptionsAreRowsUnderTheInputThatEnterCanSkip(t *testing.T) {
+func TestPromptOptionsAreFieldsUnderTheInputThatTabMovesThrough(t *testing.T) {
 	body := api.FieldOf("body", api.FieldTextarea, "Snippet")
 	body.Required = true
 	keyword := api.FieldOf("keyword", api.FieldText, "Keyword")
@@ -153,23 +153,19 @@ func TestPromptOptionsAreRowsUnderTheInputThatEnterCanSkip(t *testing.T) {
 		tt.Frame()
 	}
 	if !tt.HasText("Keyword") || !tt.HasText("Pin") {
-		t.Fatal("the optional fields are not rows under the input")
+		t.Fatal("the optional fields are not under the input")
 	}
 	tt.Type("Kind regards")
 	tt.Frame()
-	press(0, ui.KeyDown)
-	press(0, ui.KeyEnter)
+	press(0, ui.KeyTab)
 	tt.Type(";kr")
 	tt.Frame()
+	press(0, ui.KeyTab)
 	press(0, ui.KeyEnter)
-	if !tt.HasText(";kr") {
-		t.Fatal("the keyword input did not return its value to the prompt")
+	if !tt.HasText("On") {
+		t.Fatal("Enter on the selected checkbox did not turn it on")
 	}
-	press(0, ui.KeyTab)
-	press(0, ui.KeyTab)
-	press(0, ui.KeyEnter)
-	press(0, ui.KeyUp)
-	press(0, ui.KeyUp)
+	press(ui.Shift, ui.KeyTab)
 	press(0, ui.KeyEnter)
 	if len(got) != 1 || got[0]["body"].Text != "Kind regards" || got[0]["keyword"].Text != ";kr" || !got[0]["pin"].Flag {
 		t.Fatalf("submissions = %+v; want the text with its keyword and pin", got)
