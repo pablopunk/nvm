@@ -17,14 +17,16 @@ type WidgetStrip struct {
 }
 
 // WidgetCard is one card of the strip: what it draws and what it does. Key is stable across renders, so the keyboard
-// stays on a card whose content changes. Actions are the card's own, the first being what a click and Enter run, then
-// the host's (move, hide), which the action menu lists after them. RowActions hold the action of each of Card.Rows, nil
-// where a row has none; the palette shows the rows a page at a time.
+// stays on a card whose content changes. Actions are the card's own, the first being what a click and Enter run; a
+// card without one has no click and no Enter. HostActions are the host's on the card (move, hide), which only the
+// action menu lists, after the card's own. RowActions hold the action of each of Card.Rows, nil where a row has none;
+// the palette shows the rows a page at a time.
 type WidgetCard struct {
-	Key        string
-	Card       design.WidgetCardData
-	Actions    []search.Action
-	RowActions []*search.Action
+	Key         string
+	Card        design.WidgetCardData
+	Actions     []search.Action
+	HostActions []search.Action
+	RowActions  []*search.Action
 }
 
 // widgetStripFrame is what draws the strip anew: the version of its cards, and the keyboard's place on them. A zero

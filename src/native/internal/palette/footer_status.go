@@ -139,10 +139,13 @@ func (p *Palette) bodyFooterKeys(v *View) (primary, secondary *design.KeyHint) {
 	return primary, secondary
 }
 
-// cardFooterKeys say what Enter runs on the focused widget card and that Command-K lists its actions.
+// cardFooterKeys say what Enter runs on the focused widget card, its own first action when it has one, and that
+// Command-K lists its actions.
 func cardFooterKeys(card WidgetCard) (primary, secondary *design.KeyHint) {
 	if len(card.Actions) > 0 {
 		primary = &design.KeyHint{Title: card.Actions[0].Title, Key: KeyLabel("↵")}
+	}
+	if len(card.menuActions()) > 0 {
 		secondary = actionsKeyHint()
 	}
 	return primary, secondary

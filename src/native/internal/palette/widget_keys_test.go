@@ -11,9 +11,21 @@ import (
 	"github.com/pablopunk/nvm/native/internal/search"
 )
 
+// stripDeck changes the cards of a stripRoot: gone cards are left out, and displayOnly adds card d, which has no action
+// of its own.
+type stripDeck struct {
+	gone        map[string]bool
+	displayOnly bool
+}
+
 // stripRoot is a root with rows Alpha and Beta and a strip of cards a, b and c. Running anything records it in ran.
-// Card c is a list of five rows, each with an action, and has a second action bound to ⌘E.
+// Card c is a list of five rows, each with an action, and has a second action bound to ⌘E. Every card has the host's
+// "hide <key>".
 func stripRoot(ran *[]string) *View {
+	return stripRootWith(ran, &stripDeck{})
+}
+
+func stripRootWith(ran *[]string, deck *stripDeck) *View {
 	root := rowsView("Root", ran, "Alpha", "Beta")
 	record := func(name string) search.Action {
 		return search.Action{Title: name, Dismiss: search.DismissNever, Run: func(search.Host) { *ran = append(*ran, name) }}
@@ -28,11 +40,22 @@ func stripRoot(ran *[]string) *View {
 			action := record(fmt.Sprintf("row %d", i+1))
 			list.RowActions = append(list.RowActions, &action)
 		}
-		return []WidgetCard{
+		all := []WidgetCard{
 			{Key: "a", Card: design.WidgetCardData{Title: "15°"}, Actions: []search.Action{record("open a")}},
 			{Key: "b", Card: design.WidgetCardData{Title: "Track"}, Actions: []search.Action{record("open b")}},
 			list,
 		}
+		if deck.displayOnly {
+			all = append(all, WidgetCard{Key: "d", Card: design.WidgetCardData{Title: "9%"}})
+		}
+		var shown []WidgetCard
+		for _, card := range all {
+			if !deck.gone[card.Key] {
+				card.HostActions = []search.Action{record("hide " + card.Key)}
+				shown = append(shown, card)
+			}
+		}
+		return shown
 	}
 	root.Widgets = &WidgetStrip{Cards: cards, Version: func() uint64 { return 1 }}
 	return root
@@ -132,7 +155,7 @@ func TestCommandKListsTheFocusedCardsActionsAndEscapeKeepsTheCard(t *testing.T) 
 	for _, a := range h.p.filteredMenuActions() {
 		titles = append(titles, a.Title)
 	}
-	if !slices.Equal(titles, []string{"open c", "second c"}) {
+	if !slices.Equal(titles, []string{"open c", "second c", "hide c"}) {
 		t.Fatalf("menu lists %v", titles)
 	}
 	h.key(0, ui.KeyEscape)
@@ -217,5 +240,87 @@ func TestArrowDownReachesTheStripWhereverThePointerRests(t *testing.T) {
 	h.key(0, ui.KeyDown)
 	if got := h.focusedCardKey(); got != "a" {
 		t.Fatalf("ArrowDown with the pointer on a row focused %q, want the first card", got)
+	}
+}
+
+func TestACardWithoutItsOwnActionRunsNothingOnEnterOrClick(t *testing.T) {
+	var ran []string
+	h := newHarness(t, stripRootWith(&ran, &stripDeck{displayOnly: true}), true)
+	h.key(0, ui.KeyDown)
+	for range 3 {
+		h.key(0, ui.KeyRight)
+	}
+	card, ok := h.p.focusedCard()
+	if !ok || card.Key != "d" {
+		t.Fatalf("focused %q, want d", card.Key)
+	}
+	h.key(0, ui.KeyEnter)
+	if len(ran) != 0 {
+		t.Fatalf("Enter on a card without an action ran %v; the host's actions must not be its primary", ran)
+	}
+	if d := h.p.drawnCard(card, widgetStripFrame{focus: "d"}); d.OnClick != nil {
+		t.Fatal("a card without an action of its own is clickable")
+	}
+	look := h.p.footerLook(h.p.Top())
+	if look.hasPrimary || !look.secondaryOpensActions {
+		t.Fatalf("footer = %+v, want no Enter hint and Actions", look)
+	}
+	h.key(Mod, ui.KeyK)
+	if got := h.p.filteredMenuActions(); len(got) != 1 || got[0].Title != "hide d" {
+		t.Fatalf("menu lists %+v, want the host's action alone", got)
+	}
+}
+
+func TestRowShortcutsWaitWhileTheCardsMenuIsOpen(t *testing.T) {
+	var ran []string
+	h := newHarness(t, stripRoot(&ran), true)
+	h.key(0, ui.KeyDown)
+	h.key(0, ui.KeyRight)
+	h.key(0, ui.KeyRight)
+	h.key(Mod, ui.KeyK)
+	h.key(Mod, ui.Key1)
+	h.key(Mod|ui.Shift, ui.KeyDown)
+	if len(ran) != 0 || !h.p.actionsOpen || h.p.strip.pagesVersion != 0 {
+		t.Fatalf("with the menu open: ran %v, open %v, pages flipped %d", ran, h.p.actionsOpen, h.p.strip.pagesVersion)
+	}
+	h.key(Mod, ui.KeyE)
+	if !slices.Equal(ran, []string{"second c"}) || h.p.actionsOpen {
+		t.Fatalf("a listed shortcut: ran %v, open %v", ran, h.p.actionsOpen)
+	}
+}
+
+func TestTheMenuClosesWhenItsCardGoesAway(t *testing.T) {
+	var ran []string
+	deck := &stripDeck{gone: map[string]bool{}}
+	h := newHarness(t, stripRootWith(&ran, deck), true)
+	h.key(0, ui.KeyDown)
+	h.key(0, ui.KeyRight)
+	h.key(Mod, ui.KeyK)
+	deck.gone["b"] = true
+	h.p.WidgetsChanged()
+	h.frame()
+	if h.p.actionsOpen {
+		t.Fatal("the menu of a card that went away stayed open")
+	}
+	if got := h.focusedCardKey(); got != "c" {
+		t.Fatalf("the keyboard went to %q, want the card now in b's place", got)
+	}
+	h.key(0, ui.KeyEnter)
+	if !slices.Equal(ran, []string{"open c"}) {
+		t.Fatalf("Enter ran %v, want the card now focused", ran)
+	}
+}
+
+func TestCommandDigitsReachThePageOnACardWithoutRows(t *testing.T) {
+	var ran []string
+	root := stripRoot(&ran)
+	root.Actions = func() []search.Action {
+		return []search.Action{{Title: "page", Mods: Mod, Key: ui.Key1, Run: func(search.Host) { ran = append(ran, "page") }}}
+	}
+	h := newHarness(t, root, true)
+	h.key(0, ui.KeyDown)
+	h.key(Mod, ui.Key1)
+	if !slices.Equal(ran, []string{"page"}) {
+		t.Fatalf("⌘1 on a card without rows ran %v, want the page's shortcut", ran)
 	}
 }

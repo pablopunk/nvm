@@ -104,6 +104,9 @@ func (p *Palette) runActionShortcut(k ui.KeyEvent) bool {
 	if k.Key == 0 {
 		return false
 	}
+	if p.strip.focused && p.actionsOpen {
+		return p.stripShortcut(k)
+	}
 	if p.strip.focused {
 		return p.stripShortcut(k) || p.runPageShortcut(k)
 	}

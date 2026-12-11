@@ -10,7 +10,8 @@ import (
 // its line is cut at the end, so a long track name needs no trimming.
 const (
 	maxWidgetsPerExtension = 3
-	// WidgetPageRows is how many rows a list card shows at once; the user flips its pages with ⌘⇧↑ and ⌘⇧↓.
+	// WidgetPageRows is how many rows of a list card fit under its header at once; the user flips its pages with ⌘⇧↑
+	// and ⌘⇧↓.
 	WidgetPageRows = 2
 	maxWidgetRows  = 12
 	maxWidgetRings = 2

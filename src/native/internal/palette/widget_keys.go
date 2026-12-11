@@ -1,9 +1,11 @@
 package palette
 
 import (
+	"slices"
+
 	"github.com/egoist/mygo/ui"
 
-	"github.com/pablopunk/nvm/native/internal/design"
+	"github.com/pablopunk/nvm/native/internal/ext/api"
 	"github.com/pablopunk/nvm/native/internal/search"
 )
 
@@ -35,26 +37,57 @@ func (p *Palette) stripCards() []WidgetCard {
 	return p.cur().Widgets.Cards()
 }
 
-// focusedCard is the card that has the keyboard. A card that went away hands the keyboard to the one now in its place;
-// with no card left the field has it back.
+// focusedCard is the card that has the keyboard, read without changing anything, so a frame may ask. A card that went
+// away has none until reconcileStrip hands the keyboard on.
 func (p *Palette) focusedCard() (WidgetCard, bool) {
 	if !p.strip.focused {
 		return WidgetCard{}, false
 	}
-	cards := p.stripCards()
-	if len(cards) == 0 {
-		p.leaveStrip()
-		return WidgetCard{}, false
-	}
-	for i, card := range cards {
+	for _, card := range p.stripCards() {
 		if card.Key == p.strip.key {
-			p.strip.at = i
 			return card, true
 		}
 	}
-	p.strip.at = min(p.strip.at, len(cards)-1)
-	p.strip.key = cards[p.strip.at].Key
-	return cards[p.strip.at], true
+	return WidgetCard{}, false
+}
+
+// WidgetsChanged follows new cards of the strip on the UI thread: the keyboard moves on from a card that went away,
+// and its action menu closes, so no key runs a card that is gone. The palette is then drawn again.
+func (p *Palette) WidgetsChanged() {
+	p.reconcileStrip()
+	p.Redraw()
+}
+
+// reconcileStrip keeps the strip's focus on a card that exists. A card that went away hands the keyboard to the one
+// now in its place, or with none left to the field, and an action menu built from it closes. A menu on a card that is
+// still there lists the card's current actions.
+func (p *Palette) reconcileStrip() {
+	if !p.strip.focused {
+		return
+	}
+	cards := p.stripCards()
+	at := slices.IndexFunc(cards, func(card WidgetCard) bool { return card.Key == p.strip.key })
+	if at >= 0 {
+		p.strip.at = at
+		if p.actionsOpen {
+			p.buildMenuFrom(cards[at].menuActions())
+			p.clampMenuChoice()
+		}
+		return
+	}
+	if p.actionsOpen {
+		p.closeActionMenu()
+	}
+	if len(cards) == 0 {
+		p.leaveStrip()
+		return
+	}
+	p.focusCard(cards, p.strip.at)
+}
+
+// menuActions are what Command-K lists for a card: its own actions, then the host's.
+func (c WidgetCard) menuActions() []search.Action {
+	return append(slices.Clip(c.Actions), c.HostActions...)
 }
 
 func (p *Palette) focusCard(cards []WidgetCard, at int) {
@@ -72,12 +105,13 @@ func (p *Palette) resetStrip() {
 	p.strip.focused, p.strip.below = false, false
 }
 
-// stripArrowKey moves the choice into, along and out of the strip with the arrows, and runs the focused card with
-// Enter. It reports whether the strip used the key.
+// stripArrowKey moves the choice into, along and out of the strip with the arrows, and runs the focused card's own
+// first action with Enter. It reports whether the strip used the key.
 func (p *Palette) stripArrowKey(key ui.Key) bool {
 	if p.actionsOpen {
 		return false
 	}
+	p.reconcileStrip()
 	if card, ok := p.focusedCard(); ok {
 		switch key {
 		case ui.KeyLeft, ui.KeyRight:
@@ -129,21 +163,26 @@ func (p *Palette) enterStrip(key ui.Key) bool {
 
 // stripEscape is Escape while a card has the keyboard: the field has it back and the palette stays.
 func (p *Palette) stripEscape() bool {
-	if _, ok := p.focusedCard(); !ok {
+	if !p.strip.focused {
 		return false
 	}
 	p.leaveStrip()
 	return true
 }
 
-// stripShortcut runs the keys of the focused card: ⌘1 and ⌘2 run the actions of the rows on its page, ⌘⇧↑ and ⌘⇧↓
-// flip its pages, and its actions' own shortcuts, the host's moves among them, run those actions.
+// stripShortcut runs the keys of the focused card. With its action menu open only the shortcuts of the actions the
+// menu lists run, as for a row. Otherwise ⌘1 and ⌘2 run the actions of the rows on a list card's page, ⌘⇧↑ and ⌘⇧↓ flip
+// its pages, and the shortcuts of its actions run them.
 func (p *Palette) stripShortcut(k ui.KeyEvent) bool {
+	p.reconcileStrip()
 	card, ok := p.focusedCard()
 	if !ok {
 		return false
 	}
-	if n := rowNumber(k); n > 0 {
+	if p.actionsOpen {
+		return p.runListedShortcut(p.menuSource, k)
+	}
+	if n := rowNumber(k); n > 0 && len(card.Card.Rows) > 0 {
 		page, _ := p.cardPage(card)
 		from, to := pageBounds(len(card.RowActions), page)
 		if i := from + n - 1; i < to && card.RowActions[i] != nil {
@@ -151,7 +190,7 @@ func (p *Palette) stripShortcut(k ui.KeyEvent) bool {
 		}
 		return true
 	}
-	if k.Mods == Mod|ui.Shift && (k.Key == ui.KeyUp || k.Key == ui.KeyDown) {
+	if k.Mods == Mod|ui.Shift && (k.Key == ui.KeyUp || k.Key == ui.KeyDown) && len(card.Card.Rows) > api.WidgetPageRows {
 		delta := 1
 		if k.Key == ui.KeyUp {
 			delta = -1
@@ -159,10 +198,11 @@ func (p *Palette) stripShortcut(k ui.KeyEvent) bool {
 		p.flipPage(card, delta)
 		return true
 	}
-	actions := card.Actions
-	if p.actionsOpen && p.menuSource != nil {
-		actions = p.menuSource
-	}
+	return p.runListedShortcut(card.menuActions(), k)
+}
+
+// runListedShortcut runs the action of actions whose shortcut k is, and reports whether one ran.
+func (p *Palette) runListedShortcut(actions []search.Action, k ui.KeyEvent) bool {
 	for i, a := range actions {
 		if a.Key != 0 && is(k, a.Mods, a.Key) {
 			p.runCardAction(actions, i)
@@ -174,7 +214,7 @@ func (p *Palette) stripShortcut(k ui.KeyEvent) bool {
 
 // rowNumber is the row ⌘ and a digit names on a card's page, or 0 for another key.
 func rowNumber(k ui.KeyEvent) int {
-	if k.Mods != Mod || k.Key < ui.Key1 || k.Key >= ui.Key1+design.WidgetCardRows {
+	if k.Mods != Mod || k.Key < ui.Key1 || k.Key >= ui.Key1+api.WidgetPageRows {
 		return 0
 	}
 	return int(k.Key-ui.Key1) + 1
@@ -193,7 +233,7 @@ func (p *Palette) runCardAction(actions []search.Action, i int) {
 
 // cardPage is the page a card shows, counted from 0, and how many it has.
 func (p *Palette) cardPage(card WidgetCard) (page, pages int) {
-	pages = max(1, (len(card.Card.Rows)+design.WidgetCardRows-1)/design.WidgetCardRows)
+	pages = max(1, (len(card.Card.Rows)+api.WidgetPageRows-1)/api.WidgetPageRows)
 	return min(p.strip.pages[card.Key], pages-1), pages
 }
 
@@ -213,6 +253,6 @@ func (p *Palette) flipPage(card WidgetCard, delta int) {
 
 // pageBounds are the indexes of the rows on page, of rows in all.
 func pageBounds(rows, page int) (from, to int) {
-	from = min(page*design.WidgetCardRows, rows)
-	return from, min(from+design.WidgetCardRows, rows)
+	from = min(page*api.WidgetPageRows, rows)
+	return from, min(from+api.WidgetPageRows, rows)
 }

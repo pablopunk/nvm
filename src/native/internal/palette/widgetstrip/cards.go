@@ -73,8 +73,8 @@ func (h *Host) cardLocked(extID string, i int, widget api.Widget) palette.Widget
 		card.Chart = append(card.Chart, float32(value))
 	}
 	mapped := h.actionsLocked(extID, i, widget)
-	return palette.WidgetCard{Key: cardKey(extID, widget.ID), Card: card,
-		Actions: append(slices.Clip(mapped.card), h.layoutActionsLocked(extID)...), RowActions: mapped.rows}
+	return palette.WidgetCard{Key: cardKey(extID, widget.ID), Card: card, Actions: mapped.card,
+		HostActions: h.layoutActionsLocked(extID), RowActions: mapped.rows}
 }
 
 // mappedActions are a card's actions as the palette runs them: the card's own, and each row's, nil where it has none.
@@ -121,16 +121,17 @@ func (h *Host) settle(action search.Action) search.Action {
 	return action
 }
 
-// layoutActionsLocked are the host's own actions on a card, after the card's: move its extension's cards along the
-// strip, with ⌘⌥← and ⌘⌥→, where there is room, and hide them.
+// layoutActionsLocked are the host's own actions on a card, which its action menu lists after the card's: move its
+// extension's cards along the strip where there is room, and hide them. They have no default shortcut; the user binds
+// their own.
 func (h *Host) layoutActionsLocked(extID string) []search.Action {
 	var actions []search.Action
 	place := slices.Index(h.order, extID)
 	if place > 0 {
-		actions = append(actions, h.moveAction("Move Left", extID, -1, ui.KeyLeft, "⌃⌥←"))
+		actions = append(actions, h.moveAction("Move Left", extID, -1))
 	}
 	if place >= 0 && place < len(h.order)-1 {
-		actions = append(actions, h.moveAction("Move Right", extID, 1, ui.KeyRight, "⌃⌥→"))
+		actions = append(actions, h.moveAction("Move Right", extID, 1))
 	}
 	return append(actions, search.Action{Title: "Hide Widgets", Dismiss: search.DismissNever, Run: func(search.Host) {
 		h.deps.Layout.SetShown(extID, false)
@@ -138,13 +139,12 @@ func (h *Host) layoutActionsLocked(extID string) []search.Action {
 	}})
 }
 
-func (h *Host) moveAction(title, extID string, delta int, key ui.Key, label string) search.Action {
-	return search.Action{Title: title, Mods: palette.Mod | ui.Alt, Key: key, Label: palette.KeyLabel(label),
-		Dismiss: search.DismissNever, Run: func(search.Host) {
-			if h.deps.Layout.Move(extID, h.shown(), delta) {
-				h.LayoutChanged()
-			}
-		}}
+func (h *Host) moveAction(title, extID string, delta int) search.Action {
+	return search.Action{Title: title, Dismiss: search.DismissNever, Run: func(search.Host) {
+		if h.deps.Layout.Move(extID, h.shown(), delta) {
+			h.LayoutChanged()
+		}
+	}}
 }
 
 // imageLocked is the decoded picture of a card, or nil while it loads. Only data: and https: pictures load: a card

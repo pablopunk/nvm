@@ -11,10 +11,6 @@ import (
 // WidgetCardHeight is the height of every card of the root's widget strip, so cards of any kind line up.
 const WidgetCardHeight = 64
 
-// WidgetCardRows is how many rows of a list card fit its height under its header: a longer list shows a page of them
-// at a time.
-const WidgetCardRows = 2
-
 // widgetArtSize is the side of a card's picture, such as album art: the card's height less its padding.
 const widgetArtSize = WidgetCardHeight - 2*cardPadY
 

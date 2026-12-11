@@ -4,7 +4,6 @@ import (
 	"slices"
 	"testing"
 
-	"github.com/pablopunk/nvm/native/internal/design"
 	"github.com/pablopunk/nvm/native/internal/ext/api"
 	"github.com/pablopunk/nvm/native/internal/search"
 )
@@ -27,11 +26,22 @@ func TestCardsMapTheirActionsRowsAndTheHostsOwn(t *testing.T) {
 	if len(cards) != 3 {
 		t.Fatalf("cards = %d", len(cards))
 	}
-	if got := titles(cards[0].Actions); !slices.Equal(got, []string{"Open", "Next", "Move Right", "Hide Widgets"}) {
-		t.Fatalf("first extension's card actions = %v", got)
+	if got := titles(cards[0].Actions); !slices.Equal(got, []string{"Open", "Next"}) {
+		t.Fatalf("first card's own actions = %v", got)
 	}
-	if got := titles(cards[1].Actions); !slices.Equal(got, []string{"Move Left", "Hide Widgets"}) {
-		t.Fatalf("last extension's card actions = %v", got)
+	if got := titles(cards[0].HostActions); !slices.Equal(got, []string{"Move Right", "Hide Widgets"}) {
+		t.Fatalf("first extension's host actions = %v", got)
+	}
+	if len(cards[1].Actions) != 0 {
+		t.Fatalf("a card without actions of its own got %v", titles(cards[1].Actions))
+	}
+	if got := titles(cards[1].HostActions); !slices.Equal(got, []string{"Move Left", "Hide Widgets"}) {
+		t.Fatalf("last extension's host actions = %v", got)
+	}
+	for _, a := range append(cards[0].HostActions, cards[1].HostActions...) {
+		if a.Key != 0 || a.Mods != 0 || a.Label != "" {
+			t.Fatalf("host action %q has a default shortcut", a.Title)
+		}
 	}
 	if len(cards[0].RowActions) != 2 || cards[0].RowActions[0] == nil || cards[0].RowActions[1] != nil {
 		t.Fatalf("row actions = %+v", cards[0].RowActions)
@@ -44,20 +54,14 @@ func TestCardsMapTheirActionsRowsAndTheHostsOwn(t *testing.T) {
 		t.Fatalf("actions mapped %v, want once per render", mapped)
 	}
 
-	moveRight := cards[0].Actions[2]
+	moveRight := cards[0].HostActions[0]
 	moveRight.Run(nil)
 	if got := h.deps.Layout.Arrange([]string{"x", "y"}); !slices.Equal(got, []string{"y", "x"}) {
 		t.Fatalf("after Move Right the strip shows %v", got)
 	}
-	cards[0].Actions[3].Run(nil)
+	cards[0].HostActions[1].Run(nil)
 	if h.deps.Layout.Shown("x") {
 		t.Fatal("Hide Widgets left the extension's cards shown")
-	}
-}
-
-func TestListCardPagesFitTheCard(t *testing.T) {
-	if api.WidgetPageRows != design.WidgetCardRows {
-		t.Fatalf("the API pages %d rows, the card fits %d", api.WidgetPageRows, design.WidgetCardRows)
 	}
 }
 

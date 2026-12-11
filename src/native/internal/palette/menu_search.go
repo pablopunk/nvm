@@ -17,7 +17,7 @@ func (p *Palette) openActionMenu(chosen int) {
 	}
 	switch {
 	case onCard:
-		p.buildMenuFrom(card.Actions)
+		p.buildMenuFrom(card.menuActions())
 	case p.usesPresentedActions():
 		p.buildMenuFrom(p.presented.actions)
 	default:

@@ -34,9 +34,10 @@ func (p *App) widgetSource() widgetstrip.Source {
 	return nil
 }
 
+// redrawWidgets follows the strip's new cards: the palette moves the keyboard off a card that went away, then draws.
 func (p *App) redrawWidgets() {
 	if p.Palette != nil {
-		p.Redraw()
+		p.WidgetsChanged()
 	}
 }
 

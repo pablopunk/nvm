@@ -11,7 +11,7 @@ import (
 // actions returns the actions of the chosen row, or of the page on top when it is a Body page with a menu, or nil.
 func (p *Palette) actions() []search.Action {
 	if card, ok := p.focusedCard(); ok {
-		return card.Actions
+		return card.menuActions()
 	}
 	if it := p.actionableItem(); it != nil {
 		return it.Actions
@@ -50,7 +50,7 @@ func menuActionsFrom(all []search.Action) []search.Action {
 func (p *Palette) shortcutActions() []search.Action {
 	var out []search.Action
 	if card, ok := p.focusedCard(); ok {
-		out = append(out, card.Actions...)
+		out = append(out, card.menuActions()...)
 	} else if it := p.actionableItem(); it != nil {
 		out = append(out, it.Actions...)
 	}
@@ -277,6 +277,7 @@ func (p *Palette) resolveDefaultEnter(v *View, q string, settled bool) {
 
 // runMenuAction closes the action menu and runs its action at index i, when there is one.
 func (p *Palette) runMenuAction(i int) {
+	p.reconcileStrip()
 	acts := p.filteredMenuActions()
 	if i < 0 || i >= len(acts) || acts[i].Disabled != "" || acts[i].Run == nil {
 		return
