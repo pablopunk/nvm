@@ -21,13 +21,13 @@ const ID = api.ChatViewExtensionID
 // CommandAIChats is the command that opens the AI Chats list, and cleanupCommandID the hidden job that removes expired
 // conversations. Their IDs double as the refs their handlers answer to.
 const (
-	CommandAIChats   = "ai-chats"
+	CommandAIChats = "ai-chats"
 	// The commands that ask AI about what the user looks at. Each one captures it, with no further question: running the
 	// command is the consent.
 	CommandAskAboutThis      = "ask-ai-about-this"
 	CommandAskAboutSelection = "ask-ai-about-selection"
 	CommandAskAboutScreen    = "ask-ai-about-screen"
-	cleanupCommandID = "cleanup-expired-conversations"
+	cleanupCommandID         = "cleanup-expired-conversations"
 )
 
 // Handler IDs of the actions the built-in's rows and views run. Args carry the chat ID under argChatID.

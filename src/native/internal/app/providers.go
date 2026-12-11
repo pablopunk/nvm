@@ -89,6 +89,7 @@ func trailingCommands(p *App) []command {
 	cmds = append(cmds, p.hyprlandCommands()...)
 	cmds = append(cmds, builtInSlot(placesbuiltin.ID, len(p.systemPlaces())))
 	cmds = append(cmds, p.classifyImageSlot()...)
+	cmds = append(cmds, p.copyScreenTextCommands()...)
 	cmds = append(cmds, p.menuBarToggleCommands()...)
 	return cmds
 }

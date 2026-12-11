@@ -39,6 +39,7 @@ const (
 	CommandSignInOut          = "command:sign-in-out"
 	CommandSwitchBackend      = "command:switch-backend"
 	CommandBackendStatus      = "command:backend-status"
+	CommandCopyScreenText     = "command:copy-screen-text"
 )
 
 // config.json keys shortcuts by 1.x action ID, so both apps read one file. The 2.0 IDs of apps translate by prefix. An

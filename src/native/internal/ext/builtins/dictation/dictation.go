@@ -20,19 +20,19 @@ const ID = "nevermind.dictation"
 // Row ids and the shortcut actions 1.x stored their keys under. The shortcut actions are the rows' CustomizeAs: the
 // host maps "command:dictate" and "command:dictation-history" to the 1.x keys, so the shortcuts keep working as in 1.x.
 const (
-	DictateCommandID    = "dictate"
+	DictateCommandID     = "dictate"
 	DictateToAICommandID = "dictate-to-ai"
-	HistoryCommandID    = "dictation-history"
-	dictateTitle        = "Dictate"
-	historyTitle        = "Dictation History"
-	dictateSubtitle     = "Start or stop cloud voice dictation"
-	dictateToAITitle    = "Dictate to AI"
-	dictateToAISubtitle = "Speak a question, then ask AI about what you are looking at"
-	historySubtitle     = "Browse and copy previous dictations"
-	settingsTitle       = "Dictation Settings"
-	scoreRootCommand    = 12
-	pasteTitle          = "Paste Dictation"
-	copyTranscriptTitle = "Copy Transcript"
+	HistoryCommandID     = "dictation-history"
+	dictateTitle         = "Dictate"
+	historyTitle         = "Dictation History"
+	dictateSubtitle      = "Start or stop cloud voice dictation"
+	dictateToAITitle     = "Dictate to AI"
+	dictateToAISubtitle  = "Speak a question, then ask AI about what you are looking at"
+	historySubtitle      = "Browse and copy previous dictations"
+	settingsTitle        = "Dictation Settings"
+	scoreRootCommand     = 12
+	pasteTitle           = "Paste Dictation"
+	copyTranscriptTitle  = "Copy Transcript"
 )
 
 // Refs of the actions the views and the forms run. The args carry the saved dictation or transcript id.
