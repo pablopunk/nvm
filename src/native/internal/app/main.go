@@ -2,11 +2,11 @@
 package app
 
 import (
-	"github.com/pablopunk/nvm/native/internal/jobs/extjobs"
-	"github.com/pablopunk/nvm/native/internal/ext/noticeactions"
 	"context"
 	"github.com/pablopunk/nvm/native/internal/ai/quota"
 	"github.com/pablopunk/nvm/native/internal/ext/menushost"
+	"github.com/pablopunk/nvm/native/internal/ext/noticeactions"
+	"github.com/pablopunk/nvm/native/internal/jobs/extjobs"
 	"log"
 	"runtime"
 	"slices"

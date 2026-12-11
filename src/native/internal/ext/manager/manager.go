@@ -69,9 +69,9 @@ type Ports struct {
 	// Diagnostics reads the support records and files problem reports. Nil keeps none.
 	Diagnostics services.DiagnosticsSurface
 	// Jobs lists the background jobs and changes them for the jobs service. Nil lists none.
-	Jobs       services.JobsSurface
+	Jobs services.JobsSurface
 	// Schedules keeps the recurring runs extensions register. Nil answers unavailable.
-	Schedules services.SchedulesSurface
+	Schedules  services.SchedulesSurface
 	Extensions services.ExtensionsEditor
 	Shortcuts  services.ShortcutTable
 	// Preferences reads and changes every extension's declared settings for extensions that declare preferences.

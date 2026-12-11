@@ -34,12 +34,12 @@ type Schedule struct {
 // ScheduleEntry is a registered schedule with what the host knows of its runs. NextRunAt is the zero time while it is
 // paused.
 type ScheduleEntry struct {
-	Key        string    `json:"key"`
-	Schedule   Schedule  `json:"schedule"`
-	NextRunAt  time.Time `json:"nextRunAt"`
-	LastRunAt  time.Time `json:"lastRunAt"`
-	LastError  string    `json:"lastError,omitempty"`
-	Running    bool      `json:"running,omitempty"`
+	Key       string    `json:"key"`
+	Schedule  Schedule  `json:"schedule"`
+	NextRunAt time.Time `json:"nextRunAt"`
+	LastRunAt time.Time `json:"lastRunAt"`
+	LastError string    `json:"lastError,omitempty"`
+	Running   bool      `json:"running,omitempty"`
 }
 
 // Schedules registers recurring runs of the extension's own actions. It needs the jobs declaration. Keys are at most
