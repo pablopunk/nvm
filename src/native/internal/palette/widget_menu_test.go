@@ -91,6 +91,20 @@ func TestEnterInTheMenuRunsNothingTheCardNoLongerOffers(t *testing.T) {
 	}
 }
 
+func TestEnterInTheMenuRunsNothingTheCardRetargeted(t *testing.T) {
+	var ran []string
+	deck := &stripDeck{}
+	h := newHarness(t, stripRootWith(&ran, deck), true)
+	h.key(0, ui.KeyDown)
+	h.key(0, ui.KeyRight)
+	h.key(Mod, ui.KeyK)
+	deck.retargeted = true
+	h.key(0, ui.KeyEnter)
+	if len(ran) != 0 {
+		t.Fatalf("Enter ran %v, the old target of an action the card now points elsewhere", ran)
+	}
+}
+
 func TestArrowsSurviveCardsVanishingBetweenReads(t *testing.T) {
 	for offset := 1; offset <= 4; offset++ {
 		var ran []string

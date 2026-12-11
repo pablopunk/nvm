@@ -248,10 +248,13 @@ func (p *Palette) runCardPrimary(card WidgetCard) {
 }
 
 // cardMenuStillOffers reports whether the open menu of a widget card still lists action after the strip follows its
-// cards: a menu whose card went away closed, and a card whose actions changed no longer offers one it dropped.
+// cards: a menu whose card went away closed, and a card whose actions changed no longer offers one it dropped. An
+// action is the same only with the same title and payload: "Join meeting" retargeted to another meeting is not.
 func (p *Palette) cardMenuStillOffers(action search.Action) bool {
 	p.reconcileStrip()
-	return p.actionsOpen && slices.ContainsFunc(p.menuSource, func(a search.Action) bool { return a.Title == action.Title })
+	return p.actionsOpen && slices.ContainsFunc(p.menuSource, func(a search.Action) bool {
+		return a.Title == action.Title && a.Payload == action.Payload
+	})
 }
 
 // rowNumber is the row ⌘ and a digit names on a card's page, or 0 for another key.

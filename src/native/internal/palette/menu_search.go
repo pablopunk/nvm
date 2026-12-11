@@ -11,6 +11,8 @@ import (
 )
 
 func (p *Palette) openActionMenu(chosen int) {
+	// A card that went away since the last widget change leaves the strip first, so its menu never opens empty.
+	p.reconcileStrip()
 	card, _ := p.focusedCard()
 	onCard := p.strip.focused
 	if !onCard && !p.admitPresentedChoice() {

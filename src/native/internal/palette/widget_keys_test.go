@@ -18,6 +18,7 @@ type stripDeck struct {
 	gone        map[string]bool
 	displayOnly bool
 	renamed     bool
+	retargeted  bool
 	preview     bool
 	reads       int
 	emptyFrom   int
@@ -57,6 +58,10 @@ func stripRootWith(ran *[]string, deck *stripDeck) *View {
 		}
 		if deck.renamed {
 			b = record("play b")
+		}
+		b.Payload = "first"
+		if deck.retargeted {
+			b.Payload = "second"
 		}
 		all := []WidgetCard{
 			{Key: "a", Card: design.WidgetCardData{Title: "15°"}, Actions: a},
