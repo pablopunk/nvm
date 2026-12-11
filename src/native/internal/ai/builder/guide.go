@@ -40,7 +40,7 @@ func (w *Workshop) guideTool(guide *guideRead) agent.Tool {
 	return agent.Tool{
 		Name: guideToolName,
 		Description: "Read how to write a Nevermind extension: the rules, the typed API reference and the installed extensions. " +
-			"Call it before writing a new extension with write_extension.",
+			"Call it before write_extension. When an installed extension already gets the data, read it with read_extension and reuse its way.",
 		Label:          "Reading the extension guide",
 		Schema:         noArguments,
 		MaxOutputBytes: guideMaxBytes,
