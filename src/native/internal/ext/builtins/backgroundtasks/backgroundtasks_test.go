@@ -274,3 +274,16 @@ func TestAlwaysOnJobOffersNoDisableAction(t *testing.T) {
 		t.Fatalf("details = %s", details)
 	}
 }
+
+func TestScheduleTriggersReadAsTimesOfDay(t *testing.T) {
+	cases := map[string]api.JobTrigger{
+		"Daily 04:00":     {Kind: api.JobTriggerSchedule, At: "04:00"},
+		"Weekdays 18:00":  {Kind: api.JobTriggerSchedule, At: "18:00", Days: []string{"mon", "tue", "wed", "thu", "fri"}},
+		"Mon Wed 09:30":   {Kind: api.JobTriggerSchedule, At: "09:30", Days: []string{"mon", "wed"}},
+	}
+	for want, trigger := range cases {
+		if got := triggerName(trigger); got != want {
+			t.Errorf("triggerName(%+v) = %q, want %q", trigger, got, want)
+		}
+	}
+}
