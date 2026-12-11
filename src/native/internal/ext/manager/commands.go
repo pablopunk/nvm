@@ -31,6 +31,17 @@ func (m *Manager) Commands(ctx context.Context) []CommandResult {
 	return m.commandsWithin(ctx, m.config.BudgetFor(protocol.MethodCommands))
 }
 
+// HasRunAction reports whether an enabled extension currently declares the action entry point used by palette commands.
+func (m *Manager) HasRunAction(id string) bool {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	e, err := m.findLocked(id)
+	if err != nil || !m.isRunnable(e) || e.runtime == nil {
+		return false
+	}
+	return offersMethod(e.runtime.Offers(protocol.MethodRun))
+}
+
 func (m *Manager) commandsWithin(ctx context.Context, budget supervisor.Budget) []CommandResult {
 	targets, pending := m.commandTargets()
 	results := make([]CommandResult, 0, len(targets)+len(pending))

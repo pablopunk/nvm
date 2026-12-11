@@ -28,6 +28,15 @@ type EditRevision struct {
 
 var ErrEditConflict = errors.New("extension changed since it was read")
 
+// CanRestoreEdit reports whether this manager session has a previous published AI edit to restore.
+// RestoreEdit takes a fresh snapshot and rejects stale or manually changed source at invocation time.
+func (m *Manager) CanRestoreEdit(id string) bool {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	_, ok := m.editPrevious[id]
+	return ok
+}
+
 // EditSnapshot captures all replaceable source files or confirms the target is absent. Unknown or
 // unreadable folders are errors. A revision expires after any manager installation lifecycle change.
 func (m *Manager) EditSnapshot(id string) (map[string][]byte, *EditRevision, error) {
