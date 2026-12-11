@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"strings"
 
+	"github.com/pablopunk/nvm/native/internal/ai/extlink"
 	"github.com/pablopunk/nvm/native/internal/ext/sourcecheck"
 )
 
@@ -24,17 +25,23 @@ func installedSection(installed []Installed) string {
 	lines := []string{
 		"## Installed extensions",
 		"",
-		"Check this list before you write an extension. If an installed extension already does what the user asks, do not write a duplicate of it: reply with one sentence that names its id and asks whether to change it, and no code blocks.",
+		"Check this list before you write an extension. If an installed extension already does what the user asks, do not write a duplicate of it: reply with one sentence that asks whether to change it, and no code blocks. " + extlink.ReplyRule(),
 		"",
 	}
 	for _, entry := range installed {
-		state := "off"
-		if entry.Enabled {
-			state = "on"
-		}
-		lines = append(lines, fmt.Sprintf("- %s: %q (%s); rows: %s", entry.ID, entry.Title, state, strings.Join(quoteAll(entry.Titles), ", ")))
+		lines = append(lines, "- "+installedLine(entry))
 	}
 	return strings.Join(lines, "\n")
+}
+
+// installedLine describes one installed extension to the model: the link a reply names it with, whose address ends in
+// its id, then its state and row titles.
+func installedLine(entry Installed) string {
+	state := "off"
+	if entry.Enabled {
+		state = "on"
+	}
+	return fmt.Sprintf("%s (%s); rows: %s", extlink.Markdown(entry.ID, entry.Title), state, strings.Join(quoteAll(entry.Titles), ", "))
 }
 
 func quoteAll(titles []string) []string {

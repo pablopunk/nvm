@@ -290,3 +290,8 @@ func indexExample(t *testing.T, accessor string) string {
 	_, body, _ := strings.Cut(afterTitle, ":\n")
 	return strings.TrimSpace(body)
 }
+
+// The Extensions entry tells the model to name an extension with a link to it, never by its bare id.
+func TestTheExtensionsEntrySaysHowAReplyNamesAnExtension(t *testing.T) {
+	contains(t, indexOf(t, "Extensions"), "nvm://extension/", "never by its bare id")
+}

@@ -4,6 +4,7 @@ import (
 	"sort"
 	"strings"
 
+	"github.com/pablopunk/nvm/native/internal/ai/extlink"
 	"github.com/pablopunk/nvm/native/internal/ext/protocol"
 )
 
@@ -42,7 +43,10 @@ func serviceGuides() []serviceGuide {
 const filesAccessor = "Desktop().Files"
 
 // indexNotes are what a service's index entry says beyond its classes and api, such as how long a ref lives.
-var indexNotes = map[string]string{"Palette": paletteNote, filesAccessor: filesNote, appsAccessor: appsNote, windowsAccessor: windowsNote}
+var indexNotes = map[string]string{"Palette": paletteNote, "Extensions": extensionsNote, filesAccessor: filesNote, appsAccessor: appsNote, windowsAccessor: windowsNote}
+
+// extensionsNote is what the index says about extensions beyond their classes: how a reply names one.
+var extensionsNote = extlink.ReplyRule() + "\n"
 
 // appsNote is what the index says about app control beyond its classes.
 const appsNote = "Paths are the ones List and Search return. Quit asks the app, which may stay to save; Hide is macOS " +
