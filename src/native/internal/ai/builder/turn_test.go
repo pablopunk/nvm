@@ -195,9 +195,11 @@ func toolCallReply(writer io.Writer, id, name string, args any) {
 // Microphones by priority (DictationStartOptions.DeviceIDs) and reorderable lists (View.OnReorder, Invocation.ItemIDs)
 // add 60. The widget strip adds 420, and showing, hiding and ordering widgets 124. The rule that a declared capability
 // is always granted, so System().HasCapability never probes it, adds 115: a live builder run checked
-// HasCapability("network") and its weather widget never fetched. Any conversation now writes extensions: it reads the
-// guide as a tool result, whose JSON escaping, with the conversation's own instruction and the guide tool, adds 1000.
-const turnRequestBudgetBytes = 49717 + 667 + 30 + 30 + 40 + 10 + 15 + 300 + 120 + 274 + 317 + 356 + 620 + 120 + 60 + 420 + 124 + 115 + 1000
+// HasCapability("network") and its weather widget never fetched. The on-device model's languages (DictationLanguage,
+// DictationDeviceModel.Languages, DictationStartOptions.Language) add 110. Any conversation now writes extensions: it
+// reads the guide as a tool result, whose JSON escaping, with the conversation's own instruction and the guide tool,
+// adds 1000.
+const turnRequestBudgetBytes = 49717 + 667 + 30 + 30 + 40 + 10 + 15 + 300 + 120 + 274 + 317 + 356 + 620 + 120 + 60 + 420 + 124 + 115 + 110 + 1000
 
 // conversationPrompt is a conversation's instruction as the app builds it: the conversation's own, and for a chat that
 // writes an extension the builder's guide and its extension's source too.

@@ -129,6 +129,9 @@ func (e *Engine) StartWithLevel(options api.DictationStartOptions, sink func(flo
 		e.beginMute()
 	}
 	transcriber, err := e.transcriberFor(options.Engine)
+	if err == nil && options.Engine == api.DictationEngineDevice {
+		err = e.useDeviceLanguage(options.Language)
+	}
 	if err != nil {
 		e.restoreMute()
 		return e.failure("start", err)
@@ -293,6 +296,8 @@ func apiCauseOf(err error) error {
 		return api.ErrPermission
 	case errors.Is(err, platform.ErrNotFound):
 		return api.ErrNotFound
+	case errors.Is(err, ErrUnsupportedLanguage):
+		return api.ErrInvalidInput
 	}
 	return api.ErrNotAvailable
 }
@@ -315,6 +320,16 @@ func (e *Engine) transcriberFor(engine api.DictationEngine) (Transcriber, error)
 	return nil, fmt.Errorf("%w: dictation has no engine %q", api.ErrInvalidInput, engine)
 }
 
+// useDeviceLanguage makes the device read speech in language from now on, retries included. An empty language detects
+// it; a language the model does not list is refused.
+func (e *Engine) useDeviceLanguage(language string) error {
+	if language != "" && !e.cfg.Model.Manifest().HasLanguage(language) {
+		return fmt.Errorf("%w: %q", ErrUnsupportedLanguage, language)
+	}
+	e.device.UseLanguage(language)
+	return nil
+}
+
 // DeviceModel describes the on-device model and its download.
 func (e *Engine) DeviceModel() api.DictationDeviceModel {
 	if e.cfg.Model == nil {
@@ -323,8 +338,16 @@ func (e *Engine) DeviceModel() api.DictationDeviceModel {
 	manifest, state := e.cfg.Model.Manifest(), e.cfg.Model.State()
 	return api.DictationDeviceModel{
 		Title: manifest.Title, Credit: manifest.Credit, SizeBytes: state.Size,
-		Status: string(state.Status), Progress: state.Progress, Error: state.Error,
+		Status: string(state.Status), Progress: state.Progress, Error: state.Error, Languages: dictationLanguages(manifest.Languages),
 	}
+}
+
+func dictationLanguages(languages []devicemodel.Language) []api.DictationLanguage {
+	out := make([]api.DictationLanguage, 0, len(languages))
+	for _, language := range languages {
+		out = append(out, api.DictationLanguage{Code: language.Code, Title: language.Title})
+	}
+	return out
 }
 
 // InstallDeviceModel starts the model's download in the background. A build without the model has nothing to download,

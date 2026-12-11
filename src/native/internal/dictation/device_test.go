@@ -78,8 +78,8 @@ func TestTheModelLoadsOnPrepareServesTheDictationAndUnloadsAfterIt(t *testing.T)
 			t.Fatal(err)
 		}
 	}
-	if opened := rig.speech.Opened(); len(opened) != 1 || opened[0] != filepath.Join("/models", "tiny") {
-		t.Fatalf("opened %v; want the model loaded once, from its folder", opened)
+	if opened := rig.speech.Opened(); len(opened) != 1 || opened[0] != filepath.Join("/models", "tiny", "model.onnx") {
+		t.Fatalf("opened %v; want the model loaded once, from its file", opened)
 	}
 	time.Sleep(20 * time.Millisecond)
 	if rig.speech.OpenSessions() != 1 {

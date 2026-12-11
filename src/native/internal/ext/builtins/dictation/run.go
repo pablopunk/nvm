@@ -41,12 +41,13 @@ func (e Extension) start(ctx api.Context) (api.Result, error) {
 	if optIns.cleanWithAI {
 		prepareCleanup(ctx)
 	}
-	engine := settings.Engine
+	engine, language := settings.Engine, ""
 	if engine == api.DictationEngineDevice {
 		if notice := deviceModelNotice(ctx); notice != "" {
 			showIndicator(ctx, failureIndicator(notice))
 			return api.Result{}, nil
 		}
+		language = deviceLanguage(settings.Language, deviceModelOrFailure(ctx))
 	} else if available, err := ctx.Dictation().APIAvailable(); err != nil || !available {
 		showIndicator(ctx, failureIndicator("Sign in to use cloud dictation"))
 		return api.Result{}, nil
@@ -54,7 +55,7 @@ func (e Extension) start(ctx api.Context) (api.Result, error) {
 	deferred := newDeferredIndicator(ctx.Indicators())
 	go e.nameMicrophone(ctx, deferred)
 	err := ctx.Dictation().Start(api.DictationStartOptions{IndicatorID: IndicatorID, DeviceIDs: microphoneIDs(settings.Microphones),
-		MuteSystemAudioWhileRecord: true, Engine: engine})
+		MuteSystemAudioWhileRecord: true, Engine: engine, Language: language})
 	if err != nil {
 		deferred.cancel()
 		showFailure(ctx, err)

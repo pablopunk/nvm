@@ -73,7 +73,9 @@ func TestReferenceNamesTheEntryPointsAndTheirContext(t *testing.T) {
 // kinds) added 340. SettingRow.ChoiceImages, a choice's picture in its row's list, added 75. Microphones by priority
 // (DictationStartOptions.DeviceIDs) and reorderable lists (View.OnReorder, Invocation.ItemIDs) added 238. The root's
 // widget strip (WidgetProvider, Widget, WidgetRow, Fraction) added 1780, and showing, hiding and ordering widgets 210.
-const maxReferenceBytes = 63<<10 + 1536 + 1574 + 30 + 232 + 31 + 100 + 159 + 131 + 42 + 97 + 20 + 220 + 848 + 673 + 73 + 730 + 501 + 372 + 1390 + 340 + 75 + 238 + 1780 + 210
+// The on-device model's languages (DictationLanguage, DictationDeviceModel.Languages, DictationStartOptions.Language)
+// added 130.
+const maxReferenceBytes = 63<<10 + 1536 + 1574 + 30 + 232 + 31 + 100 + 159 + 131 + 42 + 97 + 20 + 220 + 848 + 673 + 73 + 730 + 501 + 372 + 1390 + 340 + 75 + 238 + 1780 + 210 + 130
 
 func TestReferenceStaysWithinItsSizeBudget(t *testing.T) {
 	if len(apiReference) > maxReferenceBytes {
@@ -94,8 +96,8 @@ func TestReferenceStaysWithinItsSizeBudget(t *testing.T) {
 // The MCP tools extensions call (MCPTools.List, Tools and Call, their payloads, the mcp capability and
 // RequestMCPToolAccess) added 704. The MCP server sign-in actions (SignInToolServer, SetToolServerClientID) added 113.
 // SettingRow.ChoiceImages added 30. DictationStartOptions.DeviceIDs, View.OnReorder and Invocation.ItemIDs added 57.
-// The widget strip added 389, and showing, hiding and ordering widgets 127.
-const maxCompactReferenceBytes = 39<<10 + 100 + 96 + 14 + 294 + 19 + 218 + 138 + 106 + 704 + 113 + 30 + 57 + 389 + 127
+// The widget strip added 389, and showing, hiding and ordering widgets 127. The on-device model's languages added 100.
+const maxCompactReferenceBytes = 39<<10 + 100 + 96 + 14 + 294 + 19 + 218 + 138 + 106 + 704 + 113 + 30 + 57 + 389 + 127 + 100
 
 func TestCompactReferenceStaysWithinItsSizeBudget(t *testing.T) {
 	if len(apiReferenceCompact) > maxCompactReferenceBytes {

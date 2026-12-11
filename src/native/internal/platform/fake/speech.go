@@ -12,11 +12,12 @@ import (
 // SpeechRecognizer is a platform.SpeechRecognizer that answers every request with the number of samples it heard,
 // so tests can check what reached the model and when sessions open and close.
 type SpeechRecognizer struct {
-	mu      sync.Mutex
-	opened  []string
-	open    int
-	samples [][]int16
-	faults  faultSet
+	mu        sync.Mutex
+	opened    []string
+	open      int
+	samples   [][]int16
+	languages []string
+	faults    faultSet
 }
 
 var _ platform.SpeechRecognizer = (*SpeechRecognizer)(nil)
@@ -31,19 +32,19 @@ func (r *SpeechRecognizer) FailNext(op string, err error) {
 	r.faults.failNext(op, err)
 }
 
-// Open records dir and returns a session.
-func (r *SpeechRecognizer) Open(dir string) (platform.SpeechSession, error) {
+// Open records model and returns a session.
+func (r *SpeechRecognizer) Open(model string) (platform.SpeechSession, error) {
 	if err := r.faults.take("speech.open"); err != nil {
 		return nil, err
 	}
 	r.mu.Lock()
 	defer r.mu.Unlock()
-	r.opened = append(r.opened, dir)
+	r.opened = append(r.opened, model)
 	r.open++
 	return &speechSession{recognizer: r}, nil
 }
 
-// Opened lists the folders sessions were opened on, in order.
+// Opened lists the model files sessions were opened on, in order.
 func (r *SpeechRecognizer) Opened() []string {
 	r.mu.Lock()
 	defer r.mu.Unlock()
@@ -55,6 +56,13 @@ func (r *SpeechRecognizer) OpenSessions() int {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	return r.open
+}
+
+// Languages returns the language of every request, in order; an empty one asked the model to detect it.
+func (r *SpeechRecognizer) Languages() []string {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	return append([]string(nil), r.languages...)
 }
 
 // Heard returns the PCM of every request, in order.
@@ -70,7 +78,7 @@ type speechSession struct {
 	closed     bool
 }
 
-func (s *speechSession) Transcribe(ctx context.Context, pcm []int16) (string, error) {
+func (s *speechSession) Transcribe(ctx context.Context, pcm []int16, language string) (string, error) {
 	if err := ctx.Err(); err != nil {
 		return "", err
 	}
@@ -84,6 +92,7 @@ func (s *speechSession) Transcribe(ctx context.Context, pcm []int16) (string, er
 		return "", errors.New("the speech session is closed")
 	}
 	r.samples = append(r.samples, append([]int16(nil), pcm...))
+	r.languages = append(r.languages, language)
 	return fmt.Sprintf("heard %d samples", len(pcm)), nil
 }
 

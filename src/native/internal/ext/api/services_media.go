@@ -105,14 +105,23 @@ const (
 	DictationModelFailed      = "failed"
 )
 
+// DictationLanguage is a language the on-device model transcribes: the short code DictationStartOptions.Language takes,
+// such as "en", and its English name for a settings row.
+type DictationLanguage struct {
+	Code  string `json:"code"`
+	Title string `json:"title"`
+}
+
 // DictationDeviceModel is the on-device model and its download. Progress runs 0..1; Error is the last failure.
+// Languages are the languages the model transcribes; a setting that chooses one offers these and an automatic choice.
 type DictationDeviceModel struct {
-	Title     string  `json:"title"`
-	Credit    string  `json:"credit"`
-	SizeBytes int64   `json:"sizeBytes"`
-	Status    string  `json:"status"`
-	Progress  float64 `json:"progress"`
-	Error     string  `json:"error,omitempty"`
+	Title     string              `json:"title"`
+	Credit    string              `json:"credit"`
+	SizeBytes int64               `json:"sizeBytes"`
+	Status    string              `json:"status"`
+	Progress  float64             `json:"progress"`
+	Error     string              `json:"error,omitempty"`
+	Languages []DictationLanguage `json:"languages,omitempty"`
 }
 
 // DictationStartOptions chooses a microphone, the engine, and whether system audio is muted while recording. An
@@ -129,6 +138,11 @@ type DictationStartOptions struct {
 	MuteSystemAudioWhileRecord bool     `json:"muteSystemAudioWhileRecording,omitempty"`
 	// Engine device fails until DeviceModel is ready.
 	Engine DictationEngine `json:"engine,omitempty"`
+	// Language is the code of one of DeviceModel().Languages that the user speaks. Naming it makes the on-device
+	// model more accurate than detecting the language, most of all on short dictations. Empty detects the language;
+	// a code the model does not list fails as ErrInvalidInput. Only the device engine reads it, and retries of a
+	// saved recording use the language of the latest Start.
+	Language string `json:"language,omitempty"`
 }
 
 // SavedDictation is a saved dictation whose transcript did not complete. Its audio stays on this device and is

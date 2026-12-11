@@ -16,9 +16,10 @@ failures and their contracts are there.
   (the last 5).
 - Cloud (`engine: cloud`): live pieces cut at pauses (5 s minimum, 30 s maximum), each opening with the last 3 s of the
   one before, sent while the user speaks and stitched where the repeated words match (`stitch.go`).
-- On device (`engine: device`): Hex's engine. A child process (`--nvm-speech-child`) loads transcribe.cpp
-  (`resources/lib/libtranscribe.dylib`) and Hex's GGUF (`<data>/models/parakeet-tdt-0.6b-v3-gguf`) when the
-  microphone opens, reads the raw samples whole at Stop, checks the end, and exits 30 s after the last use.
+- On device (`engine: device`): a child process (`--nvm-speech-child`) loads transcribe.cpp
+  (`resources/lib/libtranscribe.dylib`) and the pinned GGUF (`<data>/models/cohere-transcribe-2.0-nano-gguf`) when the
+  microphone opens, reads the raw samples whole at Stop in the language of the Language setting (`auto` lets the
+  model detect it), checks the end, and exits 30 s after the last use.
 - Stop logs `dictation.capture-gap` when the audio is over a second shorter than the time the dictation was held.
 
 ## 1. Get the evidence from the Mac
@@ -42,9 +43,9 @@ Go runs on the test box, never on the Mac (`src/native/scripts/boxgo.sh <slot> '
 the library once:
 
 ```sh
-# on the box: Hex's GGUF (pinned in internal/dictation/devicemodel/parakeet-v3.json) and transcribe.cpp
-mkdir -p /root/models/parakeet-tdt-0.6b-v3-gguf && cd /root/models/parakeet-tdt-0.6b-v3-gguf
-curl -fLO <baseURL>/parakeet-tdt-0.6b-v3-Q8_0.gguf      # check its sha256 against the manifest
+# on the box: the GGUF pinned in internal/dictation/devicemodel/cohere-transcribe-2-nano.json, and transcribe.cpp
+mkdir -p /root/models/<name> && cd /root/models/<name>
+curl -fLO <baseURL>/<file>                              # check its sha256 against the manifest
 bash src/native/scripts/natives/build-transcribe.sh    # writes resources/linux-amd64/lib/libtranscribe.so
 ```
 
@@ -54,7 +55,7 @@ Then, from `src/native`, with the recording's files in a folder on the box:
 go build -o /root/dictbench/tc ./cmd/dictbench
 ./tc -device /root/models -lib <libtranscribe.so> -recording <id> <folder>      # whole reading, then each segment alone
 ./tc -recording <id> -dump-wav out.wav <folder>                                 # the audio, for other tools
-./tc -parakeet /root/models/parakeet-tdt-0.6b-v3-gguf -lib <lib> clip.wav       # the model alone, in process
+./tc -model /root/models/<name>/<file>.gguf -lib <lib> -language en clip.wav    # the model alone, in process
 ```
 
 If the segments alone hold the missing words and the whole reading drops them, the model dropped them; if every
@@ -63,11 +64,11 @@ length, the engine.
 
 ## 3. Compare with Hex
 
-Hex (github.com/anomalyco/hex) is the reference for on-device behaviour. Clone it shallow and read
+Hex (github.com/anomalyco/hex) is the reference for on-device behaviour, and ships the same model. Clone it shallow and read
 `src/transcription/models.rs` (model table, `streams`), `src/transcription/artifacts.rs` (pinned GGUFs),
 `src/transcription/gguf_session.rs` (chunking, trimming) and `src/dictation.rs` (release tail, padding). Its engine is
-transcribe.cpp at the commit pinned in Hex's `Cargo.toml`; its `transcribe-cli -m model.gguf audio.wav` reproduces
-Hex's output on a WAV from `-dump-wav`.
+transcribe.cpp (github.com/handy-computer/transcribe.cpp); its `transcribe-cli -m model.gguf -l en audio.wav`, built
+from the commit `build-transcribe.sh` pins, reproduces the model's output on a WAV from `-dump-wav`.
 
 ## 4. Measure latency
 
