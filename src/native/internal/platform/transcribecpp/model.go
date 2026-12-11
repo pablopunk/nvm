@@ -36,24 +36,24 @@ type library struct {
 // newer library's transcribe_run_params_init writes past the end, so a library built from another header cannot
 // write over other memory; checkRunParamsLayout then refuses it.
 type runParams struct {
-	structSize      uint64
-	task            int32
-	timestamps      int32
-	pnc             int32
-	itn             int32
-	diarize         int32
-	language        *byte
-	targetLanguage  *byte
-	keepSpecialTags bool
-	family          uintptr
-	specKDrafts     int32
-	vocabulary      uintptr
-	nVocabulary     int32
-	prompt          *byte
-	prefix          *byte
-	transcriptStyle int32
-	_               int32
-	spare           [256]byte
+	structSize uint64
+	_          int32 // task
+	timestamps int32
+	_          int32 // pnc
+	_          int32 // itn
+	_          int32 // diarize
+	language   *byte
+	_          *byte   // target_language
+	_          bool    // keep_special_tags
+	_          uintptr // family
+	_          int32   // spec_k_drafts
+	_          uintptr // vocabulary
+	_          int32   // n_vocabulary
+	_          *byte   // prompt
+	_          *byte   // prefix
+	_          int32   // transcript_style
+	_          int32
+	spare      [256]byte
 }
 
 // runParamsSize is sizeof(struct transcribe_run_params) in the header the app is built against: 112 bytes.
