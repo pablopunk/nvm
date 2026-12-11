@@ -9,9 +9,9 @@ import (
 	"unicode/utf8"
 
 	"github.com/pablopunk/nvm/native/internal/features/ocr"
+	"github.com/pablopunk/nvm/native/internal/safego"
 	"github.com/pablopunk/nvm/native/internal/search"
 	"github.com/pablopunk/nvm/native/internal/shortcuts"
-	"github.com/pablopunk/nvm/native/internal/safego"
 )
 
 // paletteHideSettle is how long the palette is given to leave the screen before a capture of the whole screen.
