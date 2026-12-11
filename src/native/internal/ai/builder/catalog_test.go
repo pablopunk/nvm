@@ -30,7 +30,7 @@ func TestSystemPromptListsTheInstalledExtensions(t *testing.T) {
 	extensions := newFakeExtensions()
 	extensions.catalog = []Installed{systemThemeInstalled}
 	prompt := New(newFakeConversation(), extensions, func(func()) {}).SystemPrompt(chat.Chat{})
-	for _, want := range []string{"system.toggle-theme", `"Toggle System Theme" (on)`, "do not write a duplicate"} {
+	for _, want := range []string{"system.toggle-theme", `[Toggle System Theme](nvm://extension/system.toggle-theme) (on); rows: "Toggle System Theme"`, "do not write a duplicate"} {
 		if !strings.Contains(prompt, want) {
 			t.Errorf("the prompt does not contain %q", want)
 		}
