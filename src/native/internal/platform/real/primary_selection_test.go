@@ -58,24 +58,24 @@ func TestThePrimarySelectionCapabilityFollowsTheTool(t *testing.T) {
 	}
 }
 
-// scriptedHelper answers one helper run.
-type scriptedHelper struct {
+// primaryHelper answers one helper run.
+type primaryHelper struct {
 	result platform.HelperResult
 	err    error
 	ran    []string
 }
 
-func (h *scriptedHelper) Run(_ context.Context, binary string, args []string, _ []byte) (platform.HelperResult, error) {
+func (h *primaryHelper) Run(_ context.Context, binary string, args []string, _ []byte) (platform.HelperResult, error) {
 	h.ran = append(h.ran, binary)
 	return h.result, h.err
 }
 
 func TestPrimarySelectionReturnsTheTextAndTreatsANonZeroExitAsEmpty(t *testing.T) {
-	port := primarySelection{helper: &scriptedHelper{result: platform.HelperResult{Stdout: []byte("hello")}}, found: true, command: primaryCommand{binary: "wl-paste"}}
+	port := primarySelection{helper: &primaryHelper{result: platform.HelperResult{Stdout: []byte("hello")}}, found: true, command: primaryCommand{binary: "wl-paste"}}
 	if text, err := port.ReadPrimarySelection(context.Background()); text != "hello" || err != nil {
 		t.Fatalf("read = %q, %v; want hello", text, err)
 	}
-	port.helper = &scriptedHelper{result: platform.HelperResult{ExitCode: 1, Stdout: []byte("ignored")}}
+	port.helper = &primaryHelper{result: platform.HelperResult{ExitCode: 1, Stdout: []byte("ignored")}}
 	if text, err := port.ReadPrimarySelection(context.Background()); text != "" || err != nil {
 		t.Fatalf("empty selection read = %q, %v; want nothing and no error", text, err)
 	}
@@ -86,7 +86,7 @@ func TestPrimarySelectionWithoutAToolIsUnsupportedAndAToolFailureIsAnError(t *te
 		t.Fatalf("err = %v; want ErrUnsupported", err)
 	}
 	boom := errors.New("boom")
-	port := primarySelection{helper: &scriptedHelper{err: boom}, found: true}
+	port := primarySelection{helper: &primaryHelper{err: boom}, found: true}
 	if _, err := port.ReadPrimarySelection(context.Background()); !errors.Is(err, boom) {
 		t.Fatalf("err = %v; want the helper's", err)
 	}

@@ -58,12 +58,12 @@ const (
 	// CapabilitySelectionPrimary reads the text selected anywhere, as the display server's primary selection, with no
 	// keystroke and no clipboard change (Linux with wl-paste, xclip or xsel).
 	CapabilitySelectionPrimary Capability = "selection.primary"
-	CapabilityWebView              Capability = "webview.embedded"
-	CapabilityCameraPreview        Capability = "camera.preview"
-	CapabilityCameraDevices        Capability = "camera.devices"
-	CapabilityKeyboardTypeText     Capability = "keyboard.type-text"
-	CapabilityAppRunning           Capability = "apps.running"
-	CapabilityAppQuit              Capability = "apps.quit"
+	CapabilityWebView          Capability = "webview.embedded"
+	CapabilityCameraPreview    Capability = "camera.preview"
+	CapabilityCameraDevices    Capability = "camera.devices"
+	CapabilityKeyboardTypeText Capability = "keyboard.type-text"
+	CapabilityAppRunning       Capability = "apps.running"
+	CapabilityAppQuit          Capability = "apps.quit"
 	// CapabilityAppForceQuit is ending an app's running instances at once, where the system ties each process to its
 	// app positively (macOS today). Elsewhere force quit is unavailable rather than guessed.
 	CapabilityAppForceQuit Capability = "apps.force-quit"
