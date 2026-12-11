@@ -94,7 +94,16 @@ func collapseSpaces(text string) string {
 	return b.String()
 }
 
-// normalizeUnitAlias lower-cases an alias and drops dots, so "Ft." and "ft" name the same unit.
+// unitSpelling folds the superscript digits and micro signs units are written with into plain letters and digits.
+var unitSpelling = strings.NewReplacer("²", "2", "³", "3", "µ", "u", "μ", "u")
+
+// normalizeUnitAlias lower-cases an alias, drops dots, folds superscripts ("m²" is "m2"), collapses spaces and reads
+// "square" as "sq", so "Sq. Ft", "square feet" and "sq ft" name the same unit.
 func normalizeUnitAlias(alias string) string {
-	return strings.ReplaceAll(strings.ToLower(strings.TrimSpace(alias)), ".", "")
+	spelled := unitSpelling.Replace(strings.ReplaceAll(strings.ToLower(strings.TrimSpace(alias)), ".", ""))
+	spelled = strings.Join(strings.Fields(spelled), " ")
+	if rest, ok := strings.CutPrefix(spelled, "square "); ok {
+		return "sq " + rest
+	}
+	return spelled
 }

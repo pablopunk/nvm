@@ -75,6 +75,9 @@ func (c *Calculator) calculateWords(expression, query string) (Result, bool) {
 	if r, ok := calculateTimezone(c.zones, expression, query, now); ok {
 		return r, true
 	}
+	if r, ok := calculateCompound(expression, query); ok {
+		return r, true
+	}
 	if r, ok := calculateConversion(expression, query); ok {
 		return r, true
 	}

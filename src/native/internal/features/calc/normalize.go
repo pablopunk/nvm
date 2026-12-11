@@ -105,7 +105,8 @@ func looksLikeDateTimeQuestion(expression string) bool {
 // looksLikeConversion reports whether an expression is a unit conversion or a currency question.
 func looksLikeConversion(expression string) bool {
 	_, isUnit := matchConversion(expression)
-	return isUnit || looksLikeRateExpression(expression)
+	_, isCompound := matchCompound(expression)
+	return isUnit || isCompound || looksLikeRateExpression(expression)
 }
 
 // normalizeNaturalMath rewrites spoken and typographic arithmetic into the symbols the evaluator reads: "plus",

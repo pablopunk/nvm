@@ -13,8 +13,9 @@ var conversionPattern = regexp.MustCompile(`(?i)^(?:convert\s+)?(` + numberPatte
 // numberPattern is the plain decimal form a conversion amount may take.
 const numberPattern = `[+-]?(?:(?:\d+(?:,\d{3})*)|(?:\d+)|(?:\d*\.\d+))(?:\.\d+)?`
 
-// unitPattern is the word form of a unit, including the degree sign used by temperatures.
-const unitPattern = `[a-zA-Z°]+`
+// unitPattern is the word form of a unit: letters with the degree and micro signs, an optional "sq" before, a power
+// ("m2", "m²") after, and a "per" part ("km/h", "l/100km").
+const unitPattern = `(?:(?:sq|square)\.?\s+)?[a-zA-Z°µμ]+(?:[²³]|\d\b)?(?:/[a-zA-Z0-9]+)?`
 
 // conversionTimespan is the pseudo-unit that turns a time quantity into a duration like "2h 25m".
 const conversionTimespan = "timespan"
