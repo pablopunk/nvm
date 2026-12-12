@@ -27,7 +27,7 @@ func TestRowShortcutsWaitWhileTheCardsMenuIsOpen(t *testing.T) {
 	}
 }
 
-func TestTheMenuClosesWhenItsCardGoesAway(t *testing.T) {
+func TestCardMenuFollowsAReplacementAtTheSamePosition(t *testing.T) {
 	var ran []string
 	deck := &stripDeck{gone: map[string]bool{}}
 	h := newHarness(t, stripRootWith(&ran, deck), true)
@@ -37,15 +37,70 @@ func TestTheMenuClosesWhenItsCardGoesAway(t *testing.T) {
 	deck.gone["b"] = true
 	h.p.WidgetsChanged()
 	h.frame()
-	if h.p.actionsOpen {
-		t.Fatal("the menu of a card that went away stayed open")
-	}
-	if got := h.focusedCardKey(); got != "c" {
-		t.Fatalf("the keyboard went to %q, want the card now in b's place", got)
+	if !h.p.actionsOpen || h.p.menuOwner != widgetMenuOwner+"c" {
+		t.Fatalf("menu open = %v, owner = %q", h.p.actionsOpen, h.p.menuOwner)
 	}
 	h.key(0, ui.KeyEnter)
 	if !slices.Equal(ran, []string{"open c"}) {
-		t.Fatalf("Enter ran %v, want the card now focused", ran)
+		t.Fatalf("Enter ran %v, want the replacement card's first menu action", ran)
+	}
+}
+
+func TestOpeningCardMenuUsesOneSnapshotEvenIfAnotherIsPublished(t *testing.T) {
+	var ran []string
+	deck := &stripDeck{gone: map[string]bool{}}
+	root := stripRootWith(&ran, deck)
+	cards := root.Widgets.Cards
+	h := newHarness(t, root, true)
+	h.key(0, ui.KeyDown)
+	h.key(0, ui.KeyRight)
+	reads := 0
+	root.Widgets.Cards = func() []WidgetCard {
+		snapshot := cards()
+		reads++
+		deck.gone["b"] = true
+		return snapshot
+	}
+	h.p.routeKey(root, ui.KeyEvent{Key: ui.KeyK, Mods: Mod})
+	if !h.p.actionsOpen || h.p.menuOwner != widgetMenuOwner+"b" ||
+		len(h.p.menuSnapshot) == 0 || h.p.menuSnapshot[0].Title != "open b" {
+		t.Fatalf("reads = %d, open = %v, owner = %q, actions = %v", reads, h.p.actionsOpen, h.p.menuOwner, h.p.menuSnapshot)
+	}
+	h.p.WidgetsChanged()
+	if !h.p.actionsOpen || h.p.menuOwner != widgetMenuOwner+"c" {
+		t.Fatal("refresh did not keep the menu open on the replacement")
+	}
+}
+
+func TestOpeningCardMenuSkipsAMissingFocusedCard(t *testing.T) {
+	var ran []string
+	deck := &stripDeck{gone: map[string]bool{}}
+	h := newHarness(t, stripRootWith(&ran, deck), true)
+	h.key(0, ui.KeyDown)
+	deck.gone["a"] = true
+	h.p.openActionMenu(0)
+	if h.p.actionsOpen {
+		t.Fatalf("opened a menu on %q after the focused card disappeared", h.p.menuOwner)
+	}
+}
+
+func TestKeysInAnAutomaticallyClosedMenuDoNotReachThePage(t *testing.T) {
+	var ran []string
+	deck := &stripDeck{}
+	h := newHarness(t, stripRootWith(&ran, deck), true)
+	h.key(0, ui.KeyDown)
+	h.key(Mod, ui.KeyK)
+	deck.emptyFrom = deck.reads + 1
+	h.p.WidgetsChanged()
+	if !h.p.wantFocus {
+		t.Fatal("focus must stay on the old field until the frame removes it")
+	}
+	if h.p.actionsOpen || !h.p.menuTextKey(ui.TextKey{Key: ui.KeyEnter}) || !h.p.menuTextKey(ui.TextKey{Key: ui.KeyA}) {
+		t.Fatal("the menu must close and consume keys still sent to its field")
+	}
+	h.p.submitMenu()
+	if len(ran) != 0 {
+		t.Fatalf("ran %v after the menu closed", ran)
 	}
 }
 
@@ -72,8 +127,8 @@ func TestEnterInTheMenuOfACardThatWentAwayRunsNothing(t *testing.T) {
 	h.key(Mod, ui.KeyK)
 	deck.gone["b"] = true
 	h.key(0, ui.KeyEnter)
-	if len(ran) != 0 || h.p.actionsOpen {
-		t.Fatalf("Enter in the menu of a card that went away ran %v, open %v; want nothing run and the menu closed", ran, h.p.actionsOpen)
+	if len(ran) != 0 || !h.p.actionsOpen {
+		t.Fatalf("Enter in the menu of a card that went away ran %v, open %v; want nothing run and the replacement menu open", ran, h.p.actionsOpen)
 	}
 }
 

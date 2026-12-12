@@ -51,16 +51,14 @@ func (p *Palette) focusedCard() (WidgetCard, bool) {
 	return WidgetCard{}, false
 }
 
-// WidgetsChanged follows new cards of the strip on the UI thread: the keyboard moves on from a card that went away,
-// and its action menu closes, so no key runs a card that is gone. The palette is then drawn again.
+// WidgetsChanged follows new cards of the strip on the UI thread and redraws the palette.
 func (p *Palette) WidgetsChanged() {
 	p.reconcileStrip()
 	p.Redraw()
 }
 
 // reconcileStrip keeps the strip's focus on a card that exists. A card that went away hands the keyboard to the one
-// now in its place, or with none left to the field, and an action menu built from it closes. A menu on a card that is
-// still there lists the card's current actions.
+// now in its place, or with none left to the field. An open menu follows a replacement in the same position.
 func (p *Palette) reconcileStrip() {
 	if !p.strip.focused {
 		return
@@ -69,20 +67,19 @@ func (p *Palette) reconcileStrip() {
 	at := slices.IndexFunc(cards, func(card WidgetCard) bool { return card.Key == p.strip.key })
 	if at >= 0 {
 		p.strip.at = at
-		if p.actionsOpen {
-			p.buildMenuFrom(cards[at].menuActions())
-			p.clampMenuChoice()
+	} else {
+		samePosition := p.strip.at < len(cards)
+		if p.actionsOpen && !samePosition {
+			p.invalidateActionMenu()
 		}
-		return
+		p.focusCard(cards, p.strip.at)
 	}
 	if p.actionsOpen {
-		p.closeActionMenu()
+		card := cards[p.strip.at]
+		p.menuOwner = widgetMenuOwner + card.Key
+		p.buildMenuFrom(card.menuActions())
+		p.clampMenuChoice()
 	}
-	if len(cards) == 0 {
-		p.leaveStrip()
-		return
-	}
-	p.focusCard(cards, p.strip.at)
 }
 
 // primary is what a click and Enter run on a card: its first own action that is not menu-only, as a row's default
@@ -191,13 +188,13 @@ func (p *Palette) stripEscape() bool {
 // menu lists run, as for a row. Otherwise ⌘1 to ⌘3 run the actions of the items on a list card's page, ⌘⇧↑ and ⌘⇧↓ flip
 // its pages, and the shortcuts of its actions run them.
 func (p *Palette) stripShortcut(k ui.KeyEvent) bool {
+	if p.actionsOpen {
+		return p.runListedShortcut(p.menuSource, k)
+	}
 	p.reconcileStrip()
 	card, ok := p.focusedCard()
 	if !ok {
 		return false
-	}
-	if p.actionsOpen {
-		return p.runListedShortcut(p.menuSource, k)
 	}
 	if action := p.rowShortcutAction(card, k); action != nil {
 		p.runAction(*action)
@@ -218,7 +215,9 @@ func (p *Palette) stripShortcut(k ui.KeyEvent) bool {
 func (p *Palette) runListedShortcut(actions []search.Action, k ui.KeyEvent) bool {
 	for i, a := range actions {
 		if a.Key != 0 && is(k, a.Mods, a.Key) {
-			p.runCardAction(actions, i)
+			if !p.actionsOpen || p.cardMenuStillOffers(a) {
+				p.runCardAction(actions, i)
+			}
 			return true
 		}
 	}
@@ -251,8 +250,9 @@ func (p *Palette) runCardPrimary(card WidgetCard) {
 // cards: a menu whose card went away closed, and a card whose actions changed no longer offers one it dropped. An
 // action is the same only with the same title and payload: "Join meeting" retargeted to another meeting is not.
 func (p *Palette) cardMenuStillOffers(action search.Action) bool {
+	owner := p.menuOwner
 	p.reconcileStrip()
-	return p.actionsOpen && slices.ContainsFunc(p.menuSource, func(a search.Action) bool {
+	return p.actionsOpen && p.menuOwner == owner && slices.ContainsFunc(p.menuSource, func(a search.Action) bool {
 		return a.Title == action.Title && a.Payload == action.Payload
 	})
 }

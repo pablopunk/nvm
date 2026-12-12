@@ -23,7 +23,7 @@ func (p *Palette) search() {
 		return
 	}
 	if p.actionsOpen && (p.shownView != v || p.shownQuery != q) {
-		p.closeActionMenu()
+		p.invalidateActionMenu()
 	}
 	if v.Providers == nil {
 		var rows []search.Item
@@ -152,7 +152,7 @@ func (p *Palette) showRows(v *View, q string, rows []search.Item, settled, pendi
 		p.scrollChoiceIntoView()
 	}
 	if p.actionsOpen && p.menuOwner != p.menuOwnerKey() {
-		p.closeActionMenu()
+		p.invalidateActionMenu()
 	}
 	p.touch()
 }

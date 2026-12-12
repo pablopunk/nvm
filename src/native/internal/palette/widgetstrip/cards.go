@@ -29,8 +29,8 @@ func (h *Host) cards() []palette.WidgetCard {
 	defer h.mu.Unlock()
 	var cards []palette.WidgetCard
 	for _, id := range h.order {
-		if reason := h.refused[id]; reason != "" {
-			cards = append(cards, h.noticeLocked(id, reason))
+		if refusal, ok := h.refused[id]; ok {
+			cards = append(cards, h.noticeLocked(id, refusal))
 			if len(cards) == maxCards {
 				return cards
 			}

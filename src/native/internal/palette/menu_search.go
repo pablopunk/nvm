@@ -11,22 +11,31 @@ import (
 )
 
 func (p *Palette) openActionMenu(chosen int) {
-	// A card that went away since the last widget change leaves the strip first, so its menu never opens empty.
-	p.reconcileStrip()
-	card, _ := p.focusedCard()
-	onCard := p.strip.focused
-	if !onCard && !p.admitPresentedChoice() {
-		return
+	var actions []search.Action
+	var owner string
+	if p.strip.focused {
+		card, ok := p.focusedCard()
+		if !ok {
+			return
+		}
+		actions, owner = card.menuActions(), widgetMenuOwner+card.Key
+		if len(menuActionsFrom(actions)) == 0 {
+			return
+		}
+	} else {
+		if !p.admitPresentedChoice() {
+			return
+		}
+		if p.usesPresentedActions() {
+			actions = p.presented.actions
+		} else {
+			actions = p.actions()
+		}
+		owner = p.menuOwnerKey()
 	}
-	switch {
-	case onCard:
-		p.buildMenuFrom(card.menuActions())
-	case p.usesPresentedActions():
-		p.buildMenuFrom(p.presented.actions)
-	default:
-		p.buildMenuFrom(p.actions())
-	}
-	p.menuOwner = p.menuOwnerKey()
+	p.buildMenuFrom(actions)
+	p.menuOwner = owner
+	p.menuDismissedByKey = false
 	p.menuActionsVersion = p.pageActionsVersion()
 	p.actionsOpen, p.actChosen = true, chosen
 	p.setMenuQuery("")
@@ -43,6 +52,14 @@ func (p *Palette) closeActionMenu() {
 	diag.ActionTrace("menu-close", logx.F{"was_open": p.actionsOpen})
 	p.resetActionMenu()
 	p.focusInput()
+}
+
+// invalidateActionMenu leaves focus on the closing field until the frame removes it so keys already
+// headed to the menu cannot run a page action.
+func (p *Palette) invalidateActionMenu() {
+	p.resetActionMenu()
+	p.requestInputFocus()
+	p.touch()
 }
 
 // ActionMenuOpen reports whether the action menu is open, on the palette or on its focused side page.
@@ -108,6 +125,9 @@ func (p *Palette) clampMenuChoice() {
 
 // onMenuQueryChange follows an edit of the user's in the menu's search field: the rows filter, and the first is chosen.
 func (p *Palette) onMenuQueryChange() {
+	if !p.actionsOpen {
+		return
+	}
 	p.menuQuery = p.menuQueryIn.Peek()
 	p.actChosen = 0
 	p.menuReveal = true
@@ -126,12 +146,15 @@ func (p *Palette) setMenuQuery(text string) {
 // arrive, in order with the keys typed after them.
 func (p *Palette) menuTextKey(key ui.TextKey) bool {
 	defer p.touch()
-	if key.Mods == 0 && key.Key == ui.KeyEnter && !p.actionsOpen {
-		p.onEnter() // the menu closed before this key arrived, while its field still held focus: the key is the page's
+	if !p.actionsOpen {
+		if p.menuDismissedByKey && key.Mods == 0 && key.Key == ui.KeyEnter {
+			p.onEnter()
+		}
 		return true
 	}
-	if p.actionsOpen && (key.Mods == 0 && key.Key == ui.KeyEscape || key.Mods == Mod && key.Key == ui.KeyK) {
-		p.closeActionMenu() // as it arrives: a shortcut would wait for the frame, behind a key typed right after it
+	if key.Mods == 0 && key.Key == ui.KeyEscape || key.Mods == Mod && key.Key == ui.KeyK {
+		p.closeActionMenu()
+		p.menuDismissedByKey = true
 		return true
 	}
 	if key.Mods == 0 && key.Key == ui.KeyLeft && key.Text() == "" {
@@ -228,8 +251,10 @@ func (p *Palette) revealsMenuChoice() bool { return p.menuReveal }
 
 // submitMenu is Enter in the menu's search field: the chosen action runs.
 func (p *Palette) submitMenu() {
-	p.runMenuAction(p.actChosen)
-	p.touch()
+	if p.actionsOpen {
+		p.runMenuAction(p.actChosen)
+		p.touch()
+	}
 }
 
 // widgetMenuOwner starts the owner key of a widget card's action menu.
@@ -246,6 +271,7 @@ func (p *Palette) menuOwnerKey() string {
 }
 
 func (p *Palette) resetActionMenu() {
+	p.menuDismissedByKey = false
 	p.actionsOpen = false
 	p.setMenuQuery("")
 	p.menuSnapshot = nil

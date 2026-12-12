@@ -150,8 +150,9 @@ type Palette struct {
 	menuSnapshot []search.Action
 	// menuSource is the action set the open menu was built from, hidden actions included. The menu lists it and its
 	// shortcuts resolve against it, so a key runs the action the menu shows.
-	menuSource []search.Action
-	menuOwner  string
+	menuSource         []search.Action
+	menuDismissedByKey bool
+	menuOwner          string
 	// menuActionsVersion is the page's ActionsVersion when the menu's actions were built.
 	menuActionsVersion string
 	menuRanked         []search.Action

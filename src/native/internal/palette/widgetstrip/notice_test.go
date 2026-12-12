@@ -5,6 +5,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/pablopunk/nvm/native/internal/design"
 	"github.com/pablopunk/nvm/native/internal/ext/api"
@@ -71,5 +72,61 @@ func TestRefusedCardsShowTheHostsCardUntilARenderPasses(t *testing.T) {
 	h.refuse("x", reason)
 	if !h.list(nil) || len(h.cards()) != 0 || len(h.refused) != 0 {
 		t.Fatal("hiding the extension kept the host's card")
+	}
+}
+
+func TestNoticeKeyIsOutsideTheExtensionCardNamespace(t *testing.T) {
+	h := New(Deps{Layout: OpenLayout(nil), Source: func() Source { return namedSource{} }})
+	h.list([]string{"x"})
+	h.refuse("x", "widget has no type")
+	key := h.cards()[0].Key
+	if !strings.HasPrefix(key, noticeKeyPrefix) || key == cardKey("x", "\x00needs-update") {
+		t.Fatalf("notice used an extension card key: %q", key)
+	}
+}
+
+type queuedRenderSource struct {
+	namedSource
+	started chan struct{}
+	release chan struct{}
+}
+
+func (s queuedRenderSource) Widgets(ctx context.Context, _ string) ([]api.Widget, *api.Failure, error) {
+	select {
+	case s.started <- struct{}{}:
+	case <-ctx.Done():
+		return nil, nil, ctx.Err()
+	}
+	select {
+	case <-s.release:
+		return nil, nil, nil
+	case <-ctx.Done():
+		return nil, nil, ctx.Err()
+	}
+}
+
+func TestRenderRequestsDuringAFlightShareOneFollowUp(t *testing.T) {
+	source := queuedRenderSource{started: make(chan struct{}, 3), release: make(chan struct{})}
+	h := New(Deps{Layout: OpenLayout(nil), Source: func() Source { return source }, OnUI: func(fn func()) { fn() }, Redraw: func() {}})
+	t.Cleanup(func() { close(source.release) })
+	waitForRender := func() {
+		t.Helper()
+		select {
+		case <-source.started:
+		case <-time.After(time.Second):
+			t.Fatal("render did not start")
+		}
+	}
+	h.Render()
+	waitForRender()
+	h.Render()
+	h.Render()
+	source.release <- struct{}{}
+	waitForRender()
+	h.mu.Lock()
+	pending := h.renderAgain
+	h.mu.Unlock()
+	if pending {
+		t.Fatal("requests during the first render queued more than one follow-up")
 	}
 }
