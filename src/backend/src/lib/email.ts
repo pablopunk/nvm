@@ -31,21 +31,35 @@ export async function sendOutboxBatch(limit = 10) {
   for (const row of rows) {
     try {
       const [suppressed] = await db.select().from(emailSuppressions).where(eq(emailSuppressions.email, row.recipient)).limit(1);
-      if (suppressed) { await db.update(emailOutbox).set({ status: 'cancelled', lastError: suppressed.reason, leaseOwner: null, leaseExpiresAt: null }).where(eq(emailOutbox.id, row.id)); continue; }
+      if (suppressed) { await finalizeOutbox(row, 'cancelled', { lastError: suppressed.reason }); continue; }
       const invite = (await db.select().from(invites).where(eq(invites.id, row.inviteId)).limit(1))[0];
       if (!invite) { await failOutbox(row, 'invite_missing'); continue; }
       const token = decryptInviteToken(row.tokenCiphertext);
       const response = await fetch('https://api.resend.com/emails', { method: 'POST', headers: { Authorization: `Bearer ${key}`, 'Content-Type': 'application/json', 'Idempotency-Key': row.idempotencyKey }, body: JSON.stringify({ from, to: [row.recipient], subject: 'Your Nevermind invite', html: `<p>Welcome to Nevermind.</p><p><a href="${inviteUrl(token)}">Continue to Nevermind</a></p>` }) });
       const body = await response.json().catch(() => ({})) as { id?: string; message?: string };
-      if (response.ok) { await db.update(emailOutbox).set({ status: 'sent', providerMessageId: body.id, leaseOwner: null, leaseExpiresAt: null }).where(eq(emailOutbox.id, row.id)); await db.update(invites).set({ status: 'sent', sentAt: new Date() }).where(eq(invites.id, invite.id)); sent++; }
-      else await failOutbox(row, body.message || `provider_${response.status}`);
+      if (response.ok) {
+        if (await finalizeOutbox(row, 'sent', { providerMessageId: body.id })) sent++;
+      } else {
+        await failOutbox(row, body.message || `provider_${response.status}`);
+      }
     } catch (error) { await failOutbox(row, error instanceof Error ? error.message : 'transport_failed'); }
   }
   return { sent, skipped: false };
 }
 
 async function failOutbox(row: typeof emailOutbox.$inferSelect, error: string) {
-  await db.update(emailOutbox).set({ status: row.attempts >= 5 ? 'failed' : 'queued', lastError: error, availableAt: new Date(Date.now() + Math.min(Math.max(row.attempts, 1) * 60000, 3600000)), leaseOwner: null, leaseExpiresAt: null }).where(eq(emailOutbox.id, row.id));
+  const status = row.attempts >= 5 ? 'failed' : 'queued';
+  await finalizeOutbox(row, status, { lastError: error, availableAt: new Date(Date.now() + Math.min(Math.max(row.attempts, 1) * 60000, 3600000)) });
+}
+
+async function finalizeOutbox(row: typeof emailOutbox.$inferSelect, status: 'sent' | 'cancelled' | 'failed' | 'queued', extra: Pick<Partial<typeof emailOutbox.$inferInsert>, 'providerMessageId' | 'lastError' | 'availableAt'> = {}) {
+  if (!row.leaseOwner) return false;
+  const leaseOwner = row.leaseOwner;
+  return db.transaction(async (tx) => {
+    const [updated] = await tx.update(emailOutbox).set({ ...extra, status, leaseOwner: null, leaseExpiresAt: null }).where(and(eq(emailOutbox.id, row.id), eq(emailOutbox.status, 'sending'), eq(emailOutbox.leaseOwner, leaseOwner))).returning({ inviteId: emailOutbox.inviteId });
+    if (updated && status === 'sent') await tx.update(invites).set({ status: 'sent', sentAt: new Date() }).where(and(eq(invites.id, updated.inviteId), inArray(invites.status, ['queued', 'sending'])));
+    return Boolean(updated);
+  });
 }
 
 export function verifyProviderWebhook(raw: string, headers: { get(name: string): string | null }, now = Date.now()) {
@@ -63,19 +77,22 @@ export function verifyProviderWebhook(raw: string, headers: { get(name: string):
 }
 
 export async function processProviderEvent(input: { id: string; type: string; emails?: string[]; messageId?: string; raw: string }) {
-  const [event] = await db.insert(providerEvents).values({ provider: 'resend', eventId: input.id, eventType: input.type, payloadHash: createHash('sha256').update(input.raw).digest('hex'), processedAt: new Date() }).onConflictDoNothing().returning();
-  if (!event) return { duplicate: true };
-  let recipients = input.emails?.map((email) => email.toLowerCase()) ?? [];
-  if (input.messageId) {
-    const [outbox] = await db.select({ recipient: emailOutbox.recipient }).from(emailOutbox).where(eq(emailOutbox.providerMessageId, input.messageId)).limit(1);
-    if (outbox && !recipients.includes(outbox.recipient)) recipients.push(outbox.recipient);
-    await db.update(emailOutbox).set({ status: input.type === 'email.delivered' ? 'delivered' : input.type === 'email.bounced' ? 'bounced' : input.type === 'email.complained' ? 'complained' : 'sent' }).where(eq(emailOutbox.providerMessageId, input.messageId));
-  }
-  if (['email.bounced', 'email.complained'].includes(input.type)) for (const email of recipients) {
-    await db.insert(emailSuppressions).values({ email, reason: input.type }).onConflictDoNothing();
-    await db.update(emailOutbox).set({ status: 'cancelled', lastError: input.type, leaseOwner: null, leaseExpiresAt: null }).where(and(eq(emailOutbox.recipient, email), inArray(emailOutbox.status, ['queued', 'sending'])));
-  }
-  return { duplicate: false };
+  return db.transaction(async (tx) => {
+    const [event] = await tx.insert(providerEvents).values({ provider: 'resend', eventId: input.id, eventType: input.type, payloadHash: createHash('sha256').update(input.raw).digest('hex'), processedAt: new Date() }).onConflictDoNothing().returning();
+    if (!event) return { duplicate: true };
+    const recipients = normalizeProviderRecipients(input.emails ?? []);
+    const terminal = input.type === 'email.bounced' ? 'bounced' : input.type === 'email.complained' ? 'complained' : input.type === 'email.delivered' ? 'delivered' : null;
+    if (input.messageId && terminal) {
+      const [outbox] = await tx.select({ recipient: emailOutbox.recipient }).from(emailOutbox).where(eq(emailOutbox.providerMessageId, input.messageId)).limit(1);
+      if (outbox && !recipients.includes(outbox.recipient)) recipients.push(outbox.recipient);
+      await tx.update(emailOutbox).set({ status: terminal }).where(and(eq(emailOutbox.providerMessageId, input.messageId), inArray(emailOutbox.status, ['sent', 'delivered'])));
+    }
+    if (['email.bounced', 'email.complained'].includes(input.type)) for (const email of recipients) {
+      await tx.insert(emailSuppressions).values({ email, reason: input.type }).onConflictDoNothing();
+      await tx.update(emailOutbox).set({ status: 'cancelled', lastError: input.type, leaseOwner: null, leaseExpiresAt: null }).where(and(eq(emailOutbox.recipient, email), inArray(emailOutbox.status, ['queued', 'sending'])));
+    }
+    return { duplicate: false };
+  });
 }
 
 export function normalizeProviderRecipients(to: unknown, mappedRecipient?: string): string[] {

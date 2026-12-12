@@ -266,6 +266,8 @@ type IndicatorInput struct {
 	Value      int             `json:"value,omitempty"`
 	Total      int             `json:"total,omitempty"`
 	DurationMs int64           `json:"durationMs,omitempty"`
+	// Compact keeps the indicator at the same pill size across updates. Long text is shortened to fit.
+	Compact bool `json:"compact,omitempty"`
 }
 
 // Indicators shows status while a command runs in the background, for example during dictation. An empty ID names
