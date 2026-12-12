@@ -135,7 +135,7 @@ func (e *Engine) StartWithLevel(options api.DictationStartOptions, sink func(flo
 	}
 	var afterReady, afterCapture func(context.Context)
 	if options.MuteSystemAudioWhileRecord && e.cfg.Muter != nil {
-		afterReady, afterCapture = e.scheduleMute, e.restoreMute
+		afterReady, afterCapture = e.muteWhenReady, e.restoreMute
 	}
 	if err := e.service.startOn(transcriber, microphoneOrderOf(options), sink, afterReady, afterCapture); err != nil {
 		return e.failure("start", err)
@@ -208,9 +208,18 @@ func (e *Engine) DeleteRecording(id string) error {
 	return nil
 }
 
-// scheduleMute keeps audio output calls off the path to the first microphone frame and the Listening indicator.
-func (e *Engine) scheduleMute(ctx context.Context) {
-	e.service.cfg.Background("dictation.mute", func() { e.beginMute(ctx) })
+// muteWhenReady lets capture begin before touching audio output. Start waits for the mute attempt before showing
+// Listening, while capture continues to retain input and Stop or Cancel can still close the microphone.
+func (e *Engine) muteWhenReady(ctx context.Context) {
+	done := make(chan struct{})
+	e.service.cfg.Background("dictation.mute", func() {
+		defer close(done)
+		e.beginMute(ctx)
+	})
+	select {
+	case <-done:
+	case <-ctx.Done():
+	}
 }
 
 func (e *Engine) beginMute(ctx context.Context) {

@@ -9,11 +9,11 @@ import (
 // Readiness is the wait Bluetooth headsets need before the first words count. Their microphone takes a moment to start
 // delivering sound, and a recording that begins too early loses the first words. The rules are the Electron app's: a
 // frame with sound must be followed by two current frames, or the stream must stay silent for
-// two and a half seconds, at which point the microphone is taken as ready.
+// five seconds, at which point the microphone is taken as ready.
 const (
 	readinessMaxFrameGapMS = 250
 	readinessSignalFrames  = 3
-	readinessSilentMS      = 2500
+	readinessSilentMS      = 5000
 	// -70 dBFS, above the near-digital silence some Bluetooth devices deliver during profile switching.
 	readinessMinMeanSquare = 32768.0 * 32768.0 / 10_000_000
 )

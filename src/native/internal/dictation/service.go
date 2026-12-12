@@ -195,6 +195,9 @@ func (s *Service) startOn(transcriber Transcriber, deviceIDs []string, sink func
 	s.logSlowStart(op.id, started, op.capturing)
 	if afterReady != nil {
 		afterReady(op.captureCtx)
+		if op.captureCtx.Err() != nil {
+			return ErrCancelled
+		}
 	}
 	return nil
 }

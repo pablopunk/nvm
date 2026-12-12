@@ -44,10 +44,11 @@ fails to open or delivers no PCM. Both paths feed the same 16 kHz PCM pipeline.
 
 Hex waits for input before playing its start sound because opening audio output
 delayed the first input on macOS. Nevermind likewise defers system output mute
-until capture is ready. Built-in and USB microphones are ready at the first
-frame, including a silent one. Bluetooth microphones wait for signal above
-near-digital silence followed by two frames, with a 2.5-second fallback once
-frames begin arriving. The audio is recorded during that wait.
+until capture is ready and waits for the requested mute attempt before showing
+`Listening`. Built-in and USB microphones are ready at the first frame,
+including a silent one. Bluetooth microphones wait for signal above near-digital
+silence followed by two frames, with a five-second fallback once frames begin
+arriving. The audio is recorded during that wait.
 [Hex first-audio policy](https://github.com/anomalyco/hex/blob/052ae25d9447cf07989c53bf9e3c34b4c981383b/src/dictation/audio/first_audio.rs)
 
 For starts of at least 500 ms, `dictation.slow-start` shows how much time went
