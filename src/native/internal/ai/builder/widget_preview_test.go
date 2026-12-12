@@ -3,6 +3,7 @@ package builder
 import (
 	"context"
 	"encoding/base64"
+	"regexp"
 	"strings"
 	"testing"
 
@@ -29,6 +30,9 @@ func widgetWrite(t *testing.T, extensions *fakeExtensions) (text string, picture
 	return result.Text, len(result.Pictures), data
 }
 
+// cutTitle matches any shown length: each OS draws the strip in its own font.
+var cutTitle = regexp.MustCompile(`item 1 title shows [1-7]?[0-9] of 80 characters`)
+
 func TestWriteReportsHowItsWidgetsLayOutAndAttachesTheirPicture(t *testing.T) {
 	extensions := newFakeExtensions()
 	open := api.OpenURL("Open", "https://example.com")
@@ -42,12 +46,15 @@ func TestWriteReportsHowItsWidgetsLayOutAndAttachesTheirPicture(t *testing.T) {
 	text, pictures, data := widgetWrite(t, extensions)
 	for _, want := range []string{
 		"returned 2 valid card(s)",
-		`card 1 is a list of 4 item(s), 3 to a page (2 page(s)). item 1 title shows 43 of 80 characters`,
+		`card 1 is a list of 4 item(s), 3 to a page (2 page(s)). item 1 title shows `,
 		`card 2 is a stat; everything fits.`,
 	} {
 		if !strings.Contains(text, want) {
 			t.Errorf("report lacks %q:\n%s", want, text)
 		}
+	}
+	if !cutTitle.MatchString(text) {
+		t.Errorf("report does not say how much of the long title shows:\n%s", text)
 	}
 	if strings.Contains(text, "Make the extension builder") {
 		t.Errorf("the report quotes a card's text:\n%s", text)
