@@ -43,6 +43,10 @@ func (p *Palette) openActionMenu(chosen int) {
 	p.setMenuQuery("")
 	p.menuRanked = nil
 	p.clampMenuChoice()
+	if strings.HasPrefix(owner, widgetMenuOwner) {
+		// A card's menu opens from the card as drawn, so its keys act on those actions before the menu's first frame.
+		p.menuDrawn, p.menuDrawnSource, p.menuDrawnOwner = p.filteredMenuActions(), p.menuSource, owner
+	}
 	p.menuReveal = true
 	p.choicePinned = true
 	p.focusList = false

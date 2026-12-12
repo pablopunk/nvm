@@ -223,6 +223,23 @@ func TestArrowsInAMenuWhoseCardRefreshedMoveOverTheRowsShown(t *testing.T) {
 	}
 }
 
+func TestKeysRightAfterOpeningACardsMenuActOnItsActions(t *testing.T) {
+	var ran []string
+	h := newHarness(t, stripRoot(&ran), true)
+	h.key(0, ui.KeyDown)
+	h.key(0, ui.KeyRight)
+	h.key(0, ui.KeyRight)
+	h.p.openActionMenu(0)
+	h.p.moveMenuChoice(1)
+	if h.p.actChosen != 1 {
+		t.Fatalf("↓ before the menu's first frame chose row %d, want 1", h.p.actChosen)
+	}
+	h.p.runActionShortcut(ui.KeyEvent{Key: ui.KeyE, Mods: Mod})
+	if !slices.Equal(ran, []string{"second c"}) {
+		t.Fatalf("⌘E before the menu's first frame ran %v, want second c", ran)
+	}
+}
+
 func TestEnterInAMenuBeforeItsRedrawRunsWhatItShows(t *testing.T) {
 	var ran []string
 	deck := &stripDeck{gone: map[string]bool{}}
