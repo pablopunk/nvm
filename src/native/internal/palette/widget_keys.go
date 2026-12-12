@@ -89,7 +89,8 @@ func (p *Palette) WidgetsChanged() {
 }
 
 // reconcileStrip keeps the strip's focus on a card that exists. A card that went away hands the keyboard to the one
-// now in its place, or with none left to the field. An open menu follows a replacement in the same position.
+// now in its place, or with none left to the field. An open menu follows a replacement in the same position, and
+// stays open on the card the strip rings when it was already opened there.
 func (p *Palette) reconcileStrip() {
 	if !p.strip.focused {
 		return
@@ -99,8 +100,9 @@ func (p *Palette) reconcileStrip() {
 	if at >= 0 {
 		p.strip.at = at
 	} else {
+		ringed := p.stripFocusIn(cards)
 		samePosition := p.strip.at < len(cards)
-		if p.actionsOpen && !samePosition {
+		if p.actionsOpen && !samePosition && p.menuOwner != widgetMenuOwner+ringed {
 			p.invalidateActionMenu()
 		}
 		p.focusCard(cards, p.strip.at)

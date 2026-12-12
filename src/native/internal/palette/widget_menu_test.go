@@ -115,6 +115,21 @@ func TestCommandKOpensTheMenuOfTheCardTheStripRings(t *testing.T) {
 	}
 }
 
+func TestAMenuOpenedOnTheRingedCardStaysOpenWhenTheLastCardWentAway(t *testing.T) {
+	var ran []string
+	deck := &stripDeck{gone: map[string]bool{}}
+	h := newHarness(t, stripRootWith(&ran, deck), true)
+	h.key(0, ui.KeyDown)
+	h.key(0, ui.KeyRight)
+	h.key(0, ui.KeyRight)
+	h.drawRefresh(deck, func() { deck.gone["c"] = true })
+	h.key(Mod, ui.KeyK)
+	h.frame()
+	if !h.p.actionsOpen || h.p.menuOwner != widgetMenuOwner+"b" || h.focusedCardKey() != "b" {
+		t.Fatalf("menu open %v on %q, focused %q; want the menu of b, the card the strip rang, still open", h.p.actionsOpen, h.p.menuOwner, h.focusedCardKey())
+	}
+}
+
 func TestEnterInAMenuBeforeItsRedrawRunsWhatItShows(t *testing.T) {
 	var ran []string
 	deck := &stripDeck{gone: map[string]bool{}}
