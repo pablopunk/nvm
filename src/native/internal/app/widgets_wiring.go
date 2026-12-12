@@ -21,7 +21,7 @@ func (p *App) widgetHost() *widgetstrip.Host {
 		}
 		p.widgets = widgetstrip.New(widgetstrip.Deps{
 			Source: p.widgetSource, Layout: layout, OnUI: p.onUI, Redraw: p.redrawWidgets, Action: p.widgetAction,
-			LoadImage: p.loadWidgetImage, Tweak: p.tweakWidgetExtension,
+			LoadImage: p.loadWidgetImage, Tweak: p.tweakWidgetExtension, Clock: p.ports.Clock,
 		})
 	})
 	return p.widgets

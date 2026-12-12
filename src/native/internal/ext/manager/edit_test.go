@@ -144,3 +144,77 @@ func TestEditFailedStageLeavesExistingFolderAndNoStaging(t *testing.T) {
 		}
 	}
 }
+
+func TestRestoreEditChecksCurrentRevision(t *testing.T) {
+	h := newHarness(t)
+	original := fixtureContents(t, "acme.good")
+	if err := h.m.Install("acme.good", original, false); err != nil {
+		t.Fatal(err)
+	}
+	_, revision, err := h.m.EditSnapshot("acme.good")
+	if err != nil {
+		t.Fatal(err)
+	}
+	changed := cloneEditFiles(original)
+	changed["main.go"] = append(changed["main.go"], []byte("\n// AI edit\n")...)
+	if _, err := h.m.InstallEdit(context.Background(), "acme.good", changed, false, revision); err != nil {
+		t.Fatal(err)
+	}
+	_, revision, err = h.m.EditSnapshot("acme.good")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(h.root, "acme.good", "main.go"), []byte("manual change"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := h.m.RestoreEdit(context.Background(), "acme.good", false, revision); !errors.Is(err, ErrEditConflict) {
+		t.Fatalf("restore after manual edit: %v", err)
+	}
+	if err := os.WriteFile(filepath.Join(h.root, "acme.good", "main.go"), changed["main.go"], 0600); err != nil {
+		t.Fatal(err)
+	}
+	_, revision, err = h.m.EditSnapshot("acme.good")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if published, err := h.m.RestoreEdit(context.Background(), "acme.good", false, revision); err != nil || !published {
+		t.Fatalf("restore: %v %v", published, err)
+	}
+	restored, _, err := h.m.EditSnapshot("acme.good")
+	if err != nil || !equalEditFiles(restored, original) {
+		t.Fatalf("restored source: %v", err)
+	}
+}
+
+func TestCanRestoreEditTracksPublishedRevisionAndRestore(t *testing.T) {
+	h := newHarness(t)
+	original := fixtureContents(t, "acme.good")
+	if err := h.m.Install("acme.good", original, false); err != nil {
+		t.Fatal(err)
+	}
+	if h.m.CanRestoreEdit("acme.good") {
+		t.Fatal("offered undo before an AI edit")
+	}
+	_, revision, err := h.m.EditSnapshot("acme.good")
+	if err != nil {
+		t.Fatal(err)
+	}
+	changed := cloneEditFiles(original)
+	changed["main.go"] = append(changed["main.go"], []byte("\n// AI edit\n")...)
+	if _, err := h.m.InstallEdit(context.Background(), "acme.good", changed, false, revision); err != nil {
+		t.Fatal(err)
+	}
+	if !h.m.CanRestoreEdit("acme.good") {
+		t.Fatal("did not offer undo after a published AI edit")
+	}
+	_, revision, err = h.m.EditSnapshot("acme.good")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := h.m.RestoreEdit(context.Background(), "acme.good", false, revision); err != nil {
+		t.Fatal(err)
+	}
+	if !h.m.CanRestoreEdit("acme.good") {
+		t.Fatal("restore should retain the displaced edit as the next undo revision")
+	}
+}

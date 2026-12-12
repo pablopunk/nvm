@@ -12,6 +12,11 @@ import (
 	"github.com/pablopunk/nvm/native/internal/ext/install"
 )
 
+type editPrior struct {
+	files   map[string][]byte
+	current map[string][]byte
+}
+
 // EditRevision is an opaque manager-issued admission token. Its contents are never sent to a model.
 type EditRevision struct {
 	manager    *Manager
@@ -22,6 +27,15 @@ type EditRevision struct {
 }
 
 var ErrEditConflict = errors.New("extension changed since it was read")
+
+// CanRestoreEdit reports whether this manager session has a previous published AI edit to restore.
+// RestoreEdit takes a fresh snapshot and rejects stale or manually changed source at invocation time.
+func (m *Manager) CanRestoreEdit(id string) bool {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	_, ok := m.editPrevious[id]
+	return ok
+}
 
 // EditSnapshot captures all replaceable source files or confirms the target is absent. Unknown or
 // unreadable folders are errors. A revision expires after any manager installation lifecycle change.
@@ -103,11 +117,25 @@ func (m *Manager) InstallEdit(ctx context.Context, id string, contents map[strin
 		return false, err
 	}
 	m.editGeneration++
-	published, err = install.Publish(ctx, m.ports.Files, m.ports.Clock, m.root, id, staging)
-	if err != nil {
-		return published, err
+	published, err = install.PublishChecked(ctx, m.ports.Files, m.ports.Clock, m.root, id, staging, func(displaced string) error {
+		snapshot, snapshotErr := install.SourceSnapshot(m.ports.Files, m.root, displaced)
+		if snapshotErr != nil || !equalEditFiles(snapshot, revision.files) {
+			return errors.Join(ErrEditConflict, snapshotErr)
+		}
+		return nil
+	})
+	if !published {
+		return false, err
 	}
-	return true, m.applyInstalledLocked(id, enable)
+	if m.editPrevious == nil {
+		m.editPrevious = make(map[string]editPrior)
+	}
+	if revision.exists {
+		m.editPrevious[id] = editPrior{files: cloneEditFiles(revision.files), current: cloneEditFiles(contents)}
+	} else {
+		delete(m.editPrevious, id)
+	}
+	return true, errors.Join(err, m.applyInstalledLocked(id, enable))
 }
 
 func cloneEditFiles(files map[string][]byte) map[string][]byte {
@@ -132,4 +160,24 @@ func equalEditFiles(a, b map[string][]byte) bool {
 		}
 	}
 	return true
+}
+
+// RestoreEdit restores the source preceding the last published AI edit in this manager session.
+// Obtain revision with EditSnapshot immediately before offering restore. A stale revision or manual
+// source change rejects the restore with ErrEditConflict. The returned boolean reports publication
+// even if reconciliation or cleanup fails. Like InstallEdit, external writers are not locked out.
+// A successful restore retains the displaced source as the one previous revision.
+func (m *Manager) RestoreEdit(ctx context.Context, id string, enable bool, revision *EditRevision) (bool, error) {
+	m.mu.Lock()
+	prior := m.editPrevious[id]
+	previous := cloneEditFiles(prior.files)
+	current := cloneEditFiles(prior.current)
+	m.mu.Unlock()
+	if previous == nil {
+		return false, errors.New("no previous edit revision")
+	}
+	if revision == nil || !revision.exists || !equalEditFiles(revision.files, current) {
+		return false, ErrEditConflict
+	}
+	return m.InstallEdit(ctx, id, previous, enable, revision)
 }

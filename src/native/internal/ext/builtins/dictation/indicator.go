@@ -18,7 +18,7 @@ const (
 
 // indicatorInput is the dictation indicator in one state.
 func indicatorInput(subtitle string, status api.IndicatorStatus) api.IndicatorInput {
-	return api.IndicatorInput{ID: IndicatorID, Title: dictateTitle, Subtitle: subtitle, Status: status}
+	return api.IndicatorInput{ID: IndicatorID, Title: dictateTitle, Subtitle: subtitle, Status: status, Compact: true}
 }
 
 // The states of the dictation indicator, in the order a dictation passes through them.
@@ -50,7 +50,7 @@ func noSpeechIndicator() api.IndicatorInput {
 
 // failureIndicator shows a failed dictation's words, which the host also keeps in the log.
 func failureIndicator(message string) api.IndicatorInput {
-	input := indicatorInput("Dictation unavailable: "+message, api.IndicatorError)
+	input := indicatorInput(message, api.IndicatorError)
 	input.DurationMs = errorDuration.Milliseconds()
 	return input
 }
