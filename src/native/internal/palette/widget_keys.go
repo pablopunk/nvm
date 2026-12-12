@@ -189,7 +189,11 @@ func (p *Palette) stripEscape() bool {
 // its pages, and the shortcuts of its actions run them.
 func (p *Palette) stripShortcut(k ui.KeyEvent) bool {
 	if p.actionsOpen {
-		return p.runListedShortcut(p.menuSource, k)
+		// Before the redraw of a menu a refresh moved to another card, a shortcut runs nothing.
+		if p.menuDrawnOwner != p.menuOwner {
+			return true
+		}
+		return p.runListedShortcut(p.menuDrawnSource, k)
 	}
 	p.reconcileStrip()
 	card, ok := p.focusedCard()

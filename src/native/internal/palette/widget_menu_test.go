@@ -66,6 +66,26 @@ func TestEnterBetweenAReplacementAndItsRedrawRunsNothing(t *testing.T) {
 	}
 }
 
+func TestAShortcutBetweenAReplacementAndItsRedrawRunsNothing(t *testing.T) {
+	var ran []string
+	deck := &stripDeck{gone: map[string]bool{}}
+	h := newHarness(t, stripRootWith(&ran, deck), true)
+	h.key(0, ui.KeyDown)
+	h.key(0, ui.KeyRight)
+	h.key(Mod, ui.KeyK)
+	deck.gone["b"] = true
+	h.p.WidgetsChanged()
+	h.p.runActionShortcut(ui.KeyEvent{Key: ui.KeyE, Mods: Mod})
+	if len(ran) != 0 {
+		t.Fatalf("⌘E before the redraw ran %v, an action of a card the screen did not show", ran)
+	}
+	h.frame()
+	h.key(Mod, ui.KeyE)
+	if !slices.Equal(ran, []string{"second c"}) {
+		t.Fatalf("⌘E after the redraw ran %v, want the replacement card's shortcut", ran)
+	}
+}
+
 func TestOpeningCardMenuUsesOneSnapshotEvenIfAnotherIsPublished(t *testing.T) {
 	var ran []string
 	deck := &stripDeck{gone: map[string]bool{}}
