@@ -240,6 +240,21 @@ func TestKeysRightAfterOpeningACardsMenuActOnItsActions(t *testing.T) {
 	}
 }
 
+func TestAShortcutInAFilteredCardMenuRunsOnlyARowItShows(t *testing.T) {
+	var ran []string
+	h := newHarness(t, stripRoot(&ran), true)
+	h.key(0, ui.KeyDown)
+	h.key(0, ui.KeyRight)
+	h.key(0, ui.KeyRight)
+	h.key(Mod, ui.KeyK)
+	h.p.menuQuery = "open"
+	h.frame()
+	h.p.runActionShortcut(ui.KeyEvent{Key: ui.KeyE, Mods: Mod})
+	if len(ran) != 0 {
+		t.Fatalf("⌘E in a menu filtered to open c ran %v, an action the menu does not show", ran)
+	}
+}
+
 func TestEnterInAMenuBeforeItsRedrawRunsWhatItShows(t *testing.T) {
 	var ran []string
 	deck := &stripDeck{gone: map[string]bool{}}
