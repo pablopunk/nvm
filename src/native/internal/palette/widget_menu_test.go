@@ -34,7 +34,7 @@ func (h *harness) drawRefresh(deck *stripDeck, change func()) {
 	h.p.touch()
 }
 
-func TestCardMenuFollowsAReplacementAtTheSamePosition(t *testing.T) {
+func TestACardsMenuClosesWithTheCardAndTheKeyboardMovesOn(t *testing.T) {
 	var ran []string
 	deck := &stripDeck{gone: map[string]bool{}}
 	h := newHarness(t, stripRootWith(&ran, deck), true)
@@ -45,12 +45,12 @@ func TestCardMenuFollowsAReplacementAtTheSamePosition(t *testing.T) {
 	h.p.WidgetsChanged()
 	h.frame()
 	h.frame()
-	if !h.p.actionsOpen || h.p.menuOwner != widgetMenuOwner+"c" {
-		t.Fatalf("menu open = %v, owner = %q", h.p.actionsOpen, h.p.menuOwner)
+	if h.p.actionsOpen || h.focusedCardKey() != "c" {
+		t.Fatalf("menu open = %v on %q, focused %q; want the menu closed and c focused", h.p.actionsOpen, h.p.menuOwner, h.focusedCardKey())
 	}
 	h.key(0, ui.KeyEnter)
 	if !slices.Equal(ran, []string{"open c"}) {
-		t.Fatalf("Enter ran %v, want the replacement card's first menu action", ran)
+		t.Fatalf("Enter ran %v, want the card now focused", ran)
 	}
 }
 
@@ -194,6 +194,35 @@ func TestEnterInAMenuWhoseFilterIsNotDrawnYetRunsNothing(t *testing.T) {
 	}
 }
 
+func TestAFilterTypedBeforeTheMenuRedrawsRunsItsFirstMatch(t *testing.T) {
+	var ran []string
+	h := newHarness(t, stripRoot(&ran), true)
+	h.key(0, ui.KeyDown)
+	h.key(Mod, ui.KeyK)
+	h.p.menuQuery, h.p.actChosen = "hide", 0
+	h.p.runMenuAction(h.p.actChosen)
+	if !slices.Equal(ran, []string{"hide a"}) {
+		t.Fatalf("Enter after typing a filter ran %v, want its only match, hide a", ran)
+	}
+}
+
+func TestArrowsInAMenuWhoseCardRefreshedMoveOverTheRowsShown(t *testing.T) {
+	var ran []string
+	deck := &stripDeck{short: true}
+	h := newHarness(t, stripRootWith(&ran, deck), true)
+	h.key(0, ui.KeyDown)
+	h.key(0, ui.KeyRight)
+	h.key(0, ui.KeyRight)
+	h.key(Mod, ui.KeyK)
+	h.key(0, ui.KeyDown)
+	h.drawRefresh(deck, func() { deck.short = false })
+	h.p.reconcileStrip()
+	h.p.moveMenuChoice(1)
+	if h.p.actChosen != 1 {
+		t.Fatalf("↓ before the menu redrew chose row %d, want 1, the last of the two it shows", h.p.actChosen)
+	}
+}
+
 func TestEnterInAMenuBeforeItsRedrawRunsWhatItShows(t *testing.T) {
 	var ran []string
 	deck := &stripDeck{gone: map[string]bool{}}
@@ -262,8 +291,8 @@ func TestOpeningCardMenuUsesTheCardsTheStripShows(t *testing.T) {
 	}
 	h.frame()
 	h.frame()
-	if !h.p.actionsOpen || h.p.menuOwner != widgetMenuOwner+"c" {
-		t.Fatal("drawing the refresh did not keep the menu open on the replacement")
+	if h.p.actionsOpen {
+		t.Fatalf("drawing the refresh left the menu of %q open after its card went away", h.p.menuOwner)
 	}
 }
 

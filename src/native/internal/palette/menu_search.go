@@ -123,16 +123,16 @@ func (p *Palette) moveMenuChoice(delta int) {
 // menuMovesOver are the actions the arrows move the choice over: a widget menu's as last drawn, so a refresh not yet
 // drawn moves no choice; another menu's as it lists them.
 func (p *Palette) menuMovesOver() []search.Action {
-	if strings.HasPrefix(p.menuOwner, widgetMenuOwner) && p.menuShownAsDrawn() {
-		return p.menuDrawn
+	if strings.HasPrefix(p.menuOwner, widgetMenuOwner) {
+		return p.widgetMenuShown()
 	}
 	return p.filteredMenuActions()
 }
 
-// menuShownAsDrawn reports whether the menu on screen is the open one: drawn for its owner and its filter. Until a
-// change to either is drawn, a widget menu's Enter runs nothing.
-func (p *Palette) menuShownAsDrawn() bool {
-	return p.menuDrawnOwner == p.menuOwner && p.menuDrawnQuery == p.menuQuery
+// widgetMenuShown are a widget menu's rows: the actions its card had when the menu was last drawn, filtered by what
+// the user typed since. A refresh reaches them only as it is drawn; the user's own filter applies at once.
+func (p *Palette) widgetMenuShown() []search.Action {
+	return rankedMenuActions(menuActionsFrom(p.menuDrawnSource), p.menuQuery)
 }
 
 // clampMenuChoice keeps the menu's choice on one of the actions the menu lists.
@@ -237,7 +237,6 @@ func (p *Palette) actionPanel() {
 		shape.Get()
 		var rows []design.MenuRow
 		p.menuDrawn, p.menuDrawnSource, p.menuDrawnOwner = p.filteredMenuActions(), p.menuSource, p.menuOwner
-		p.menuDrawnQuery = p.menuQuery
 		rows, rowAction = actionMenuRows(p.menuDrawn, -1, p.menuQuery)
 		for i, action := range rowAction {
 			if action >= 0 {
@@ -295,6 +294,6 @@ func (p *Palette) resetActionMenu() {
 	p.setMenuQuery("")
 	p.menuSnapshot = nil
 	p.menuSource = nil
-	p.menuDrawn, p.menuDrawnSource, p.menuDrawnOwner, p.menuDrawnQuery = nil, nil, "", ""
+	p.menuDrawn, p.menuDrawnSource, p.menuDrawnOwner = nil, nil, ""
 	p.menuRanked = nil
 }

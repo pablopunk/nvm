@@ -285,12 +285,12 @@ func (p *Palette) runMenuAction(i int) {
 	acts := p.filteredMenuActions()
 	widgetMenu := strings.HasPrefix(p.menuOwner, widgetMenuOwner)
 	if widgetMenu {
-		// A widget menu runs what was last drawn, and only while its card still offers it: a refresh that replaced the
-		// card before the redraw leaves the key nothing to run.
-		if !p.menuShownAsDrawn() {
+		// A widget menu runs its rows as drawn, filtered by what the user typed since, and only while its card still
+		// offers the action: a refresh that replaced the card before the redraw leaves the key nothing to run.
+		if p.menuDrawnOwner != p.menuOwner {
 			return
 		}
-		acts = p.menuDrawn
+		acts = p.widgetMenuShown()
 	}
 	if i < 0 || i >= len(acts) || acts[i].Disabled != "" || acts[i].Run == nil {
 		return

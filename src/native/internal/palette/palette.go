@@ -157,7 +157,6 @@ type Palette struct {
 	menuDrawn          []search.Action
 	menuDrawnSource    []search.Action
 	menuDrawnOwner     string
-	menuDrawnQuery     string
 	menuDismissedByKey bool
 	menuOwner          string
 	// menuActionsVersion is the page's ActionsVersion when the menu's actions were built.
