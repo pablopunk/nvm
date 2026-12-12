@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"io/fs"
+	"path/filepath"
 	"strings"
 	"testing"
 
@@ -13,7 +14,7 @@ import (
 type failedTrashCleanup struct{ *fake.FS }
 
 func (f failedTrashCleanup) Rename(old, name string) error {
-	if strings.Contains(name, archivePrefix) {
+	if strings.HasPrefix(filepath.Base(name), trashPrefix) {
 		return errors.New("injected cleanup failure")
 	}
 	return f.FS.Rename(old, name)
