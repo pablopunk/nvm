@@ -157,8 +157,8 @@ type Palette struct {
 	menuDrawn       []search.Action
 	menuDrawnSource []search.Action
 	menuDrawnOwner  string
-	// menuOpenedWith is a widget menu's action set as it opened, before any filter: what the user saw it offer.
-	menuOpenedWith []search.Action
+	// menuSeen are the actions a widget menu has drawn as rows since it opened: what the user saw it offer.
+	menuSeen []search.Action
 	// menuClosedItself is set when the menu closed on its own, as a refresh took its owner away: a key still headed
 	// to its field then runs nothing. A menu the user closed passes Enter on to the page.
 	menuClosedItself bool

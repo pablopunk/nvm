@@ -47,7 +47,7 @@ func (p *Palette) openActionMenu(chosen int) {
 	if strings.HasPrefix(owner, widgetMenuOwner) {
 		// A card's menu opens from the card as drawn, so its keys act on those actions before the menu's first frame.
 		p.menuDrawn, p.menuDrawnSource, p.menuDrawnOwner = p.filteredMenuActions(), p.menuSource, owner
-		p.menuOpenedWith = p.menuSource
+		p.menuSeen = slices.Clone(p.menuDrawn)
 	}
 	p.menuReveal = true
 	p.choicePinned = true
@@ -137,12 +137,23 @@ func (p *Palette) menuMovesOver() []search.Action {
 }
 
 // widgetMenuShortcuts are the actions a widget menu's shortcuts answer from, in the card's order: those of its drawn
-// actions the user saw it offer, as it opened or on its rows now. One a refresh added under a filter was never shown.
+// actions the menu has shown as rows. One a refresh added under a filter was never shown, so it waits until it is.
 func (p *Palette) widgetMenuShortcuts() []search.Action {
-	shown := p.widgetMenuShown()
 	return slices.DeleteFunc(slices.Clone(p.menuDrawnSource), func(a search.Action) bool {
-		return !containsSameAction(shown, a) && !containsSameAction(p.menuOpenedWith, a)
+		return !containsSameAction(p.menuSeen, a)
 	})
+}
+
+// rememberSeenMenuRows adds the rows a widget menu draws now to what it has shown.
+func (p *Palette) rememberSeenMenuRows() {
+	if !strings.HasPrefix(p.menuOwner, widgetMenuOwner) {
+		return
+	}
+	for _, a := range p.menuDrawn {
+		if !containsSameAction(p.menuSeen, a) {
+			p.menuSeen = append(p.menuSeen, a)
+		}
+	}
 }
 
 // containsSameAction reports whether actions hold action: the same title and payload.
@@ -270,6 +281,7 @@ func (p *Palette) actionPanel() {
 		var rows []design.MenuRow
 		p.menuDrawn, p.menuDrawnSource, p.menuDrawnOwner = p.filteredMenuActions(), p.menuSource, p.menuOwner
 		p.clampWidgetChoiceToTheDrawnMenu()
+		p.rememberSeenMenuRows()
 		rows, rowAction = actionMenuRows(p.menuDrawn, -1, p.menuQuery)
 		for i, action := range rowAction {
 			if action >= 0 {
@@ -328,6 +340,6 @@ func (p *Palette) resetActionMenu() {
 	p.menuSnapshot = nil
 	p.menuSource = nil
 	p.menuDrawn, p.menuDrawnSource, p.menuDrawnOwner = nil, nil, ""
-	p.menuOpenedWith = nil
+	p.menuSeen = nil
 	p.menuRanked = nil
 }

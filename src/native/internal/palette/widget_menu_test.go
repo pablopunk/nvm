@@ -255,6 +255,42 @@ func TestAShortcutInAFilteredCardMenuRunsAnActionItOpenedWith(t *testing.T) {
 	}
 }
 
+func TestAShortcutARefreshAddedRunsOnceTheMenuShowedIt(t *testing.T) {
+	var ran []string
+	deck := &stripDeck{short: true}
+	h := newHarness(t, stripRootWith(&ran, deck), true)
+	h.key(0, ui.KeyDown)
+	h.key(0, ui.KeyRight)
+	h.key(0, ui.KeyRight)
+	h.key(Mod, ui.KeyK)
+	h.drawRefresh(deck, func() { deck.short = false })
+	h.frame()
+	h.p.menuQuery = "open"
+	h.frame()
+	h.p.runActionShortcut(ui.KeyEvent{Key: ui.KeyE, Mods: Mod})
+	if !slices.Equal(ran, []string{"second c"}) {
+		t.Fatalf("⌘E under a filter ran %v, want second c, which the menu showed after the refresh", ran)
+	}
+}
+
+func TestAShortcutARefreshAddedUnderAFilterRunsNothingUntilShown(t *testing.T) {
+	var ran []string
+	deck := &stripDeck{short: true}
+	h := newHarness(t, stripRootWith(&ran, deck), true)
+	h.key(0, ui.KeyDown)
+	h.key(0, ui.KeyRight)
+	h.key(0, ui.KeyRight)
+	h.key(Mod, ui.KeyK)
+	h.p.menuQuery = "open"
+	h.drawRefresh(deck, func() { deck.short = false })
+	h.frame()
+	h.p.menuQuery = ""
+	h.p.runActionShortcut(ui.KeyEvent{Key: ui.KeyE, Mods: Mod})
+	if len(ran) != 0 {
+		t.Fatalf("⌘E after clearing the filter ran %v before the menu ever showed the action", ran)
+	}
+}
+
 func TestAShortcutARefreshAddedUnderAFilterRunsNothing(t *testing.T) {
 	var ran []string
 	deck := &stripDeck{short: true}
