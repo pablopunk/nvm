@@ -112,8 +112,8 @@ func (s screenTools) readFrom(summon screentext.Summon) agent.RunFunc {
 			note = fmt.Sprintf(" (cut to the first %d characters)", maxScreenRunes)
 		}
 		return agent.Result{
-			Text:    agent.UntrustedContent("Text recognized on screen"+note, sourceBody(app, clipped)),
-			Outcome: fmt.Sprintf("Read %d characters from %s", utf8.RuneCountInString(text), app),
+			Text:     agent.UntrustedContent("Text recognized on screen"+note, sourceBody(app, clipped)),
+			Outcome:  fmt.Sprintf("Read %d characters from %s", utf8.RuneCountInString(text), app),
 			Pictures: picture,
 		}, nil
 	}
