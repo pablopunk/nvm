@@ -10,8 +10,11 @@ import (
 
 const widgetDotSize = 6
 
+// widgetNumberInset is how far into the card's padding an item's number sits when the item has no dot.
+const widgetNumberInset = 9
+
 // widgetList is the list card: the header, always shown, with the count and the page beside it, then a line per item
-// with its dot slot (the dot, or while ⌘ is held the number that runs its action), its title and its badge. The badge column is
+// with its dot (or, while ⌘ is held, the number that runs its action), its title and its badge. The badge column is
 // capped and the title keeps a minimum width, so a badge never starves the title; the title is what shrinks to fit.
 func widgetList(d WidgetCardData, k *TokenSet) {
 	ui.Column().Style(s.Grow(1), s.MinWidth(0), s.Gap(3), s.Justify(s.Center)).Children(func() {
@@ -43,14 +46,16 @@ func widgetListItem(d WidgetCardData, i int, item WidgetCardItem, k *TokenSet) {
 		line.OnClick(item.OnClick)
 	}
 	line.Children(func() {
+		numbered := d.ShowNumbers && item.OnClick != nil
 		switch {
-		case d.ShowNumbers && item.OnClick != nil:
-			ui.Text(strconv.Itoa(i+1)).Style(s.FontSize(10), s.FontWeight(700), s.TextColor(k.Strong), s.Width(6), s.NoShrink(true))
+		case item.Tone != "" && numbered:
+			ui.Text(strconv.Itoa(i+1)).Style(fontItemNumber.attr(), s.TextColor(k.Strong), s.Width(widgetDotSize), s.NoShrink(true))
 		case item.Tone != "":
 			ui.Box().Style(s.Width(widgetDotSize), s.Height(widgetDotSize), s.Radius(widgetDotSize/2), s.Background(widgetTint(item.Tone, k)), s.NoShrink(true))
-		default:
-			// The slot stays when there is no dot, so holding ⌘ never takes width from the title the builder measured.
-			ui.Box().Style(s.Width(widgetDotSize), s.NoShrink(true))
+		case numbered:
+			// Without a dot the number sits in the card's padding, so the title stays in line with the header and keeps
+			// the width the builder measured.
+			ui.Text(strconv.Itoa(i+1)).Style(fontItemNumber.attr(), s.TextColor(k.Strong), s.Position(s.Absolute), s.Left(-widgetNumberInset))
 		}
 		d.line(fmt.Sprintf("item %d title", i+1), item.Title, fontItemTitle, k.Strong).Style(s.Grow(1), s.MinWidth(widgetTitleMinWidth))
 		if item.Badge != "" {

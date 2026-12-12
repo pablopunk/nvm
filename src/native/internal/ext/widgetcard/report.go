@@ -13,11 +13,11 @@ import (
 const staleNote = "Until a render succeeds, the strip keeps the cards it showed before, marked stale, or shows no card."
 
 // stripNote says how the report measures: the strip is shared by every extension's cards, so each is measured at the
-// width it has when the strip is full and marked stale, and what fits here fits whatever else the strip shows.
-var stripNote = fmt.Sprintf("The strip shows at most %[1]d cards from all extensions, in the user's order, sharing its width "+
-	"equally; each card below is measured at 1/%[1]d of the strip, the width it has when the strip is full, and with the "+
-	"mark a failed refresh adds beside a list's header, so a line that fits here fits whatever shares the strip and after a "+
-	"failed refresh:", design.WidgetStripCards)
+// narrowest width it can get, beside the widest kinds and marked stale, and what fits here fits whatever else shows.
+var stripNote = fmt.Sprintf("The strip shows at most %d cards from all extensions, in the user's order; a stat takes the "+
+	"narrowest share of its width, a gauge, trend or notice more, and a list or media card the most. Each card below is "+
+	"measured at its narrowest: the other places of the strip holding lists, and with the mark a failed refresh adds beside a "+
+	"list's header, so a line that fits here fits whatever shares the strip and after a failed refresh:", design.WidgetStripCards)
 
 // Preview is one render of an extension's widgets as the strip would show it: Text, a layout report any model reads,
 // and Cards, the cards to draw when the render is valid.
@@ -62,7 +62,7 @@ func Of(widgets []api.Widget) Preview {
 }
 
 // fitInAFullStrip measures cards as the strip lays them out beside other extensions' cards: at the narrowest width
-// a card gets, with every place of the strip taken, and marked stale, as a card is after a later render fails. A line
+// a card gets, with every other place of the strip holding a list, the widest kind, and marked stale, as a card is after a later render fails. A line
 // the report says fits then fits whatever shares the strip and whether the card's last render failed.
 func fitInAFullStrip(cards []design.WidgetCardData) []design.WidgetTextFit {
 	full := slices.Clone(cards)
@@ -70,7 +70,7 @@ func fitInAFullStrip(cards []design.WidgetCardData) []design.WidgetTextFit {
 		full[i].Stale = true
 	}
 	for len(full) < design.WidgetStripCards {
-		full = append(full, design.WidgetCardData{Kind: design.WidgetStat})
+		full = append(full, design.WidgetCardData{Kind: design.WidgetList})
 	}
 	return slices.DeleteFunc(design.FitWidgetStrip(full), func(fit design.WidgetTextFit) bool { return fit.Card >= len(cards) })
 }

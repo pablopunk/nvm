@@ -14,6 +14,20 @@ import (
 // galleryWidgets shows every widget card type at its realistic best and at its worst: each short slot at its limit,
 // a long title beside the widest badge, an empty list, and a card whose last render failed.
 func galleryWidgets() {
+	Section("A strip as it opens: two lists beside a stat, each taking its kind's share of the width")
+	galleryStrip(
+		WidgetCardData{Kind: WidgetList, Header: "Open PRs by me", Count: "16", Page: 1, Pages: 6, Items: []WidgetCardItem{
+			{Title: "Start macOS dictation from the menu bar", Badge: "#411", OnClick: func() {}},
+			{Title: "Keep every dictation until it is transcribed", Badge: "#410", OnClick: func() {}},
+			{Title: "Ask AI about what I'm looking at", Badge: "#405", OnClick: func() {}},
+		}},
+		WidgetCardData{Kind: WidgetList, Header: "Issues on my repos", Count: "20", Page: 1, Pages: 7, Items: []WidgetCardItem{
+			{Title: "Hyprland: \"No shortcut\" after reload", Badge: "#375", OnClick: func() {}},
+			{Title: "A view's run action closes the palette", Badge: "#370", OnClick: func() {}},
+			{Title: "Root search drops a result", Badge: "#369", OnClick: func() {}},
+		}},
+		WidgetCardData{Kind: WidgetStat, Icon: "sun", Value: "8°", Label: "Mainly clear", Detail: "H 17° L 6°", Tone: "yellow"},
+	)
 	Section("Stat: best, at its limits, and stale after a failed render")
 	galleryStrip(
 		WidgetCardData{Kind: WidgetStat, Icon: "cloud-sun", Value: "17°", Label: "Overcast in Valencia", Detail: "H20 L6", Tone: "yellow"},
