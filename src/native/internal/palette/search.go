@@ -157,7 +157,8 @@ func (p *Palette) showRows(v *View, q string, rows []search.Item, settled, pendi
 	if newQuery || p.chosen != before {
 		p.scrollChoiceIntoView()
 	}
-	if p.actionsOpen && p.menuOwner != p.menuOwnerKey() {
+	// A widget card's menu follows the strip, not the rows (reconcileStrip).
+	if p.actionsOpen && !strings.HasPrefix(p.menuOwner, widgetMenuOwner) && p.menuOwner != p.menuOwnerKey() {
 		p.invalidateActionMenu()
 	}
 	p.touch()

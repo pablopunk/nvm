@@ -130,6 +130,41 @@ func TestAMenuOpenedOnTheRingedCardStaysOpenWhenTheLastCardWentAway(t *testing.T
 	}
 }
 
+func TestArrowsInAMenuBeforeItsRedrawMoveOverWhatItShows(t *testing.T) {
+	var ran []string
+	deck := &stripDeck{}
+	h := newHarness(t, stripRootWith(&ran, deck), true)
+	h.key(0, ui.KeyDown)
+	h.key(0, ui.KeyRight)
+	h.key(0, ui.KeyRight)
+	h.key(Mod, ui.KeyK)
+	h.key(0, ui.KeyDown)
+	h.key(0, ui.KeyDown)
+	h.drawRefresh(deck, func() { deck.short = true })
+	h.p.reconcileStrip()
+	h.p.moveMenuChoice(1)
+	h.p.runMenuAction(h.p.actChosen)
+	if !slices.Equal(ran, []string{"hide c"}) {
+		t.Fatalf("↓ and Enter before the menu redrew ran %v, want hide c, the row it shows chosen", ran)
+	}
+}
+
+func TestARowsRefreshKeepsAMenuOpenedOnTheRingedCard(t *testing.T) {
+	var ran []string
+	deck := &stripDeck{gone: map[string]bool{}}
+	h := newHarness(t, stripRootWith(&ran, deck), true)
+	h.key(0, ui.KeyDown)
+	h.key(0, ui.KeyRight)
+	h.key(0, ui.KeyRight)
+	h.drawRefresh(deck, func() { deck.gone["c"] = true })
+	h.tt.Key(Mod, ui.KeyK)
+	h.p.ReloadRows()
+	h.frame()
+	if !h.p.actionsOpen || h.p.menuOwner != widgetMenuOwner+"b" {
+		t.Fatalf("a rows refresh before the strip followed its cards: menu open %v on %q, want b's", h.p.actionsOpen, h.p.menuOwner)
+	}
+}
+
 func TestEnterInAMenuBeforeItsRedrawRunsWhatItShows(t *testing.T) {
 	var ran []string
 	deck := &stripDeck{gone: map[string]bool{}}

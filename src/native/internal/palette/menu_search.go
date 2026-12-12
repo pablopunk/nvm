@@ -2,6 +2,8 @@ package palette
 
 import (
 	"fmt"
+	"strings"
+
 	"github.com/egoist/mygo/ui"
 
 	"github.com/pablopunk/nvm/native/internal/design"
@@ -114,8 +116,17 @@ func (p *Palette) filteredMenuActions() []search.Action {
 }
 
 func (p *Palette) moveMenuChoice(delta int) {
-	p.actChosen = max(0, min(p.actChosen+delta, len(p.filteredMenuActions())-1))
+	p.actChosen = max(0, min(p.actChosen+delta, len(p.menuMovesOver())-1))
 	p.menuReveal = true
+}
+
+// menuMovesOver are the actions the arrows move the choice over: a widget menu's as last drawn, so a refresh not yet
+// drawn moves no choice; another menu's as it lists them.
+func (p *Palette) menuMovesOver() []search.Action {
+	if strings.HasPrefix(p.menuOwner, widgetMenuOwner) && p.menuDrawnOwner == p.menuOwner {
+		return p.menuDrawn
+	}
+	return p.filteredMenuActions()
 }
 
 // clampMenuChoice keeps the menu's choice on one of the actions the menu lists.
