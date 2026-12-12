@@ -44,7 +44,6 @@ func (p *App) copyScreenTextCommands() []command {
 // over can be captured alone, the palette stays up until the capture is done and the window is read; elsewhere the
 // palette leaves first and the whole screen is read.
 func (p *App) copyScreenText(h search.Host, window bool) {
-	front := p.frontAtSummon()
 	if !window {
 		h.Hide()
 	}
@@ -52,13 +51,13 @@ func (p *App) copyScreenText(h search.Host, window bool) {
 		if !window {
 			<-p.ports.Clock.After(paletteHideSettle)
 		}
-		text, err := p.readScreenText(ctx, window, front)
+		text, err := p.readScreenText(ctx, window)
 		p.onUI(func() { p.finishCopyScreenText(h, window, text, err) })
 	})
 }
 
 // readScreenText is the text of the window or the screen.
-func (p *App) readScreenText(ctx context.Context, window bool, _ summonFront) (string, error) {
+func (p *App) readScreenText(ctx context.Context, window bool) (string, error) {
 	if !window {
 		result, err := p.screenOCR().Screen(ctx, ocr.Options{})
 		return result.Text, err

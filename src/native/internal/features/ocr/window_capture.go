@@ -65,7 +65,7 @@ func (s *Service) window(ctx context.Context, window platform.ScreenWindow, opts
 	}
 	ctx, cancel := context.WithTimeout(ctx, boundedTimeout(opts.Timeout))
 	defer cancel()
-	dst, err := s.newPrivateCaptureFile()
+	dst, err := s.newPrivateCaptureFile(s.deps.WindowCaptureDir)
 	if err != nil {
 		return WindowReading{}, err
 	}
@@ -85,14 +85,14 @@ func (s *Service) window(ctx context.Context, window platform.ScreenWindow, opts
 	return reading, err
 }
 
-// newPrivateCaptureFile makes a folder only the user can open, for one capture, and the empty file the capture writes.
-func (s *Service) newPrivateCaptureFile() (string, error) {
+// newPrivateCaptureFile makes root and, in it, a folder only the user can open for one capture, and the empty file the capture writes.
+func (s *Service) newPrivateCaptureFile(root string) (string, error) {
 	name, err := captureName()
 	if err != nil {
 		return "", err
 	}
-	folder := filepath.Join(s.deps.WindowCaptureDir, name)
-	for _, dir := range []string{s.deps.WindowCaptureDir, folder} {
+	folder := filepath.Join(root, name)
+	for _, dir := range []string{root, folder} {
 		if err := s.deps.FS.MkdirAll(dir, privateFolderMode); err != nil {
 			return "", err
 		}

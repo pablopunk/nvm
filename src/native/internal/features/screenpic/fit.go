@@ -20,6 +20,10 @@ type Limits struct {
 	MaxBytes     int
 }
 
+// ChatMessage fits a picture to what one chat message carries: the chat's longest side and half its per-image bytes, so
+// a picture leaves room beside it.
+var ChatMessage = Limits{MaxDimension: 2048, MaxBytes: 1 << 20}
+
 // jpegQualities are tried from the best down; the first encoding within MaxBytes wins.
 var jpegQualities = []int{85, 70, 55, 40}
 

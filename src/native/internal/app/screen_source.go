@@ -21,9 +21,10 @@ func (p *App) screenWindowReader() *ocr.Service {
 	return ocr.New(ocr.Deps{Text: p.ports.Text, Windows: p.ports.ScreenWindows, FS: p.ports.FS, WindowCaptureDir: screenReadDir(), TempDir: screenReadDir()})
 }
 
-// clearScreenReadResidue removes the window captures a crash left, before any read runs.
+// clearScreenReadResidue removes the captures a crash left, before any read runs. Every OCR read (window, screen or
+// clipboard picture) captures into screenReadDir, so it runs wherever this computer can recognize text at all.
 func (p *App) clearScreenReadResidue() {
-	if p.screenReadable() {
+	if p.ports.FS != nil && p.screenOCR().Availability(p.ports.Capabilities).Image {
 		ocr.ClearWindowCaptures(p.ports.FS, screenReadDir())
 	}
 }

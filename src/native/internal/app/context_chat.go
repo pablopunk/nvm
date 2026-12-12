@@ -13,9 +13,6 @@ import (
 	"github.com/pablopunk/nvm/native/internal/safego"
 )
 
-// contextPictureLimits fit a window capture to what a chat message carries.
-var contextPictureLimits = screenpic.Limits{MaxDimension: chat.ImageMaxDimension, MaxBytes: chat.ImageMaxBytes / 2}
-
 // errNothingToAsk is the failure of a command that found nothing to ask about and gave no reason.
 var errNothingToAsk = errors.New("there is nothing to ask about")
 
@@ -114,9 +111,10 @@ func (c extensionChatPages) StartAbout(prompt string, about api.ChatContext, typ
 	p := c.p
 	front := p.frontAtSummon()
 	sources := p.contextSources(front)
+	seesPictures := p.contextChatSeesPictures()
 	safego.Go("ask-ai.capture", func(ctx context.Context) {
 		captured := askcontext.Capture(ctx, sources, askcontext.Want{Selection: about.Selection, Screen: about.Screen})
-		bundle := captured.Bundle(ctx, sources, true, fitWindowPicture)
+		bundle := captured.Bundle(ctx, sources, seesPictures, fitWindowPicture)
 		p.onUI(func() {
 			p.presentPalette()
 			if captured.Empty() && len(bundle.Snippets) <= 1 && len(bundle.Pictures) == 0 {
@@ -129,9 +127,19 @@ func (c extensionChatPages) StartAbout(prompt string, about api.ChatContext, typ
 	})
 }
 
+// contextChatSeesPictures reports whether the model an Ask AI chat starts on takes pictures; where it does not, the
+// capture is read as text instead.
+func (p *App) contextChatSeesPictures() bool {
+	if p.chats == nil {
+		return false
+	}
+	_, tier := startedChatKind(apiKindContext)
+	return p.chats.ModelSeesPictures(tier)
+}
+
 // fitWindowPicture fits a window's PNG to a picture a message carries.
 func fitWindowPicture(png []byte) ([]byte, string, error) {
-	data, mime, err := screenpic.Fit(png, contextPictureLimits)
+	data, mime, err := screenpic.Fit(png, screenpic.ChatMessage)
 	return data, mime, err
 }
 

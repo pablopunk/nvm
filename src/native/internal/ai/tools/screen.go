@@ -27,9 +27,6 @@ type ScreenPicture interface {
 	ReadPicture(ctx context.Context, summon screentext.Summon) (screentext.Reading, error)
 }
 
-// screenPictureLimits fit a window capture to what a chat message carries (see chat.ImageMaxDimension).
-var screenPictureLimits = screenpic.Limits{MaxDimension: 2048, MaxBytes: 1 << 20}
-
 // maxScreenRunes bounds the window text the model receives.
 const maxScreenRunes = 100000
 
@@ -131,7 +128,7 @@ func (s screenTools) readWindow(ctx context.Context, summon screentext.Summon) (
 	if err != nil {
 		return "", nil, err
 	}
-	data, mime, err := screenpic.Fit(reading.PNG, screenPictureLimits)
+	data, mime, err := screenpic.Fit(reading.PNG, screenpic.ChatMessage)
 	if err != nil {
 		return reading.Text, nil, nil
 	}
