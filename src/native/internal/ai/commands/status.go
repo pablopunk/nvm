@@ -29,5 +29,6 @@ type Status struct {
 	Subtitle string
 	Tone     Tone
 	Activity Activity
+	Compact  bool
 	Waveform [WaveformSamples]float64
 }
