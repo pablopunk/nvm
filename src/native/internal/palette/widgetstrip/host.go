@@ -13,6 +13,7 @@ import (
 	"github.com/pablopunk/nvm/native/internal/design"
 	"github.com/pablopunk/nvm/native/internal/ext/api"
 	"github.com/pablopunk/nvm/native/internal/palette"
+	"github.com/pablopunk/nvm/native/internal/platform"
 	"github.com/pablopunk/nvm/native/internal/safego"
 	"github.com/pablopunk/nvm/native/internal/search"
 )
@@ -49,7 +50,7 @@ type Deps struct {
 	Action    func(extID string, action api.Action) search.Action
 	LoadImage func(ctx context.Context, ref string) *ui.Bitmap
 	Tweak     func(extID, draft string) search.Action
-	Now       func() time.Time
+	Clock     platform.Clock
 }
 
 // Host keeps the last good cards of each shown extension and draws them in the root's strip. A render that fails keeps

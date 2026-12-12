@@ -83,8 +83,9 @@ export async function processProviderEvent(input: { id: string; type: string; em
     const recipients = normalizeProviderRecipients(input.emails ?? []);
     const terminal = input.type === 'email.bounced' ? 'bounced' : input.type === 'email.complained' ? 'complained' : input.type === 'email.delivered' ? 'delivered' : null;
     if (input.messageId && terminal) {
-      const [outbox] = await tx.update(emailOutbox).set({ status: terminal }).where(and(eq(emailOutbox.providerMessageId, input.messageId), inArray(emailOutbox.status, ['sent', 'delivered']))).returning({ recipient: emailOutbox.recipient });
+      const [outbox] = await tx.select({ recipient: emailOutbox.recipient }).from(emailOutbox).where(eq(emailOutbox.providerMessageId, input.messageId)).limit(1);
       if (outbox && !recipients.includes(outbox.recipient)) recipients.push(outbox.recipient);
+      await tx.update(emailOutbox).set({ status: terminal }).where(and(eq(emailOutbox.providerMessageId, input.messageId), inArray(emailOutbox.status, ['sent', 'delivered'])));
     }
     if (['email.bounced', 'email.complained'].includes(input.type)) for (const email of recipients) {
       await tx.insert(emailSuppressions).values({ email, reason: input.type }).onConflictDoNothing();

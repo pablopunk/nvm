@@ -179,7 +179,7 @@ func (h *Host) imageLocked(image *api.Image) *ui.Bitmap {
 
 func (h *Host) imageRetryPending(ref string) bool {
 	failed, ok := h.imageFailures[ref]
-	return ok && h.now().Before(failed.retryAt)
+	return ok && h.deps.Clock.Now().Before(failed.retryAt)
 }
 
 func (h *Host) keepImage(ref string, bitmap *ui.Bitmap) {
@@ -204,20 +204,13 @@ func (h *Host) keepImage(ref string, bitmap *ui.Bitmap) {
 			delete(h.imageFailures, oldest)
 		}
 		failed.attempts++
-		failed.retryAt = h.now().Add(imageRetryDelay(failed.attempts))
+		failed.retryAt = h.deps.Clock.Now().Add(imageRetryDelay(failed.attempts))
 		h.imageFailures[ref] = failed
 	}
 	h.mu.Unlock()
 	if bitmap != nil {
 		h.bump()
 	}
-}
-
-func (h *Host) now() time.Time {
-	if h.deps.Now != nil {
-		return h.deps.Now()
-	}
-	return time.Now()
 }
 
 func imageRetryDelay(attempt int) time.Duration {

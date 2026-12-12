@@ -10,23 +10,24 @@ import (
 	"github.com/egoist/mygo/ui"
 
 	"github.com/pablopunk/nvm/native/internal/ext/api"
+	"github.com/pablopunk/nvm/native/internal/platform/fake"
 	"github.com/pablopunk/nvm/native/internal/search"
 )
 
 func TestFailedImagesRetryWithCappedBackoff(t *testing.T) {
-	now := time.Unix(100, 0)
-	h := New(Deps{Now: func() time.Time { return now }, Redraw: func() {}})
+	clock := fake.NewClock()
+	h := New(Deps{Clock: clock, Redraw: func() {}})
 	ref := "https://example.com/art.png"
 	h.keepImage(ref, nil)
 	if !h.imageRetryPending(ref) {
 		t.Fatal("first failure did not defer retry")
 	}
-	now = now.Add(imageRetryBase)
+	clock.Advance(imageRetryBase)
 	if h.imageRetryPending(ref) {
 		t.Fatal("retry remained deferred at its deadline")
 	}
 	h.keepImage(ref, nil)
-	if got := h.imageFailures[ref]; got.attempts != 2 || !got.retryAt.Equal(now.Add(2*imageRetryBase)) {
+	if got := h.imageFailures[ref]; got.attempts != 2 || !got.retryAt.Equal(clock.Now().Add(2*imageRetryBase)) {
 		t.Fatalf("second failure = %+v", got)
 	}
 	if got := imageRetryDelay(20); got != imageRetryMax {

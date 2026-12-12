@@ -224,6 +224,13 @@ func swapIn(files platform.FS, clock platform.Clock, root, id, staging string, c
 		return false, errors.Join(fmt.Errorf("install extension %s: %w", id, err), rollbackErr)
 	}
 	if previousExists {
+		if check == nil {
+			completed := filepath.Join(root, trashPrefix+base)
+			if err := files.Rename(trash, completed); err != nil {
+				return true, err
+			}
+			return true, removeTree(files, completed)
+		}
 		return true, files.Rename(trash, filepath.Join(root, archivePrefix+strings.TrimPrefix(filepath.Base(trash), replacementPrefix)))
 	}
 	return true, nil
