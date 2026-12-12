@@ -192,6 +192,7 @@ func (p *Palette) menuTextKey(key ui.TextKey) bool {
 	}
 	if key.Mods == 0 && key.Key == ui.KeyLeft && key.Text() == "" {
 		p.closeActionMenu()
+		p.menuDismissedByKey = true
 		return true
 	}
 	if key.Mods == 0 && (key.Key == ui.KeyDown || key.Key == ui.KeyUp) {

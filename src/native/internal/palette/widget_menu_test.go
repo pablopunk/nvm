@@ -255,6 +255,20 @@ func TestAShortcutInAFilteredCardMenuRunsOnlyARowItShows(t *testing.T) {
 	}
 }
 
+func TestEnterAfterArrowLeftClosedTheMenuRunsThePagesChoice(t *testing.T) {
+	var ran []string
+	h := newHarness(t, stripRoot(&ran), true)
+	h.key(Mod, ui.KeyK)
+	if !h.p.actionsOpen {
+		t.Fatal("⌘K did not open the chosen row's menu")
+	}
+	h.tt.Key(0, ui.KeyLeft)
+	h.tt.Key(0, ui.KeyEnter)
+	if len(ran) != 1 {
+		t.Fatalf("Enter after ← closed the menu ran %v, want the chosen row's action", ran)
+	}
+}
+
 func TestEnterInAMenuBeforeItsRedrawRunsWhatItShows(t *testing.T) {
 	var ran []string
 	deck := &stripDeck{gone: map[string]bool{}}
