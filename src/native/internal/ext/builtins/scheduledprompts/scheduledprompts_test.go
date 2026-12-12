@@ -108,12 +108,20 @@ type fakeContext struct {
 	ai        *fakeAI
 	notes     *fakeNotes
 	system    *fakeSystem
+	views     *fakeViews
 }
+
+type fakeViews struct {
+	api.Views
+	invalidations int
+}
+
+func (v *fakeViews) Invalidate() { v.invalidations++ }
 
 func newContext() fakeContext {
 	return fakeContext{
 		storage: &fakeStorage{values: map[string]json.RawMessage{}}, schedules: &fakeSchedules{held: map[string]api.Schedule{}},
-		ai: &fakeAI{reply: "Rain at noon."}, notes: &fakeNotes{notes: map[string]api.Note{}}, system: &fakeSystem{},
+		ai: &fakeAI{reply: "Rain at noon."}, notes: &fakeNotes{notes: map[string]api.Note{}}, system: &fakeSystem{}, views: &fakeViews{},
 	}
 }
 
@@ -123,6 +131,7 @@ func (c fakeContext) AI() api.AI               { return c.ai }
 func (c fakeContext) Notes() api.Notes         { return c.notes }
 func (c fakeContext) System() api.System       { return c.system }
 func (c fakeContext) Clock() api.Clock         { return fakeClock{} }
+func (c fakeContext) Views() api.Views         { return c.views }
 
 func (c fakeContext) Navigation() api.Navigation { return fakeNavigation{} }
 
@@ -198,6 +207,9 @@ func TestARunAsksTheModelAppendsToOneNoteAndNotifiesWithAnAction(t *testing.T) {
 	stored, _, _ := promptByID(ctx, prompt.ID)
 	if stored.NoteID != "note-1" || stored.LastError != "" || !stored.LastRunAt.Equal(testNow) {
 		t.Fatalf("stored = %+v", stored)
+	}
+	if ctx.views.invalidations != 2 {
+		t.Fatalf("an open page refreshed %d times after two runs, want 2", ctx.views.invalidations)
 	}
 }
 

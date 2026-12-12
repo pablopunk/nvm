@@ -50,6 +50,14 @@ func (h *Handler) postWithAction(args protocol.NotifyArgs) error {
 	if h.deps.NoticeActions == nil {
 		return unavailable("notification actions are not available on this system")
 	}
+	if err := args.Action.Validate(); err != nil {
+		return invalid("%s", err)
+	}
+	if h.deps.CommandDeclared != nil {
+		if declared, known := h.deps.CommandDeclared(h.manifest.ID, args.Action.Command); known && !declared {
+			return invalid("a notification action runs a command the extension declares; %q is not one", args.Action.Command)
+		}
+	}
 	id, err := h.deps.NoticeActions.Remember(h.manifest.ID, *args.Action)
 	if err != nil {
 		return invalid("%s", err)

@@ -187,3 +187,19 @@ func TestNotifyAdmissionThroughServe(t *testing.T) {
 		})
 	}
 }
+
+func TestNotifyRefusesAnActionThatNamesAnotherExtensionsOrAnUndeclaredCommand(t *testing.T) {
+	notifier, _, deps := notifyHost(t)
+	deps.NoticeActions = &fakeActions{}
+	deps.CommandDeclared = func(_, command string) (bool, bool) { return command == "open-result", true }
+	h := desktopHandler(t, deps, api.CapabilitySystem)
+	post := func(command string) protocol.ServiceReply {
+		return serve(t, h, protocol.ServiceSystem, protocol.OpNotify, protocol.NotifyArgs{Title: "T", Action: &api.NotificationAction{Command: command}})
+	}
+	requireCode(t, post("other.extension:open-result"), api.CodeInvalid, ":")
+	requireCode(t, post("delete-everything"), api.CodeInvalid, "declares")
+	if len(notifier.Shown()) != 0 {
+		t.Fatalf("shown = %+v", notifier.Shown())
+	}
+	mustOK(t, post("open-result"))
+}

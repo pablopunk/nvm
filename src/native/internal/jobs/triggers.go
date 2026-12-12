@@ -21,7 +21,7 @@ func (s *Scheduler) installLocked(r *record) {
 		switch trigger.Kind {
 		case TriggerStartup:
 			r.nextAt = now.Add(trigger.Delay)
-			s.startAfter(r.def.ID, gen, trigger.Delay, ReasonStartup)
+			s.startAfter(r.def.ID, gen, trigger.Delay, ReasonStartup, nil)
 		case TriggerInterval:
 			s.intervalTrigger(r, trigger, gen, now)
 		case TriggerSchedule:
@@ -55,7 +55,7 @@ func (s *Scheduler) intervalTrigger(r *record, trigger Trigger, gen *generation,
 	first := firstInterval(trigger)
 	r.nextAt = now.Add(first)
 	if missedDue(trigger, r.lastFinished, now) {
-		s.startAfter(id, gen, trigger.Delay, ReasonMissed)
+		s.startAfter(id, gen, trigger.Delay, ReasonMissed, Payload{MissedTrigger: TriggerInterval})
 	}
 	firstTick := s.clock.NewTicker(first)
 	s.goGuarded("jobs.interval."+id, func() {
@@ -110,11 +110,11 @@ func (s *Scheduler) tick(id string, every time.Duration, gen *generation) {
 }
 
 // startAfter runs the job once for reason after delay, while gen is still its installed generation.
-func (s *Scheduler) startAfter(id string, gen *generation, delay time.Duration, reason string) {
+func (s *Scheduler) startAfter(id string, gen *generation, delay time.Duration, reason string, payload Payload) {
 	timer := s.once(delay)
 	s.goGuarded("jobs.once."+id, func() {
 		if s.await(timer, gen.done) {
-			s.startForGeneration(id, gen, reason, nil)
+			s.startForGeneration(id, gen, reason, payload)
 		}
 	})
 }

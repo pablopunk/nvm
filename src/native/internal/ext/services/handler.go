@@ -101,6 +101,9 @@ type Deps struct {
 	Indicators IndicatorSurface
 	// RunScheduled runs the handler of a one-shot run the extension scheduled, when it is due. Nil drops the run.
 	RunScheduled func(extID string, inv api.Invocation)
+	// CommandDeclared reports whether the extension's last known commands include commandID, and whether they are
+	// known at all, so a notification action names only a declared command. Nil knows no commands.
+	CommandDeclared func(extensionID, commandID string) (declared, known bool)
 	// Selection reads, replaces and undoes the selected text of the summoned app. Nil answers unavailable.
 	Selection SelectionEngine
 	// Paste puts content on the clipboard, pastes it and types text into the app in front. Nil answers unavailable.

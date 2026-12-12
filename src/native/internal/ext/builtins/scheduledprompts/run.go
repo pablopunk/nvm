@@ -47,8 +47,10 @@ func runPrompt(ctx api.Context, id string) error {
 	return nil
 }
 
-// recordRun stores how the last run went and the note that holds its answer, on the prompt as it is now.
+// recordRun stores how the last run went and the note that holds its answer, on the prompt as it is now, and refreshes
+// the page when it is open, so its last run and answer show without reopening it.
 func recordRun(ctx api.Context, id, noteID string, runErr error) {
+	defer ctx.Views().Invalidate()
 	prompt, found, err := promptByID(ctx, id)
 	if err != nil || !found {
 		return

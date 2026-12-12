@@ -88,21 +88,41 @@ func (b *ScheduleBook) Set(extensionID, key string, schedule api.Schedule) error
 	return nil
 }
 
-// Remove drops the schedule and its job, and reports whether there was one.
-func (b *ScheduleBook) Remove(extensionID, key string) bool {
+// Remove drops the schedule and its job, and reports whether there was one. When the file cannot be saved the job
+// stays, so it keeps matching the saved schedule that comes back at the next launch.
+func (b *ScheduleBook) Remove(extensionID, key string) (bool, error) {
 	b.mu.Lock()
 	defer b.mu.Unlock()
 	if _, held := b.load().Schedules[extensionID][key]; !held {
-		return false
+		return false, nil
 	}
-	_ = b.save(func(d *scheduleDocument) {
+	if err := b.save(func(d *scheduleDocument) {
 		delete(d.Schedules[extensionID], key)
 		if len(d.Schedules[extensionID]) == 0 {
 			delete(d.Schedules, extensionID)
 		}
-	})
+	}); err != nil {
+		return false, err
+	}
 	b.registry.Unregister(scheduleJobID(extensionID, key))
-	return true
+	return true, nil
+}
+
+// RemoveExtension drops every schedule of an extension and their jobs, such as when the extension is uninstalled.
+func (b *ScheduleBook) RemoveExtension(extensionID string) error {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	held := b.load().Schedules[extensionID]
+	if len(held) == 0 {
+		return nil
+	}
+	if err := b.save(func(d *scheduleDocument) { delete(d.Schedules, extensionID) }); err != nil {
+		return err
+	}
+	for key := range held {
+		b.registry.Unregister(scheduleJobID(extensionID, key))
+	}
+	return nil
 }
 
 // List is the extension's schedules in key order, each with what its job reports.
@@ -164,7 +184,7 @@ func (b *ScheduleBook) runner(extensionID string, schedule api.Schedule) func(co
 		}
 		invocation := api.Invocation{Ref: schedule.Run, Launch: api.LaunchContext{
 			Trigger:     triggerFor(schedule.Triggers, run),
-			Reason:      publicReason(run.Reason, ""),
+			Reason:      publicReason(run, ""),
 			StartedAtMs: run.StartedAt.UnixMilli(),
 		}}
 		_, failure, err := host.Run(effects.WithBackground(ctx), extensionID, invocation)

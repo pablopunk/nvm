@@ -9,7 +9,7 @@ import (
 // runs them as background jobs. The surface acts for the extension it is called with and never for another.
 type SchedulesSurface interface {
 	Set(extensionID, key string, schedule api.Schedule) error
-	Remove(extensionID, key string) bool
+	Remove(extensionID, key string) (bool, error)
 	List(extensionID string) []api.ScheduleEntry
 }
 
@@ -41,7 +41,7 @@ func (h *Handler) serveSchedules(call protocol.ServiceCall) (any, error) {
 		if err := decodeArgs(call.Args, &args); err != nil {
 			return nil, err
 		}
-		return h.deps.Schedules.Remove(id, args.Key), nil
+		return h.deps.Schedules.Remove(id, args.Key)
 	case protocol.OpList:
 		return h.deps.Schedules.List(id), nil
 	}

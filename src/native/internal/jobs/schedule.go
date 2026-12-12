@@ -64,14 +64,36 @@ func (t Trigger) previousAtOrBefore(before time.Time) time.Time {
 }
 
 // occurrenceOn is the trigger's time on one calendar day, or the zero time when its weekday set skips that day. The
-// day may be out of range for its month: time.Date normalises it.
+// day may be out of range for its month: time.Date normalises it. A time the clock shows twice, when it falls back,
+// is its first occurrence, so the run happens once and as early as the wall clock says.
 func (t Trigger) occurrenceOn(loc *time.Location, year int, month time.Month, day int) time.Time {
 	noon := time.Date(year, month, day, 12, 0, 0, 0, loc)
 	if !t.Days.Includes(noon.Weekday()) {
 		return time.Time{}
 	}
 	year, month, day = noon.Date()
-	return time.Date(year, month, day, int(t.At/time.Hour), int(t.At%time.Hour/time.Minute), 0, 0, loc)
+	return firstOccurrence(time.Date(year, month, day, int(t.At/time.Hour), int(t.At%time.Hour/time.Minute), 0, 0, loc))
+}
+
+// firstOccurrence is the earlier instant that shows the same wall-clock time as at, when the clock fell back across it,
+// and at otherwise. time.Date does not promise which of the two it returns for such a time.
+func firstOccurrence(at time.Time) time.Time {
+	_, offsetBefore := at.Add(-12 * time.Hour).Zone()
+	_, offsetAfter := at.Add(12 * time.Hour).Zone()
+	if offsetBefore <= offsetAfter {
+		return at
+	}
+	earlier := at.Add(-time.Duration(offsetBefore-offsetAfter) * time.Second)
+	if sameWallClock(earlier, at) {
+		return earlier
+	}
+	return at
+}
+
+func sameWallClock(a, b time.Time) bool {
+	ay, am, ad := a.Date()
+	by, bm, bd := b.Date()
+	return ay == by && am == bm && ad == bd && a.Hour() == b.Hour() && a.Minute() == b.Minute()
 }
 
 // zone is the trigger's zone, or the zone of the clock reading when it names none.

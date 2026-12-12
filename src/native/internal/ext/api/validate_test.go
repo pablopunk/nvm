@@ -199,3 +199,12 @@ func TestFailureOfMapsSentinelsToCodes(t *testing.T) {
 		t.Fatalf("quota sentinel mapped to %q", got.Code)
 	}
 }
+
+func TestNotificationActionNamesABareCommandID(t *testing.T) {
+	if err := (NotificationAction{Command: "open-result"}).Validate(); err != nil {
+		t.Fatal(err)
+	}
+	if err := (NotificationAction{Command: "other.extension:open-result"}).Validate(); err == nil {
+		t.Fatal("a command with an extension prefix must be refused")
+	}
+}

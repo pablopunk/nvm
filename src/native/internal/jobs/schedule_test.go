@@ -135,8 +135,8 @@ func TestScheduleCatchesUpOnceAfterTheAppWasClosedAcrossADueTime(t *testing.T) {
 	h.restart()
 	h.clock.Advance(3 * 24 * time.Hour)
 	mustRegister(t, h, def)
-	if run := h.nextRun(st); run.Reason != ReasonMissed {
-		t.Fatalf("reason = %q, want a catch-up", run.Reason)
+	if run := h.nextRun(st); run.Reason != ReasonMissed || run.Payload[MissedTrigger] != TriggerSchedule {
+		t.Fatalf("reason = %q, payload %v; want a catch-up of the schedule", run.Reason, run.Payload)
 	}
 	h.awaitJob("daily", func(s Snapshot) bool { return s.Runs == 2 && !s.Running })
 	noRunStarted(t, st)
@@ -176,5 +176,23 @@ func TestScheduleTriggerValidation(t *testing.T) {
 	}
 	if err := dailyAt(8, 30, Workdays).validate(); err != nil {
 		t.Fatal(err)
+	}
+}
+
+func TestAWallClockTimeShownTwiceWhenTheClockFallsBackRunsAtItsFirstOccurrence(t *testing.T) {
+	madrid := zoneNamed(t, "Europe/Madrid")
+	trigger := dailyAt(2, 30, EveryDay)
+	trigger.Zone = madrid
+	// On 25 October 2026 Madrid falls back from 03:00 CEST to 02:00 CET, so 02:30 shows twice.
+	midnight := time.Date(2026, time.October, 25, 0, 0, 0, 0, madrid)
+	next := trigger.nextAfter(midnight)
+	if want := time.Date(2026, time.October, 25, 0, 30, 0, 0, time.UTC); !next.Equal(want) {
+		t.Fatalf("next = %v, want the first 02:30 (%v)", next.UTC(), want)
+	}
+	if again := trigger.nextAfter(next); !again.Equal(time.Date(2026, time.October, 26, 1, 30, 0, 0, time.UTC)) {
+		t.Fatalf("after the first 02:30 the next run is %v, want the next day, not the second 02:30", again.UTC())
+	}
+	if previous := trigger.previousAtOrBefore(next.Add(90 * time.Minute)); !previous.Equal(next) {
+		t.Fatalf("previous = %v, want the first 02:30", previous.UTC())
 	}
 }

@@ -9,7 +9,7 @@ func (s *Scheduler) scheduleTrigger(r *record, trigger Trigger, gen *generation,
 	id := r.def.ID
 	s.noteNextAt(r, trigger.nextAfter(now))
 	if missedSchedule(trigger, r.lastFinished, now) {
-		s.startAfter(id, gen, trigger.Delay, ReasonMissed)
+		s.startAfter(id, gen, trigger.Delay, ReasonMissed, Payload{MissedTrigger: TriggerSchedule})
 	}
 	s.goGuarded("jobs.schedule."+id, func() {
 		s.scheduleLoop(id, trigger, gen)

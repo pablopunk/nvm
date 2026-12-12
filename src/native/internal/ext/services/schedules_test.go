@@ -20,9 +20,9 @@ func (f *fakeScheduleSurface) Set(extensionID, key string, schedule api.Schedule
 	return nil
 }
 
-func (f *fakeScheduleSurface) Remove(extensionID, key string) bool {
+func (f *fakeScheduleSurface) Remove(extensionID, key string) (bool, error) {
 	f.removed = append(f.removed, extensionID+"/"+key)
-	return true
+	return true, nil
 }
 
 func (f *fakeScheduleSurface) List(string) []api.ScheduleEntry { return nil }

@@ -66,8 +66,11 @@ func TestAPausedOrRemovedScheduleHasNoJob(t *testing.T) {
 		t.Fatalf("a paused schedule stays listed: %+v", got)
 	}
 	_ = book.Set(extensionID, "p1", briefSchedule(false))
-	if !book.Remove(extensionID, "p1") || book.Remove(extensionID, "p1") {
-		t.Fatal("Remove reports whether a schedule was there")
+	if removed, err := book.Remove(extensionID, "p1"); !removed || err != nil {
+		t.Fatalf("Remove of a held schedule = %v, %v", removed, err)
+	}
+	if removed, err := book.Remove(extensionID, "p1"); removed || err != nil {
+		t.Fatalf("Remove of a missing schedule = %v, %v", removed, err)
 	}
 	if _, ok := r.job(id); ok {
 		t.Fatal("a removed schedule must not have a job")
@@ -143,5 +146,71 @@ func TestARunForAnExtensionThatIsGoneSkipsInsteadOfFailing(t *testing.T) {
 		case <-deadline:
 			t.Fatal("the run never finished")
 		}
+	}
+}
+
+func TestARemoveThatCannotBeSavedReportsTheErrorAndKeepsTheJob(t *testing.T) {
+	r := newRig(t)
+	st, err := store.Open(r.files, r.clock, "/cfg/nvm", store.WithDebounce(time.Hour))
+	if err != nil {
+		t.Fatal(err)
+	}
+	book := NewScheduleBook(r.sched, func() Host { return r.host }, ScheduleDocument(st), nil)
+	if err := book.Set(extensionID, "p1", briefSchedule(false)); err != nil {
+		t.Fatal(err)
+	}
+	if err := st.Close(); err != nil {
+		t.Fatal(err)
+	}
+	if removed, err := book.Remove(extensionID, "p1"); removed || err == nil {
+		t.Fatalf("Remove on a closed store = %v, %v; want the save error", removed, err)
+	}
+	if _, ok := r.job(scheduleJobID(extensionID, "p1")); !ok {
+		t.Fatal("a schedule whose removal was not saved must keep its job")
+	}
+}
+
+func TestRemovingAnExtensionDropsItsSchedulesAndJobsOnly(t *testing.T) {
+	r := newRig(t)
+	book := newBook(t, r)
+	for _, key := range []string{"p1", "p2"} {
+		if err := book.Set(extensionID, key, briefSchedule(false)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := book.Set("other.extension", "p1", briefSchedule(false)); err != nil {
+		t.Fatal(err)
+	}
+	if err := book.RemoveExtension(extensionID); err != nil {
+		t.Fatal(err)
+	}
+	if got := book.List(extensionID); len(got) != 0 {
+		t.Fatalf("schedules left = %+v", got)
+	}
+	for _, key := range []string{"p1", "p2"} {
+		if _, ok := r.job(scheduleJobID(extensionID, key)); ok {
+			t.Fatalf("job of %s left", key)
+		}
+	}
+	if _, ok := r.job(scheduleJobID("other.extension", "p1")); !ok || len(book.List("other.extension")) != 1 {
+		t.Fatal("another extension's schedule must stay")
+	}
+}
+
+func TestACatchUpRunReportsTheKindOfTriggerItCatchesUpOn(t *testing.T) {
+	declared := []api.Trigger{{Type: api.TriggerInterval, Every: "1h"}, {Type: api.TriggerSchedule, At: "09:30"}}
+	schedule := jobs.Run{Reason: jobs.ReasonMissed, Payload: jobs.Payload{jobs.MissedTrigger: jobs.TriggerSchedule}}
+	if got := publicReason(schedule, ""); got != jobs.ReasonSchedule {
+		t.Fatalf("missed schedule reason = %q", got)
+	}
+	if trigger := triggerFor(declared, schedule); trigger == nil || trigger.Type != api.TriggerSchedule {
+		t.Fatalf("missed schedule trigger = %+v", trigger)
+	}
+	interval := jobs.Run{Reason: jobs.ReasonMissed, Payload: jobs.Payload{jobs.MissedTrigger: jobs.TriggerInterval}}
+	if got := publicReason(interval, ""); got != jobs.ReasonInterval {
+		t.Fatalf("missed interval reason = %q", got)
+	}
+	if trigger := triggerFor(declared, interval); trigger == nil || trigger.Type != api.TriggerInterval {
+		t.Fatalf("missed interval trigger = %+v", trigger)
 	}
 }

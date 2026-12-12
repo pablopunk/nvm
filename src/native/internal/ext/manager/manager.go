@@ -296,6 +296,7 @@ func New(ports Ports, root string, enabled *enablement.Set, opts Options) (*Mana
 		legacyStatePath: opts.LegacyStatePath,
 	}
 	m.serviceDeps.RunScheduled = m.runScheduled
+	m.serviceDeps.CommandDeclared = m.commandDeclared
 	m.config.OnSourceChanged = m.rescanAfterSourceChange
 	m.registerBuiltIns(opts.BuiltIns)
 	if err := m.Refresh(); err != nil {

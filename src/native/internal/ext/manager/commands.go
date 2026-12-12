@@ -42,6 +42,16 @@ func (m *Manager) HasRunAction(id string) bool {
 	return offersMethod(e.runtime.Offers(protocol.MethodRun))
 }
 
+// commandDeclared reports whether the last commands the extension answered include commandID, and whether they are
+// known: an extension that has not answered yet, or answered with a failure, has no known commands.
+func (m *Manager) commandDeclared(extensionID, commandID string) (declared, known bool) {
+	result, ok := m.commands.lookup(extensionID)
+	if !ok || result.Pending || result.Failure != nil {
+		return false, false
+	}
+	return slices.ContainsFunc(result.Commands, func(command api.Command) bool { return command.ID == commandID }), true
+}
+
 func (m *Manager) commandsWithin(ctx context.Context, budget supervisor.Budget) []CommandResult {
 	targets, pending := m.commandTargets()
 	results := make([]CommandResult, 0, len(targets)+len(pending))

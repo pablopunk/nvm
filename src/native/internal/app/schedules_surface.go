@@ -22,8 +22,11 @@ func (s schedulesSurface) Set(extensionID, key string, schedule api.Schedule) er
 	return s.p.schedules.Set(extensionID, key, schedule)
 }
 
-func (s schedulesSurface) Remove(extensionID, key string) bool {
-	return s.p.schedules != nil && s.p.schedules.Remove(extensionID, key)
+func (s schedulesSurface) Remove(extensionID, key string) (bool, error) {
+	if s.p.schedules == nil {
+		return false, nil
+	}
+	return s.p.schedules.Remove(extensionID, key)
 }
 
 func (s schedulesSurface) List(extensionID string) []api.ScheduleEntry {
