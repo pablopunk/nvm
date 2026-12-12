@@ -287,7 +287,7 @@ func (p *Palette) runMenuAction(i int) {
 	if widgetMenu {
 		// A widget menu runs what was last drawn, and only while its card still offers it: a refresh that replaced the
 		// card before the redraw leaves the key nothing to run.
-		if p.menuDrawnOwner != p.menuOwner {
+		if !p.menuShownAsDrawn() {
 			return
 		}
 		acts = p.menuDrawn

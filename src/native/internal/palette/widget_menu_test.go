@@ -182,6 +182,18 @@ func TestAQueryThatHidesTheStripClosesACardsMenuOnASingleSnapshotRoot(t *testing
 	}
 }
 
+func TestEnterInAMenuWhoseFilterIsNotDrawnYetRunsNothing(t *testing.T) {
+	var ran []string
+	h := newHarness(t, stripRoot(&ran), true)
+	h.key(0, ui.KeyDown)
+	h.key(Mod, ui.KeyK)
+	h.p.menuQuery, h.p.actChosen = "zzz", 0
+	h.p.runMenuAction(h.p.actChosen)
+	if len(ran) != 0 {
+		t.Fatalf("Enter before the menu drew its filter ran %v, a row the filtered menu does not show", ran)
+	}
+}
+
 func TestEnterInAMenuBeforeItsRedrawRunsWhatItShows(t *testing.T) {
 	var ran []string
 	deck := &stripDeck{gone: map[string]bool{}}
