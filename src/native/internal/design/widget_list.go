@@ -11,7 +11,7 @@ import (
 const widgetDotSize = 6
 
 // widgetList is the list card: the header, always shown, with the count and the page beside it, then a line per item
-// with its dot (or, while ⌘ is held, the number that runs its action), its title and its badge. The badge column is
+// with its dot slot (the dot, or while ⌘ is held the number that runs its action), its title and its badge. The badge column is
 // capped and the title keeps a minimum width, so a badge never starves the title; the title is what shrinks to fit.
 func widgetList(d WidgetCardData, k *TokenSet) {
 	ui.Column().Style(s.Grow(1), s.MinWidth(0), s.Gap(3), s.Justify(s.Center)).Children(func() {
@@ -48,6 +48,9 @@ func widgetListItem(d WidgetCardData, i int, item WidgetCardItem, k *TokenSet) {
 			ui.Text(strconv.Itoa(i+1)).Style(s.FontSize(10), s.FontWeight(700), s.TextColor(k.Strong), s.Width(6), s.NoShrink(true))
 		case item.Tone != "":
 			ui.Box().Style(s.Width(widgetDotSize), s.Height(widgetDotSize), s.Radius(widgetDotSize/2), s.Background(widgetTint(item.Tone, k)), s.NoShrink(true))
+		default:
+			// The slot stays when there is no dot, so holding ⌘ never takes width from the title the builder measured.
+			ui.Box().Style(s.Width(widgetDotSize), s.NoShrink(true))
 		}
 		d.line(fmt.Sprintf("item %d title", i+1), item.Title, fontItemTitle, k.Strong).Style(s.Grow(1), s.MinWidth(widgetTitleMinWidth))
 		if item.Badge != "" {

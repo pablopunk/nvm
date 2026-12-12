@@ -93,3 +93,23 @@ func TestRepeatedWidgetTextIsMeasuredInItsOwnSlot(t *testing.T) {
 		t.Fatalf("the same title shows %d characters with a badge and %d without", shown[0], shown[1])
 	}
 }
+
+func TestHoldingTheModifierKeepsAnItemTitleTheWidthTheBuilderMeasured(t *testing.T) {
+	title := strings.Repeat("Review the widget card layout ", 3)
+	measured := WidgetCardData{Kind: WidgetList, Header: "Pulls", Items: []WidgetCardItem{{Title: title}}}
+	numbered := measured
+	numbered.Focused, numbered.ShowNumbers = true, true
+	numbered.Items = []WidgetCardItem{{Title: title, OnClick: func() {}}}
+	shown := func(card WidgetCardData) float32 {
+		for _, fit := range FitWidgetStrip([]WidgetCardData{card, card, card}) {
+			if fit.Card == 0 && fit.Slot == "item 1 title" {
+				return fit.width
+			}
+		}
+		t.Fatal("item 1 title was not measured")
+		return 0
+	}
+	if got, want := shown(numbered), shown(measured); got != want {
+		t.Fatalf("the title is %v wide with ⌘ held and %v as the builder measures it", got, want)
+	}
+}

@@ -94,7 +94,8 @@ func WidgetCard(d WidgetCardData) {
 	}
 	card = Lens(card, k)
 	if d.Focused {
-		card = card.Style(s.Background(k.Selected), s.BorderWidth(2), s.BorderColor(k.Focus))
+		// The ring's extra pixel comes out of the padding, so focus never takes width from the text the builder measured.
+		card = card.Style(s.Background(k.Selected), s.BorderWidth(2), s.BorderColor(k.Focus), s.Padding(cardPadY-1, cardPadX-1))
 	}
 	card.Children(func() {
 		switch d.Kind {
