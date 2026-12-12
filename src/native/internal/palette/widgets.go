@@ -61,7 +61,7 @@ func (p *Palette) widgetStrip(v *View) {
 	strip, c := v.Widgets, ui.Current()
 	ui.DynamicOn(func() widgetStripFrame { return p.widgetStripKey(c, strip) }, func(frame widgetStripFrame) {
 		if frame.version == 0 {
-			p.shownStrip = shownStrip{}
+			// The cards stay what the keys act on: clearing the field shows them again before the next frame does.
 			return
 		}
 		cards := strip.Cards()

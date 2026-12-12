@@ -136,9 +136,9 @@ func (p *Palette) menuMovesOver() []search.Action {
 	return p.filteredMenuActions()
 }
 
-// widgetMenuShortcuts are the actions a widget menu's shortcuts answer from, in the card's order: those of its drawn
-// actions the menu has shown as rows. One a refresh added under a filter was never shown, so it waits until it is.
-func (p *Palette) widgetMenuShortcuts() []search.Action {
+// widgetMenuSeen are a widget menu's drawn actions, in the card's order, that it has shown as rows: its rows, arrows,
+// Enter and shortcuts all answer from them, so an action a refresh added under a filter waits until a row shows it.
+func (p *Palette) widgetMenuSeen() []search.Action {
 	return slices.DeleteFunc(slices.Clone(p.menuDrawnSource), func(a search.Action) bool {
 		return !containsSameAction(p.menuSeen, a)
 	})
@@ -164,7 +164,7 @@ func containsSameAction(actions []search.Action, action search.Action) bool {
 // widgetMenuShown are a widget menu's rows: the actions its card had when the menu was last drawn, filtered by what
 // the user typed since. A refresh reaches them only as it is drawn; the user's own filter applies at once.
 func (p *Palette) widgetMenuShown() []search.Action {
-	return rankedMenuActions(menuActionsFrom(p.menuDrawnSource), p.menuQuery)
+	return rankedMenuActions(menuActionsFrom(p.widgetMenuSeen()), p.menuQuery)
 }
 
 // clampWidgetChoiceToTheDrawnMenu keeps a widget menu's choice on a row as the menu is drawn shorter, as a row's menu

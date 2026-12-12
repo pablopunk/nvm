@@ -226,7 +226,7 @@ func (p *Palette) stripShortcut(k ui.KeyEvent) bool {
 		if p.menuDrawnOwner != p.menuOwner {
 			return true
 		}
-		return p.runListedShortcut(p.widgetMenuShortcuts(), k)
+		return p.runListedShortcut(p.widgetMenuSeen(), k)
 	}
 	card, ok := p.focusedCard()
 	if !ok {

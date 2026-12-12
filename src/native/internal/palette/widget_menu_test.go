@@ -273,6 +273,36 @@ func TestAShortcutARefreshAddedRunsOnceTheMenuShowedIt(t *testing.T) {
 	}
 }
 
+func TestArrowsAndEnterReachARefreshAddedActionOnlyOnceShown(t *testing.T) {
+	var ran []string
+	deck := &stripDeck{short: true}
+	h := newHarness(t, stripRootWith(&ran, deck), true)
+	h.key(0, ui.KeyDown)
+	h.key(0, ui.KeyRight)
+	h.key(0, ui.KeyRight)
+	h.key(Mod, ui.KeyK)
+	h.p.menuQuery = "open"
+	h.drawRefresh(deck, func() { deck.short = false })
+	h.frame()
+	h.p.menuQuery, h.p.actChosen = "", 0
+	h.p.moveMenuChoice(1)
+	h.p.runMenuAction(h.p.actChosen)
+	if slices.Contains(ran, "second c") {
+		t.Fatalf("↓ and Enter ran %v, an action a refresh added that the menu never showed", ran)
+	}
+}
+
+func TestArrowDownRightAfterClearingTheFieldReachesTheStrip(t *testing.T) {
+	var ran []string
+	h := newHarness(t, stripRoot(&ran), true)
+	h.typeText("a")
+	h.frame()
+	h.p.query.setByHost("")
+	if !h.p.stripArrowKey(ui.KeyDown) || h.focusedCardKey() != "a" {
+		t.Fatalf("↓ right after clearing the field focused %q, want the first card", h.focusedCardKey())
+	}
+}
+
 func TestAShortcutARefreshAddedUnderAFilterRunsNothingUntilShown(t *testing.T) {
 	var ran []string
 	deck := &stripDeck{short: true}
