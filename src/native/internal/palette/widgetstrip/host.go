@@ -67,9 +67,12 @@ type Host struct {
 	// refused holds, for the extensions whose last render the host refused, why: they show the host's card asking for
 	// an update instead of their own.
 	refused map[string]widgetRefusal
-	images  map[string]*ui.Bitmap
-	loading map[string]bool
-	tick    chan struct{}
+	// extIcons is each extension's own icon, read before the lock so drawing a card never calls into the manager while
+	// it holds the host's lock.
+	extIcons map[string]string
+	images   map[string]*ui.Bitmap
+	loading  map[string]bool
+	tick     chan struct{}
 
 	published atomic.Pointer[[]palette.WidgetCard]
 	version   atomic.Uint64
@@ -81,7 +84,7 @@ type Host struct {
 // New is a host with no cards yet.
 func New(deps Deps) *Host {
 	return &Host{deps: deps, byExt: map[string][]api.Widget{}, mapped: map[string][]mappedActions{}, stale: map[string]bool{},
-		refused: map[string]widgetRefusal{}, images: map[string]*ui.Bitmap{}, loading: map[string]bool{}}
+		refused: map[string]widgetRefusal{}, extIcons: map[string]string{}, images: map[string]*ui.Bitmap{}, loading: map[string]bool{}}
 }
 
 // Strip is the root view's widget strip over these cards.
@@ -263,11 +266,17 @@ func (h *Host) list(ids []string) bool {
 // apply keeps an extension's new cards, which are no longer stale, and reports whether that changed what the strip
 // shows. A render that failed never gets here, so the extension keeps the cards it showed before.
 func (h *Host) apply(id string, widgets []api.Widget) bool {
+	icon := ""
+	if source := h.deps.Source(); source != nil {
+		icon = source.Icon(id)
+	}
 	h.mu.Lock()
 	defer h.mu.Unlock()
 	if !slices.Contains(h.order, id) {
 		return false
 	}
+	iconChanged := h.extIcons[id] != icon
+	h.extIcons[id] = icon
 	wasStale := h.stale[id]
 	_, wasRefused := h.refused[id]
 	delete(h.stale, id)
@@ -276,7 +285,7 @@ func (h *Host) apply(id string, widgets []api.Widget) bool {
 		delete(h.mapped, id)
 	}
 	if reflect.DeepEqual(h.byExt[id], widgets) {
-		return wasStale || wasRefused
+		return wasStale || wasRefused || iconChanged
 	}
 	h.byExt[id] = widgets
 	delete(h.mapped, id)

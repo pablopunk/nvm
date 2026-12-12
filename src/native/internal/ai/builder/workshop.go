@@ -166,10 +166,10 @@ func (w *Workshop) writeWithReads(ctx context.Context, chatID string, args json.
 	}
 	report, pictures := w.previewWidgets(ctx, candidate.Manifest.ID, methods)
 	result := agent.Result{Text: text, Outcome: "Installed and enabled", Pictures: pictures}
+	// The report and its picture mask every value the cards show and report only lengths and rules, so they carry no
+	// private data: a private result would refuse the write that fixes what the report finds.
 	if report != "" {
 		result.Text += "\n\n" + report
-		result.Private = true
-		result.PrivateSources = []string{candidate.Manifest.ID}
 	}
 	return result, nil
 }

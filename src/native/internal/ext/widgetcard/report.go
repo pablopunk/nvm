@@ -52,7 +52,7 @@ func Of(widgets []api.Widget) Preview {
 	return Preview{Text: strings.Join(lines, "\n"), Cards: cards}
 }
 
-// cardLine reports card i: its type, its pages, and the fit of each visible slot.
+// cardLine reports card i: its type, its pages, and each slot the card cuts, so the model reads only what needs a fix.
 func cardLine(i int, widget api.Widget, fits []design.WidgetTextFit) string {
 	line := fmt.Sprintf("- card %d is a %s", i+1, widget.Kind())
 	if widget.List != nil {
@@ -62,9 +62,9 @@ func cardLine(i int, widget api.Widget, fits []design.WidgetTextFit) string {
 	var slots []string
 	clipped := false
 	for _, fit := range fits {
-		if fit.Card == i {
+		if fit.Card == i && fit.Shown < fit.Total {
 			slots = append(slots, fmt.Sprintf("%s shows %d of %d characters", fit.Slot, fit.Shown, fit.Total))
-			clipped = clipped || fit.Shown < fit.Total
+			clipped = true
 		}
 	}
 	if len(slots) != 0 {
@@ -73,7 +73,7 @@ func cardLine(i int, widget api.Widget, fits []design.WidgetTextFit) string {
 	if clipped {
 		return line + ". Shorten what is cut, or move detail to a slot that has room."
 	}
-	return line + "."
+	return line + "; everything fits."
 }
 
 // UpdateRequest is the message the host's card for refused widgets puts in the extension's own AI chat: what the host

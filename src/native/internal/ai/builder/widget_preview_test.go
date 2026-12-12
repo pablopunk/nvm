@@ -3,7 +3,6 @@ package builder
 import (
 	"context"
 	"encoding/base64"
-	"slices"
 	"strings"
 	"testing"
 
@@ -21,8 +20,8 @@ func widgetWrite(t *testing.T, extensions *fakeExtensions) (text string, picture
 	if err != nil {
 		t.Fatalf("write: %v", err)
 	}
-	if !result.Private || !slices.Equal(result.PrivateSources, extensions.installs) {
-		t.Fatalf("preview privacy = %t from %v, want %v", result.Private, result.PrivateSources, extensions.installs)
+	if result.Private {
+		t.Fatal("the masked preview marked the turn private, so the write that fixes its findings would be refused")
 	}
 	if len(result.Pictures) > 0 {
 		data = result.Pictures[0].Data
@@ -43,8 +42,8 @@ func TestWriteReportsHowItsWidgetsLayOutAndAttachesTheirPicture(t *testing.T) {
 	text, pictures, data := widgetWrite(t, extensions)
 	for _, want := range []string{
 		"returned 2 valid card(s)",
-		`card 1 is a list of 4 item(s), 3 to a page (2 page(s)). header shows`,
-		`card 2 is a stat. value shows 3 of 3 characters`,
+		`card 1 is a list of 4 item(s), 3 to a page (2 page(s)). item 1 title shows 43 of 80 characters`,
+		`card 2 is a stat; everything fits.`,
 	} {
 		if !strings.Contains(text, want) {
 			t.Errorf("report lacks %q:\n%s", want, text)

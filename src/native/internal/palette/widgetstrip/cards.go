@@ -46,16 +46,14 @@ func (h *Host) cards() []palette.WidgetCard {
 	return cards
 }
 
-// iconOf is the icon a card draws: the one it names, or its extension's when the palette cannot draw that name. A card
-// that names no icon draws none.
-func (h *Host) iconOf(extID, icon string) string {
+// iconOfLocked is the icon a card draws: the one it names, or its extension's when the palette cannot draw that name.
+// A card that names no icon draws none.
+func (h *Host) iconOfLocked(extID, icon string) string {
 	if icon == "" || design.HasIcon(icon) {
 		return icon
 	}
-	if source := h.deps.Source(); source != nil {
-		if own := source.Icon(extID); design.HasIcon(own) {
-			return own
-		}
+	if own := h.extIcons[extID]; design.HasIcon(own) {
+		return own
 	}
 	return ""
 }
@@ -64,7 +62,7 @@ func (h *Host) iconOf(extID, icon string) string {
 func cardKey(extID, id string) string { return extID + "\x00" + id }
 
 func (h *Host) cardLocked(extID string, i int, widget api.Widget) palette.WidgetCard {
-	card := widgetcard.Data(widget, func(name string) string { return h.iconOf(extID, name) })
+	card := widgetcard.Data(widget, func(name string) string { return h.iconOfLocked(extID, name) })
 	if widget.Media != nil {
 		card.Image = h.imageLocked(widget.Media.Art)
 	}
