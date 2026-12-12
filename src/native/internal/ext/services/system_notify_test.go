@@ -106,10 +106,10 @@ func (a *fakeActions) Remember(extensionID string, action api.NotificationAction
 }
 
 func TestNotifyWithAnActionPostsOnlyAnOpaqueIdentifierAndKeepsTheAction(t *testing.T) {
-	notifier, h, deps := notifyHost(t)
+	notifier, _, deps := notifyHost(t)
 	actions := &fakeActions{}
 	deps.NoticeActions = actions
-	h = desktopHandler(t, deps, api.CapabilitySystem)
+	h := desktopHandler(t, deps, api.CapabilitySystem)
 	action := &api.NotificationAction{Command: "open-result", Arguments: map[string]string{"id": "p1"}}
 	mustOK(t, serve(t, h, protocol.ServiceSystem, protocol.OpNotify, protocol.NotifyArgs{Title: "Prompt", Body: "Ready", Action: action}))
 
