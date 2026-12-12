@@ -9,6 +9,7 @@ import (
 
 	"github.com/pablopunk/nvm/native/internal/ai/agent"
 	"github.com/pablopunk/nvm/native/internal/design"
+	"github.com/pablopunk/nvm/native/internal/ext/api"
 	"github.com/pablopunk/nvm/native/internal/ext/protocol"
 	"github.com/pablopunk/nvm/native/internal/ext/widgetcard"
 )
@@ -21,7 +22,7 @@ const widgetPreviewTimeout = 10 * time.Second
 const widgetPreviewScale = 2
 
 // widgetPreviewCaption says what the picture of a write shows.
-const widgetPreviewCaption = "the widgets as the strip under the search field draws them"
+const widgetPreviewCaption = "Widget layout under the search field, with content masked"
 
 // previewWidgets runs the Widgets of an extension just installed once, through its normal child, and returns what the
 // model learns from it: a layout report it always reads, and a picture of the cards for a model that takes images.
@@ -39,9 +40,11 @@ func (w *Workshop) previewWidgets(ctx context.Context, id string, methods []stri
 	measured := w.onUI(ctx, func() {
 		switch {
 		case err != nil:
-			preview = widgetcard.Failed(err.Error())
+			preview = widgetcard.Failed()
+		case failure != nil && failure.Code == api.CodeInvalid:
+			preview = widgetcard.Refused(failure.Message)
 		case failure != nil:
-			preview = widgetcard.Failed(failure.Message)
+			preview = widgetcard.Failed()
 		default:
 			preview = widgetcard.Of(widgets)
 		}

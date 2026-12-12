@@ -67,6 +67,8 @@ type WidgetCardData struct {
 	Stale         bool
 	Page, Pages   int
 	OnClick       func()
+	textWidths    map[string]float32
+	measureText   func(slot, text string, font widgetFont, elem ui.Element)
 }
 
 // WidgetCardItem is one line of a list card: a dot in the named tone, a title, and a short badge such as "#375".
@@ -145,9 +147,20 @@ var (
 	fontMediaSubtitle = widgetFont{12, 400}
 )
 
-// widgetLine is one line of card text that shrinks before anything capped beside it and ends in an ellipsis.
-func widgetLine(text string, f widgetFont, col s.Color) ui.Element {
-	return ui.Text(text).Style(f.attr(), s.TextColor(col), s.SingleLine(true), s.MinWidth(0))
+// textSlot draws a named slot and optionally records its element for the fit report.
+func (d WidgetCardData) textSlot(slot, text string, font widgetFont, color s.Color) ui.Element {
+	elem := ui.Text(text).Style(font.attr(), s.TextColor(color), s.SingleLine(true))
+	if width, ok := d.textWidths[slot]; ok {
+		elem = elem.Style(s.Width(width))
+	}
+	if d.measureText != nil {
+		d.measureText(slot, text, font, elem)
+	}
+	return elem
+}
+
+func (d WidgetCardData) line(slot, text string, font widgetFont, color s.Color) ui.Element {
+	return d.textSlot(slot, text, font, color).Style(s.MinWidth(0))
 }
 
 // widgetStat is the stat card: the icon and the large value, the label under them and the detail under that. Each
@@ -158,11 +171,11 @@ func widgetStat(d WidgetCardData, k *TokenSet) {
 			if d.Icon != "" {
 				ui.Icon(Icon(d.Icon)).Style(s.FontSize(18), s.TextColor(widgetTint(d.Tone, k)), s.NoShrink(true))
 			}
-			widgetLine(d.Value, fontStatValue, k.Strong)
+			d.line("value", d.Value, fontStatValue, k.Strong)
 		})
-		widgetLine(d.Label, fontStatLabel, k.Strong)
+		d.line("label", d.Label, fontStatLabel, k.Strong)
 		if d.Detail != "" {
-			widgetLine(d.Detail, fontStatDetail, k.Secondary)
+			d.line("detail", d.Detail, fontStatDetail, k.Secondary)
 		}
 	})
 }
@@ -170,13 +183,13 @@ func widgetStat(d WidgetCardData, k *TokenSet) {
 // widgetMedia is the media card: the art at its start, the title over the subtitle, and the bar of the time played.
 func widgetMedia(d WidgetCardData, k *TokenSet) {
 	if d.Image != nil {
-		ui.Image(d.Image).Fit(ui.Cover).Style(s.Width(widgetContentHeight), s.Height(widgetContentHeight), s.Radius(8),
+		ui.Image(d.Image).Fit(ui.Cover).Style(s.Width(widgetContentHeight), s.Height(widgetContentHeight), s.Radius(KeyRadius),
 			s.Overflow(s.Clip), s.NoShrink(true))
 	}
 	ui.Column().Style(s.Grow(1), s.MinWidth(0), s.Gap(3), s.Justify(s.Center)).Children(func() {
-		widgetLine(d.Title, fontMediaTitle, k.Strong)
+		d.line("title", d.Title, fontMediaTitle, k.Strong)
 		if d.Subtitle != "" {
-			widgetLine(d.Subtitle, fontMediaSubtitle, k.Secondary)
+			d.line("subtitle", d.Subtitle, fontMediaSubtitle, k.Secondary)
 		}
 		if d.HasProgress {
 			ui.Box().Style(s.Height(3))

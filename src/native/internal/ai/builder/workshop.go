@@ -165,10 +165,13 @@ func (w *Workshop) writeWithReads(ctx context.Context, chatID string, args json.
 		text += " " + note
 	}
 	report, pictures := w.previewWidgets(ctx, candidate.Manifest.ID, methods)
+	result := agent.Result{Text: text, Outcome: "Installed and enabled", Pictures: pictures}
 	if report != "" {
-		text += "\n\n" + report
+		result.Text += "\n\n" + report
+		result.Private = true
+		result.PrivateSources = []string{candidate.Manifest.ID}
 	}
-	return agent.Result{Text: text, Outcome: "Installed and enabled", Pictures: pictures}, nil
+	return result, nil
 }
 
 // step shows a step of the chat on the UI thread while a write runs.

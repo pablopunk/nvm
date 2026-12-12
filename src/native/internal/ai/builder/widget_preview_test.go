@@ -3,6 +3,7 @@ package builder
 import (
 	"context"
 	"encoding/base64"
+	"slices"
 	"strings"
 	"testing"
 
@@ -19,6 +20,9 @@ func widgetWrite(t *testing.T, extensions *fakeExtensions) (text string, picture
 	result, err := writeForTest(w, context.Background(), "chat-1", clockArgs(t))
 	if err != nil {
 		t.Fatalf("write: %v", err)
+	}
+	if !result.Private || !slices.Equal(result.PrivateSources, extensions.installs) {
+		t.Fatalf("preview privacy = %t from %v, want %v", result.Private, result.PrivateSources, extensions.installs)
 	}
 	if len(result.Pictures) > 0 {
 		data = result.Pictures[0].Data
@@ -39,8 +43,8 @@ func TestWriteReportsHowItsWidgetsLayOutAndAttachesTheirPicture(t *testing.T) {
 	text, pictures, data := widgetWrite(t, extensions)
 	for _, want := range []string{
 		"returned 2 valid card(s)",
-		`card 1 "prs" is a list of 4 item(s), 3 to a page (2 page(s)); item 1 title shows`,
-		`card 2 "weather" is a stat; every line shows whole.`,
+		`card 1 is a list of 4 item(s), 3 to a page (2 page(s)). header shows`,
+		`card 2 is a stat. value shows 3 of 3 characters`,
 	} {
 		if !strings.Contains(text, want) {
 			t.Errorf("report lacks %q:\n%s", want, text)
@@ -59,8 +63,8 @@ func TestWriteReportsARefusedWidgetWithTheFixAndNoPicture(t *testing.T) {
 	extensions := newFakeExtensions()
 	extensions.widgets = []api.Widget{{ID: "prs", List: &api.ListCard{Header: "Open PRs", Items: []api.ListItem{{Title: "Fix", Badge: "pablopunk/nvm #375"}}}}}
 	text, pictures, _ := widgetWrite(t, extensions)
-	if !strings.Contains(text, `Badge "pablopunk/nvm #375" is over 8 characters: keep a short id such as "#375"`) ||
-		!strings.Contains(text, "marked stale, or shows no card") || pictures != 0 {
+	if !strings.Contains(text, "Badge is over 8 characters") ||
+		strings.Contains(text, "pablopunk/nvm #375") || !strings.Contains(text, "needs updating") || pictures != 0 {
 		t.Fatalf("pictures = %d, report:\n%s", pictures, text)
 	}
 }
@@ -69,7 +73,7 @@ func TestWriteReportsAFailedRenderAndWhatTheStripShows(t *testing.T) {
 	extensions := newFakeExtensions()
 	extensions.widgetsFailure = &api.Failure{Code: api.CodeInternal, Message: "gh: not logged in to any GitHub hosts"}
 	text, pictures, _ := widgetWrite(t, extensions)
-	if !strings.Contains(text, "Widgets failed when it ran once after the install: gh: not logged in to any GitHub hosts.") ||
+	if !strings.Contains(text, "Widgets could not render after the install.") || strings.Contains(text, "gh: not logged in") ||
 		!strings.Contains(text, "keeps the cards it showed before, marked stale") || pictures != 0 {
 		t.Fatalf("pictures = %d, report:\n%s", pictures, text)
 	}
@@ -80,7 +84,7 @@ func TestWriteOfAnExtensionWithoutWidgetsRendersNone(t *testing.T) {
 	extensions.widgetsFailure = &api.Failure{Code: api.CodeInternal, Message: "must not run"}
 	w := New(newFakeConversation(builderChat("chat-1")), extensions, synchronous)
 	result, err := writeForTest(w, context.Background(), "chat-1", clockArgs(t))
-	if err != nil || strings.Contains(result.Text, "Widgets") || len(result.Pictures) != 0 {
+	if err != nil || strings.Contains(result.Text, "Widgets") || len(result.Pictures) != 0 || result.Private {
 		t.Fatalf("result = %+v, err %v", result, err)
 	}
 }

@@ -28,7 +28,7 @@ const (
 // cut at its end. An extension says what a card shows, never how. The user reaches cards with the keyboard: ↓ from
 // the empty field, ← →, ↵ runs the first action, ⌘K lists them all.
 type Widget struct {
-	// ID is stable across renders, so the strip keeps a card in place when its content changes.
+	// ID is stable across renders, so the strip keeps a card in place when its content changes. It must not contain control characters.
 	ID    string     `json:"id"`
 	Stat  *StatCard  `json:"stat,omitempty"`
 	List  *ListCard  `json:"list,omitempty"`

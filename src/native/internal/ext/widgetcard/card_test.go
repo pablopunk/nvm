@@ -1,6 +1,7 @@
 package widgetcard
 
 import (
+	"bytes"
 	"strings"
 	"testing"
 
@@ -37,8 +38,39 @@ func TestDataMapsEachTypeToItsLayout(t *testing.T) {
 func TestReportSaysWhichLineIsCutWithoutQuotingIt(t *testing.T) {
 	long := strings.Repeat("A long pull request title ", 6)
 	preview := Of([]api.Widget{{ID: "prs", List: &api.ListCard{Header: "Open PRs", Items: []api.ListItem{{Title: long, Badge: "#375"}}}}})
-	if !strings.Contains(preview.Text, `card 1 "prs" is a list of 1 item(s)`) || !strings.Contains(preview.Text, "item 1 title shows ") ||
+	if !strings.Contains(preview.Text, `card 1 is a list of 1 item(s)`) || !strings.Contains(preview.Text, "item 1 title shows ") ||
 		strings.Contains(preview.Text, "A long pull request") || len(preview.Cards) != 1 {
 		t.Fatalf("preview = %+v", preview)
+	}
+}
+
+func TestPreviewPNGUsesMaskedText(t *testing.T) {
+	const secret = "sk-live-PRIVATE123"
+	makePreview := func(value string) Preview {
+		return Of([]api.Widget{{ID: secret, Media: &api.MediaCard{Title: value, Subtitle: value}}})
+	}
+	preview := makePreview(secret)
+	if strings.Contains(preview.Text, secret) || preview.Cards[0].Title != "••·••••·••••••••••" ||
+		preview.Cards[0].Subtitle != preview.Cards[0].Title {
+		t.Fatalf("preview did not mask its text: %+v", preview)
+	}
+	first, err := design.RenderWidgetStrip(preview.Cards, false, 1)
+	if err != nil {
+		t.Fatal(err)
+	}
+	second, err := design.RenderWidgetStrip(makePreview("ab-demo-DIFFERX456").Cards, false, 1)
+	if err != nil || !bytes.Equal(first, second) {
+		t.Fatalf("the rendered PNG changed when only the masked letters and digits changed: %v", err)
+	}
+}
+
+func TestRefusalAndDraftUseTheSameSafeReason(t *testing.T) {
+	const secret = "sk-live-PRIVATE123"
+	widgets := []api.Widget{{ID: secret, List: &api.ListCard{Header: "Open", Items: []api.ListItem{{Title: secret, Badge: secret}}}}}
+	err := api.ValidateWidgets(widgets)
+	for _, text := range []string{Of(widgets).Text, UpdateRequest(err.Error())} {
+		if strings.Contains(text, secret) || !strings.Contains(text, "item 1: Badge is over 8 characters") {
+			t.Fatalf("wanted only the slot and rule, got %q", text)
+		}
 	}
 }

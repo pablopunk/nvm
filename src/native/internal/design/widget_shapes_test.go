@@ -3,6 +3,7 @@ package design
 import (
 	"image"
 	"math"
+	"strings"
 	"testing"
 
 	"github.com/egoist/mygo/ui"
@@ -43,7 +44,9 @@ func TestListTitleStaysReadableBesideTheWidestBadge(t *testing.T) {
 				title = &fits[i]
 			}
 		case "header", "item 1 badge", "item 2 title", "item 2 badge":
-			t.Errorf("%s of card %d is cut to %d of %d characters", fits[i].Slot, fits[i].Card, fits[i].Shown, fits[i].Total)
+			if fits[i].Shown != fits[i].Total {
+				t.Errorf("%s of card %d is cut to %d of %d characters", fits[i].Slot, fits[i].Card, fits[i].Shown, fits[i].Total)
+			}
 		}
 	}
 	if title == nil {
@@ -72,5 +75,21 @@ func TestRingFillsNothingAtZeroAndTheWholeTurnAtOne(t *testing.T) {
 	}
 	if !same(half, full, right) || !same(half, empty, left) {
 		t.Fatal("a half ring does not fill the right side only")
+	}
+}
+
+func TestRepeatedWidgetTextIsMeasuredInItsOwnSlot(t *testing.T) {
+	text := strings.Repeat("Long text ", 12)
+	wide := WidgetCardData{Kind: WidgetList, Header: "List", Items: []WidgetCardItem{{Title: text}}}
+	narrow := wide
+	narrow.Items = []WidgetCardItem{{Title: text, Badge: "12345678"}}
+	var shown [2]int
+	for _, fit := range FitWidgetStrip([]WidgetCardData{narrow, wide}) {
+		if fit.Slot == "item 1 title" {
+			shown[fit.Card] = fit.Shown
+		}
+	}
+	if shown[0] == 0 || shown[0] >= shown[1] {
+		t.Fatalf("the same title shows %d characters with a badge and %d without", shown[0], shown[1])
 	}
 }

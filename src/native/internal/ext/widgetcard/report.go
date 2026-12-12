@@ -18,17 +18,22 @@ type Preview struct {
 	Cards []design.WidgetCardData
 }
 
-// Failed is the preview of a render that failed with message, such as "gh: not logged in".
-func Failed(message string) Preview {
-	return Preview{Text: fmt.Sprintf("Widgets failed when it ran once after the install: %s. %s Fix the cause, or show Cache().Stale when a fetch fails.", message, staleNote)}
+// Failed reports a runtime failure without including diagnostics from the extension.
+func Failed() Preview {
+	return Preview{Text: "Widgets could not render after the install. " + staleNote + " Check the runtime or show Cache().Stale when a fetch fails."}
+}
+
+// Refused reports a host-generated validation reason.
+func Refused(reason string) Preview {
+	return Preview{Text: "The strip refused the widgets: " + reason + ". The strip shows the “needs updating” card."}
 }
 
 // Of is the preview of widgets one render returned. It says what Validate refuses, the type of each card and which
 // lines the strip cuts, measured as the strip lays them out at the palette's width. It names slots and counts
-// characters; it never quotes the cards' text, except a refused value Validate names.
+// characters and returns cards with masked text.
 func Of(widgets []api.Widget) Preview {
 	if err := api.ValidateWidgets(widgets); err != nil {
-		return Preview{Text: fmt.Sprintf("Widgets ran once after the install and returned cards the strip refuses: %s. %s", err, staleNote)}
+		return Refused(err.Error())
 	}
 	if len(widgets) == 0 {
 		return Preview{Text: "Widgets ran once after the install and returned no cards, so the strip shows none."}
@@ -41,27 +46,34 @@ func Of(widgets []api.Widget) Preview {
 	lines := []string{fmt.Sprintf("Widgets ran once after the install and returned %d valid card(s), laid out as the strip draws them:", len(widgets))}
 	for i, widget := range widgets {
 		lines = append(lines, cardLine(i, widget, fits))
+		cards[i] = maskCard(cards[i])
 	}
+	design.KeepWidgetTextWidths(cards, fits)
 	return Preview{Text: strings.Join(lines, "\n"), Cards: cards}
 }
 
-// cardLine reports card i: its id and type, its pages, and each of its lines the strip cuts.
+// cardLine reports card i: its type, its pages, and the fit of each visible slot.
 func cardLine(i int, widget api.Widget, fits []design.WidgetTextFit) string {
-	line := fmt.Sprintf("- card %d %q is a %s", i+1, widget.ID, widget.Kind())
+	line := fmt.Sprintf("- card %d is a %s", i+1, widget.Kind())
 	if widget.List != nil {
 		_, _, pages := Page(len(widget.List.Items), 0)
 		line += fmt.Sprintf(" of %d item(s), %d to a page (%d page(s))", len(widget.List.Items), api.WidgetPageRows, pages)
 	}
-	var cut []string
+	var slots []string
+	clipped := false
 	for _, fit := range fits {
 		if fit.Card == i {
-			cut = append(cut, fmt.Sprintf("%s shows %d of %d characters", fit.Slot, fit.Shown, fit.Total))
+			slots = append(slots, fmt.Sprintf("%s shows %d of %d characters", fit.Slot, fit.Shown, fit.Total))
+			clipped = clipped || fit.Shown < fit.Total
 		}
 	}
-	if len(cut) == 0 {
-		return line + "; every line shows whole."
+	if len(slots) != 0 {
+		line += ". " + strings.Join(slots, ", ")
 	}
-	return line + "; " + strings.Join(cut, "; ") + ". Shorten what is cut, or move detail to a slot that has room."
+	if clipped {
+		return line + ". Shorten what is cut, or move detail to a slot that has room."
+	}
+	return line + "."
 }
 
 // UpdateRequest is the message the host's card for refused widgets puts in the extension's own AI chat: what the host

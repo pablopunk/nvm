@@ -6,6 +6,7 @@ import (
 	"math"
 	"slices"
 	"strings"
+	"unicode"
 	"unicode/utf8"
 )
 
@@ -34,7 +35,7 @@ func ValidateWidgets(widgets []Widget) error {
 			return err
 		}
 		if seen[widget.ID] {
-			return fmt.Errorf("widget id %q is used twice; give each card its own id", widget.ID)
+			return errors.New("a widget ID is used twice; give each card its own ID")
 		}
 		seen[widget.ID] = true
 	}
@@ -47,17 +48,20 @@ func (w Widget) Validate() error {
 	if w.ID == "" {
 		return errors.New("widget needs an id, such as \"weather\"")
 	}
+	if strings.ContainsFunc(w.ID, unicode.IsControl) {
+		return errors.New("widget ID contains a control character")
+	}
 	kinds := w.kinds()
 	switch {
 	case len(kinds) == 0:
-		return fmt.Errorf("widget %q has no type: set one of Stat, List, Gauge, Trend or Media", w.ID)
+		return fmt.Errorf("widget has no type: set one of Stat, List, Gauge, Trend or Media")
 	case len(kinds) > 1:
 		names := make([]string, len(kinds))
 		for i, kind := range kinds {
 			names[i] = string(kind)
 		}
 		slices.Sort(names)
-		return fmt.Errorf("widget %q sets %s: a card is exactly one type, so make one card of each", w.ID, strings.Join(names, " and "))
+		return fmt.Errorf("widget sets %s: a card is exactly one type, so make one card of each", strings.Join(names, " and "))
 	}
 	var err error
 	switch kinds[0] {
@@ -73,11 +77,11 @@ func (w Widget) Validate() error {
 		err = w.Media.validate()
 	}
 	if err != nil {
-		return fmt.Errorf("widget %q: %w", w.ID, err)
+		return err
 	}
-	for _, action := range w.Actions {
-		if err := action.Validate(); err != nil {
-			return fmt.Errorf("widget %q action %q: %w", w.ID, action.Title, err)
+	for i, action := range w.Actions {
+		if err := validateWidgetAction(action); err != nil {
+			return fmt.Errorf("action %d: %w", i+1, err)
 		}
 	}
 	return nil
@@ -122,13 +126,11 @@ func (item ListItem) validate() error {
 	); err != nil {
 		return err
 	}
-	if n := utf8.RuneCountInString(item.Badge); n > maxListBadge {
-		return fmt.Errorf("%s %q is over %d characters: keep a short id such as \"#375\" or \"10:00\" and put the rest in Title", "Badge", item.Badge, maxListBadge)
+	if err := short("Badge", item.Badge, maxListBadge, `such as "#375" or "10:00"; put the rest in Title`); err != nil {
+		return err
 	}
 	if item.Action != nil {
-		if err := item.Action.Validate(); err != nil {
-			return fmt.Errorf("action %q: %w", item.Action.Title, err)
-		}
+		return validateWidgetAction(*item.Action)
 	}
 	return nil
 }
@@ -148,7 +150,7 @@ func (c *GaugeCard) validate() error {
 			return err
 		}
 		if math.IsNaN(ring.Fraction) || ring.Fraction < 0 || ring.Fraction > 1 {
-			return fmt.Errorf("ring %d Fraction is %v: it is used over limit, from 0 to 1, such as 9982.0/16000", i+1, ring.Fraction)
+			return fmt.Errorf("ring %d Fraction must be from 0 to 1, such as 9982.0/16000", i+1)
 		}
 	}
 	return nil
@@ -192,7 +194,7 @@ func (c *MediaCard) validate() error {
 // short refuses a short slot over limit characters, with an example of what fits.
 func short(slot, value string, limit int, example string) error {
 	if n := utf8.RuneCountInString(value); n > limit {
-		return fmt.Errorf("%s %q is over %d characters: keep it short, %s", slot, value, limit, example)
+		return fmt.Errorf("%s is over %d characters: keep it short, %s", slot, limit, example)
 	}
 	return nil
 }
@@ -219,4 +221,16 @@ func firstError(errs ...error) error {
 		}
 	}
 	return nil
+}
+
+// Action validation can include arbitrary values. Widget diagnostics can go to the
+// builder, so report the slot and only known rules.
+func validateWidgetAction(action Action) error {
+	if action.Validate() == nil {
+		return nil
+	}
+	if action.Kind == ActionRun && (action.Ref == nil || action.Ref.ID == "") {
+		return errors.New("run action needs a ref with an id")
+	}
+	return errors.New("invalid action; check the fields required by its kind")
 }

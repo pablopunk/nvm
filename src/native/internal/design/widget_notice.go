@@ -16,11 +16,11 @@ func widgetNotice(d WidgetCardData, k *TokenSet) {
 			if d.Icon != "" {
 				ui.Icon(Icon(d.Icon)).Style(s.FontSize(16), s.TextColor(k.Secondary), s.NoShrink(true))
 			}
-			widgetLine(d.Title, fontMediaTitle, k.Strong)
+			d.line("title", d.Title, fontMediaTitle, k.Strong)
 		})
 		ui.Row().Style(s.Gap(5), s.Align(s.Center), s.MinWidth(0)).Children(func() {
 			ui.Icon(Icon("circle-alert")).Style(s.FontSize(12), s.TextColor(widgetTint(d.Tone, k)), s.NoShrink(true))
-			widgetLine(d.Label, fontStatLabel, k.Secondary)
+			d.line("label", d.Label, fontStatLabel, k.Secondary)
 		})
 	})
 }

@@ -84,5 +84,5 @@ func (e builderExtensions) Widgets(ctx context.Context, id string) ([]api.Widget
 	if err != nil {
 		return nil, nil, err
 	}
-	return m.Widgets(ctx, id)
+	return m.WidgetsAfterStartup(ctx, id)
 }

@@ -1,6 +1,7 @@
 package design
 
 import (
+	"fmt"
 	"math"
 
 	s "github.com/egoist/mygo/style"
@@ -34,7 +35,7 @@ func widgetGauge(d WidgetCardData, k *TokenSet) {
 		valueFont, side, gap = fontLoneRingValue, widgetRingSize, 10
 	}
 	ui.Row().Style(s.Grow(1), s.MinWidth(0), s.Gap(10), s.Align(s.Center)).Children(func() {
-		for _, ring := range d.Rings {
+		for i, ring := range d.Rings {
 			tone := ring.Tone
 			if tone == "" {
 				tone = d.Tone
@@ -42,9 +43,9 @@ func widgetGauge(d WidgetCardData, k *TokenSet) {
 			ui.Row().Style(s.Grow(1), s.Basis(0), s.MinWidth(0), s.Gap(gap), s.Align(s.Center)).Children(func() {
 				widgetRing(side, ring.Fraction, widgetTint(tone, k), k)
 				ui.Column().Style(s.Grow(1), s.MinWidth(0), s.Gap(1)).Children(func() {
-					widgetLine(ring.Value, valueFont, k.Strong)
+					d.line(fmt.Sprintf("ring %d value", i+1), ring.Value, valueFont, k.Strong)
 					if ring.Label != "" {
-						widgetLine(ring.Label, fontRingLabel, k.Secondary)
+						d.line(fmt.Sprintf("ring %d label", i+1), ring.Label, fontRingLabel, k.Secondary)
 					}
 				})
 			})
@@ -87,10 +88,10 @@ func arcPath(cx, cy, radius, fraction float32) *ui.Path {
 func widgetTrend(d WidgetCardData, k *TokenSet) {
 	tint := widgetTint(d.Tone, k)
 	ui.Column().Style(s.MinWidth(0), s.MaxWidth(widgetTrendTextWidth), s.Gap(1), s.Justify(s.Center)).Children(func() {
-		widgetLine(d.Label, fontTrendLabel, k.Muted)
-		widgetLine(d.Value, fontTrendValue, k.Strong)
+		d.line("label", d.Label, fontTrendLabel, k.Muted)
+		d.line("value", d.Value, fontTrendValue, k.Strong)
 		if d.Detail != "" {
-			widgetLine(d.Detail, fontTrendChange, tint)
+			d.line("change", d.Detail, fontTrendChange, tint)
 		}
 	})
 	points := d.Points

@@ -2,12 +2,15 @@ package manager
 
 import (
 	"context"
+	"fmt"
 	"slices"
 	"strings"
 	"testing"
 
 	"github.com/pablopunk/nvm/native/internal/ext/api"
+	"github.com/pablopunk/nvm/native/internal/ext/protocol"
 	"github.com/pablopunk/nvm/native/internal/ext/supervisor"
+	"github.com/pablopunk/nvm/native/internal/ext/widgetcard"
 )
 
 func newWidgetsHarness(t *testing.T) *harness {
@@ -105,7 +108,7 @@ func TestLongWidgetsAreValidAtTheirLimits(t *testing.T) {
 func TestRefusedCardsAskForAnUpdateWhileAFailedRenderDoesNot(t *testing.T) {
 	h := newWidgetsHarness(t)
 	runWidgetAction(t, h, "refuse")
-	if _, failure := renderWidgets(t, h); failure == nil || failure.Code != api.CodeInvalid || !strings.Contains(failure.Message, "untyped") {
+	if _, failure := renderWidgets(t, h); failure == nil || failure.Code != api.CodeInvalid || !strings.Contains(failure.Message, "has no type") {
 		t.Fatalf("refused render failure = %+v; want invalid input naming the card", failure)
 	}
 	runWidgetAction(t, h, "fix")
@@ -115,10 +118,10 @@ func TestRefusedCardsAskForAnUpdateWhileAFailedRenderDoesNot(t *testing.T) {
 	}
 }
 
-// TestOldWidgetSourceIsListedAndRefusedWithItsLoadError is an extension written against the card fields before the
+// TestOldWidgetSourceIsListedAndRefusedWithSafeGuidance is an extension written against the card fields before the
 // closed card types: its source no longer compiles, so the strip still lists it and its render is the invalid-input
-// failure that asks for an update, naming the compile error.
-func TestOldWidgetSourceIsListedAndRefusedWithItsLoadError(t *testing.T) {
+// failure that asks for an update, with host-authored guidance.
+func TestOldWidgetSourceIsListedAndRefusedWithSafeGuidance(t *testing.T) {
 	h := newHarness(t)
 	if err := h.m.Install("acme.oldwidgets", fixtureContents(t, "acme.oldwidgets"), true); err != nil {
 		t.Fatalf("Install: %v", err)
@@ -132,8 +135,8 @@ func TestOldWidgetSourceIsListedAndRefusedWithItsLoadError(t *testing.T) {
 		t.Fatalf("WidgetExtensions = %v; want the broken widget extension", listed)
 	}
 	widgets, failure, err := h.m.Widgets(ctx, "acme.oldwidgets")
-	if err != nil || widgets != nil || failure == nil || failure.Code != api.CodeInvalid || !strings.Contains(failure.Message, "Title") {
-		t.Fatalf("Widgets = %+v, %+v, %v; want an invalid-input failure naming the old field", widgets, failure, err)
+	if err != nil || widgets != nil || failure == nil || failure.Code != api.CodeInvalid || !strings.Contains(failure.Message, "source does not load") || strings.Contains(failure.Message, "Title") {
+		t.Fatalf("Widgets = %+v, %+v, %v; want an invalid-input failure with safe guidance", widgets, failure, err)
 	}
 }
 
@@ -150,5 +153,68 @@ func TestBrokenSourceWithoutWidgetsIsNotAWidgetExtension(t *testing.T) {
 	}
 	if listed := h.m.WidgetExtensions(); len(listed) != 0 {
 		t.Fatalf("WidgetExtensions = %v; want none", listed)
+	}
+}
+
+func TestWidgetPreviewWaitsForStartupAndCallsWidgetsOnce(t *testing.T) {
+	runtime := &widgetStartupProbe{state: supervisor.StateStarting}
+	m, id, _ := contextProbeManager(false, runtime)
+	ctx, cancel := context.WithTimeout(context.Background(), waitTimeout)
+	defer cancel()
+	if _, failure, err := m.WidgetsAfterStartup(ctx, id); err != nil || failure != nil {
+		t.Fatalf("preview: %v, %v", failure, err)
+	}
+	if runtime.calls != 1 || runtime.calledWhileStarting {
+		t.Fatalf("runtime called %d times, called during startup = %v", runtime.calls, runtime.calledWhileStarting)
+	}
+}
+
+type widgetStartupProbe struct {
+	runner
+	state               supervisor.State
+	calls               int
+	calledWhileStarting bool
+}
+
+func (p *widgetStartupProbe) Status() supervisor.Status { return supervisor.Status{State: p.state} }
+
+func (p *widgetStartupProbe) WaitFor(ctx context.Context, pred func(supervisor.Status) bool) error {
+	if !pred(p.Status()) {
+		p.state = supervisor.StateRunning
+	}
+	if pred(p.Status()) {
+		return nil
+	}
+	<-ctx.Done()
+	return ctx.Err()
+}
+
+func (p *widgetStartupProbe) Call(_ context.Context, method, _ string, _ *api.Invocation) (protocol.Response, error) {
+	p.calls++
+	p.calledWhileStarting = p.state == supervisor.StateStarting
+	if method != protocol.MethodWidgets {
+		return protocol.Response{}, fmt.Errorf("unexpected method %s", method)
+	}
+	return protocol.Response{Data: []byte("[]")}, nil
+}
+
+func TestBrokenWidgetDraftOmitsRawLoadDiagnostics(t *testing.T) {
+	const secret = "sk-live-PRIVATE123"
+	h := newHarness(t)
+	source := "package oldwidgets\nimport \"github.com/pablopunk/nvm/native/internal/ext/api\"\n" +
+		"func init() { panic(\"/private/folder/" + secret + "\") }\n" +
+		"func Widgets(ctx api.Context) ([]api.Widget, error) { return nil, nil }"
+	if err := h.m.Install("acme.oldwidgets", fixtureContents(t, "acme.oldwidgets", source), true); err != nil {
+		t.Fatal(err)
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), waitTimeout)
+	defer cancel()
+	_, failure, err := h.m.WidgetsAfterStartup(ctx, "acme.oldwidgets")
+	if err != nil || failure == nil || failure.Code != api.CodeInvalid {
+		t.Fatalf("broken preview = %v, %v", failure, err)
+	}
+	draft := widgetcard.UpdateRequest(failure.Message)
+	if strings.Contains(draft, secret) || strings.Contains(draft, "/private/") || !strings.Contains(draft, "source does not load") {
+		t.Fatalf("unsafe or missing load reason in draft: %q", draft)
 	}
 }

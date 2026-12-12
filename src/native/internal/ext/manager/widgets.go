@@ -31,11 +31,36 @@ func (m *Manager) WidgetExtensions() []string {
 // source that declares Widgets but no longer loads, are an invalid-input failure that names what to fix: the strip
 // asks for the extension to be updated. Any other failure is the caller's to ride out with what it showed before.
 func (m *Manager) Widgets(ctx context.Context, id string) ([]api.Widget, *api.Failure, error) {
-	if reason, broken := m.brokenWidgetsReason(id); broken {
-		return nil, &api.Failure{Code: api.CodeInvalid, Message: "the source does not load: " + reason}, nil
+	return m.renderWidgets(ctx, id, false)
+}
+
+// WidgetsAfterStartup waits for the selected runtime to finish starting before a builder self-check.
+// The caller's deadline covers both startup and the single render.
+func (m *Manager) WidgetsAfterStartup(ctx context.Context, id string) ([]api.Widget, *api.Failure, error) {
+	return m.renderWidgets(ctx, id, true)
+}
+
+func (m *Manager) renderWidgets(ctx context.Context, id string, waitForStartup bool) ([]api.Widget, *api.Failure, error) {
+	var declaresWidgets bool
+	runtime, err := m.admittedRuntimeFor(id, func(e *entry) error {
+		declaresWidgets = e.drawsWidgets
+		return nil
+	})
+	if err != nil {
+		return nil, nil, err
+	}
+	if waitForStartup {
+		if err := runtime.WaitFor(ctx, func(status supervisor.Status) bool {
+			return status.State != supervisor.StateStarting
+		}); err != nil {
+			return nil, nil, err
+		}
+	}
+	if declaresWidgets && runtime.Status().State == supervisor.StateBroken {
+		return nil, &api.Failure{Code: api.CodeInvalid, Message: "the source does not load; check the Widgets signature and package initialization"}, nil
 	}
 	var widgets []api.Widget
-	failure, err := m.callProvider(ctx, id, protocol.MethodWidgets, nil, &widgets)
+	failure, err := m.callRuntime(ctx, runtime, id, protocol.MethodWidgets, nil, &widgets)
 	if failure != nil || err != nil {
 		// Only the host's refusal asks for an update; an extension's own invalid-input failure is a failed render.
 		if failure != nil && failure.Code == api.CodeInvalid {
@@ -47,17 +72,6 @@ func (m *Manager) Widgets(ctx context.Context, id string) ([]api.Widget, *api.Fa
 		return nil, &api.Failure{Code: api.CodeInvalid, Message: invalid.Error()}, nil
 	}
 	return widgets, nil, nil
-}
-
-func (m *Manager) brokenWidgetsReason(id string) (string, bool) {
-	m.mu.Lock()
-	defer m.mu.Unlock()
-	e, err := m.findLocked(id)
-	if err != nil || e.runtime == nil {
-		return "", false
-	}
-	status := e.runtime.Status()
-	return status.Reason, brokenWidgets(e, status)
 }
 
 func brokenWidgets(e *entry, status supervisor.Status) bool {
