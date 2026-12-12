@@ -64,6 +64,9 @@ func (p *Palette) widgetStrip(v *View) {
 			return
 		}
 		cards := strip.Cards()
+		drawnFrame := frame
+		drawnFrame.numbers = false
+		p.strip.drawn = drawnFrame
 		if len(cards) == 0 {
 			return
 		}

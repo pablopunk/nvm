@@ -13,7 +13,8 @@ import (
 // strip is a place the arrows move the choice to, as the rows are, so typing always lands in the field and no hidden
 // control can hold the keyboard. focused is set while a card is chosen, key names it; below is set once the user went
 // down from the strip into the rows, so ArrowUp on the first row goes back up to it. pages is the shown page of each
-// list card that was flipped, and pagesVersion moves with it.
+// list card that was flipped, and pagesVersion moves with it. drawn is the strip as last drawn: its cards' version,
+// the focused card and the pages.
 type stripFocus struct {
 	focused      bool
 	key          string
@@ -21,6 +22,7 @@ type stripFocus struct {
 	below        bool
 	pages        map[string]int
 	pagesVersion uint64
+	drawn        widgetStripFrame
 }
 
 // stripShows reports whether the strip is under the field: at the root, with the field empty.
@@ -35,6 +37,19 @@ func (p *Palette) stripCards() []WidgetCard {
 		return nil
 	}
 	return p.cur().Widgets.Cards()
+}
+
+// stripOnScreen reports whether the strip on screen is the one the keys act on: no refresh, focus move or page flip
+// happened since it was last drawn. Keys that run a card's action, a row's or a page flip act only then, so a key that
+// arrives between a refresh and its redraw never acts on something the screen did not show; it does nothing.
+func (p *Palette) stripOnScreen() bool {
+	if !p.stripShows() {
+		return false
+	}
+	now := widgetStripFrame{version: p.cur().Widgets.Version(), pages: p.strip.pagesVersion, focus: p.strip.key}
+	drawn := p.strip.drawn
+	drawn.numbers = false
+	return p.strip.focused && now == drawn
 }
 
 // focusedCard is the card that has the keyboard, read without changing anything, so a frame may ask. A card that went
@@ -141,7 +156,7 @@ func (p *Palette) stripArrowKey(key ui.Key) bool {
 		p.strip.below = true
 		p.choose(0)
 	case ui.KeyEnter:
-		if at >= 0 {
+		if at >= 0 && p.stripOnScreen() {
 			p.runCardPrimary(cards[at])
 		}
 	default:
@@ -188,6 +203,10 @@ func (p *Palette) stripEscape() bool {
 // menu lists run, as for a row. Otherwise ⌘1 to ⌘3 run the actions of the items on a list card's page, ⌘⇧↑ and ⌘⇧↓ flip
 // its pages, and the shortcuts of its actions run them.
 func (p *Palette) stripShortcut(k ui.KeyEvent) bool {
+	if !p.actionsOpen && !p.stripOnScreen() {
+		// A refresh, focus move or page flip not yet drawn: the key acts on nothing, and goes nowhere else either.
+		return rowNumber(k) != 0 || p.runsOnFocusedCard(k)
+	}
 	if p.actionsOpen {
 		// Before the redraw of a menu a refresh moved to another card, a shortcut runs nothing.
 		if p.menuDrawnOwner != p.menuOwner {
@@ -213,6 +232,15 @@ func (p *Palette) stripShortcut(k ui.KeyEvent) bool {
 		return true
 	}
 	return p.runListedShortcut(card.menuActions(), k)
+}
+
+// runsOnFocusedCard reports whether k is a key the focused card would use: a page flip, or a shortcut of its actions.
+func (p *Palette) runsOnFocusedCard(k ui.KeyEvent) bool {
+	if k.Mods == Mod|ui.Shift && (k.Key == ui.KeyUp || k.Key == ui.KeyDown) {
+		return true
+	}
+	card, ok := p.focusedCard()
+	return ok && slices.ContainsFunc(card.menuActions(), func(a search.Action) bool { return a.Key != 0 && is(k, a.Mods, a.Key) })
 }
 
 // runListedShortcut runs the action of actions whose shortcut k is, and reports whether one ran.

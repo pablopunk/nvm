@@ -86,6 +86,31 @@ func TestAShortcutBetweenAReplacementAndItsRedrawRunsNothing(t *testing.T) {
 	}
 }
 
+func TestStripKeysBetweenARefreshAndItsRedrawRunNothing(t *testing.T) {
+	var ran []string
+	deck := &stripDeck{gone: map[string]bool{}}
+	root := stripRootWith(&ran, deck)
+	version := uint64(1)
+	root.Widgets.Version = func() uint64 { return version }
+	h := newHarness(t, root, true)
+	h.key(0, ui.KeyDown)
+	h.key(0, ui.KeyRight)
+	deck.gone["b"] = true
+	version++
+	h.p.WidgetsChanged()
+	h.p.onEnter()
+	h.p.runActionShortcut(ui.KeyEvent{Key: ui.KeyE, Mods: Mod})
+	h.p.runActionShortcut(ui.KeyEvent{Key: ui.Key1, Mods: Mod})
+	if len(ran) != 0 {
+		t.Fatalf("keys before the redraw ran %v, actions of a card the screen did not show focused", ran)
+	}
+	h.frame()
+	h.key(0, ui.KeyEnter)
+	if !slices.Equal(ran, []string{"open c"}) {
+		t.Fatalf("Enter after the redraw ran %v, want the card now focused", ran)
+	}
+}
+
 func TestOpeningCardMenuUsesOneSnapshotEvenIfAnotherIsPublished(t *testing.T) {
 	var ran []string
 	deck := &stripDeck{gone: map[string]bool{}}

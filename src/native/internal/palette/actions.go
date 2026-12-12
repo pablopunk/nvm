@@ -212,7 +212,7 @@ func (p *Palette) onEnter() {
 	v := p.cur()
 	q := strings.TrimSpace(p.queryText())
 	if p.reconcileStrip(); p.strip.focused && !p.actionsOpen {
-		if card, ok := p.focusedCard(); ok {
+		if card, ok := p.focusedCard(); ok && p.stripOnScreen() {
 			p.runCardPrimary(card)
 		}
 		return
