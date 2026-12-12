@@ -73,7 +73,10 @@ func NewRateService(cache RateCache) (*RateService, error) {
 func (s *RateService) Quote(source, target string) (Quote, bool) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	return quoteFrom(s.rates, source, target)
+	if quote, ok := quoteFrom(s.rates, source, target); ok {
+		return quote, true
+	}
+	return crossQuote(s.rates, source, target)
 }
 
 // quoteFrom looks a pair up directly, then in reverse.
@@ -88,16 +91,19 @@ func quoteFrom(rates Rates, source, target string) (Quote, bool) {
 	return Quote{}, false
 }
 
-// queue records a pair that a user asked about, once, until the next Refresh. It does no I/O.
+// queue records the pairs that answer a question about source and target, once each, until the next Refresh. It does
+// no I/O.
 func (s *RateService) queue(source, target string) {
-	key := rateKey(source, target)
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	if s.queuedKeys[key] {
-		return
+	for _, pair := range pricedPairs(source, target) {
+		key := rateKey(pair.source, pair.target)
+		if s.queuedKeys[key] {
+			continue
+		}
+		s.queuedKeys[key] = true
+		s.queued = append(s.queued, pair)
 	}
-	s.queuedKeys[key] = true
-	s.queued = append(s.queued, currencyPair{source: source, target: target})
 }
 
 // Pending reports whether pairs are queued for the next Refresh.
@@ -152,12 +158,13 @@ func (s *RateService) takeQueued() []currencyPair {
 	return pairs
 }
 
-// isFresh reports whether the direct quote for a pair was fetched within the stale window.
+// isFresh reports whether the direct quote for a pair was fetched within its refresh window: a day for currencies, two
+// minutes for coins.
 func (s *RateService) isFresh(pair currencyPair, now time.Time) bool {
 	s.mu.Lock()
 	quote, ok := s.rates[rateKey(pair.source, pair.target)]
 	s.mu.Unlock()
-	return ok && !quote.FetchedAt.IsZero() && now.Sub(quote.FetchedAt) < rateStaleAfter
+	return ok && !quote.FetchedAt.IsZero() && now.Sub(quote.FetchedAt) < refreshWindowFor(pair.source, pair.target)
 }
 
 // store records a fresh quote for a pair.

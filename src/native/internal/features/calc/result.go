@@ -21,6 +21,8 @@ const (
 	KindDate
 	// KindTimezone is a clock time in another zone such as "time in Tokyo".
 	KindTimezone
+	// KindBase is an integer written in another base, such as "255 in hex".
+	KindBase
 )
 
 // String names the kind for logs and tests.
@@ -38,6 +40,8 @@ func (k Kind) String() string {
 		return "date"
 	case KindTimezone:
 		return "timezone"
+	case KindBase:
+		return "base"
 	}
 	return fmt.Sprintf("kind(%d)", uint8(k))
 }
@@ -72,7 +76,12 @@ type Result struct {
 	// age; it is set only on rate results.
 	Stale    bool
 	CacheAge time.Duration
-	Detail   []DetailLine
+	// StaleWindow is how old a quote may be before it is stale: a day for currencies, minutes for coins.
+	StaleWindow time.Duration
+	// Extra holds the facts that only some answers have, such as an integer in other bases or a tip breakdown. They
+	// follow the result in Detail.
+	Extra  []DetailLine
+	Detail []DetailLine
 }
 
 // newResult builds the fields every kind shares: the title is "expression = display" and copy is the display.
@@ -101,6 +110,7 @@ func describe(r Result) Result {
 	if r.Raw != r.Display {
 		add("Unformatted", r.Raw)
 	}
+	lines = append(lines, r.Extra...)
 	add("Unit", r.Unit)
 	add("Target unit", r.TargetUnit)
 	add("Per", r.RateUnit)
@@ -112,7 +122,7 @@ func describe(r Result) Result {
 	}
 	add("Swap", r.SwapQuery)
 	if r.Stale {
-		lines = append(lines, DetailLine{Label: "Stale", Value: "cached rate is older than a day"})
+		lines = append(lines, DetailLine{Label: "Stale", Value: "cached rate is older than " + staleWindowText(r.StaleWindow)})
 	}
 	r.Detail = lines
 	return r
@@ -132,4 +142,12 @@ func ageLabel(age time.Duration) string {
 		return fmt.Sprintf("%dh old", hours)
 	}
 	return fmt.Sprintf("%dd old", hours/24)
+}
+
+// staleWindowText names a stale window in words: "a day" for the daily fiat window, otherwise minutes.
+func staleWindowText(window time.Duration) string {
+	if window == 0 || window >= rateStaleAfter {
+		return "a day"
+	}
+	return fmt.Sprintf("%d minutes", int64(window/time.Minute))
 }

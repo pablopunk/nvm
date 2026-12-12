@@ -28,6 +28,7 @@ func buildCurrencyAliases() map[string]string {
 	add("AUD", "aud")
 	add("NZD", "nzd")
 	add("CNY", "yuan", "rmb", "cny")
+	addCryptoAliases(add)
 	return aliases
 }
 

@@ -1,6 +1,7 @@
 package calc
 
 import (
+	"fmt"
 	"regexp"
 	"strings"
 	"sync"
@@ -17,7 +18,7 @@ var conversionTimePattern = regexp.MustCompile(`(?i)^(\d{1,2})(?::(\d{2}))?\s*(a
 // zoneAliases maps normalized city and abbreviation names to IANA zones.
 var zoneAliases = buildZoneAliases()
 
-// buildZoneAliases declares the zone names the calculator knows, in the TypeScript original's order.
+// buildZoneAliases declares the zone names the calculator knows: the 1.x names and the broader city list.
 func buildZoneAliases() map[string]string {
 	aliases := map[string]string{}
 	add := func(zone string, names ...string) {
@@ -26,15 +27,7 @@ func buildZoneAliases() map[string]string {
 			aliases[normalizeZoneAlias(name)] = zone
 		}
 	}
-	add("Europe/London", "ldn", "london", "uk", "gmt", "bst")
-	add("America/Los_Angeles", "sf", "sfo", "san francisco", "la", "los angeles", "pt", "pst", "pdt")
-	add("America/New_York", "nyc", "new york", "ny", "et", "est", "edt")
-	add("Asia/Tokyo", "tokyo", "jst", "jp")
-	add("Asia/Dubai", "dubai", "uae")
-	add("Europe/Madrid", "madrid", "spain", "cet", "cest")
-	add("Europe/Paris", "paris", "france")
-	add("Europe/Berlin", "berlin", "germany")
-	add("UTC", "utc", "z")
+	loadCityZones(add)
 	return aliases
 }
 
@@ -83,15 +76,71 @@ func loadZone(name string) *time.Location {
 	return loc
 }
 
-// zoneForAlias resolves a city alias or an IANA name to its canonical name and location.
+// zoneForAlias resolves a city alias, a fixed offset such as "UTC+2", or an IANA name in any letter case, to its
+// canonical name and location.
 func (c *zoneCache) zoneForAlias(alias string) (string, *time.Location, bool) {
 	trimmed := strings.TrimSpace(alias)
 	if zone, known := zoneAliases[normalizeZoneAlias(trimmed)]; known {
 		loc, ok := c.load(zone)
 		return zone, loc, ok
 	}
-	loc, ok := c.load(trimmed)
-	return trimmed, loc, ok
+	if name, loc, ok := fixedOffsetZone(trimmed); ok {
+		return name, loc, true
+	}
+	for _, candidate := range ianaCandidates(trimmed) {
+		if loc, ok := c.load(candidate); ok {
+			return candidate, loc, true
+		}
+	}
+	return trimmed, nil, false
+}
+
+// ianaNamePattern is the shape of an IANA zone name. Anything else, such as a path, is never looked up.
+var ianaNamePattern = regexp.MustCompile(`^[A-Za-z][A-Za-z0-9_+\- ]*(?:/[A-Za-z][A-Za-z0-9_+\- ]*)*$`)
+
+// ianaCandidates lists the spellings to try for a typed zone name: as typed, then with spaces as underscores and each
+// word capitalized, so "america/new york" finds America/New_York.
+func ianaCandidates(name string) []string {
+	if !ianaNamePattern.MatchString(name) {
+		return nil
+	}
+	segments := strings.Split(strings.ReplaceAll(name, " ", "_"), "/")
+	for i, segment := range segments {
+		words := strings.Split(segment, "_")
+		for j, word := range words {
+			words[j] = strings.ToUpper(word[:1]) + strings.ToLower(word[1:])
+		}
+		segments[i] = strings.Join(words, "_")
+	}
+	titled := strings.Join(segments, "/")
+	if titled == name {
+		return []string{name}
+	}
+	return []string{name, titled}
+}
+
+// fixedOffsetPattern matches "UTC+2", "gmt-5" and "utc+5:30".
+var fixedOffsetPattern = regexp.MustCompile(`(?i)^(?:utc|gmt)\s*([+-])\s*(\d{1,2})(?::?(\d{2}))?$`)
+
+// fixedOffsetZone reads "UTC+5:30" as a zone with that fixed offset from UTC. Offsets reach from -12 to +14 hours.
+func fixedOffsetZone(name string) (string, *time.Location, bool) {
+	groups := fixedOffsetPattern.FindStringSubmatch(name)
+	if groups == nil {
+		return "", nil, false
+	}
+	hours, minutes := parseSmallInt(groups[2]), 0
+	if groups[3] != "" {
+		minutes = parseSmallInt(groups[3])
+	}
+	seconds := hours*3600 + minutes*60
+	if minutes > 59 || (groups[1] == "+" && seconds > 14*3600) || (groups[1] == "-" && seconds > 12*3600) {
+		return "", nil, false
+	}
+	label := fmt.Sprintf("UTC%s%02d:%02d", groups[1], hours, minutes)
+	if groups[1] == "-" {
+		seconds = -seconds
+	}
+	return label, time.FixedZone(label, seconds), true
 }
 
 // parseClockHour converts a clock hour with an optional am or pm into a 24-hour hour.
