@@ -61,18 +61,26 @@ func Of(widgets []api.Widget) Preview {
 	return Preview{Text: strings.Join(lines, "\n"), Cards: cards}
 }
 
-// fitInAFullStrip measures cards as the strip lays them out beside other extensions' cards: at the narrowest width
-// a card gets, with every other place of the strip holding a list, the widest kind, and marked stale, as a card is after a later render fails. A line
-// the report says fits then fits whatever shares the strip and whether the card's last render failed.
+// fitInAFullStrip measures each card at the narrowest width the strip can give it: alone with its extension, every
+// other place holding a list, the widest kind, and marked stale, as a card is after a later render fails. Its own
+// siblings are not kept beside it, as the strip may show only some of them. A line the report says fits then fits
+// whatever shares the strip and whether the card's last render failed.
 func fitInAFullStrip(cards []design.WidgetCardData) []design.WidgetTextFit {
-	full := slices.Clone(cards)
-	for i := range full {
-		full[i].Stale = true
+	var fits []design.WidgetTextFit
+	for i, card := range cards {
+		strip := []design.WidgetCardData{card}
+		strip[0].Stale = true
+		for len(strip) < design.WidgetStripCards {
+			strip = append(strip, design.WidgetCardData{Kind: design.WidgetList})
+		}
+		for _, fit := range design.FitWidgetStrip(strip) {
+			if fit.Card == 0 {
+				fit.Card = i
+				fits = append(fits, fit)
+			}
+		}
 	}
-	for len(full) < design.WidgetStripCards {
-		full = append(full, design.WidgetCardData{Kind: design.WidgetList})
-	}
-	return slices.DeleteFunc(design.FitWidgetStrip(full), func(fit design.WidgetTextFit) bool { return fit.Card >= len(cards) })
+	return fits
 }
 
 // laterPageFits measures the items on each list's later pages, as the strip lays a page out when it is flipped to,

@@ -130,3 +130,25 @@ func TestReportMeasuresAListHeaderBesideTheMarkAFailedRenderAdds(t *testing.T) {
 		t.Fatalf("the report shows %d characters of the header; a stale card in a full strip shows %d", got, want)
 	}
 }
+
+func TestReportMeasuresEachCardAsIfItsSiblingsWereNotShown(t *testing.T) {
+	title := strings.Repeat("Review the widget card layout ", 3)
+	list := api.Widget{ID: "prs", List: &api.ListCard{Header: "PRs", Items: []api.ListItem{{Title: title}}}}
+	stat := api.Widget{ID: "weather", Stat: &api.StatCard{Value: "8°", Label: "Clear"}}
+	shown := func(widgets ...api.Widget) int {
+		cards := make([]design.WidgetCardData, len(widgets))
+		for i, w := range widgets {
+			cards[i] = FirstPage(Data(w, nil))
+		}
+		for _, fit := range fitInAFullStrip(cards) {
+			if fit.Card == 0 && fit.Slot == "item 1 title" {
+				return fit.Shown
+			}
+		}
+		t.Fatal("the title was not measured")
+		return 0
+	}
+	if beside, alone := shown(list, stat, stat), shown(list); beside != alone {
+		t.Fatalf("the list's title shows %d characters beside its own stats and %d when another extension's lists take their places", beside, alone)
+	}
+}
