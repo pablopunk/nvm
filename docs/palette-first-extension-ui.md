@@ -6,6 +6,11 @@ actions should preserve the palette's single focus target and keyboard model.
 
 ## Rules
 
+- Input that is mostly one value is one input. Put that value first and mark it
+  required; every other field is optional and shows as a row under the input
+  that the user can skip. Enter saves from the input. Default what can be
+  derived (a title from the first line) instead of asking for it. A form whose
+  fields all look the same hides which one matters.
 - Collect short scalar values with `ctx.input.prompt`. The host presents each
   field through the palette input and result rows rather than stacked controls.
 - Represent choices and confirmations as result rows. `Enter` accepts the

@@ -19,8 +19,9 @@ func TestIndicatorStatusMapsExtensionStatusesOntoThePanelTones(t *testing.T) {
 		{api.IndicatorError, commands.ToneError},
 	}
 	for _, c := range cases {
-		if got := indicatorStatusOf(api.IndicatorInput{Title: "Work", Status: c.status}).Tone; got != c.want {
-			t.Fatalf("status %q has tone %q; want %q", c.status, got, c.want)
+		got := indicatorStatusOf(api.IndicatorInput{Title: "Work", Status: c.status, Compact: true})
+		if got.Tone != c.want || !got.Compact {
+			t.Fatalf("status %q maps to %+v; want tone %q and compact", c.status, got, c.want)
 		}
 	}
 	for _, tc := range []struct {

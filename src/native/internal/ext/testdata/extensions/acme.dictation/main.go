@@ -105,7 +105,7 @@ func deleteCheck(ctx api.Context) string {
 // meterCheck exercises the same declarative binding as the built-in, under a different owner.
 func meterCheck(ctx api.Context) string {
 	const id = "microphone"
-	if err := ctx.Indicators().Show(api.IndicatorInput{ID: id, Title: "Fixture recording", Status: api.IndicatorRecording}); err != nil {
+	if err := ctx.Indicators().Show(api.IndicatorInput{ID: id, Title: "Fixture recording", Status: api.IndicatorRecording, Compact: true}); err != nil {
 		return err.Error()
 	}
 	defer ctx.Indicators().Hide(id)

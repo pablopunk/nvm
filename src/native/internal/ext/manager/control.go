@@ -181,6 +181,7 @@ func (m *Manager) Install(id string, contents map[string][]byte, enable bool) er
 	if err := install.Install(m.ports.Files, m.ports.Clock, m.root, id, contents); err != nil {
 		return err
 	}
+	delete(m.editPrevious, id)
 	return m.applyInstalledLocked(id, enable)
 }
 
@@ -236,6 +237,7 @@ func (m *Manager) Uninstall(id string) error {
 	if err := install.Uninstall(m.ports.Files, m.ports.Clock, m.root, filepath.Base(e.bundle.Dir)); err != nil {
 		return err
 	}
+	delete(m.editPrevious, id)
 	if err := m.enabled.SetEnabled(id, false, nil); err != nil {
 		return fmt.Errorf("save enabled state: %w", err)
 	}

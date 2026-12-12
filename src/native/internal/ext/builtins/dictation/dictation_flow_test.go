@@ -78,7 +78,7 @@ func TestDictateWithoutAnAccountShowsTheSignInLine(t *testing.T) {
 	if len(ctx.dictation.starts) != 0 {
 		t.Fatal("a dictation started without an account")
 	}
-	if last := ctx.indicators.last(); last.Status != api.IndicatorError || last.Subtitle != "Dictation unavailable: Sign in to use cloud dictation" {
+	if last := ctx.indicators.last(); last.Status != api.IndicatorError || last.Subtitle != "Sign in to use cloud dictation" || !last.Compact {
 		t.Fatalf("indicator = %+v; want the sign-in line as an error", last)
 	}
 }
@@ -87,7 +87,7 @@ func TestAMicrophoneFailureShowsItsWords(t *testing.T) {
 	ctx := newContext()
 	ctx.dictation.startErr = errors.New("The microphone is turned off")
 	dictate(t, New(Legacy{}), ctx)
-	if last := ctx.indicators.last(); last.Status != api.IndicatorError || last.Subtitle != "Dictation unavailable: The microphone is turned off" || last.DurationMs != errorDuration.Milliseconds() {
+	if last := ctx.indicators.last(); last.Status != api.IndicatorError || last.Subtitle != "The microphone is turned off" || last.DurationMs != errorDuration.Milliseconds() {
 		t.Fatalf("indicator = %+v; want the failure words for %v", last, errorDuration)
 	}
 }

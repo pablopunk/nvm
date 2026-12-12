@@ -1,9 +1,11 @@
 package app
 
 import (
+	"context"
 	"testing"
 
 	"github.com/pablopunk/nvm/native/internal/ext/api"
+	"github.com/pablopunk/nvm/native/internal/ext/supervisor"
 )
 
 // TestCommandSubtitleFallsBackToTheExtensionTitle: a command with no subtitle shows the extension's title, as 1.x does.
@@ -44,5 +46,31 @@ func TestDisabledExtensionCommandIsNotInTheRoot(t *testing.T) {
 	listing := m.List()
 	if len(listing) != 1 || listing[0].Enabled {
 		t.Fatalf("listing = %+v; want the disabled extension in the Extensions list", listing)
+	}
+}
+
+func TestFirstRunActionUsesAvailableCommandsAndHidesWhenThereAreNone(t *testing.T) {
+	for _, fixture := range []struct {
+		id      string
+		wantRun bool
+	}{
+		{id: "acme.good", wantRun: true},
+		{id: "acme.listonly", wantRun: false},
+	} {
+		t.Run(fixture.id, func(t *testing.T) {
+			m := newFixtureManager(t, fixture.id)
+			waitForState(t, m, fixture.id, supervisor.StateRunning)
+			m.Commands(context.Background())
+			p := &App{}
+			p.exts.mgr.Store(m)
+			actions := firstRunExtensionActions(p, fixture.id)
+			gotRun := false
+			for _, action := range actions {
+				gotRun = gotRun || action.Title == "Run Extension"
+			}
+			if gotRun != fixture.wantRun {
+				t.Fatalf("actions = %+v; Run Extension present = %t, want %t", actions, gotRun, fixture.wantRun)
+			}
+		})
 	}
 }
