@@ -39,7 +39,7 @@ func RunAction(ctx api.Context, in api.Invocation) (api.Result, error) {
 	case "prompt":
 		prompt := ctx.Input().Prompt(api.PromptSpec{
 			Title:       "Name the ticket",
-			Message:     "Two short answers are enough for a prompt.",
+			Message:     "A name, and a priority if it matters.",
 			Fields:      []api.Field{promptName(), promptPriority()},
 			Action:      api.Run("save", "Create", nil),
 			SubmitTitle: "Create",
