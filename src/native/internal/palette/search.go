@@ -18,18 +18,16 @@ func (p *Palette) search() {
 	}
 	v := p.cur()
 	q := strings.TrimSpace(p.queryText())
+	// A widget card's menu lives only while its strip shows and has the keyboard, whatever the rows do.
+	if p.actionsOpen && strings.HasPrefix(p.menuOwner, widgetMenuOwner) && (!p.stripShows() || !p.strip.focused) {
+		p.invalidateActionMenu()
+	}
 	if v.SingleSnapshot && q != "" && p.shownView == v && p.shownQuery == q {
 		p.revalidateShownResult(v, q)
 		return
 	}
-	if p.actionsOpen {
-		ownerChanged := p.shownView != v || p.shownQuery != q
-		if strings.HasPrefix(p.menuOwner, widgetMenuOwner) {
-			ownerChanged = !p.stripShows() || !p.strip.focused
-		}
-		if ownerChanged {
-			p.invalidateActionMenu()
-		}
+	if p.actionsOpen && !strings.HasPrefix(p.menuOwner, widgetMenuOwner) && (p.shownView != v || p.shownQuery != q) {
+		p.invalidateActionMenu()
 	}
 	if v.Providers == nil {
 		var rows []search.Item

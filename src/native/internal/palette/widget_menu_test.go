@@ -165,6 +165,23 @@ func TestARowsRefreshKeepsAMenuOpenedOnTheRingedCard(t *testing.T) {
 	}
 }
 
+func TestAQueryThatHidesTheStripClosesACardsMenuOnASingleSnapshotRoot(t *testing.T) {
+	var ran []string
+	root := stripRoot(&ran)
+	root.SingleSnapshot = true
+	root.Providers = func() []search.Provider {
+		return []search.Provider{fixedProvider("rows", search.Item{ID: "x", Title: "x"})}
+	}
+	h := newHarness(t, root, true)
+	h.key(0, ui.KeyDown)
+	h.key(Mod, ui.KeyK)
+	h.p.shownView, h.p.shownQuery = root, "x"
+	h.p.SetQuery("x")
+	if h.p.actionsOpen {
+		t.Fatalf("a query that hid the strip left the menu of %q open", h.p.menuOwner)
+	}
+}
+
 func TestEnterInAMenuBeforeItsRedrawRunsWhatItShows(t *testing.T) {
 	var ran []string
 	deck := &stripDeck{gone: map[string]bool{}}
