@@ -84,7 +84,7 @@ func (s *extensionIndicators) hideLocked() {
 // indicatorStatusOf maps an extension indicator onto the panel's status. Recording, transcribing and loading read as
 // work in progress, and an unknown status reads as work in progress too. Value and Total add a progress line.
 func indicatorStatusOf(input api.IndicatorInput) commands.Status {
-	status := commands.Status{Title: input.Title, Subtitle: input.Subtitle, Tone: commands.ToneLoading}
+	status := commands.Status{Title: input.Title, Subtitle: input.Subtitle, Tone: commands.ToneLoading, Compact: input.Compact}
 	switch input.Status {
 	case api.IndicatorRecording:
 		status.Activity = commands.ActivityRecording

@@ -13,9 +13,10 @@ import (
 
 // Limits on what a snippet holds. A keyword is one word typed at the root, so it cannot contain a space.
 const (
-	maxNameRunes    = 120
-	maxKeywordRunes = 32
-	maxTextBytes    = 64 * 1024
+	maxNameRunes     = 120
+	derivedNameRunes = 60
+	maxKeywordRunes  = 32
+	maxTextBytes     = 64 * 1024
 )
 
 // refusal is a save or change the user can act on. Its text is the sentence the palette shows.
@@ -25,7 +26,6 @@ func (r refusal) Error() string { return string(r) }
 
 // Refusals a snippet save or change returns.
 const (
-	errNameRequired    = refusal("Name is required.")
 	errTextRequired    = refusal("Content is required.")
 	errKeywordHasSpace = refusal("A keyword is one word, with no spaces.")
 	errTooLong         = refusal("That is too long for a snippet.")
@@ -72,16 +72,18 @@ func newID(now time.Time, sequence uint64) string {
 }
 
 // normalizeInput trims the name and keyword, lower-cases the keyword, and checks every field. The text is kept as
-// typed, except for surrounding blank lines, which a paste never wants.
+// typed, except for surrounding blank lines, which a paste never wants. A snippet saved without a name is named by its
+// first line.
 func normalizeInput(in Input) (Input, error) {
 	out := Input{
 		Name:    strings.TrimSpace(in.Name),
 		Keyword: strings.ToLower(strings.TrimSpace(in.Keyword)),
 		Text:    strings.Trim(in.Text, "\r\n"),
 	}
+	if out.Name == "" {
+		out.Name = nameFromFirstLine(out.Text)
+	}
 	switch {
-	case out.Name == "":
-		return Input{}, errNameRequired
 	case strings.TrimSpace(out.Text) == "":
 		return Input{}, errTextRequired
 	case utf8.RuneCountInString(out.Name) > maxNameRunes, utf8.RuneCountInString(out.Keyword) > maxKeywordRunes, len(out.Text) > maxTextBytes:
@@ -90,4 +92,17 @@ func normalizeInput(in Input) (Input, error) {
 		return Input{}, errKeywordHasSpace
 	}
 	return out, nil
+}
+
+// nameFromFirstLine is the first line of text that is not blank, shortened to what a row title shows.
+func nameFromFirstLine(text string) string {
+	for line := range strings.Lines(text) {
+		if trimmed := strings.TrimSpace(line); trimmed != "" {
+			if runes := []rune(trimmed); len(runes) > derivedNameRunes {
+				return strings.TrimSpace(string(runes[:derivedNameRunes])) + "…"
+			}
+			return trimmed
+		}
+	}
+	return ""
 }

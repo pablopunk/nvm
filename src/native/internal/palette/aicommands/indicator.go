@@ -25,7 +25,9 @@ const (
 func Indicator(status func() commands.Status) {
 	ui.Current().Root().Style(s.Background(s.Transparent))
 	design.IndicatorPane(func() {
-		ui.Row().Style(s.Grow(1), s.Padding(6, 10), s.Gap(10), s.Align(s.Center)).Children(func() {
+		ui.Row().Style(s.Grow(1), s.Padding(6, 10), s.Gap(10), s.Align(s.Center),
+			s.When(func() bool { return layoutOf(status()).wrap }, s.Padding(2, 10)),
+		).Children(func() {
 			ui.DynamicOn(func() statusMark { return markOf(status()) }, indicatorBadge)
 			ui.DynamicOn(func() textLayout { return layoutOf(status()) }, func(l textLayout) { indicatorText(l, status) })
 			ui.DynamicOn(func() statusMark { return markOf(status()) }, func(m statusMark) { recordingWaveform(m, status) })
@@ -35,12 +37,14 @@ func Indicator(status func() commands.Status) {
 
 // textLayout is what decides which text elements the indicator makes; the words themselves are bindings.
 type textLayout struct {
-	compact, hasContext bool
+	compact, hasContext, wrap bool
 }
 
 func layoutOf(st commands.Status) textLayout {
 	_, context := primaryAndContext(st)
-	return textLayout{compact: compactIndicator(st), hasContext: context != ""}
+	short := fitsInline(st)
+	wrap := st.Compact && !short
+	return textLayout{compact: st.Compact || short, hasContext: context != "" && !wrap, wrap: wrap}
 }
 
 // primaryAndContext puts the subtitle first when there is one, with the title as its quieter context.
@@ -56,8 +60,13 @@ func indicatorText(l textLayout, status func() commands.Status) {
 	primary := func() string { p, _ := primaryAndContext(status()); return p }
 	context := func() string { _, c := primaryAndContext(status()); return c }
 	if l.compact {
-		ui.Text(primary).Style(s.Grow(1), s.FontSize(13), s.FontWeight(500), s.TextColor(k.Strong), s.SingleLine(true)).
+		label := ui.Text(primary).Style(s.Grow(1), s.FontSize(13), s.FontWeight(500), s.TextColor(k.Strong)).
 			ContentTransition(design.IndicatorContentTransition())
+		if l.wrap {
+			label.Style(s.MinWidth(0), s.MaxLines(2))
+		} else {
+			label.Style(s.SingleLine(true))
+		}
 		if l.hasContext {
 			ui.Box().Style(s.Width(1), s.Height(12), s.Background(k.EdgeStrong))
 			ui.Text(context).Style(s.FontSize(11), s.TextColor(k.Muted), s.SingleLine(true))
@@ -73,16 +82,15 @@ func indicatorText(l textLayout, status func() commands.Status) {
 	})
 }
 
-func compactIndicator(st commands.Status) bool {
+func fitsInline(st commands.Status) bool {
 	return st.Tone != commands.ToneError && indicatorColumns(st.Title) <= 18 &&
 		indicatorColumns(st.Subtitle) <= 20 && indicatorColumns(st.Title)+indicatorColumns(st.Subtitle) <= 24 &&
 		!strings.ContainsAny(st.Title, "\r\n") && !strings.ContainsAny(st.Subtitle, "\r\n")
 }
 
-// Width keeps every short state at the one compact size, so the pill never jumps between listening and
-// transcribing, and gives explanations room to wrap.
+// Width uses the pill width for compact indicators and gives other explanations room to wrap.
 func Width(st commands.Status) int {
-	if compactIndicator(st) {
+	if layoutOf(st).compact {
 		return BaseWidth
 	}
 	return expandedWidth
@@ -90,7 +98,7 @@ func Width(st commands.Status) int {
 
 // Height reserves full message lines for explanations, including explicit breaks and wide glyphs.
 func Height(st commands.Status) int {
-	if compactIndicator(st) {
+	if layoutOf(st).compact {
 		return BaseHeight
 	}
 	lines := 0

@@ -691,6 +691,7 @@ func init() {
 		"ProgressSpec":            reflect.ValueOf((*api.ProgressSpec)(nil)),
 		"ProgressStatus":          reflect.ValueOf((*api.ProgressStatus)(nil)),
 		"ProgressStep":            reflect.ValueOf((*api.ProgressStep)(nil)),
+		"PromptLayout":            reflect.ValueOf((*api.PromptLayout)(nil)),
 		"PromptSpec":              reflect.ValueOf((*api.PromptSpec)(nil)),
 		"QuitResult":              reflect.ValueOf((*api.QuitResult)(nil)),
 		"Rect":                    reflect.ValueOf((*api.Rect)(nil)),

@@ -122,8 +122,8 @@ func TestClearingAPrefilledFieldAndRetypingReplacesIt(t *testing.T) {
 // is erased with Backspace, and the corrected address is typed. The submit must carry the corrected address alone.
 func TestValidationRetryEditsTheRejectedValueAtItsEnd(t *testing.T) {
 	email := api.FieldOf("email", api.FieldEmail, "Email")
-	email.Value = api.TextValue("not-an-email")
-	f := openFormInPalette(t, api.FormSpec{Fields: []api.Field{email}, Submit: &api.Action{Kind: api.ActionRun, Ref: &api.ActionRef{ID: "create"}}})
+	email.Value, email.Required = api.TextValue("not-an-email"), true
+	f := openFormInPalette(t, api.FormSpec{Fields: []api.Field{email, requiredTeam()}, Submit: &api.Action{Kind: api.ActionRun, Ref: &api.ActionRef{ID: "create"}}})
 
 	f.key(palette.Mod, ui.KeyEnter)
 	if len(f.r.invokes) != 0 {
@@ -141,7 +141,9 @@ func TestValidationRetryEditsTheRejectedValueAtItsEnd(t *testing.T) {
 }
 
 func TestFormShortcutSavesTheCurrentDraftAndKeepsItsCTAVisible(t *testing.T) {
-	f := openFormInPalette(t, api.FormSpec{Fields: []api.Field{prefilledName("Ada")}, SubmitTitle: "Create Ticket",
+	name := prefilledName("Ada")
+	name.Required = true
+	f := openFormInPalette(t, api.FormSpec{Fields: []api.Field{name, requiredTeam()}, SubmitTitle: "Create Ticket",
 		Submit: &api.Action{Kind: api.ActionRun, Ref: &api.ActionRef{ID: "create"}}})
 	row := f.r.row("Create Ticket")
 	if !row.Prominent || row.Tone != "yellow" || row.Accessory != palette.KeyLabel("⌃↵") {
@@ -181,4 +183,12 @@ func (f *formInPalette) searchField() ui.AccessInfo {
 		f.t.Fatal("the palette shows no search field")
 	}
 	return field
+}
+
+// requiredTeam is a second required, prefilled field: a form with two required values stays a form of field rows
+// instead of opening as one input.
+func requiredTeam() api.Field {
+	team := api.FieldOf("team", api.FieldText, "Team")
+	team.Required, team.Value = true, api.TextValue("Core")
+	return team
 }
