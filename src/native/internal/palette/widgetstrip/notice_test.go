@@ -130,3 +130,25 @@ func TestRenderRequestsDuringAFlightShareOneFollowUp(t *testing.T) {
 		t.Fatal("requests during the first render queued more than one follow-up")
 	}
 }
+
+func TestStripPublishesCardsOnlyWithItsUIUpdate(t *testing.T) {
+	var pending func()
+	var redrawnKey string
+	h := New(Deps{
+		Layout: OpenLayout(nil), Source: func() Source { return namedSource{} },
+		OnUI: func(fn func()) { pending = fn },
+	})
+	strip := h.Strip()
+	h.deps.Redraw = func() { redrawnKey = strip.Cards()[0].Key }
+	h.list([]string{"x"})
+	h.redrawIf(h.apply("x", []api.Widget{{ID: "a", Stat: &api.StatCard{Value: "3", Label: "Unread"}}}))
+	pending()
+	h.redrawIf(h.apply("x", []api.Widget{{ID: "b", Stat: &api.StatCard{Value: "4", Label: "Unread"}}}))
+	if got := strip.Cards()[0].Key; got != cardKey("x", "a") {
+		t.Fatalf("before the UI update, the strip published %q", got)
+	}
+	pending()
+	if redrawnKey != cardKey("x", "b") {
+		t.Fatalf("the UI did not reconcile focus against the new card: %q", redrawnKey)
+	}
+}

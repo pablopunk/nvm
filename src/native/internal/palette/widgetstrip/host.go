@@ -71,8 +71,9 @@ type Host struct {
 	loading map[string]bool
 	tick    chan struct{}
 
-	version atomic.Uint64
-	visible atomic.Bool
+	published atomic.Pointer[[]palette.WidgetCard]
+	version   atomic.Uint64
+	visible   atomic.Bool
 
 	rendering, renderAgain bool
 }
@@ -85,7 +86,14 @@ func New(deps Deps) *Host {
 
 // Strip is the root view's widget strip over these cards.
 func (h *Host) Strip() *palette.WidgetStrip {
-	return &palette.WidgetStrip{Cards: h.cards, Version: h.version.Load}
+	return &palette.WidgetStrip{Cards: h.publishedCards, Version: h.version.Load}
+}
+
+func (h *Host) publishedCards() []palette.WidgetCard {
+	if cards := h.published.Load(); cards != nil {
+		return *cards
+	}
+	return nil
 }
 
 // Layout is the user's choice of shown extensions and their order.
@@ -317,6 +325,9 @@ func (h *Host) shown() []string {
 }
 
 func (h *Host) bump() {
+	// Publish on the UI thread, in the same update that reconciles keyboard focus.
+	cards := h.cards()
+	h.published.Store(&cards)
 	h.version.Add(1)
 	h.deps.Redraw()
 }
