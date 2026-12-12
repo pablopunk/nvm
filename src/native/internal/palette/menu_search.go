@@ -167,6 +167,35 @@ func (p *Palette) widgetMenuShown() []search.Action {
 	return rankedMenuActions(menuActionsFrom(p.widgetMenuSeen()), p.menuQuery)
 }
 
+// widgetMenuChoice is the action a widget menu's choice names among the rows its keys answer from.
+func (p *Palette) widgetMenuChoice() (search.Action, bool) {
+	if !strings.HasPrefix(p.menuOwner, widgetMenuOwner) || p.menuDrawnOwner != p.menuOwner {
+		return search.Action{}, false
+	}
+	shown := p.widgetMenuShown()
+	if p.actChosen < 0 || p.actChosen >= len(shown) {
+		return search.Action{}, false
+	}
+	return shown[p.actChosen], true
+}
+
+// keepWidgetChoiceOn keeps a widget menu's choice on the action it named before a refresh was drawn, as rows are
+// added or removed around it, and redraws so the row shows chosen. Arrows and Enter then mean the same action whether
+// or not a frame lands between them.
+func (p *Palette) keepWidgetChoiceOn(chosen search.Action, had bool) {
+	if !had {
+		return
+	}
+	at := slices.IndexFunc(p.widgetMenuShown(), func(a search.Action) bool { return a.Title == chosen.Title && a.Payload == chosen.Payload })
+	if at < 0 || at == p.actChosen {
+		return
+	}
+	p.actChosen = at
+	if p.win != nil {
+		p.post(func() {})
+	}
+}
+
 // clampWidgetChoiceToTheDrawnMenu keeps a widget menu's choice on a row as the menu is drawn shorter, as a row's menu
 // does, and redraws so the row shows chosen. Until then the old rows are on screen and the choice stays on them.
 func (p *Palette) clampWidgetChoiceToTheDrawnMenu() {
@@ -279,9 +308,11 @@ func (p *Palette) actionPanel() {
 	}, func() []design.MenuRow {
 		shape.Get()
 		var rows []design.MenuRow
+		chosenBefore, hadChoice := p.widgetMenuChoice()
 		p.menuDrawn, p.menuDrawnSource, p.menuDrawnOwner = p.filteredMenuActions(), p.menuSource, p.menuOwner
-		p.clampWidgetChoiceToTheDrawnMenu()
 		p.rememberSeenMenuRows()
+		p.keepWidgetChoiceOn(chosenBefore, hadChoice)
+		p.clampWidgetChoiceToTheDrawnMenu()
 		rows, rowAction = actionMenuRows(p.menuDrawn, -1, p.menuQuery)
 		for i, action := range rowAction {
 			if action >= 0 {

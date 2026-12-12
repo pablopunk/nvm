@@ -250,3 +250,24 @@ func TestEnterInTheMenuRunsNothingTheCardRetargeted(t *testing.T) {
 		t.Fatalf("Enter ran %v, the old target of an action the card now points elsewhere", ran)
 	}
 }
+
+func TestARefreshDrawnBetweenArrowAndEnterKeepsTheChosenAction(t *testing.T) {
+	var ran []string
+	deck := &stripDeck{short: true}
+	h := newHarness(t, stripRootWith(&ran, deck), true)
+	h.key(0, ui.KeyDown)
+	h.key(0, ui.KeyRight)
+	h.key(0, ui.KeyRight)
+	h.key(Mod, ui.KeyK)
+	h.p.menuQuery = "open"
+	h.drawRefresh(deck, func() { deck.short = false })
+	h.frame()
+	h.p.menuQuery, h.p.actChosen = "", 0
+	h.p.moveMenuChoice(1)
+	h.p.touch()
+	h.frame()
+	h.p.runMenuAction(h.p.actChosen)
+	if !slices.Equal(ran, []string{"hide c"}) {
+		t.Fatalf("↓ chose hide c, then a frame drew the refreshed menu and Enter ran %v", ran)
+	}
+}

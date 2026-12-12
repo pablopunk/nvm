@@ -157,7 +157,8 @@ var (
 func (d WidgetCardData) textSlot(slot, text string, font widgetFont, color s.Color) ui.Element {
 	elem := ui.Text(text).Style(font.attr(), s.TextColor(color), s.SingleLine(true))
 	if width, ok := d.textWidths[slot]; ok {
-		elem = elem.Style(s.Width(width))
+		// MaxWidth keeps a growing slot, such as the list header, from drawing wider than the report measured it.
+		elem = elem.Style(s.Width(width), s.MaxWidth(width))
 	}
 	if d.measureText != nil {
 		d.measureText(slot, text, font, elem)
