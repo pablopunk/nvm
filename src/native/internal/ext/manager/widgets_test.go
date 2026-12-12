@@ -10,7 +10,6 @@ import (
 	"github.com/pablopunk/nvm/native/internal/ext/api"
 	"github.com/pablopunk/nvm/native/internal/ext/protocol"
 	"github.com/pablopunk/nvm/native/internal/ext/supervisor"
-	"github.com/pablopunk/nvm/native/internal/ext/widgetcard"
 )
 
 func newWidgetsHarness(t *testing.T) *harness {
@@ -213,8 +212,9 @@ func TestBrokenWidgetDraftOmitsRawLoadDiagnostics(t *testing.T) {
 	if err != nil || failure == nil || failure.Code != api.CodeInvalid {
 		t.Fatalf("broken preview = %v, %v", failure, err)
 	}
-	draft := widgetcard.UpdateRequest(failure.Message)
-	if strings.Contains(draft, secret) || strings.Contains(draft, "/private/") || !strings.Contains(draft, "source does not load") {
-		t.Fatalf("unsafe or missing load reason in draft: %q", draft)
+	// The strip's update draft quotes this message; widgetcard is not imported here because the test binary is every
+	// fixture's child process, and the UI packages it pulls in slow each child's start.
+	if reason := failure.Message; strings.Contains(reason, secret) || strings.Contains(reason, "/private/") || !strings.Contains(reason, "source does not load") {
+		t.Fatalf("unsafe or missing load reason: %q", reason)
 	}
 }
