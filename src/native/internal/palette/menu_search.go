@@ -2,6 +2,7 @@ package palette
 
 import (
 	"fmt"
+	"slices"
 	"strings"
 
 	"github.com/egoist/mygo/ui"
@@ -37,7 +38,7 @@ func (p *Palette) openActionMenu(chosen int) {
 	}
 	p.buildMenuFrom(actions)
 	p.menuOwner = owner
-	p.menuDismissedByKey = false
+	p.menuClosedItself = false
 	p.menuActionsVersion = p.pageActionsVersion()
 	p.actionsOpen, p.actChosen = true, chosen
 	p.setMenuQuery("")
@@ -46,6 +47,7 @@ func (p *Palette) openActionMenu(chosen int) {
 	if strings.HasPrefix(owner, widgetMenuOwner) {
 		// A card's menu opens from the card as drawn, so its keys act on those actions before the menu's first frame.
 		p.menuDrawn, p.menuDrawnSource, p.menuDrawnOwner = p.filteredMenuActions(), p.menuSource, owner
+		p.menuOpenedWith = p.menuSource
 	}
 	p.menuReveal = true
 	p.choicePinned = true
@@ -64,6 +66,7 @@ func (p *Palette) closeActionMenu() {
 // headed to the menu cannot run a page action.
 func (p *Palette) invalidateActionMenu() {
 	p.resetActionMenu()
+	p.menuClosedItself = true
 	p.requestInputFocus()
 	p.touch()
 }
@@ -133,6 +136,20 @@ func (p *Palette) menuMovesOver() []search.Action {
 	return p.filteredMenuActions()
 }
 
+// widgetMenuShortcuts are the actions a widget menu's shortcuts answer from, in the card's order: those of its drawn
+// actions the user saw it offer, as it opened or on its rows now. One a refresh added under a filter was never shown.
+func (p *Palette) widgetMenuShortcuts() []search.Action {
+	shown := p.widgetMenuShown()
+	return slices.DeleteFunc(slices.Clone(p.menuDrawnSource), func(a search.Action) bool {
+		return !containsSameAction(shown, a) && !containsSameAction(p.menuOpenedWith, a)
+	})
+}
+
+// containsSameAction reports whether actions hold action: the same title and payload.
+func containsSameAction(actions []search.Action, action search.Action) bool {
+	return slices.ContainsFunc(actions, func(a search.Action) bool { return a.Title == action.Title && a.Payload == action.Payload })
+}
+
 // widgetMenuShown are a widget menu's rows: the actions its card had when the menu was last drawn, filtered by what
 // the user typed since. A refresh reaches them only as it is drawn; the user's own filter applies at once.
 func (p *Palette) widgetMenuShown() []search.Action {
@@ -180,19 +197,17 @@ func (p *Palette) setMenuQuery(text string) {
 func (p *Palette) menuTextKey(key ui.TextKey) bool {
 	defer p.touch()
 	if !p.actionsOpen {
-		if p.menuDismissedByKey && key.Mods == 0 && key.Key == ui.KeyEnter {
+		if !p.menuClosedItself && key.Mods == 0 && key.Key == ui.KeyEnter {
 			p.onEnter()
 		}
 		return true
 	}
 	if key.Mods == 0 && key.Key == ui.KeyEscape || key.Mods == Mod && key.Key == ui.KeyK {
 		p.closeActionMenu()
-		p.menuDismissedByKey = true
 		return true
 	}
 	if key.Mods == 0 && key.Key == ui.KeyLeft && key.Text() == "" {
 		p.closeActionMenu()
-		p.menuDismissedByKey = true
 		return true
 	}
 	if key.Mods == 0 && (key.Key == ui.KeyDown || key.Key == ui.KeyUp) {
@@ -307,11 +322,12 @@ func (p *Palette) menuOwnerKey() string {
 }
 
 func (p *Palette) resetActionMenu() {
-	p.menuDismissedByKey = false
+	p.menuClosedItself = false
 	p.actionsOpen = false
 	p.setMenuQuery("")
 	p.menuSnapshot = nil
 	p.menuSource = nil
 	p.menuDrawn, p.menuDrawnSource, p.menuDrawnOwner = nil, nil, ""
+	p.menuOpenedWith = nil
 	p.menuRanked = nil
 }

@@ -154,11 +154,15 @@ type Palette struct {
 	// menuDrawn, menuDrawnSource and menuDrawnOwner are the menu's listed actions, its whole action set and its owner as
 	// last drawn. A widget menu resolves Enter and shortcuts against them, so a key that arrives between a refresh and
 	// its redraw never runs an action the screen did not show.
-	menuDrawn          []search.Action
-	menuDrawnSource    []search.Action
-	menuDrawnOwner     string
-	menuDismissedByKey bool
-	menuOwner          string
+	menuDrawn       []search.Action
+	menuDrawnSource []search.Action
+	menuDrawnOwner  string
+	// menuOpenedWith is a widget menu's action set as it opened, before any filter: what the user saw it offer.
+	menuOpenedWith []search.Action
+	// menuClosedItself is set when the menu closed on its own, as a refresh took its owner away: a key still headed
+	// to its field then runs nothing. A menu the user closed passes Enter on to the page.
+	menuClosedItself bool
+	menuOwner        string
 	// menuActionsVersion is the page's ActionsVersion when the menu's actions were built.
 	menuActionsVersion string
 	menuRanked         []search.Action

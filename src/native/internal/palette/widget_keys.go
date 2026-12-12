@@ -226,9 +226,7 @@ func (p *Palette) stripShortcut(k ui.KeyEvent) bool {
 		if p.menuDrawnOwner != p.menuOwner {
 			return true
 		}
-		// Only the rows the menu shows, under what the user typed, answer a shortcut: an action a refresh added to a
-		// filtered menu was never on screen.
-		return p.runListedShortcut(p.widgetMenuShown(), k)
+		return p.runListedShortcut(p.widgetMenuShortcuts(), k)
 	}
 	card, ok := p.focusedCard()
 	if !ok {
