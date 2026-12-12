@@ -151,14 +151,12 @@ func (p *Palette) stripArrowKey(key ui.Key) bool {
 	if p.actionsOpen {
 		return false
 	}
-	hadKeyboard := p.strip.focused
-	p.reconcileStrip()
 	if !p.strip.focused {
-		// Enter on a strip that emptied runs nothing: the row it would reach is not shown chosen yet.
-		return (hadKeyboard && key == ui.KeyEnter) || p.enterStrip(key)
+		return p.enterStrip(key)
 	}
 	cards := p.stripCards()
-	at := slices.IndexFunc(cards, func(card WidgetCard) bool { return card.Key == p.strip.key })
+	focus := p.stripFocusIn(cards)
+	at := slices.IndexFunc(cards, func(card WidgetCard) bool { return focus != "" && card.Key == focus })
 	switch key {
 	case ui.KeyLeft, ui.KeyRight:
 		delta := 1
@@ -229,7 +227,6 @@ func (p *Palette) stripShortcut(k ui.KeyEvent) bool {
 		}
 		return p.runListedShortcut(p.menuDrawnSource, k)
 	}
-	p.reconcileStrip()
 	card, ok := p.focusedCard()
 	if !ok {
 		return false
@@ -284,14 +281,13 @@ func (p *Palette) runCardPrimary(card WidgetCard) {
 	}
 }
 
-// cardMenuStillOffers reports whether the open menu of a widget card still lists action after the strip follows its
-// cards: a menu whose card went away with nothing in its place closed, a menu that moved to a replacement card is
-// another menu, and a card whose actions changed no longer offers one it dropped. An
-// action is the same only with the same title and payload: "Join meeting" retargeted to another meeting is not.
+// cardMenuStillOffers reports whether the open menu of a widget card still offers action on the cards the strip shows:
+// the card the strip rings is the menu's own, and it still has the action. A menu whose card was replaced is another
+// menu, and a card whose actions changed no longer offers one it dropped. An action is the same only with the same
+// title and payload: "Join meeting" retargeted to another meeting is not.
 func (p *Palette) cardMenuStillOffers(action search.Action) bool {
-	owner := p.menuOwner
-	p.reconcileStrip()
-	return p.actionsOpen && p.menuOwner == owner && slices.ContainsFunc(p.menuSource, func(a search.Action) bool {
+	card, ok := p.focusedCard()
+	return ok && p.actionsOpen && p.menuOwner == widgetMenuOwner+card.Key && slices.ContainsFunc(card.menuActions(), func(a search.Action) bool {
 		return a.Title == action.Title && a.Payload == action.Payload
 	})
 }

@@ -263,7 +263,7 @@ const widgetMenuOwner = "widget:"
 
 func (p *Palette) menuOwnerKey() string {
 	if p.strip.focused {
-		return widgetMenuOwner + p.stripFocusIn(p.stripCards())
+		return widgetMenuOwner + p.strip.key
 	}
 	if row := p.chosenItem(); row != nil {
 		return fmt.Sprintf("%q:%q:%q:%q:%d:%d", row.Provider, row.Source, row.Kind, row.ID, row.Publication, p.rowsVersion)

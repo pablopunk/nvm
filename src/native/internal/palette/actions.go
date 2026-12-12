@@ -211,10 +211,8 @@ func (p *Palette) runAction(a search.Action) {
 func (p *Palette) onEnter() {
 	v := p.cur()
 	q := strings.TrimSpace(p.queryText())
-	if stripHadKeyboard := p.strip.focused; stripHadKeyboard && !p.actionsOpen {
-		// Enter on a card that went away runs the one in its place, which the strip rings; with none left it runs
-		// nothing, rather than a row the screen did not show chosen.
-		p.reconcileStrip()
+	if p.strip.focused && !p.actionsOpen {
+		// Enter runs the card the strip rings; with none left it runs nothing, rather than a row not shown chosen.
 		if card, ok := p.focusedCard(); ok {
 			p.runCardPrimary(card)
 		}

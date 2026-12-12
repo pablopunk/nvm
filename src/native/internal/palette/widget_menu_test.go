@@ -2,7 +2,6 @@ package palette
 
 import (
 	"slices"
-	"strings"
 	"testing"
 
 	"github.com/egoist/mygo/ui"
@@ -195,9 +194,9 @@ func TestOpeningCardMenuSkipsAStripThatEmptied(t *testing.T) {
 	h := newHarness(t, stripRootWith(&ran, deck), true)
 	h.key(0, ui.KeyDown)
 	h.drawRefresh(deck, func() { deck.emptyFrom = deck.reads + 1 })
-	h.p.openActionMenu(0)
-	if h.p.actionsOpen && strings.HasPrefix(h.p.menuOwner, widgetMenuOwner) {
-		t.Fatalf("opened a menu on %q after the strip emptied", h.p.menuOwner)
+	h.tt.Key(Mod, ui.KeyK)
+	if h.p.actionsOpen {
+		t.Fatalf("⌘K on a strip that emptied opened the menu of %q, which the screen did not show chosen", h.p.menuOwner)
 	}
 }
 
