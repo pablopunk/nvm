@@ -39,7 +39,8 @@ const (
 //   - List: Header with Count and the page beside it, then Items; Empty when there are none.
 //   - Gauge: one or two Rings.
 //   - Trend: Label, Value and Detail (the change) beside a sparkline of Points.
-//   - Media: Image beside Title over Subtitle, and a bar at Progress when HasProgress is set.
+//   - Media: Image beside Title over Subtitle, and a bar at Progress when HasProgress is set. ArtSlot keeps the art's
+//     place while Image loads, so the text is laid out as it will be once the art shows.
 //   - Notice: Icon and Title of the extension, Label under them.
 //
 // Tone names the tint of the icon, rings, sparkline and bar. Focused rings the card that has the keyboard.
@@ -59,6 +60,7 @@ type WidgetCardData struct {
 	Title         string
 	Subtitle      string
 	Image         *ui.Bitmap
+	ArtSlot       bool
 	Progress      float32
 	HasProgress   bool
 	Tone          string
@@ -185,6 +187,9 @@ func widgetMedia(d WidgetCardData, k *TokenSet) {
 	if d.Image != nil {
 		ui.Image(d.Image).Fit(ui.Cover).Style(s.Width(widgetContentHeight), s.Height(widgetContentHeight), s.Radius(KeyRadius),
 			s.Overflow(s.Clip), s.NoShrink(true))
+	} else if d.ArtSlot {
+		ui.Box().Style(s.Width(widgetContentHeight), s.Height(widgetContentHeight), s.Radius(KeyRadius), s.Background(k.Fill),
+			s.NoShrink(true))
 	}
 	ui.Column().Style(s.Grow(1), s.MinWidth(0), s.Gap(3), s.Justify(s.Center)).Children(func() {
 		d.line("title", d.Title, fontMediaTitle, k.Strong)

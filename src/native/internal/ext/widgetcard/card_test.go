@@ -74,3 +74,29 @@ func TestRefusalAndDraftUseTheSameSafeReason(t *testing.T) {
 		}
 	}
 }
+
+func TestReportMeasuresEveryPageOfAList(t *testing.T) {
+	long := strings.Repeat("A long pull request title ", 6)
+	items := []api.ListItem{{Title: "One"}, {Title: "Two"}, {Title: "Three"}, {Title: long}}
+	preview := Of([]api.Widget{{ID: "prs", List: &api.ListCard{Header: "Open PRs", Items: items}}})
+	if !strings.Contains(preview.Text, "item 4 title shows ") || strings.Contains(preview.Text, "everything fits") {
+		t.Fatalf("the report did not name the cut title on page two:\n%s", preview.Text)
+	}
+}
+
+func TestMediaArtTakesItsPlaceBeforeItLoads(t *testing.T) {
+	title := strings.Repeat("Track ", 60)
+	shown := func(art *api.Image) int {
+		card := Data(api.Widget{ID: "now", Media: &api.MediaCard{Title: title, Art: art}}, nil)
+		for _, fit := range design.FitWidgetStrip([]design.WidgetCardData{card}) {
+			if fit.Slot == "title" {
+				return fit.Shown
+			}
+		}
+		return -1
+	}
+	without, with := shown(nil), shown(&api.Image{Src: "https://example.com/art.png"})
+	if with < 0 || with >= without {
+		t.Fatalf("a title beside art shows %d characters, without art %d; want fewer beside art", with, without)
+	}
+}

@@ -2,6 +2,7 @@ package widgetcard
 
 import (
 	"fmt"
+	"slices"
 	"strings"
 
 	"github.com/pablopunk/nvm/native/internal/design"
@@ -43,13 +44,42 @@ func Of(widgets []api.Widget) Preview {
 		cards[i] = FirstPage(Data(widget, nil))
 	}
 	fits := design.FitWidgetStrip(cards)
+	every := append(slices.Clone(fits), laterPageFits(widgets, cards)...)
 	lines := []string{fmt.Sprintf("Widgets ran once after the install and returned %d valid card(s), laid out as the strip draws them:", len(widgets))}
 	for i, widget := range widgets {
-		lines = append(lines, cardLine(i, widget, fits))
+		lines = append(lines, cardLine(i, widget, every))
 		cards[i] = maskCard(cards[i])
 	}
 	design.KeepWidgetTextWidths(cards, fits)
 	return Preview{Text: strings.Join(lines, "\n"), Cards: cards}
+}
+
+// laterPageFits measures the items on each list's later pages, as the strip lays a page out when it is flipped to,
+// and names each by its place in the whole list.
+func laterPageFits(widgets []api.Widget, firstPages []design.WidgetCardData) []design.WidgetTextFit {
+	var fits []design.WidgetTextFit
+	for page := 1; ; page++ {
+		paged, more := slices.Clone(firstPages), false
+		for i, widget := range widgets {
+			if widget.List != nil && page < firstPages[i].Pages {
+				paged[i], more = OnPage(Data(widget, nil), page), true
+			}
+		}
+		if !more {
+			return fits
+		}
+		for _, fit := range design.FitWidgetStrip(paged) {
+			var n int
+			var part string
+			if widgets[fit.Card].List == nil || page >= firstPages[fit.Card].Pages {
+				continue
+			}
+			if _, err := fmt.Sscanf(fit.Slot, "item %d %s", &n, &part); err == nil {
+				fit.Slot = fmt.Sprintf("item %d %s", page*api.WidgetPageRows+n, part)
+				fits = append(fits, fit)
+			}
+		}
+	}
 }
 
 // cardLine reports card i: its type, its pages, and each slot the card cuts, so the model reads only what needs a fix.

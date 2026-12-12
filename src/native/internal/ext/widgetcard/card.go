@@ -37,7 +37,7 @@ func Data(w api.Widget, icon func(name string) string) design.WidgetCardData {
 	case w.Trend != nil:
 		d.Kind, d.Label, d.Value, d.Detail, d.Points = design.WidgetTrend, w.Trend.Label, w.Trend.Value, w.Trend.Change, w.Trend.Points
 	case w.Media != nil:
-		d.Kind, d.Title, d.Subtitle = design.WidgetMedia, w.Media.Title, w.Media.Subtitle
+		d.Kind, d.Title, d.Subtitle, d.ArtSlot = design.WidgetMedia, w.Media.Title, w.Media.Subtitle, w.Media.Art != nil
 		if w.Media.Progress != nil {
 			d.Progress, d.HasProgress = float32(*w.Media.Progress), true
 		}
@@ -56,7 +56,12 @@ func Page(items, page int) (from, to, pages int) {
 
 // FirstPage is d with its list cut to the page the strip shows first.
 func FirstPage(d design.WidgetCardData) design.WidgetCardData {
-	from, to, pages := Page(len(d.Items), 0)
-	d.Items, d.Page, d.Pages = d.Items[from:to], 1, pages
+	return OnPage(d, 0)
+}
+
+// OnPage is d with its list cut to page page, counted from 0.
+func OnPage(d design.WidgetCardData, page int) design.WidgetCardData {
+	from, to, pages := Page(len(d.Items), page)
+	d.Items, d.Page, d.Pages = d.Items[from:to], from/api.WidgetPageRows+1, pages
 	return d
 }
