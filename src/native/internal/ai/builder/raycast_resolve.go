@@ -23,7 +23,7 @@ var (
 	raycastRefPattern  = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._-]{0,99}$`)
 )
 
-var errRaycastUnresolved = errors.New("give a Raycast extension name such as kill-process, a raycast.com/<owner>/<name> store URL, or a github.com/raycast/extensions/tree/main/extensions/<name> URL")
+var errRaycastUnresolved = errors.New("give a Raycast extension name such as kill-process, a raycast.com/<owner>/<name> store URL, or a github.com/raycast/extensions/tree/main/extensions/<name> URL; git refs with a slash, such as feature/x, are not supported")
 
 // ResolveRaycastRef turns what a user typed into the extension folder it names: a bare name, an owner/name store path,
 // a raycast.com store URL, a raycast://extensions deep link, or a link into the raycast/extensions repository. Names
@@ -118,7 +118,7 @@ func validRaycastRef(name, ref string) (RaycastRef, error) {
 		return RaycastRef{}, fmt.Errorf("%q is not a Raycast extension name", name)
 	}
 	if !raycastRefPattern.MatchString(ref) || strings.Contains(ref, "..") {
-		return RaycastRef{}, fmt.Errorf("%q is not a supported git ref", ref)
+		return RaycastRef{}, fmt.Errorf("%q is not a supported git ref: use a branch name without a slash, a tag or a commit SHA", ref)
 	}
 	return RaycastRef{Name: name, Ref: ref}, nil
 }

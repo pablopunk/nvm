@@ -5,7 +5,6 @@ import (
 	_ "embed"
 	"encoding/json"
 	"errors"
-	"fmt"
 	"strings"
 	"time"
 
@@ -78,18 +77,21 @@ func (w *Workshop) fetchRaycastTool() agent.Tool {
 	}
 }
 
-// renderRaycastExtension is the model's view of a fetch: the facts as JSON, then each source file whole under its path.
+// renderRaycastExtension is the model's view of a fetch: the facts as JSON, then the README and each source file whole
+// under its path. The name and URL are host-validated; everything read from GitHub, the facts included, sits in untrusted blocks, since a builder chat writes
+// extensions in one shot; the headings and the paths' framing are host text.
 func renderRaycastExtension(found RaycastExtension) string {
 	facts := found
 	facts.Files, facts.Readme = nil, ""
 	factsJSON, _ := json.MarshalIndent(facts, "", "  ")
 	var b strings.Builder
-	fmt.Fprintf(&b, "Raycast extension %s, from %s. Credit its author in the port.\n\n%s\n", found.Name, found.SourceURL, factsJSON)
+	b.WriteString("Raycast extension " + found.Name + ", from " + found.SourceURL + ". Credit its author in the port.\n\n")
+	b.WriteString(agent.UntrustedContent("Manifest facts from package.json", string(factsJSON)))
 	if found.Readme != "" {
-		b.WriteString("\n=== README.md ===\n" + found.Readme + "\n")
+		b.WriteString("\n" + agent.UntrustedContent("README.md", found.Readme))
 	}
 	for _, file := range found.Files {
-		b.WriteString("\n=== " + file.Path + " ===\n" + file.Content + "\n")
+		b.WriteString("\n" + agent.UntrustedContent("Source file (its path is the first line)", file.Path+"\n"+file.Content))
 	}
 	return b.String()
 }

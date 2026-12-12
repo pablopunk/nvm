@@ -9,6 +9,8 @@ import (
 	"path"
 	"sort"
 	"strings"
+
+	"github.com/pablopunk/nvm/native/internal/platform"
 )
 
 // Bounds on what one fetch reads, so a result fits one tool result and a fetch stays within GitHub's anonymous rate
@@ -32,6 +34,17 @@ const (
 // HTTPGetter fetches one public URL with GET and returns its status and body, failing when the body is longer than
 // limit bytes. The composition root fills it with the app's public-address HTTP port.
 type HTTPGetter func(ctx context.Context, url string, limit int64) (status int, body []byte, err error)
+
+// PublicGetter reads URLs through h, the public-address HTTP port, so a fetch can reach no private address. A nil h
+// answers that the app has no public web access.
+func PublicGetter(h platform.HTTP) HTTPGetter {
+	return func(ctx context.Context, url string, limit int64) (int, []byte, error) {
+		if h == nil {
+			return 0, nil, errors.New("no public web access")
+		}
+		return platform.Fetch(ctx, h, url, limit)
+	}
+}
 
 // RaycastCommand is one command of a Raycast extension's package.json.
 type RaycastCommand struct {
@@ -103,7 +116,9 @@ type raycastFetch struct {
 	ref      RaycastRef
 	root     string
 	listings int
-	out      RaycastExtension
+	// factsBytes is the size of the manifest facts as rendered, which the total cap counts with the sources.
+	factsBytes int
+	out        RaycastExtension
 }
 
 // FetchRaycastExtension reads the extension ref names from raycast/extensions through get: its package.json, README
@@ -126,8 +141,9 @@ func FetchRaycastExtension(ctx context.Context, get HTTPGetter, ref RaycastRef) 
 	return f.out, ctx.Err()
 }
 
+// spent is what the result holds so far: the manifest facts, the README and the sources, all under the total cap.
 func (f *raycastFetch) spent() int {
-	total := len(f.out.Readme)
+	total := f.factsBytes + len(f.out.Readme)
 	for _, file := range f.out.Files {
 		total += len(file.Content)
 	}
@@ -144,6 +160,9 @@ func (f *raycastFetch) list(ctx context.Context, dir string) ([]githubEntry, err
 	switch {
 	case err != nil:
 		return nil, fmt.Errorf("could not reach GitHub: %w", err)
+	case status == 404 && dir == f.root:
+		return nil, fmt.Errorf("raycast/extensions has no %s at %s. A store URL's name can differ from the repository folder: "+
+			"ask the user to paste the extension's github.com/raycast/extensions/tree/<ref>/extensions/<folder> URL", dir, f.ref.Ref)
 	case status == 404:
 		return nil, fmt.Errorf("raycast/extensions has no %s at %s", dir, f.ref.Ref)
 	case status == 403 || status == 429:
@@ -185,13 +204,18 @@ func (f *raycastFetch) readManifest(ctx context.Context, entries []githubEntry) 
 	}
 	f.out.Title, f.out.Description, f.out.Author, f.out.License = pkg.Title, pkg.Description, pkg.Author, pkg.License
 	f.out.Platforms, f.out.Categories, f.out.Commands = pkg.Platforms, pkg.Categories, pkg.Commands
-	if len(pkg.Preferences) <= raycastMaxPrefsBytes {
-		f.out.Preferences = pkg.Preferences
+	f.out.Preferences = f.capRawFact("package.json preferences", pkg.Preferences)
+	for i := range f.out.Commands {
+		command := &f.out.Commands[i]
+		command.Arguments = f.capRawFact("package.json command "+command.Name+" arguments", command.Arguments)
+		command.Preferences = f.capRawFact("package.json command "+command.Name+" preferences", command.Preferences)
 	}
 	for name := range pkg.Dependencies {
 		f.out.Dependencies = append(f.out.Dependencies, name)
 	}
 	sort.Strings(f.out.Dependencies)
+	facts, _ := json.MarshalIndent(f.out, "", "  ")
+	f.factsBytes = len(facts)
 	if pkg.License == "" {
 		if _, ok := findEntry(entries, "LICENSE"); !ok {
 			f.out.Notes = append(f.out.Notes, "package.json names no license; the repository is MIT, so credit the author")
@@ -200,14 +224,30 @@ func (f *raycastFetch) readManifest(ctx context.Context, entries []githubEntry) 
 	return nil
 }
 
+// capRawFact keeps raw manifest JSON up to raycastMaxPrefsBytes and names in Skipped what it drops.
+func (f *raycastFetch) capRawFact(label string, raw json.RawMessage) json.RawMessage {
+	if len(raw) <= raycastMaxPrefsBytes {
+		return raw
+	}
+	f.out.Skipped = append(f.out.Skipped, fmt.Sprintf("%s: %d bytes, over the %d byte cap", label, len(raw), raycastMaxPrefsBytes))
+	return nil
+}
+
 func (f *raycastFetch) readReadme(ctx context.Context, entries []githubEntry) {
 	readme, ok := findEntry(entries, "README.md")
-	if !ok || readme.Size > raycastMaxFileBytes {
+	if !ok {
 		return
 	}
-	if text, err := f.readFile(ctx, readme.Path, raycastMaxFileBytes); err == nil {
-		f.out.Readme = text
+	if readme.Size > raycastMaxFileBytes || f.spent()+int(readme.Size) > raycastMaxTotalBytes {
+		f.out.Skipped = append(f.out.Skipped, "README.md: over the size cap")
+		return
 	}
+	text, err := f.readFile(ctx, readme.Path, raycastMaxFileBytes)
+	if err != nil {
+		f.out.Skipped = append(f.out.Skipped, "README.md: "+err.Error())
+		return
+	}
+	f.out.Readme = text
 }
 
 // readIcons lists the image paths under assets: the model reads the names, never the bytes.

@@ -1,8 +1,9 @@
 // Package aichats is the built-in nevermind.ai-builder extension. It owns the AI Chats command and list, the continue
 // rows at the root, the chat transcript, Remove Chat and the builder's prompt flow. It reaches the host only through the
 // public extension API (ctx.AI().Chats(), ctx.AIBuilder(), ctx.Navigation()), so the host renders what it returns.
+// Port Raycast Extension uses the builder package only for its pure name resolver and prompt text.
 //
-// Layer: ext. The package imports api, search and the standard library.
+// Layer: ext. The package imports api, search, ai/builder and the standard library.
 package aichats
 
 import (
@@ -70,9 +71,9 @@ func (Extension) Manifest() api.Manifest {
 	}
 }
 
-// Commands lists the AI Chats command and the hidden cleanup job that runs at startup and hourly.
+// Commands lists the AI Chats command, Port Raycast Extension and the hidden cleanup job that runs at startup and hourly.
 func (Extension) Commands(ctx api.Context) ([]api.Command, error) {
-	return []api.Command{aiChatsCommand(chatCount(ctx)), cleanupCommand()}, nil
+	return []api.Command{aiChatsCommand(chatCount(ctx)), portRaycastCommand(), cleanupCommand()}, nil
 }
 
 // RootItems lists, as Continue rows, up to four conversations and builder chats used in the last hour, unless the
@@ -134,6 +135,12 @@ func (Extension) RunAction(ctx api.Context, in api.Invocation) (api.Result, erro
 		return ctx.Navigation().Push(view), nil
 	case opConvert:
 		return startConversion(ctx, in.Ref.Args[argPath])
+	case CommandPortRaycast:
+		return ctx.Navigation().Push(portRaycastView()), nil
+	case opRaycastRows:
+		return api.Result{Patch: &api.ViewPatch{Items: raycastRows(in.Value)}}, nil
+	case opPortRaycast:
+		return startRaycastPort(ctx, in.Ref.Args[argSource])
 	case opNewSubmit:
 		return newChatSubmit(ctx, in), nil
 	case opOpenChat, opOpenBuilder:
