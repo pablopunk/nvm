@@ -13,6 +13,7 @@ import (
 	"github.com/pablopunk/nvm/native/internal/design"
 	"github.com/pablopunk/nvm/native/internal/ext/api"
 	"github.com/pablopunk/nvm/native/internal/palette"
+	"github.com/pablopunk/nvm/native/internal/platform"
 	"github.com/pablopunk/nvm/native/internal/safego"
 	"github.com/pablopunk/nvm/native/internal/search"
 )
@@ -49,6 +50,7 @@ type Deps struct {
 	Action    func(extID string, action api.Action) search.Action
 	LoadImage func(ctx context.Context, ref string) *ui.Bitmap
 	Tweak     func(extID, draft string) search.Action
+	Clock     platform.Clock
 }
 
 // Host keeps the last good cards of each shown extension and draws them in the root's strip. A render that fails keeps
@@ -69,10 +71,11 @@ type Host struct {
 	refused map[string]widgetRefusal
 	// extIcons is each extension's own icon, read before the lock so drawing a card never calls into the manager while
 	// it holds the host's lock.
-	extIcons map[string]string
-	images   map[string]*ui.Bitmap
-	loading  map[string]bool
-	tick     chan struct{}
+	extIcons      map[string]string
+	images        map[string]*ui.Bitmap
+	loading       map[string]bool
+	imageFailures map[string]imageFailure
+	tick          chan struct{}
 
 	published atomic.Pointer[[]palette.WidgetCard]
 	version   atomic.Uint64
@@ -84,7 +87,7 @@ type Host struct {
 // New is a host with no cards yet.
 func New(deps Deps) *Host {
 	return &Host{deps: deps, byExt: map[string][]api.Widget{}, mapped: map[string][]mappedActions{}, stale: map[string]bool{},
-		refused: map[string]widgetRefusal{}, extIcons: map[string]string{}, images: map[string]*ui.Bitmap{}, loading: map[string]bool{}}
+		refused: map[string]widgetRefusal{}, extIcons: map[string]string{}, images: map[string]*ui.Bitmap{}, loading: map[string]bool{}, imageFailures: map[string]imageFailure{}}
 }
 
 // Strip is the root view's widget strip over these cards.
@@ -131,7 +134,7 @@ func (h *Host) OnShown() {
 			case <-stop:
 				return
 			case <-ticker.C:
-				h.Render()
+				h.requestRender(false)
 			}
 		}
 	})
@@ -151,10 +154,12 @@ func (h *Host) OnHidden() {
 }
 
 // Render asks every shown extension for cards off the UI thread. Requests made during a pass share one follow-up.
-func (h *Host) Render() {
+func (h *Host) Render() { h.requestRender(true) }
+
+func (h *Host) requestRender(followUp bool) {
 	h.mu.Lock()
 	if h.rendering {
-		h.renderAgain = true
+		h.renderAgain = h.renderAgain || followUp
 		h.mu.Unlock()
 		return
 	}
@@ -285,6 +290,13 @@ func (h *Host) apply(id string, widgets []api.Widget) bool {
 		delete(h.mapped, id)
 	}
 	if reflect.DeepEqual(h.byExt[id], widgets) {
+		for _, widget := range widgets {
+			if widget.Media != nil && widget.Media.Art != nil {
+				if _, failed := h.imageFailures[widget.Media.Art.Src]; failed {
+					h.imageLocked(widget.Media.Art)
+				}
+			}
+		}
 		return wasStale || wasRefused || iconChanged
 	}
 	h.byExt[id] = widgets

@@ -1,12 +1,89 @@
 package widgetstrip
 
 import (
+	"context"
 	"slices"
+	"sync"
 	"testing"
+	"time"
+
+	"github.com/egoist/mygo/ui"
 
 	"github.com/pablopunk/nvm/native/internal/ext/api"
+	"github.com/pablopunk/nvm/native/internal/platform/fake"
 	"github.com/pablopunk/nvm/native/internal/search"
 )
+
+func TestFailedImagesRetryWithCappedBackoff(t *testing.T) {
+	clock := fake.NewClock()
+	h := New(Deps{Clock: clock, Redraw: func() {}})
+	ref := "https://example.com/art.png"
+	h.keepImage(ref, nil)
+	if !h.imageRetryPending(ref) {
+		t.Fatal("first failure did not defer retry")
+	}
+	clock.Advance(imageRetryBase)
+	if h.imageRetryPending(ref) {
+		t.Fatal("retry remained deferred at its deadline")
+	}
+	h.keepImage(ref, nil)
+	if got := h.imageFailures[ref]; got.attempts != 2 || !got.retryAt.Equal(clock.Now().Add(2*imageRetryBase)) {
+		t.Fatalf("second failure = %+v", got)
+	}
+	if got := imageRetryDelay(20); got != imageRetryMax {
+		t.Fatalf("retry delay = %v, want cap %v", got, imageRetryMax)
+	}
+	h.keepImage(ref, &ui.Bitmap{})
+	if _, ok := h.imageFailures[ref]; ok {
+		t.Fatal("successful image load retained failure state")
+	}
+}
+
+type gatedSource struct {
+	mu      sync.Mutex
+	ids     []string
+	entered chan string
+	release chan struct{}
+}
+
+func (s *gatedSource) WidgetExtensions() []string {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return slices.Clone(s.ids)
+}
+func (s *gatedSource) Widgets(_ context.Context, id string) ([]api.Widget, *api.Failure, error) {
+	s.entered <- id
+	if id == "a" {
+		<-s.release
+	}
+	return nil, nil, nil
+}
+func (*gatedSource) Icon(string) string { return "" }
+
+func (*gatedSource) Title(id string) string { return id }
+
+func TestLayoutChangeDuringRenderSchedulesOneFollowupForNewIDs(t *testing.T) {
+	source := &gatedSource{ids: []string{"a", "b"}, entered: make(chan string, 4), release: make(chan struct{})}
+	layout := OpenLayout(nil)
+	layout.SetShown("b", false)
+	h := New(Deps{Source: func() Source { return source }, Layout: layout, OnUI: func(fn func()) { fn() }, Redraw: func() {}})
+	h.Render()
+	if got := <-source.entered; got != "a" {
+		t.Fatalf("initial render requested %q", got)
+	}
+	layout.SetShown("a", false)
+	layout.SetShown("b", true)
+	h.LayoutChanged()
+	close(source.release)
+	select {
+	case got := <-source.entered:
+		if got != "b" {
+			t.Fatalf("follow-up requested %q, want b", got)
+		}
+	case <-time.After(2 * time.Second):
+		t.Fatal("layout change did not schedule follow-up render")
+	}
+}
 
 func TestCardsMapTheirActionsRowsAndTheHostsOwn(t *testing.T) {
 	var mapped []string
