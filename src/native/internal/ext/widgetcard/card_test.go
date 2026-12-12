@@ -107,7 +107,8 @@ func TestReportMeasuresACardAtItsWidthInAFullStrip(t *testing.T) {
 	if !strings.Contains(preview.Text, "title shows ") {
 		t.Fatalf("the report said a title fits that a full strip cuts:\n%s", preview.Text)
 	}
-	if !strings.Contains(preview.Text, "at most 3 cards from all extensions") || !strings.Contains(preview.Text, "measured at 1/3 of the strip") {
+	if !strings.Contains(preview.Text, "at most 3 cards from all extensions") || !strings.Contains(preview.Text, "measured at 1/3 of the strip") ||
+		!strings.Contains(preview.Text, "the mark a failed refresh adds") {
 		t.Fatalf("the report does not say it measures each card at its width in a full strip:\n%s", preview.Text)
 	}
 }
