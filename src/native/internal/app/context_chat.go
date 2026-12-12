@@ -17,7 +17,7 @@ import (
 var contextPictureLimits = screenpic.Limits{MaxDimension: chat.ImageMaxDimension, MaxBytes: chat.ImageMaxBytes / 2}
 
 // errNothingToAsk is the failure of a command that found nothing to ask about and gave no reason.
-var errNothingToAsk = errors.New("There is nothing to ask about")
+var errNothingToAsk = errors.New("there is nothing to ask about")
 
 // summonFront is the app the palette opened over, read on the UI thread, before any capture runs off it.
 type summonFront struct {

@@ -18,7 +18,7 @@ import (
 const paletteHideSettle = 300 * time.Millisecond
 
 // errNoScreenText is the failure of a read that found no text.
-var errNoScreenText = errors.New("No text was found on screen")
+var errNoScreenText = errors.New("no text was found on screen")
 
 // screenOCR is the OCR service that captures the screen, for the computers that cannot capture one window.
 func (p *App) screenOCR() *ocr.Service {
