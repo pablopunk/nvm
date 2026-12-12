@@ -2,6 +2,7 @@ package scriptcommands
 
 import (
 	"errors"
+	"path/filepath"
 	"strings"
 	"testing"
 
@@ -128,7 +129,7 @@ func TestRunsGoThroughTheShellServiceInTheScriptsFolderWithATimeout(t *testing.T
 	run(t, w, api.Invocation{Ref: api.ActionRef{ID: scriptID(silentPath)}})
 	run(t, w, api.Invocation{Ref: api.ActionRef{ID: scriptID(fullPath)}})
 	quiet, full := w.shell.ran[0], w.shell.ran[1]
-	if quiet.options.CWD != "/s" || quiet.options.TimeoutMs != quickTimeoutMs || full.options.TimeoutMs != fullTimeoutMs {
+	if quiet.options.CWD != filepath.FromSlash("/s") || quiet.options.TimeoutMs != quickTimeoutMs || full.options.TimeoutMs != fullTimeoutMs {
 		t.Fatalf("options = %+v and %+v", quiet.options, full.options)
 	}
 }
