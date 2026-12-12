@@ -15,7 +15,7 @@ import (
 
 func TestFailedImagesRetryWithCappedBackoff(t *testing.T) {
 	now := time.Unix(100, 0)
-	h := New(Deps{Now: func() time.Time { return now }})
+	h := New(Deps{Now: func() time.Time { return now }, Redraw: func() {}})
 	ref := "https://example.com/art.png"
 	h.keepImage(ref, nil)
 	if !h.imageRetryPending(ref) {
@@ -57,7 +57,8 @@ func (s *gatedSource) Widgets(_ context.Context, id string) ([]api.Widget, *api.
 	}
 	return nil, nil, nil
 }
-func (*gatedSource) Icon(string) string    { return "" }
+func (*gatedSource) Icon(string) string { return "" }
+
 func (*gatedSource) Title(id string) string { return id }
 
 func TestLayoutChangeDuringRenderSchedulesOneFollowupForNewIDs(t *testing.T) {
