@@ -111,3 +111,21 @@ func TestReportMeasuresACardAtItsWidthInAFullStrip(t *testing.T) {
 		t.Fatalf("the report does not say it measures each card at its width in a full strip:\n%s", preview.Text)
 	}
 }
+
+func TestReportMeasuresAListHeaderBesideTheMarkAFailedRenderAdds(t *testing.T) {
+	list := design.WidgetCardData{Kind: design.WidgetList, Header: strings.Repeat("Pull requests waiting ", 4), Count: "12"}
+	stale := list
+	stale.Stale = true
+	header := func(fits []design.WidgetTextFit) int {
+		for _, fit := range fits {
+			if fit.Card == 0 && fit.Slot == "header" {
+				return fit.Shown
+			}
+		}
+		t.Fatal("the header was not measured")
+		return 0
+	}
+	if got, want := header(fitInAFullStrip([]design.WidgetCardData{list})), header(design.FitWidgetStrip([]design.WidgetCardData{stale, list, list})); got != want {
+		t.Fatalf("the report shows %d characters of the header; a stale card in a full strip shows %d", got, want)
+	}
+}

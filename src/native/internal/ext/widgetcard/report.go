@@ -61,9 +61,13 @@ func Of(widgets []api.Widget) Preview {
 }
 
 // fitInAFullStrip measures cards as the strip lays them out beside other extensions' cards: at the narrowest width
-// a card gets, with every place of the strip taken. A line the report says fits then fits whatever shares the strip.
+// a card gets, with every place of the strip taken, and marked stale, as a card is after a later render fails. A line
+// the report says fits then fits whatever shares the strip and whether the card's last render failed.
 func fitInAFullStrip(cards []design.WidgetCardData) []design.WidgetTextFit {
 	full := slices.Clone(cards)
+	for i := range full {
+		full[i].Stale = true
+	}
 	for len(full) < design.WidgetStripCards {
 		full = append(full, design.WidgetCardData{Kind: design.WidgetStat})
 	}
