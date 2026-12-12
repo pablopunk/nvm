@@ -69,7 +69,7 @@ func TestJourneyJ09SnippetCreateFindAndCopy(t *testing.T) {
 	must(t, app.WaitForTogether(elementWait, name, ";rig", "Keyword (optional", "Content"))
 	must(t, app.Key("Down")) // Content opens the text editor
 	must(t, app.Key("Return"))
-	_, err = app.WaitFor("Save   esc Back", elementWait)
+	_, err = app.WaitFor("Save ⌃↵", elementWait)
 	must(t, err)
 	must(t, app.Type(nonce))
 	_, err = app.WaitFor(nonce, elementWait)

@@ -7,11 +7,16 @@ import (
 	"github.com/pablopunk/nvm/native/internal/design"
 )
 
-// livePreviewBody draws the raw Markdown source beside its rendered preview, which follows the source as it is typed.
+// livePreviewBody draws the raw Markdown source on the text sheet beside its rendered preview, which follows the source
+// as it is typed and lines up with it at ReadingInset.
 func (ed *editorState) livePreviewBody() {
-	ui.Row().Style(s.Grow(1), s.Margin(12), s.Gap(12)).Children(func() {
-		ui.TextArea(ed.text).Placeholder(ed.placeholder).Style(s.Grow(1), s.Padding(10), s.FontSize(14)).ReadOnly(ed.readOnly).AutoFocus()
-		ui.Column().Style(s.Grow(1), s.Padding(10)).Children(func() { drawMarkdown(ed.text, ed.sess.markdown) })
+	ui.Row().Style(s.Grow(1)).Children(func() {
+		ui.Column().Style(s.Grow(1), s.Basis(0)).Children(func() {
+			design.TextSheet(design.TextSheetData{Text: ed.text, Placeholder: ed.placeholder, ReadOnly: ed.readOnly, Note: ed.statusNow}).Ref(&ed.focus).AutoFocus()
+		})
+		ui.Column().Style(s.Grow(1), s.Basis(0), s.Padding(design.Inset+design.Inset, design.ReadingInset)).Children(func() {
+			drawMarkdown(ed.text, ed.sess.markdown)
+		})
 	})
 }
 

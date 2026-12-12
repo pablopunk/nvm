@@ -40,7 +40,7 @@ func TestJourneyWP34FormSubmitAndDraftSurvivesKill(t *testing.T) {
 	must(t, app.SummonPalette())
 	must(t, app.Type("Editor fixture"))
 	openRootFixtureRow(t, app, "Editor fixture: open the note")
-	_, err := app.WaitFor("Save   esc Back", elementWait) // the editor's footer: the text area has the focus by now
+	_, err := app.WaitFor("Save ⌃↵", elementWait) // the editor's footer Save: the text area has the focus by now
 	must(t, err)
 	must(t, app.Type(wp34Note))
 	// Each edit clears the status, so "Draft saved" next to the full text means a save after the last key.

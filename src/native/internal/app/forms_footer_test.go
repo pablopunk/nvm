@@ -12,15 +12,15 @@ func TestFormFooterNamesTheSubmitKeyOfEachPlatform(t *testing.T) {
 	cases := []struct {
 		goos string
 		mod  ui.Modifiers
-		hint string
+		key  string
 	}{
-		{goos: "darwin", mod: ui.Cmd, hint: "⌘↵ Save   esc Cancel"},
-		{goos: "linux", mod: ui.Ctrl, hint: "⌃↵ Save   esc Cancel"},
-		{goos: "windows", mod: ui.Ctrl, hint: "⌃↵ Save   esc Cancel"},
+		{goos: "darwin", mod: ui.Cmd, key: "⌘↵"},
+		{goos: "linux", mod: ui.Ctrl, key: "⌃↵"},
+		{goos: "windows", mod: ui.Ctrl, key: "⌃↵"},
 	}
 	for _, c := range cases {
-		if got := formFooterHintOn(c.goos); got != c.hint {
-			t.Errorf("%s form footer = %q, want %q", c.goos, got, c.hint)
+		if got := formSaveHintOn(c.goos); got.Title != "Save" || got.Key != c.key {
+			t.Errorf("%s form footer = %+v, want Save on %q", c.goos, got, c.key)
 		}
 		if got := palette.ModOn(c.goos); got != c.mod {
 			t.Errorf("%s submit modifier = %v, want %v", c.goos, got, c.mod)

@@ -4,9 +4,9 @@ import (
 	"strconv"
 	"strings"
 
-	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 
+	"github.com/pablopunk/nvm/native/internal/design"
 	"github.com/pablopunk/nvm/native/internal/features/toolservers"
 	"github.com/pablopunk/nvm/native/internal/palette"
 	"github.com/pablopunk/nvm/native/internal/search"
@@ -98,6 +98,6 @@ func mcpAccessDetailsView(details string) *palette.View {
 	text := ui.NewSignal(details)
 	editor := new(ui.Element)
 	return &palette.View{Title: mcpAccessTitle, HideInput: true, Input: editor, Body: func(_ search.Host) {
-		ui.TextArea(text).ReadOnly(true).Ref(editor).Style(s.Grow(1), s.Margin(12), s.Padding(10), s.FontSize(13)).Label(mcpAccessDetailsName)
+		design.TextSheet(design.TextSheetData{Text: text, Label: mcpAccessDetailsName, ReadOnly: true}).Ref(editor)
 	}}
 }

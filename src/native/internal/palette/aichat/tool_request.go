@@ -4,10 +4,10 @@ import (
 	"strings"
 	"unicode/utf8"
 
-	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 
 	"github.com/pablopunk/nvm/native/internal/ai/chat"
+	"github.com/pablopunk/nvm/native/internal/design"
 	"github.com/pablopunk/nvm/native/internal/palette"
 	"github.com/pablopunk/nvm/native/internal/search"
 )
@@ -105,7 +105,7 @@ func (r requestReader) view() *palette.View {
 	editor := new(ui.Element)
 	text := ui.NewSignal(r.text)
 	return &palette.View{Title: r.title, HideInput: true, Input: editor, Body: func(_ search.Host) {
-		ui.TextArea(text).ReadOnly(true).Style(s.Grow(1), s.Margin(12), s.Padding(10), s.FontSize(13)).Value(r.text).Label(requestReaderLabel).Ref(editor)
+		design.TextSheet(design.TextSheetData{Text: text, Label: requestReaderLabel, ReadOnly: true}).Ref(editor)
 	}}
 }
 
