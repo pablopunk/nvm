@@ -226,3 +226,19 @@ func TestCommandDigitsReachThePageWhenTheRowHasNoAction(t *testing.T) {
 		t.Fatalf("⌘1 on a row without an action ran %v, want the page's shortcut", ran)
 	}
 }
+
+func TestRootRowReloadKeepsTheCardMenuOpen(t *testing.T) {
+	var ran []string
+	h := newHarness(t, stripRoot(&ran), true)
+	h.key(0, ui.KeyDown)
+	h.key(Mod, ui.KeyK)
+	h.p.ReloadRows()
+	h.frame()
+	if !h.p.actionsOpen || h.p.menuOwner != widgetMenuOwner+"a" {
+		t.Fatalf("reloading search rows closed or retargeted the widget menu: %q", h.p.menuOwner)
+	}
+	h.key(0, ui.KeyEnter)
+	if !slices.Equal(ran, []string{"open a"}) {
+		t.Fatalf("Enter ran %v after the row reload", ran)
+	}
+}

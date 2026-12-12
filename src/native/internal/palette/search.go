@@ -22,8 +22,14 @@ func (p *Palette) search() {
 		p.revalidateShownResult(v, q)
 		return
 	}
-	if p.actionsOpen && (p.shownView != v || p.shownQuery != q) {
-		p.invalidateActionMenu()
+	if p.actionsOpen {
+		ownerChanged := p.shownView != v || p.shownQuery != q
+		if strings.HasPrefix(p.menuOwner, widgetMenuOwner) {
+			ownerChanged = !p.stripShows() || !p.strip.focused
+		}
+		if ownerChanged {
+			p.invalidateActionMenu()
+		}
 	}
 	if v.Providers == nil {
 		var rows []search.Item

@@ -61,6 +61,7 @@ func runFirstCardAction(t *testing.T, app *App, title string) {
 	t.Helper()
 	must(t, app.Key("Down"))
 	must(t, app.Key("ctrl+k"))
+	waitForRow(t, app, "Search actions", elementWait)
 	waitForRow(t, app, title, elementWait)
 	must(t, app.Type(title))
 	must(t, app.Key("Return"))
