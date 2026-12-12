@@ -135,6 +135,18 @@ func (p *Palette) widgetMenuShown() []search.Action {
 	return rankedMenuActions(menuActionsFrom(p.menuDrawnSource), p.menuQuery)
 }
 
+// clampWidgetChoiceToTheDrawnMenu keeps a widget menu's choice on a row as the menu is drawn shorter, as a row's menu
+// does, and redraws so the row shows chosen. Until then the old rows are on screen and the choice stays on them.
+func (p *Palette) clampWidgetChoiceToTheDrawnMenu() {
+	if !strings.HasPrefix(p.menuOwner, widgetMenuOwner) || len(p.menuDrawn) == 0 || p.actChosen < len(p.menuDrawn) {
+		return
+	}
+	p.actChosen = len(p.menuDrawn) - 1
+	if p.win != nil {
+		p.post(func() {})
+	}
+}
+
 // clampMenuChoice keeps the menu's choice on one of the actions the menu lists.
 func (p *Palette) clampMenuChoice() {
 	p.actChosen = max(0, min(p.actChosen, len(p.filteredMenuActions())-1))
@@ -237,6 +249,7 @@ func (p *Palette) actionPanel() {
 		shape.Get()
 		var rows []design.MenuRow
 		p.menuDrawn, p.menuDrawnSource, p.menuDrawnOwner = p.filteredMenuActions(), p.menuSource, p.menuOwner
+		p.clampWidgetChoiceToTheDrawnMenu()
 		rows, rowAction = actionMenuRows(p.menuDrawn, -1, p.menuQuery)
 		for i, action := range rowAction {
 			if action >= 0 {

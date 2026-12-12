@@ -238,7 +238,7 @@ func TestEnterInAMenuBeforeItsRedrawRunsWhatItShows(t *testing.T) {
 	}
 }
 
-func TestAShortcutBetweenAReplacementAndItsMenusRedrawRunsNothing(t *testing.T) {
+func TestAShortcutBeforeAReplacedCardsMenuClosesRunsNothing(t *testing.T) {
 	var ran []string
 	deck := &stripDeck{gone: map[string]bool{}}
 	h := newHarness(t, stripRootWith(&ran, deck), true)
@@ -252,13 +252,16 @@ func TestAShortcutBetweenAReplacementAndItsMenusRedrawRunsNothing(t *testing.T) 
 		t.Fatalf("keys before the menu redrew ran %v, actions of a card the menu did not show", ran)
 	}
 	h.frame()
+	if h.p.actionsOpen {
+		t.Fatalf("the menu of b stayed open on %q after b went away", h.p.menuOwner)
+	}
 	h.key(Mod, ui.KeyE)
 	if !slices.Equal(ran, []string{"second c"}) {
-		t.Fatalf("⌘E after the redraw ran %v, want the replacement card's shortcut", ran)
+		t.Fatalf("⌘E on the card now focused ran %v, want c's own shortcut", ran)
 	}
 }
 
-func TestAMenuThatShrankUnderItsChoiceRunsNothing(t *testing.T) {
+func TestAMenuThatShrankUnderItsChoiceChoosesItsLastRowOnceDrawn(t *testing.T) {
 	var ran []string
 	deck := &stripDeck{}
 	h := newHarness(t, stripRootWith(&ran, deck), true)
@@ -271,8 +274,8 @@ func TestAMenuThatShrankUnderItsChoiceRunsNothing(t *testing.T) {
 	h.drawRefresh(deck, func() { deck.short = true })
 	h.frame()
 	h.key(0, ui.KeyEnter)
-	if len(ran) != 0 {
-		t.Fatalf("Enter in a menu that lost the chosen row ran %v, an action it did not show chosen", ran)
+	if !slices.Equal(ran, []string{"hide c"}) {
+		t.Fatalf("Enter in a menu that lost the chosen row ran %v, want hide c, its last row", ran)
 	}
 }
 
