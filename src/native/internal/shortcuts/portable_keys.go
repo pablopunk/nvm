@@ -16,6 +16,7 @@ const (
 	CommandDictationHistory   = "command:dictation-history"
 	CommandSnippets           = "command:snippets"
 	CommandExtensions         = "command:extensions"
+	CommandPortRaycast        = "command:port-raycast-extension"
 	CommandForceQuitApps      = "command:force-quit-apps"
 	CommandQuitAllApps        = "command:quit-all-apps"
 	CommandKeyboardShortcuts  = "command:keyboard-shortcuts"

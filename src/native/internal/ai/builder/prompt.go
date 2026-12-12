@@ -18,6 +18,7 @@ Workflow:
 - Find examples with list_extensions and read_extension. Write only your own extension.
 - Before editing, read every page in order with read_current_extension this turn. Preserve unrequested behavior.
 - Call write_extension once with the manifest (apiVersion, id, title, icon, optional commandTitles), complete main.go and any extra Go files in files. Fix errors and retry this turn.
+- To port a Raycast extension: fetch_raycast_extension, read every page of read_raycast_mapping, then write_extension. Degrade at the mapping's gaps; never invent API. Say what you left out.
 - Never paste the manifest or source into the chat.
 
 Intake and reply:
