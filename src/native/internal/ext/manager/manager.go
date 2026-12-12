@@ -163,6 +163,7 @@ type Manager struct {
 	builtInSettings func(id string) services.SettingsHost
 	mu              sync.Mutex
 	editGeneration  uint64
+	editPrevious    map[string]editPrior
 	loadGeneration  uint64
 	closed          bool // set by Close under mu; nothing is remembered or written afterwards
 	entries         map[string]*entry

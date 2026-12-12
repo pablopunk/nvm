@@ -11,14 +11,14 @@ import (
 func TestIndicatorCallsSendTheirOperations(t *testing.T) {
 	link, sent := shellLink(t, protocol.ServiceReply{})
 	indicators := remoteIndicators{link: link}
-	if err := indicators.Show(api.IndicatorInput{ID: "copy", Title: "Copying"}); err != nil {
+	if err := indicators.Show(api.IndicatorInput{ID: "copy", Title: "Copying", Compact: true}); err != nil {
 		t.Fatalf("Show: %v", err)
 	}
 	if sent.Service != protocol.ServiceIndicators || sent.Op != protocol.OpShow {
 		t.Fatalf("sent %s.%s; want indicators show", sent.Service, sent.Op)
 	}
 	var input api.IndicatorInput
-	if err := json.Unmarshal(sent.Args, &input); err != nil || input.ID != "copy" || input.Title != "Copying" {
+	if err := json.Unmarshal(sent.Args, &input); err != nil || input.ID != "copy" || input.Title != "Copying" || !input.Compact {
 		t.Fatalf("args = %s (%v); want the indicator input", sent.Args, err)
 	}
 	if err := indicators.Hide("copy"); err != nil {
