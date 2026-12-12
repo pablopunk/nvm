@@ -61,18 +61,18 @@ func (p *Palette) widgetStrip(v *View) {
 	strip, c := v.Widgets, ui.Current()
 	ui.DynamicOn(func() widgetStripFrame { return p.widgetStripKey(c, strip) }, func(frame widgetStripFrame) {
 		if frame.version == 0 {
+			p.shownStrip = shownStrip{}
 			return
 		}
 		cards := strip.Cards()
-		drawnFrame := frame
-		drawnFrame.numbers = false
-		p.strip.drawn = drawnFrame
+		p.showStripCards(cards, frame.version)
 		if len(cards) == 0 {
 			return
 		}
+		focus := p.stripFocusIn(cards)
 		drawn := make([]design.WidgetCardData, len(cards))
 		for i, card := range cards {
-			drawn[i] = p.drawnCard(card, frame)
+			drawn[i] = p.drawnCard(card, focus, frame.numbers)
 		}
 		ui.Column().Style(s.Margin(0, design.Inset, design.Inset)).Children(func() { design.WidgetStrip(drawn) })
 	})
@@ -80,10 +80,10 @@ func (p *Palette) widgetStrip(v *View) {
 
 // drawnCard is card as the strip draws it now: ringed while it has the keyboard, its items a page at a time, and each
 // click running through the palette as Enter and the action menu do.
-func (p *Palette) drawnCard(card WidgetCard, frame widgetStripFrame) design.WidgetCardData {
+func (p *Palette) drawnCard(card WidgetCard, focus string, numbers bool) design.WidgetCardData {
 	d := card.Card
-	d.Focused = frame.focus != "" && frame.focus == card.Key
-	d.ShowNumbers = d.Focused && frame.numbers
+	d.Focused = focus != "" && focus == card.Key
+	d.ShowNumbers = d.Focused && numbers
 	if primary, ok := card.primary(); ok {
 		d.OnClick = func() { p.RunAction(primary) }
 	}

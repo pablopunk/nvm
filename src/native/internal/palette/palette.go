@@ -170,6 +170,8 @@ type Palette struct {
 	notice *Notice
 	// strip is where the keyboard is on the root's widget strip (widget_keys.go).
 	strip stripFocus
+	// shownStrip are the strip's cards as last drawn, which its keys act on (widget_keys.go).
+	shownStrip shownStrip
 	// returnTo is the window the keyboard goes back to when the palette hides, captured when it was shown.
 	returnTo *platform.FocusTarget
 	// summoned is the window that had the keyboard before the palette was last shown. Unlike returnTo it survives the

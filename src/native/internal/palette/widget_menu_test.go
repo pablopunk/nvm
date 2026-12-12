@@ -2,6 +2,7 @@ package palette
 
 import (
 	"slices"
+	"strings"
 	"testing"
 
 	"github.com/egoist/mygo/ui"
@@ -27,6 +28,13 @@ func TestRowShortcutsWaitWhileTheCardsMenuIsOpen(t *testing.T) {
 	}
 }
 
+// drawRefresh lets deck publish change and draws the strip with it, without running what the draw queued: the strip
+// shows the new cards, and the keyboard and an open menu have not followed them yet.
+func (h *harness) drawRefresh(deck *stripDeck, change func()) {
+	deck.refresh(change)
+	h.p.touch()
+}
+
 func TestCardMenuFollowsAReplacementAtTheSamePosition(t *testing.T) {
 	var ran []string
 	deck := &stripDeck{gone: map[string]bool{}}
@@ -34,8 +42,9 @@ func TestCardMenuFollowsAReplacementAtTheSamePosition(t *testing.T) {
 	h.key(0, ui.KeyDown)
 	h.key(0, ui.KeyRight)
 	h.key(Mod, ui.KeyK)
-	deck.gone["b"] = true
+	deck.refresh(func() { deck.gone["b"] = true })
 	h.p.WidgetsChanged()
+	h.frame()
 	h.frame()
 	if !h.p.actionsOpen || h.p.menuOwner != widgetMenuOwner+"c" {
 		t.Fatalf("menu open = %v, owner = %q", h.p.actionsOpen, h.p.menuOwner)
@@ -46,38 +55,81 @@ func TestCardMenuFollowsAReplacementAtTheSamePosition(t *testing.T) {
 	}
 }
 
-func TestEnterBetweenAReplacementAndItsRedrawRunsNothing(t *testing.T) {
+func TestKeysBeforeARefreshIsDrawnActOnTheCardsTheStripShows(t *testing.T) {
 	var ran []string
 	deck := &stripDeck{gone: map[string]bool{}}
 	h := newHarness(t, stripRootWith(&ran, deck), true)
 	h.key(0, ui.KeyDown)
 	h.key(0, ui.KeyRight)
-	h.key(Mod, ui.KeyK)
-	deck.gone["b"] = true
+	deck.refresh(func() { deck.gone["b"] = true })
 	h.p.WidgetsChanged()
-	h.p.runMenuAction(h.p.actChosen)
-	if len(ran) != 0 {
-		t.Fatalf("Enter before the redraw ran %v, an action of a card the screen did not show", ran)
+	h.p.onEnter()
+	if !slices.Equal(ran, []string{"open b"}) {
+		t.Fatalf("Enter before the redraw ran %v, want the card the strip still shows focused", ran)
 	}
 	h.frame()
+	h.frame()
 	h.key(0, ui.KeyEnter)
-	if !slices.Equal(ran, []string{"open c"}) {
-		t.Fatalf("Enter after the redraw ran %v, want the replacement card's first menu action", ran)
+	if !slices.Equal(ran, []string{"open b", "open c"}) {
+		t.Fatalf("Enter after the redraw ran %v, want the card now in its place", ran)
 	}
 }
 
-func TestAShortcutBetweenAReplacementAndItsRedrawRunsNothing(t *testing.T) {
+func TestEnterRunsTheCardTheStripRingsInPlaceOfOneThatWentAway(t *testing.T) {
+	var ran []string
+	deck := &stripDeck{gone: map[string]bool{}}
+	h := newHarness(t, stripRootWith(&ran, deck), true)
+	h.key(0, ui.KeyDown)
+	h.key(0, ui.KeyRight)
+	h.drawRefresh(deck, func() { deck.gone["b"] = true })
+	if focus := h.p.stripFocusIn(h.p.stripCards()); focus != "c" {
+		t.Fatalf("the strip rings %q in place of the card that went away, want c", focus)
+	}
+	h.p.onEnter()
+	if !slices.Equal(ran, []string{"open c"}) {
+		t.Fatalf("Enter ran %v, want the card the strip rings", ran)
+	}
+}
+
+func TestEnterAfterTheLastCardWentAwayRunsNoRow(t *testing.T) {
+	var ran []string
+	deck := &stripDeck{}
+	h := newHarness(t, stripRootWith(&ran, deck), true)
+	h.key(0, ui.KeyDown)
+	h.drawRefresh(deck, func() { deck.emptyFrom = deck.reads + 1 })
+	h.p.onEnter()
+	if len(ran) != 0 || h.p.strip.focused {
+		t.Fatalf("Enter after the strip emptied ran %v, focused %v; want nothing run and the field back", ran, h.p.strip.focused)
+	}
+}
+
+func TestEnterInAMenuBeforeItsRedrawRunsWhatItShows(t *testing.T) {
 	var ran []string
 	deck := &stripDeck{gone: map[string]bool{}}
 	h := newHarness(t, stripRootWith(&ran, deck), true)
 	h.key(0, ui.KeyDown)
 	h.key(0, ui.KeyRight)
 	h.key(Mod, ui.KeyK)
-	deck.gone["b"] = true
+	deck.refresh(func() { deck.gone["b"] = true })
 	h.p.WidgetsChanged()
+	h.p.runMenuAction(h.p.actChosen)
+	if !slices.Equal(ran, []string{"open b"}) {
+		t.Fatalf("Enter before the strip redrew ran %v, want the action the menu shows", ran)
+	}
+}
+
+func TestAShortcutBetweenAReplacementAndItsMenusRedrawRunsNothing(t *testing.T) {
+	var ran []string
+	deck := &stripDeck{gone: map[string]bool{}}
+	h := newHarness(t, stripRootWith(&ran, deck), true)
+	h.key(0, ui.KeyDown)
+	h.key(0, ui.KeyRight)
+	h.key(Mod, ui.KeyK)
+	h.drawRefresh(deck, func() { deck.gone["b"] = true })
 	h.p.runActionShortcut(ui.KeyEvent{Key: ui.KeyE, Mods: Mod})
+	h.p.runMenuAction(h.p.actChosen)
 	if len(ran) != 0 {
-		t.Fatalf("⌘E before the redraw ran %v, an action of a card the screen did not show", ran)
+		t.Fatalf("keys before the menu redrew ran %v, actions of a card the menu did not show", ran)
 	}
 	h.frame()
 	h.key(Mod, ui.KeyE)
@@ -86,66 +138,53 @@ func TestAShortcutBetweenAReplacementAndItsRedrawRunsNothing(t *testing.T) {
 	}
 }
 
-func TestStripKeysBetweenARefreshAndItsRedrawRunNothing(t *testing.T) {
+func TestAMenuThatShrankUnderItsChoiceRunsNothing(t *testing.T) {
 	var ran []string
-	deck := &stripDeck{gone: map[string]bool{}}
-	root := stripRootWith(&ran, deck)
-	version := uint64(1)
-	root.Widgets.Version = func() uint64 { return version }
-	h := newHarness(t, root, true)
+	deck := &stripDeck{}
+	h := newHarness(t, stripRootWith(&ran, deck), true)
 	h.key(0, ui.KeyDown)
 	h.key(0, ui.KeyRight)
-	deck.gone["b"] = true
-	version++
-	h.p.WidgetsChanged()
-	h.p.onEnter()
-	h.p.runActionShortcut(ui.KeyEvent{Key: ui.KeyE, Mods: Mod})
-	h.p.runActionShortcut(ui.KeyEvent{Key: ui.Key1, Mods: Mod})
-	if len(ran) != 0 {
-		t.Fatalf("keys before the redraw ran %v, actions of a card the screen did not show focused", ran)
-	}
+	h.key(0, ui.KeyRight)
+	h.key(Mod, ui.KeyK)
+	h.key(0, ui.KeyDown)
+	h.key(0, ui.KeyDown)
+	h.drawRefresh(deck, func() { deck.short = true })
 	h.frame()
 	h.key(0, ui.KeyEnter)
-	if !slices.Equal(ran, []string{"open c"}) {
-		t.Fatalf("Enter after the redraw ran %v, want the card now focused", ran)
+	if len(ran) != 0 {
+		t.Fatalf("Enter in a menu that lost the chosen row ran %v, an action it did not show chosen", ran)
 	}
 }
 
-func TestOpeningCardMenuUsesOneSnapshotEvenIfAnotherIsPublished(t *testing.T) {
-	var ran []string
-	deck := &stripDeck{gone: map[string]bool{}}
-	root := stripRootWith(&ran, deck)
-	cards := root.Widgets.Cards
-	h := newHarness(t, root, true)
-	h.key(0, ui.KeyDown)
-	h.key(0, ui.KeyRight)
-	reads := 0
-	root.Widgets.Cards = func() []WidgetCard {
-		snapshot := cards()
-		reads++
-		deck.gone["b"] = true
-		return snapshot
-	}
-	h.p.routeKey(root, ui.KeyEvent{Key: ui.KeyK, Mods: Mod})
-	if !h.p.actionsOpen || h.p.menuOwner != widgetMenuOwner+"b" ||
-		len(h.p.menuSnapshot) == 0 || h.p.menuSnapshot[0].Title != "open b" {
-		t.Fatalf("reads = %d, open = %v, owner = %q, actions = %v", reads, h.p.actionsOpen, h.p.menuOwner, h.p.menuSnapshot)
-	}
-	h.p.WidgetsChanged()
-	if !h.p.actionsOpen || h.p.menuOwner != widgetMenuOwner+"c" {
-		t.Fatal("refresh did not keep the menu open on the replacement")
-	}
-}
-
-func TestOpeningCardMenuSkipsAMissingFocusedCard(t *testing.T) {
+func TestOpeningCardMenuUsesTheCardsTheStripShows(t *testing.T) {
 	var ran []string
 	deck := &stripDeck{gone: map[string]bool{}}
 	h := newHarness(t, stripRootWith(&ran, deck), true)
 	h.key(0, ui.KeyDown)
-	deck.gone["a"] = true
+	h.key(0, ui.KeyRight)
+	deck.refresh(func() { deck.gone["b"] = true })
+	h.p.WidgetsChanged()
+	h.p.routeKey(h.p.Top(), ui.KeyEvent{Key: ui.KeyK, Mods: Mod})
+	if !h.p.actionsOpen || h.p.menuOwner != widgetMenuOwner+"b" ||
+		len(h.p.menuSnapshot) == 0 || h.p.menuSnapshot[0].Title != "open b" {
+		t.Fatalf("open = %v, owner = %q, actions = %v", h.p.actionsOpen, h.p.menuOwner, h.p.menuSnapshot)
+	}
+	h.frame()
+	h.frame()
+	if !h.p.actionsOpen || h.p.menuOwner != widgetMenuOwner+"c" {
+		t.Fatal("drawing the refresh did not keep the menu open on the replacement")
+	}
+}
+
+func TestOpeningCardMenuSkipsAStripThatEmptied(t *testing.T) {
+	var ran []string
+	deck := &stripDeck{}
+	h := newHarness(t, stripRootWith(&ran, deck), true)
+	h.key(0, ui.KeyDown)
+	h.drawRefresh(deck, func() { deck.emptyFrom = deck.reads + 1 })
 	h.p.openActionMenu(0)
-	if h.p.actionsOpen {
-		t.Fatalf("opened a menu on %q after the focused card disappeared", h.p.menuOwner)
+	if h.p.actionsOpen && strings.HasPrefix(h.p.menuOwner, widgetMenuOwner) {
+		t.Fatalf("opened a menu on %q after the strip emptied", h.p.menuOwner)
 	}
 }
 
@@ -155,8 +194,8 @@ func TestKeysInAnAutomaticallyClosedMenuDoNotReachThePage(t *testing.T) {
 	h := newHarness(t, stripRootWith(&ran, deck), true)
 	h.key(0, ui.KeyDown)
 	h.key(Mod, ui.KeyK)
-	deck.emptyFrom = deck.reads + 1
-	h.p.WidgetsChanged()
+	h.drawRefresh(deck, func() { deck.emptyFrom = deck.reads + 1 })
+	h.p.reconcileStrip()
 	if !h.p.wantFocus {
 		t.Fatal("focus must stay on the old field until the frame removes it")
 	}
@@ -166,6 +205,24 @@ func TestKeysInAnAutomaticallyClosedMenuDoNotReachThePage(t *testing.T) {
 	h.p.submitMenu()
 	if len(ran) != 0 {
 		t.Fatalf("ran %v after the menu closed", ran)
+	}
+}
+
+func TestCommandDigitsReachThePageWhileNoCardHasTheKeyboard(t *testing.T) {
+	var ran []string
+	deck := &stripDeck{}
+	root := stripRootWith(&ran, deck)
+	root.Actions = func() []search.Action {
+		return []search.Action{{Title: "page", Mods: Mod, Key: ui.Key1, Run: func(search.Host) { ran = append(ran, "page") }}}
+	}
+	h := newHarness(t, root, true)
+	h.key(Mod, ui.Key1)
+	h.key(0, ui.KeyDown)
+	deck.refresh(func() {})
+	h.p.WidgetsChanged()
+	h.p.routeKey(h.p.Top(), ui.KeyEvent{Key: ui.Key1, Mods: Mod})
+	if !slices.Equal(ran, []string{"page", "page"}) {
+		t.Fatalf("⌘1 with no card focused and on a stat card during a refresh ran %v, want the page's shortcut twice", ran)
 	}
 }
 
@@ -190,8 +247,8 @@ func TestEnterInTheMenuOfACardThatWentAwayRunsNothing(t *testing.T) {
 	h.key(0, ui.KeyDown)
 	h.key(0, ui.KeyRight)
 	h.key(Mod, ui.KeyK)
-	deck.gone["b"] = true
-	h.key(0, ui.KeyEnter)
+	h.drawRefresh(deck, func() { deck.gone["b"] = true })
+	h.p.runMenuAction(h.p.actChosen)
 	if len(ran) != 0 || !h.p.actionsOpen {
 		t.Fatalf("Enter in the menu of a card that went away ran %v, open %v; want nothing run and the replacement menu open", ran, h.p.actionsOpen)
 	}
@@ -204,10 +261,10 @@ func TestEnterInTheMenuRunsNothingTheCardNoLongerOffers(t *testing.T) {
 	h.key(0, ui.KeyDown)
 	h.key(0, ui.KeyRight)
 	h.key(Mod, ui.KeyK)
-	deck.renamed = true
-	h.key(0, ui.KeyEnter)
+	h.drawRefresh(deck, func() { deck.renamed = true })
+	h.p.runMenuAction(h.p.actChosen)
 	if len(ran) != 0 {
-		t.Fatalf("Enter ran %v, an action the menu never showed", ran)
+		t.Fatalf("Enter ran %v, an action the card no longer offers", ran)
 	}
 }
 
@@ -218,8 +275,8 @@ func TestEnterInTheMenuRunsNothingTheCardRetargeted(t *testing.T) {
 	h.key(0, ui.KeyDown)
 	h.key(0, ui.KeyRight)
 	h.key(Mod, ui.KeyK)
-	deck.retargeted = true
-	h.key(0, ui.KeyEnter)
+	h.drawRefresh(deck, func() { deck.retargeted = true })
+	h.p.runMenuAction(h.p.actChosen)
 	if len(ran) != 0 {
 		t.Fatalf("Enter ran %v, the old target of an action the card now points elsewhere", ran)
 	}
@@ -261,7 +318,7 @@ func TestAMenuOnlyActionIsNeverACardsPrimary(t *testing.T) {
 	if look := h.p.footerLook(h.p.Top()); look.primary.Title != "open a" {
 		t.Fatalf("footer says Enter runs %q, want open a", look.primary.Title)
 	}
-	h.p.drawnCard(card, widgetStripFrame{focus: "a"}).OnClick()
+	h.p.drawnCard(card, "a", false).OnClick()
 	h.key(0, ui.KeyEnter)
 	if !slices.Equal(ran, []string{"open a", "open a"}) {
 		t.Fatalf("click and Enter ran %v, want open a twice", ran)

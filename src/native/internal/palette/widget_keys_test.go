@@ -20,8 +20,16 @@ type stripDeck struct {
 	renamed     bool
 	retargeted  bool
 	preview     bool
+	short       bool
 	reads       int
 	emptyFrom   int
+	version     uint64
+}
+
+// refresh publishes a new version of the deck's cards, as the strip's host does after a render.
+func (d *stripDeck) refresh(change func()) {
+	change()
+	d.version++
 }
 
 // stripRoot is a root with rows Alpha and Beta and a strip of cards a, b and c. Running anything records it in ran.
@@ -44,7 +52,9 @@ func stripRootWith(ran *[]string, deck *stripDeck) *View {
 		list := WidgetCard{Key: "c", Card: design.WidgetCardData{Kind: design.WidgetList, Header: "Today"}, Actions: []search.Action{record("open c")}}
 		second := record("second c")
 		second.Mods, second.Key = Mod, ui.KeyE
-		list.Actions = append(list.Actions, second)
+		if !deck.short {
+			list.Actions = append(list.Actions, second)
+		}
 		for i := range 7 {
 			list.Card.Items = append(list.Card.Items, design.WidgetCardItem{Title: fmt.Sprintf("row %d", i+1)})
 			action := record(fmt.Sprintf("row %d", i+1))
@@ -80,7 +90,7 @@ func stripRootWith(ran *[]string, deck *stripDeck) *View {
 		}
 		return shown
 	}
-	root.Widgets = &WidgetStrip{Cards: cards, Version: func() uint64 { return 1 }}
+	root.Widgets = &WidgetStrip{Cards: cards, Version: func() uint64 { return 1 + deck.version }}
 	return root
 }
 
@@ -217,7 +227,7 @@ func TestCommandNumbersRunRowsAndPagesFlip(t *testing.T) {
 		t.Fatalf("ran %v, want %v", ran, want)
 	}
 	card, _ := h.p.focusedCard()
-	d := h.p.drawnCard(card, widgetStripFrame{focus: "c"})
+	d := h.p.drawnCard(card, "c", false)
 	if d.Page != 2 || d.Pages != 3 || len(d.Items) != 3 || !d.Focused {
 		t.Fatalf("drawn page %d of %d with %d items, focused %v", d.Page, d.Pages, len(d.Items), d.Focused)
 	}
@@ -282,7 +292,7 @@ func TestACardWithoutItsOwnActionRunsNothingOnEnterOrClick(t *testing.T) {
 	if len(ran) != 0 {
 		t.Fatalf("Enter on a card without an action ran %v; the host's actions must not be its primary", ran)
 	}
-	if d := h.p.drawnCard(card, widgetStripFrame{focus: "d"}); d.OnClick != nil {
+	if d := h.p.drawnCard(card, "d", false); d.OnClick != nil {
 		t.Fatal("a card without an action of its own is clickable")
 	}
 	look := h.p.footerLook(h.p.Top())
