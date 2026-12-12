@@ -23,44 +23,74 @@ type stripFocus struct {
 	pagesVersion uint64
 }
 
+// shownStrip are the cards the strip last drew and their version. The keys act on them, so a refresh reaches the
+// keyboard only as it reaches the screen, while the user's own moves act at once. A new summon keeps them: they are
+// what the screen still shows.
+type shownStrip struct {
+	cards   []WidgetCard
+	version uint64
+}
+
 // stripShows reports whether the strip is under the field: at the root, with the field empty.
 func (p *Palette) stripShows() bool {
 	v := p.cur()
 	return len(p.stack) == 1 && v.Widgets != nil && v.Body == nil && !v.HideInput && p.queryText() == ""
 }
 
-// stripCards are the cards the strip draws now, or nil when it does not show.
+// stripCards are the cards the strip shows: the ones it last drew, or nil when it does not show.
 func (p *Palette) stripCards() []WidgetCard {
 	if !p.stripShows() {
 		return nil
 	}
-	return p.cur().Widgets.Cards()
+	return p.shownStrip.cards
 }
 
-// focusedCard is the card that has the keyboard, read without changing anything, so a frame may ask. A card that went
-// away has none until reconcileStrip hands the keyboard on.
-func (p *Palette) focusedCard() (WidgetCard, bool) {
-	if !p.strip.focused {
-		return WidgetCard{}, false
+// showStripCards makes cards, the strip's cards at version as it draws them now, the ones the keys act on. When a
+// refresh changed them, the keyboard follows right after the frame, as reconcileStrip hands it on.
+func (p *Palette) showStripCards(cards []WidgetCard, version uint64) {
+	p.shownStrip.cards = cards
+	if version == p.shownStrip.version {
+		return
 	}
-	for _, card := range p.stripCards() {
-		if card.Key == p.strip.key {
+	p.shownStrip.version = version
+	if p.strip.focused && p.win != nil {
+		p.post(p.reconcileStrip)
+	}
+}
+
+// stripFocusIn is the key of the card that has the keyboard among cards: the focused one, or the one now in its place
+// when it went away, as reconcileStrip hands the keyboard on. The strip rings the same card the keys act on.
+func (p *Palette) stripFocusIn(cards []WidgetCard) string {
+	if !p.strip.focused || len(cards) == 0 {
+		return ""
+	}
+	if slices.ContainsFunc(cards, func(card WidgetCard) bool { return card.Key == p.strip.key }) {
+		return p.strip.key
+	}
+	return cards[max(0, min(p.strip.at, len(cards)-1))].Key
+}
+
+// focusedCard is the card that has the keyboard, read without changing anything, so a frame may ask. It is the card the
+// strip rings: in place of one that went away, the one now there, before reconcileStrip records it.
+func (p *Palette) focusedCard() (WidgetCard, bool) {
+	cards := p.stripCards()
+	key := p.stripFocusIn(cards)
+	for _, card := range cards {
+		if key != "" && card.Key == key {
 			return card, true
 		}
 	}
 	return WidgetCard{}, false
 }
 
-// WidgetsChanged follows new cards of the strip on the UI thread: the keyboard moves on from a card that went away,
-// and its action menu closes, so no key runs a card that is gone. The palette is then drawn again.
+// WidgetsChanged draws the strip's new cards. The keys follow them as they are drawn (showStripCards).
 func (p *Palette) WidgetsChanged() {
-	p.reconcileStrip()
 	p.Redraw()
 }
 
 // reconcileStrip keeps the strip's focus on a card that exists. A card that went away hands the keyboard to the one
-// now in its place, or with none left to the field, and an action menu built from it closes. A menu on a card that is
-// still there lists the card's current actions.
+// now in its place, or with none left to the field. An open menu closes with its card, as a row's does, and stays open
+// only on a card that is still there.
 func (p *Palette) reconcileStrip() {
 	if !p.strip.focused {
 		return
@@ -69,20 +99,20 @@ func (p *Palette) reconcileStrip() {
 	at := slices.IndexFunc(cards, func(card WidgetCard) bool { return card.Key == p.strip.key })
 	if at >= 0 {
 		p.strip.at = at
-		if p.actionsOpen {
-			p.buildMenuFrom(cards[at].menuActions())
-			p.clampMenuChoice()
+	} else {
+		// The menu of a card that went away closes, unless the user already opened it on the card now in its place.
+		if p.actionsOpen && p.menuOwner != widgetMenuOwner+p.stripFocusIn(cards) {
+			p.invalidateActionMenu()
 		}
-		return
+		p.focusCard(cards, p.strip.at)
 	}
 	if p.actionsOpen {
-		p.closeActionMenu()
+		// The choice stays where it was: one past the end of a shorter menu chooses nothing, so Enter runs nothing the
+		// menu did not show chosen.
+		card := cards[p.strip.at]
+		p.menuOwner = widgetMenuOwner + card.Key
+		p.buildMenuFrom(card.menuActions())
 	}
-	if len(cards) == 0 {
-		p.leaveStrip()
-		return
-	}
-	p.focusCard(cards, p.strip.at)
 }
 
 // primary is what a click and Enter run on a card: its first own action that is not menu-only, as a row's default
@@ -122,12 +152,12 @@ func (p *Palette) stripArrowKey(key ui.Key) bool {
 	if p.actionsOpen {
 		return false
 	}
-	p.reconcileStrip()
 	if !p.strip.focused {
 		return p.enterStrip(key)
 	}
 	cards := p.stripCards()
-	at := slices.IndexFunc(cards, func(card WidgetCard) bool { return card.Key == p.strip.key })
+	focus := p.stripFocusIn(cards)
+	at := slices.IndexFunc(cards, func(card WidgetCard) bool { return focus != "" && card.Key == focus })
 	switch key {
 	case ui.KeyLeft, ui.KeyRight:
 		delta := 1
@@ -188,22 +218,25 @@ func (p *Palette) stripEscape() bool {
 }
 
 // stripShortcut runs the keys of the focused card. With its action menu open only the shortcuts of the actions the
-// menu lists run, as for a row. Otherwise ⌘1 and ⌘2 run the actions of the rows on a list card's page, ⌘⇧↑ and ⌘⇧↓ flip
+// menu lists run, as for a row. Otherwise ⌘1 to ⌘3 run the actions of the items on a list card's page, ⌘⇧↑ and ⌘⇧↓ flip
 // its pages, and the shortcuts of its actions run them.
 func (p *Palette) stripShortcut(k ui.KeyEvent) bool {
-	p.reconcileStrip()
+	if p.actionsOpen {
+		// Before the redraw of a menu a refresh moved to another card, a shortcut runs nothing.
+		if p.menuDrawnOwner != p.menuOwner {
+			return true
+		}
+		return p.runListedShortcut(p.widgetMenuSeen(), k)
+	}
 	card, ok := p.focusedCard()
 	if !ok {
 		return false
-	}
-	if p.actionsOpen {
-		return p.runListedShortcut(p.menuSource, k)
 	}
 	if action := p.rowShortcutAction(card, k); action != nil {
 		p.runAction(*action)
 		return true
 	}
-	if k.Mods == Mod|ui.Shift && (k.Key == ui.KeyUp || k.Key == ui.KeyDown) && len(card.Card.Rows) > api.WidgetPageRows {
+	if k.Mods == Mod|ui.Shift && (k.Key == ui.KeyUp || k.Key == ui.KeyDown) && len(card.Card.Items) > api.WidgetPageRows {
 		delta := 1
 		if k.Key == ui.KeyUp {
 			delta = -1
@@ -218,7 +251,9 @@ func (p *Palette) stripShortcut(k ui.KeyEvent) bool {
 func (p *Palette) runListedShortcut(actions []search.Action, k ui.KeyEvent) bool {
 	for i, a := range actions {
 		if a.Key != 0 && is(k, a.Mods, a.Key) {
-			p.runCardAction(actions, i)
+			if !p.actionsOpen || p.cardMenuStillOffers(a) {
+				p.runCardAction(actions, i)
+			}
 			return true
 		}
 	}
@@ -233,9 +268,9 @@ func (p *Palette) rowShortcutAction(card WidgetCard, k ui.KeyEvent) *search.Acti
 		return nil
 	}
 	page, _ := p.cardPage(card)
-	from, to := pageBounds(len(card.RowActions), page)
+	from, to := pageBounds(len(card.ItemActions), page)
 	if i := from + n - 1; i < to {
-		return card.RowActions[i]
+		return card.ItemActions[i]
 	}
 	return nil
 }
@@ -247,12 +282,13 @@ func (p *Palette) runCardPrimary(card WidgetCard) {
 	}
 }
 
-// cardMenuStillOffers reports whether the open menu of a widget card still lists action after the strip follows its
-// cards: a menu whose card went away closed, and a card whose actions changed no longer offers one it dropped. An
-// action is the same only with the same title and payload: "Join meeting" retargeted to another meeting is not.
+// cardMenuStillOffers reports whether the open menu of a widget card still offers action on the cards the strip shows:
+// the card the strip rings is the menu's own, and it still has the action. A menu whose card was replaced is another
+// menu, and a card whose actions changed no longer offers one it dropped. An action is the same only with the same
+// title and payload: "Join meeting" retargeted to another meeting is not.
 func (p *Palette) cardMenuStillOffers(action search.Action) bool {
-	p.reconcileStrip()
-	return p.actionsOpen && slices.ContainsFunc(p.menuSource, func(a search.Action) bool {
+	card, ok := p.focusedCard()
+	return ok && p.actionsOpen && p.menuOwner == widgetMenuOwner+card.Key && slices.ContainsFunc(card.menuActions(), func(a search.Action) bool {
 		return a.Title == action.Title && a.Payload == action.Payload
 	})
 }
@@ -278,7 +314,7 @@ func (p *Palette) runCardAction(actions []search.Action, i int) {
 
 // cardPage is the page a card shows, counted from 0, and how many it has.
 func (p *Palette) cardPage(card WidgetCard) (page, pages int) {
-	pages = max(1, (len(card.Card.Rows)+api.WidgetPageRows-1)/api.WidgetPageRows)
+	pages = max(1, (len(card.Card.Items)+api.WidgetPageRows-1)/api.WidgetPageRows)
 	return min(p.strip.pages[card.Key], pages-1), pages
 }
 

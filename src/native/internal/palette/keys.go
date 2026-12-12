@@ -24,11 +24,14 @@ func (p *Palette) routeKey(v *View, k ui.KeyEvent) bool {
 	if p.actionsOpen {
 		return p.menuKey(k)
 	}
+	if p.wantFocus && p.menuInput != nil && p.menuInput.Focused() {
+		return true
+	}
 	if v.OnKey != nil && v.OnKey(p, k) {
 		return true
 	}
 	switch {
-	case is(k, Mod, ui.KeyK) && len(p.menuActions()) > 0:
+	case is(k, Mod, ui.KeyK) && (p.strip.focused || len(p.menuActions()) > 0):
 		p.openActionMenu(0)
 	case is(k, 0, ui.KeyTab) && p.tabAsksAI():
 		p.rememberQuery(p.queryText())

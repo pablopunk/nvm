@@ -6,7 +6,7 @@
 //
 // App -> host, one JSON object per line:
 //   {type:"prompt", id, baseUrl, token, headers, role, system, text, images, history, tools, workspaceDir, agentDir}
-//   {type:"tool_result", callId, text, status, turnPrivate}   status: ran | failed | refused | cancelled
+//   {type:"tool_result", callId, text, status, images, turnPrivate}   status: ran | failed | refused | cancelled
 //     turnPrivate: the turn has read private data; the web tools are refused from then to the turn's end
 //   {type:"abort"}
 //   {type:"shutdown"}
@@ -294,7 +294,8 @@ function hostTools(definitions) {
         pendingCalls.delete(toolCallId);
         // A call that did not run is an error to the model, with the reason the app gave it.
         if (result.status !== 'ran') throw new Error(result.text);
-        return { content: [{ type: 'text', text: result.text }], details: { status: 'ran' } };
+        // Pictures come only when the model's route takes images; they follow the text the model always reads.
+        return { content: [{ type: 'text', text: result.text }, ...images(result.images)], details: { status: 'ran' } };
       },
     }),
   );
@@ -553,7 +554,7 @@ async function abort() {
 // answerToolCall hands the app's answer to the waiting tool. A turn the answer marks private stays private to its end.
 function answerToolCall(message) {
   if (message.turnPrivate && turn) turn.private = true;
-  pendingCalls.get(message.callId)?.({ text: message.text, status: message.status });
+  pendingCalls.get(message.callId)?.({ text: message.text, status: message.status, images: message.images });
 }
 
 const lines = readline.createInterface({ input: process.stdin });

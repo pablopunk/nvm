@@ -6,7 +6,8 @@ import "testing"
 
 // TestJourneyWidgetStripKeyboard drives the root's widget strip with the keyboard alone: ArrowDown from the empty field
 // rings the first card, the arrows move along the strip, Command-K lists the focused card's actions with the host's
-// own, a card action swaps in the ring, chart and paged list cards, and Command-Shift-Down flips the list's page.
+// own, a card action swaps in the gauge, trend and paged list cards, and Command-Shift-Down flips the list's page of
+// three items.
 func TestJourneyWidgetStripKeyboard(t *testing.T) {
 	for _, theme := range []string{"light", "dark"} {
 		t.Run(theme, func(t *testing.T) { widgetStripKeyboardJourney(t, theme) })
@@ -50,7 +51,7 @@ func widgetStripKeyboardJourney(t *testing.T, theme string) {
 	must(t, app.Key("Right"))
 	must(t, app.Key("Right"))
 	must(t, app.Key("ctrl+shift+Down"))
-	must(t, app.WaitForTogether(elementWait, "Lunch", "Planning"))
+	must(t, app.WaitForTogether(elementWait, "Planning", "Retro"))
 	shoot(t, app, "widget-keys-5-list-page-2")
 
 	must(t, app.Key("Up"))

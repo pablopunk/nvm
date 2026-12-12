@@ -53,6 +53,8 @@ func (s fakeWidgetSource) WidgetExtensions() []string { return s }
 
 func (fakeWidgetSource) Icon(string) string { return "" }
 
+func (fakeWidgetSource) Title(id string) string { return id }
+
 func (fakeWidgetSource) Widgets(context.Context, string) ([]api.Widget, *api.Failure, error) {
 	return nil, nil, nil
 }

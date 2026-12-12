@@ -6,12 +6,16 @@ import "github.com/egoist/mygo/ui"
 // one, otherwise the search field. A view that hides its field hands the keyboard to its list. An element the next
 // frame makes takes it then (applyFocus).
 func (p *Palette) focusInput() {
+	p.requestInputFocus()
+	p.applyFocus()
+	p.touch()
+}
+
+func (p *Palette) requestInputFocus() {
 	p.cur().sideNow().unfocus()
 	v := p.cur()
 	p.focusList = v.Input == nil && v.HideInput && v.Body == nil
 	p.wantFocus = true
-	p.applyFocus()
-	p.touch()
 }
 
 // applyFocus gives the keyboard to the element focusInput asked for, once it is made.

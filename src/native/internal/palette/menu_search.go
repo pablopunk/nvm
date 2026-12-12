@@ -2,6 +2,9 @@ package palette
 
 import (
 	"fmt"
+	"slices"
+	"strings"
+
 	"github.com/egoist/mygo/ui"
 
 	"github.com/pablopunk/nvm/native/internal/design"
@@ -11,27 +14,41 @@ import (
 )
 
 func (p *Palette) openActionMenu(chosen int) {
-	// A card that went away since the last widget change leaves the strip first, so its menu never opens empty.
-	p.reconcileStrip()
-	card, _ := p.focusedCard()
-	onCard := p.strip.focused
-	if !onCard && !p.admitPresentedChoice() {
-		return
+	var actions []search.Action
+	var owner string
+	if p.strip.focused {
+		card, ok := p.focusedCard()
+		if !ok {
+			return
+		}
+		actions, owner = card.menuActions(), widgetMenuOwner+card.Key
+		if len(menuActionsFrom(actions)) == 0 {
+			return
+		}
+	} else {
+		if !p.admitPresentedChoice() {
+			return
+		}
+		if p.usesPresentedActions() {
+			actions = p.presented.actions
+		} else {
+			actions = p.actions()
+		}
+		owner = p.menuOwnerKey()
 	}
-	switch {
-	case onCard:
-		p.buildMenuFrom(card.menuActions())
-	case p.usesPresentedActions():
-		p.buildMenuFrom(p.presented.actions)
-	default:
-		p.buildMenuFrom(p.actions())
-	}
-	p.menuOwner = p.menuOwnerKey()
+	p.buildMenuFrom(actions)
+	p.menuOwner = owner
+	p.menuClosedItself = false
 	p.menuActionsVersion = p.pageActionsVersion()
 	p.actionsOpen, p.actChosen = true, chosen
 	p.setMenuQuery("")
 	p.menuRanked = nil
 	p.clampMenuChoice()
+	if strings.HasPrefix(owner, widgetMenuOwner) {
+		// A card's menu opens from the card as drawn, so its keys act on those actions before the menu's first frame.
+		p.menuDrawn, p.menuDrawnSource, p.menuDrawnOwner = p.filteredMenuActions(), p.menuSource, owner
+		p.menuSeen = slices.Clone(p.menuDrawn)
+	}
 	p.menuReveal = true
 	p.choicePinned = true
 	p.focusList = false
@@ -43,6 +60,15 @@ func (p *Palette) closeActionMenu() {
 	diag.ActionTrace("menu-close", logx.F{"was_open": p.actionsOpen})
 	p.resetActionMenu()
 	p.focusInput()
+}
+
+// invalidateActionMenu leaves focus on the closing field until the frame removes it so keys already
+// headed to the menu cannot run a page action.
+func (p *Palette) invalidateActionMenu() {
+	p.resetActionMenu()
+	p.menuClosedItself = true
+	p.requestInputFocus()
+	p.touch()
 }
 
 // ActionMenuOpen reports whether the action menu is open, on the palette or on its focused side page.
@@ -97,8 +123,89 @@ func (p *Palette) filteredMenuActions() []search.Action {
 }
 
 func (p *Palette) moveMenuChoice(delta int) {
-	p.actChosen = max(0, min(p.actChosen+delta, len(p.filteredMenuActions())-1))
+	p.actChosen = max(0, min(p.actChosen+delta, len(p.menuMovesOver())-1))
 	p.menuReveal = true
+}
+
+// menuMovesOver are the actions the arrows move the choice over: a widget menu's as last drawn, so a refresh not yet
+// drawn moves no choice; another menu's as it lists them.
+func (p *Palette) menuMovesOver() []search.Action {
+	if strings.HasPrefix(p.menuOwner, widgetMenuOwner) {
+		return p.widgetMenuShown()
+	}
+	return p.filteredMenuActions()
+}
+
+// widgetMenuSeen are a widget menu's drawn actions, in the card's order, that it has shown as rows: its rows, arrows,
+// Enter and shortcuts all answer from them, so an action a refresh added under a filter waits until a row shows it.
+func (p *Palette) widgetMenuSeen() []search.Action {
+	return slices.DeleteFunc(slices.Clone(p.menuDrawnSource), func(a search.Action) bool {
+		return !containsSameAction(p.menuSeen, a)
+	})
+}
+
+// rememberSeenMenuRows adds the rows a widget menu draws now to what it has shown.
+func (p *Palette) rememberSeenMenuRows() {
+	if !strings.HasPrefix(p.menuOwner, widgetMenuOwner) {
+		return
+	}
+	for _, a := range p.menuDrawn {
+		if !containsSameAction(p.menuSeen, a) {
+			p.menuSeen = append(p.menuSeen, a)
+		}
+	}
+}
+
+// containsSameAction reports whether actions hold action: the same title and payload.
+func containsSameAction(actions []search.Action, action search.Action) bool {
+	return slices.ContainsFunc(actions, func(a search.Action) bool { return a.Title == action.Title && a.Payload == action.Payload })
+}
+
+// widgetMenuShown are a widget menu's rows: the actions its card had when the menu was last drawn, filtered by what
+// the user typed since. A refresh reaches them only as it is drawn; the user's own filter applies at once.
+func (p *Palette) widgetMenuShown() []search.Action {
+	return rankedMenuActions(menuActionsFrom(p.widgetMenuSeen()), p.menuQuery)
+}
+
+// widgetMenuChoice is the action a widget menu's choice names among the rows its keys answer from.
+func (p *Palette) widgetMenuChoice() (search.Action, bool) {
+	if !strings.HasPrefix(p.menuOwner, widgetMenuOwner) || p.menuDrawnOwner != p.menuOwner {
+		return search.Action{}, false
+	}
+	shown := p.widgetMenuShown()
+	if p.actChosen < 0 || p.actChosen >= len(shown) {
+		return search.Action{}, false
+	}
+	return shown[p.actChosen], true
+}
+
+// keepWidgetChoiceOn keeps a widget menu's choice on the action it named before a refresh was drawn, as rows are
+// added or removed around it, and redraws so the row shows chosen. Arrows and Enter then mean the same action whether
+// or not a frame lands between them.
+func (p *Palette) keepWidgetChoiceOn(chosen search.Action, had bool) {
+	if !had {
+		return
+	}
+	at := slices.IndexFunc(p.widgetMenuShown(), func(a search.Action) bool { return a.Title == chosen.Title && a.Payload == chosen.Payload })
+	if at < 0 || at == p.actChosen {
+		return
+	}
+	p.actChosen = at
+	if p.win != nil {
+		p.post(func() {})
+	}
+}
+
+// clampWidgetChoiceToTheDrawnMenu keeps a widget menu's choice on a row as the menu is drawn shorter, as a row's menu
+// does, and redraws so the row shows chosen. Until then the old rows are on screen and the choice stays on them.
+func (p *Palette) clampWidgetChoiceToTheDrawnMenu() {
+	if !strings.HasPrefix(p.menuOwner, widgetMenuOwner) || len(p.menuDrawn) == 0 || p.actChosen < len(p.menuDrawn) {
+		return
+	}
+	p.actChosen = len(p.menuDrawn) - 1
+	if p.win != nil {
+		p.post(func() {})
+	}
 }
 
 // clampMenuChoice keeps the menu's choice on one of the actions the menu lists.
@@ -108,6 +215,9 @@ func (p *Palette) clampMenuChoice() {
 
 // onMenuQueryChange follows an edit of the user's in the menu's search field: the rows filter, and the first is chosen.
 func (p *Palette) onMenuQueryChange() {
+	if !p.actionsOpen {
+		return
+	}
 	p.menuQuery = p.menuQueryIn.Peek()
 	p.actChosen = 0
 	p.menuReveal = true
@@ -126,12 +236,14 @@ func (p *Palette) setMenuQuery(text string) {
 // arrive, in order with the keys typed after them.
 func (p *Palette) menuTextKey(key ui.TextKey) bool {
 	defer p.touch()
-	if key.Mods == 0 && key.Key == ui.KeyEnter && !p.actionsOpen {
-		p.onEnter() // the menu closed before this key arrived, while its field still held focus: the key is the page's
+	if !p.actionsOpen {
+		if !p.menuClosedItself && key.Mods == 0 && key.Key == ui.KeyEnter {
+			p.onEnter()
+		}
 		return true
 	}
-	if p.actionsOpen && (key.Mods == 0 && key.Key == ui.KeyEscape || key.Mods == Mod && key.Key == ui.KeyK) {
-		p.closeActionMenu() // as it arrives: a shortcut would wait for the frame, behind a key typed right after it
+	if key.Mods == 0 && key.Key == ui.KeyEscape || key.Mods == Mod && key.Key == ui.KeyK {
+		p.closeActionMenu()
 		return true
 	}
 	if key.Mods == 0 && key.Key == ui.KeyLeft && key.Text() == "" {
@@ -196,7 +308,12 @@ func (p *Palette) actionPanel() {
 	}, func() []design.MenuRow {
 		shape.Get()
 		var rows []design.MenuRow
-		rows, rowAction = actionMenuRows(p.filteredMenuActions(), -1, p.menuQuery)
+		chosenBefore, hadChoice := p.widgetMenuChoice()
+		p.menuDrawn, p.menuDrawnSource, p.menuDrawnOwner = p.filteredMenuActions(), p.menuSource, p.menuOwner
+		p.rememberSeenMenuRows()
+		p.keepWidgetChoiceOn(chosenBefore, hadChoice)
+		p.clampWidgetChoiceToTheDrawnMenu()
+		rows, rowAction = actionMenuRows(p.menuDrawn, -1, p.menuQuery)
 		for i, action := range rowAction {
 			if action >= 0 {
 				rows[i].IsSelected = func() bool { return isChosen.Is(action) }
@@ -228,8 +345,10 @@ func (p *Palette) revealsMenuChoice() bool { return p.menuReveal }
 
 // submitMenu is Enter in the menu's search field: the chosen action runs.
 func (p *Palette) submitMenu() {
-	p.runMenuAction(p.actChosen)
-	p.touch()
+	if p.actionsOpen {
+		p.runMenuAction(p.actChosen)
+		p.touch()
+	}
 }
 
 // widgetMenuOwner starts the owner key of a widget card's action menu.
@@ -246,9 +365,12 @@ func (p *Palette) menuOwnerKey() string {
 }
 
 func (p *Palette) resetActionMenu() {
+	p.menuClosedItself = false
 	p.actionsOpen = false
 	p.setMenuQuery("")
 	p.menuSnapshot = nil
 	p.menuSource = nil
+	p.menuDrawn, p.menuDrawnSource, p.menuDrawnOwner = nil, nil, ""
+	p.menuSeen = nil
 	p.menuRanked = nil
 }

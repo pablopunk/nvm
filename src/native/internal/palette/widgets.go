@@ -19,14 +19,14 @@ type WidgetStrip struct {
 // WidgetCard is one card of the strip: what it draws and what it does. Key is stable across renders, so the keyboard
 // stays on a card whose content changes. Actions are the card's own, the first being what a click and Enter run; a
 // card without one has no click and no Enter. HostActions are the host's on the card (move, hide), which only the
-// action menu lists, after the card's own. RowActions hold the action of each of Card.Rows, nil where a row has none;
-// the palette shows the rows a page at a time.
+// action menu lists, after the card's own. ItemActions hold the action of each of Card.Items, nil where an item has
+// none; the palette shows a list's items a page at a time.
 type WidgetCard struct {
 	Key         string
 	Card        design.WidgetCardData
 	Actions     []search.Action
 	HostActions []search.Action
-	RowActions  []*search.Action
+	ItemActions []*search.Action
 }
 
 // widgetStripFrame is what draws the strip anew: the version of its cards, and the keyboard's place on them. A zero
@@ -61,40 +61,43 @@ func (p *Palette) widgetStrip(v *View) {
 	strip, c := v.Widgets, ui.Current()
 	ui.DynamicOn(func() widgetStripFrame { return p.widgetStripKey(c, strip) }, func(frame widgetStripFrame) {
 		if frame.version == 0 {
+			// The cards stay what the keys act on: clearing the field shows them again before the next frame does.
 			return
 		}
 		cards := strip.Cards()
+		p.showStripCards(cards, frame.version)
 		if len(cards) == 0 {
 			return
 		}
-		ui.Row().Style(s.Gap(design.Inset), s.Margin(0, design.Inset, design.Inset)).Children(func() {
-			for _, card := range cards {
-				design.WidgetCard(p.drawnCard(card, frame))
-			}
-		})
+		focus := p.stripFocusIn(cards)
+		drawn := make([]design.WidgetCardData, len(cards))
+		for i, card := range cards {
+			drawn[i] = p.drawnCard(card, focus, frame.numbers)
+		}
+		ui.Column().Style(s.Margin(0, design.Inset, design.Inset)).Children(func() { design.WidgetStrip(drawn) })
 	})
 }
 
-// drawnCard is card as the strip draws it now: ringed while it has the keyboard, its rows a page at a time, and each
+// drawnCard is card as the strip draws it now: ringed while it has the keyboard, its items a page at a time, and each
 // click running through the palette as Enter and the action menu do.
-func (p *Palette) drawnCard(card WidgetCard, frame widgetStripFrame) design.WidgetCardData {
+func (p *Palette) drawnCard(card WidgetCard, focus string, numbers bool) design.WidgetCardData {
 	d := card.Card
-	d.Focused = frame.focus != "" && frame.focus == card.Key
-	d.ShowNumbers = d.Focused && frame.numbers
+	d.Focused = focus != "" && focus == card.Key
+	d.ShowNumbers = d.Focused && numbers
 	if primary, ok := card.primary(); ok {
 		d.OnClick = func() { p.RunAction(primary) }
 	}
 	page, pages := p.cardPage(card)
 	d.Page, d.Pages = page+1, pages
-	from, to := pageBounds(len(card.Card.Rows), page)
-	d.Rows = make([]design.WidgetCardRow, 0, to-from)
+	from, to := pageBounds(len(card.Card.Items), page)
+	d.Items = make([]design.WidgetCardItem, 0, to-from)
 	for i := from; i < to; i++ {
-		row := card.Card.Rows[i]
-		if i < len(card.RowActions) && card.RowActions[i] != nil {
-			action := *card.RowActions[i]
-			row.OnClick = func() { p.RunAction(action) }
+		item := card.Card.Items[i]
+		if i < len(card.ItemActions) && card.ItemActions[i] != nil {
+			action := *card.ItemActions[i]
+			item.OnClick = func() { p.RunAction(action) }
 		}
-		d.Rows = append(d.Rows, row)
+		d.Items = append(d.Items, item)
 	}
 	return d
 }

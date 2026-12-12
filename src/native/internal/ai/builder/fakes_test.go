@@ -110,9 +110,16 @@ type fakeExtensions struct {
 	files      map[string]map[string][]byte
 	catalog    []Installed
 	generation uint64
+	// widgets and widgetsFailure are what a render of the installed extension's widgets returns.
+	widgets        []api.Widget
+	widgetsFailure *api.Failure
 }
 
 func (e *fakeExtensions) Catalog() []Installed { return e.catalog }
+
+func (e *fakeExtensions) Widgets(context.Context, string) ([]api.Widget, *api.Failure, error) {
+	return e.widgets, e.widgetsFailure, nil
+}
 
 func newFakeExtensions() *fakeExtensions {
 	return &fakeExtensions{existing: map[string]api.Manifest{}, methods: []string{"SearchItems"}, files: map[string]map[string][]byte{}}

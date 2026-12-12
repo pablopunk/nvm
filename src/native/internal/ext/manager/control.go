@@ -110,6 +110,16 @@ func (m *Manager) Icon(id string) string {
 	return ""
 }
 
+// Title is the title an installed extension's manifest names, or its id when it names none or is not installed.
+func (m *Manager) Title(id string) string {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if e, err := m.findLocked(id); err == nil && e.bundle.Manifest.Title != "" {
+		return e.bundle.Manifest.Title
+	}
+	return id
+}
+
 // Enable turns an extension on and starts it. A disabled-by-failure extension is reset first.
 func (m *Manager) Enable(id string) error {
 	m.mu.Lock()

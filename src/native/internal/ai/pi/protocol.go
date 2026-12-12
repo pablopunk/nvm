@@ -10,7 +10,7 @@ type toolDefinition struct {
 	Parameters  json.RawMessage `json:"parameters"`
 }
 
-// image is a picture attached to the user's message.
+// image is a picture attached to the user's message or to a tool result.
 type image struct {
 	MimeType string `json:"mimeType"`
 	Data     string `json:"data"`
@@ -36,14 +36,16 @@ type promptMessage struct {
 	AgentDir     string           `json:"agentDir"`
 }
 
-// toolResultMessage answers a tool_call of the host. Status is the agent package's call status. TurnPrivate tells the
-// host the turn has read private data, so it refuses its web tools for the rest of the turn.
+// toolResultMessage answers a tool_call of the host. Status is the agent package's call status. Images are pictures
+// the model sees with the text, sent only when its route takes images. TurnPrivate tells the host the turn has read
+// private data, so it refuses its web tools for the rest of the turn.
 type toolResultMessage struct {
-	Type        string `json:"type"`
-	CallID      string `json:"callId"`
-	Text        string `json:"text"`
-	Status      string `json:"status"`
-	TurnPrivate bool   `json:"turnPrivate,omitempty"`
+	Type        string  `json:"type"`
+	CallID      string  `json:"callId"`
+	Text        string  `json:"text"`
+	Status      string  `json:"status"`
+	Images      []image `json:"images,omitempty"`
+	TurnPrivate bool    `json:"turnPrivate,omitempty"`
 }
 
 type abortMessage struct {

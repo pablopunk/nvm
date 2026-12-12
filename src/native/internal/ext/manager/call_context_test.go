@@ -26,7 +26,7 @@ func (p *callContextProbe) Call(ctx context.Context, method, _ string, _ *api.In
 	return protocol.Response{Data: data}, nil
 }
 
-func contextProbeManager(builtin bool, probe *callContextProbe) (*Manager, string, runtimeTarget) {
+func contextProbeManager(builtin bool, probe runner) (*Manager, string, runtimeTarget) {
 	id, key := "acme.probe", "acme.probe"
 	if builtin {
 		id = "nevermind.probe"

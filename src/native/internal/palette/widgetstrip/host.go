@@ -10,6 +10,7 @@ import (
 
 	"github.com/egoist/mygo/ui"
 
+	"github.com/pablopunk/nvm/native/internal/design"
 	"github.com/pablopunk/nvm/native/internal/ext/api"
 	"github.com/pablopunk/nvm/native/internal/palette"
 	"github.com/pablopunk/nvm/native/internal/safego"
@@ -32,11 +33,14 @@ type Source interface {
 	Widgets(ctx context.Context, id string) ([]api.Widget, *api.Failure, error)
 	// Icon is the icon an extension names in its manifest, or "".
 	Icon(id string) string
+	// Title is an extension's title, or its id.
+	Title(id string) string
 }
 
 // Deps are the host's ports. Source is nil while extensions load. OnUI runs a function on the UI thread, Redraw
 // draws the palette again, Action maps a card's action to one the palette runs for its extension, as a root row's
-// action is, and LoadImage decodes a card's picture.
+// action is, LoadImage decodes a card's picture, and Tweak opens the extension's own AI chat with draft in its composer,
+// as its Tweak with AI does.
 type Deps struct {
 	Source    func() Source
 	Layout    *Layout
@@ -44,10 +48,12 @@ type Deps struct {
 	Redraw    func()
 	Action    func(extID string, action api.Action) search.Action
 	LoadImage func(ctx context.Context, ref string) *ui.Bitmap
+	Tweak     func(extID, draft string) search.Action
 }
 
 // Host keeps the last good cards of each shown extension and draws them in the root's strip. A render that fails keeps
-// what the extension showed before; an extension that stops offering widgets, or that the user hides, loses its cards.
+// what the extension showed before; a render whose cards the host refuses shows the host's card asking for an update in
+// their place, until a render passes; an extension that stops offering widgets, or that the user hides, loses its cards.
 type Host struct {
 	deps Deps
 
@@ -55,24 +61,42 @@ type Host struct {
 	order []string
 	byExt map[string][]api.Widget
 	// mapped are each extension's cards' actions as the palette runs them, made once per render of those cards.
-	mapped  map[string][]mappedActions
-	images  map[string]*ui.Bitmap
-	loading map[string]bool
-	tick    chan struct{}
+	mapped map[string][]mappedActions
+	// stale marks the extensions whose last render failed, so their cards show what they showed before, marked.
+	stale map[string]bool
+	// refused holds, for the extensions whose last render the host refused, why: they show the host's card asking for
+	// an update instead of their own.
+	refused map[string]widgetRefusal
+	// extIcons is each extension's own icon, read before the lock so drawing a card never calls into the manager while
+	// it holds the host's lock.
+	extIcons map[string]string
+	images   map[string]*ui.Bitmap
+	loading  map[string]bool
+	tick     chan struct{}
 
+	published atomic.Pointer[[]palette.WidgetCard]
 	version   atomic.Uint64
-	rendering atomic.Bool
 	visible   atomic.Bool
+
+	rendering, renderAgain bool
 }
 
 // New is a host with no cards yet.
 func New(deps Deps) *Host {
-	return &Host{deps: deps, byExt: map[string][]api.Widget{}, mapped: map[string][]mappedActions{}, images: map[string]*ui.Bitmap{}, loading: map[string]bool{}}
+	return &Host{deps: deps, byExt: map[string][]api.Widget{}, mapped: map[string][]mappedActions{}, stale: map[string]bool{},
+		refused: map[string]widgetRefusal{}, extIcons: map[string]string{}, images: map[string]*ui.Bitmap{}, loading: map[string]bool{}}
 }
 
 // Strip is the root view's widget strip over these cards.
 func (h *Host) Strip() *palette.WidgetStrip {
-	return &palette.WidgetStrip{Cards: h.cards, Version: h.version.Load}
+	return &palette.WidgetStrip{Cards: h.publishedCards, Version: h.version.Load}
+}
+
+func (h *Host) publishedCards() []palette.WidgetCard {
+	if cards := h.published.Load(); cards != nil {
+		return *cards
+	}
+	return nil
 }
 
 // Layout is the user's choice of shown extensions and their order.
@@ -126,30 +150,57 @@ func (h *Host) OnHidden() {
 	h.mu.Unlock()
 }
 
-// Render asks every shown extension for its cards, off the UI thread, and shows each extension's cards as they
-// arrive, so a slow extension never holds the others back. A render already in flight absorbs this one.
+// Render asks every shown extension for cards off the UI thread. Requests made during a pass share one follow-up.
 func (h *Host) Render() {
-	source := h.deps.Source()
-	if source == nil || !h.rendering.CompareAndSwap(false, true) {
+	h.mu.Lock()
+	if h.rendering {
+		h.renderAgain = true
+		h.mu.Unlock()
 		return
 	}
+	h.rendering = true
+	h.mu.Unlock()
 	safego.Go("widgets.render", func(ctx context.Context) {
-		defer h.rendering.Store(false)
-		ctx, cancel := context.WithTimeout(ctx, renderTimeout)
-		defer cancel()
-		ids := h.shownExtensions(source)
-		h.redrawIf(h.list(ids))
-		var wg sync.WaitGroup
-		for _, id := range ids {
-			wg.Go(func() {
-				widgets, failure, err := source.Widgets(ctx, id)
-				if failure == nil && err == nil {
-					h.redrawIf(h.apply(id, widgets))
-				}
-			})
+		for {
+			_ = safego.Run("widgets.render.pass", func(ctx context.Context) error {
+				h.render(ctx)
+				return nil
+			}, safego.WithContext(ctx))
+			h.mu.Lock()
+			again := h.renderAgain && ctx.Err() == nil
+			h.renderAgain, h.rendering = false, again
+			h.mu.Unlock()
+			if !again {
+				return
+			}
 		}
-		wg.Wait()
 	})
+}
+
+func (h *Host) render(ctx context.Context) {
+	source := h.deps.Source()
+	if source == nil {
+		return
+	}
+	ctx, cancel := context.WithTimeout(ctx, renderTimeout)
+	defer cancel()
+	ids := h.shownExtensions(source)
+	h.redrawIf(h.list(ids))
+	var wg sync.WaitGroup
+	for _, id := range ids {
+		wg.Go(func() {
+			widgets, failure, err := source.Widgets(ctx, id)
+			switch {
+			case err == nil && failure != nil && failure.Code == api.CodeInvalid:
+				h.redrawIf(h.refuse(id, failure.Message))
+			case failure != nil || err != nil:
+				h.redrawIf(h.markStale(id))
+			default:
+				h.redrawIf(h.apply(id, widgets))
+			}
+		})
+	}
+	wg.Wait()
 }
 
 func (h *Host) shownExtensions(source Source) []string {
@@ -189,9 +240,22 @@ func (h *Host) list(ids []string) bool {
 		}
 	}
 	changed = changed || len(kept) != len(h.byExt)
+	for id := range h.refused {
+		if !slices.Contains(ids, id) {
+			delete(h.refused, id)
+			changed = true
+		}
+	}
 	for id := range h.mapped {
-		if _, ok := kept[id]; !ok {
+		_, hasCards := kept[id]
+		_, hasNotice := h.refused[id]
+		if !hasCards && !hasNotice {
 			delete(h.mapped, id)
+		}
+	}
+	for id := range h.stale {
+		if _, ok := kept[id]; !ok {
+			delete(h.stale, id)
 		}
 	}
 	h.order, h.byExt = ids, kept
@@ -199,15 +263,65 @@ func (h *Host) list(ids []string) bool {
 	return changed
 }
 
-// apply keeps an extension's new cards and reports whether they changed. A render that failed never gets here, so the
-// extension keeps the cards it showed before.
+// apply keeps an extension's new cards, which are no longer stale, and reports whether that changed what the strip
+// shows. A render that failed never gets here, so the extension keeps the cards it showed before.
 func (h *Host) apply(id string, widgets []api.Widget) bool {
+	icon := ""
+	if source := h.deps.Source(); source != nil {
+		icon = source.Icon(id)
+	}
 	h.mu.Lock()
 	defer h.mu.Unlock()
-	if !slices.Contains(h.order, id) || reflect.DeepEqual(h.byExt[id], widgets) {
+	if !slices.Contains(h.order, id) {
 		return false
 	}
+	iconChanged := h.extIcons[id] != icon
+	h.extIcons[id] = icon
+	wasStale := h.stale[id]
+	_, wasRefused := h.refused[id]
+	delete(h.stale, id)
+	delete(h.refused, id)
+	if wasRefused {
+		delete(h.mapped, id)
+	}
+	if reflect.DeepEqual(h.byExt[id], widgets) {
+		return wasStale || wasRefused || iconChanged
+	}
 	h.byExt[id] = widgets
+	delete(h.mapped, id)
+	return true
+}
+
+// markStale marks the cards of an extension whose render failed, and reports whether that changed what the strip
+// shows: an extension that has no cards yet shows none.
+func (h *Host) markStale(id string) bool {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	if _, shown := h.byExt[id]; !shown || h.stale[id] {
+		return false
+	}
+	h.stale[id] = true
+	return true
+}
+
+// refuse shows the host's card asking for an update in place of an extension's cards, because the host refused its
+// render for reason, and reports whether that changed what the strip shows.
+func (h *Host) refuse(id, reason string) bool {
+	refusal := widgetRefusal{reason: reason, title: id}
+	if source := h.deps.Source(); source != nil {
+		refusal.title = source.Title(id)
+		if icon := source.Icon(id); design.HasIcon(icon) {
+			refusal.icon = icon
+		}
+	}
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	if !slices.Contains(h.order, id) || h.refused[id] == refusal {
+		return false
+	}
+	h.refused[id] = refusal
+	delete(h.byExt, id)
+	delete(h.stale, id)
 	delete(h.mapped, id)
 	return true
 }
@@ -220,6 +334,9 @@ func (h *Host) shown() []string {
 }
 
 func (h *Host) bump() {
+	// Publish on the UI thread, in the same update that reconciles keyboard focus.
+	cards := h.cards()
+	h.published.Store(&cards)
 	h.version.Add(1)
 	h.deps.Redraw()
 }

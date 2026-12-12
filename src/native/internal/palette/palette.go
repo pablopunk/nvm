@@ -151,7 +151,18 @@ type Palette struct {
 	// menuSource is the action set the open menu was built from, hidden actions included. The menu lists it and its
 	// shortcuts resolve against it, so a key runs the action the menu shows.
 	menuSource []search.Action
-	menuOwner  string
+	// menuDrawn, menuDrawnSource and menuDrawnOwner are the menu's listed actions, its whole action set and its owner as
+	// last drawn. A widget menu resolves Enter and shortcuts against them, so a key that arrives between a refresh and
+	// its redraw never runs an action the screen did not show.
+	menuDrawn       []search.Action
+	menuDrawnSource []search.Action
+	menuDrawnOwner  string
+	// menuSeen are the actions a widget menu has drawn as rows since it opened: what the user saw it offer.
+	menuSeen []search.Action
+	// menuClosedItself is set when the menu closed on its own, as a refresh took its owner away: a key still headed
+	// to its field then runs nothing. A menu the user closed passes Enter on to the page.
+	menuClosedItself bool
+	menuOwner        string
 	// menuActionsVersion is the page's ActionsVersion when the menu's actions were built.
 	menuActionsVersion string
 	menuRanked         []search.Action
@@ -163,6 +174,8 @@ type Palette struct {
 	notice *Notice
 	// strip is where the keyboard is on the root's widget strip (widget_keys.go).
 	strip stripFocus
+	// shownStrip are the strip's cards as last drawn, which its keys act on (widget_keys.go).
+	shownStrip shownStrip
 	// returnTo is the window the keyboard goes back to when the palette hides, captured when it was shown.
 	returnTo *platform.FocusTarget
 	// summoned is the window that had the keyboard before the palette was last shown. Unlike returnTo it survives the

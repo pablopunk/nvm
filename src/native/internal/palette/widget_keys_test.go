@@ -20,8 +20,16 @@ type stripDeck struct {
 	renamed     bool
 	retargeted  bool
 	preview     bool
+	short       bool
 	reads       int
 	emptyFrom   int
+	version     uint64
+}
+
+// refresh publishes a new version of the deck's cards, as the strip's host does after a render.
+func (d *stripDeck) refresh(change func()) {
+	change()
+	d.version++
 }
 
 // stripRoot is a root with rows Alpha and Beta and a strip of cards a, b and c. Running anything records it in ran.
@@ -41,14 +49,16 @@ func stripRootWith(ran *[]string, deck *stripDeck) *View {
 		if deck.emptyFrom > 0 && deck.reads >= deck.emptyFrom {
 			return nil
 		}
-		list := WidgetCard{Key: "c", Card: design.WidgetCardData{Header: "Today"}, Actions: []search.Action{record("open c")}}
+		list := WidgetCard{Key: "c", Card: design.WidgetCardData{Kind: design.WidgetList, Header: "Today"}, Actions: []search.Action{record("open c")}}
 		second := record("second c")
 		second.Mods, second.Key = Mod, ui.KeyE
-		list.Actions = append(list.Actions, second)
-		for i := range 5 {
-			list.Card.Rows = append(list.Card.Rows, design.WidgetCardRow{Title: fmt.Sprintf("row %d", i+1)})
+		if !deck.short {
+			list.Actions = append(list.Actions, second)
+		}
+		for i := range 7 {
+			list.Card.Items = append(list.Card.Items, design.WidgetCardItem{Title: fmt.Sprintf("row %d", i+1)})
 			action := record(fmt.Sprintf("row %d", i+1))
-			list.RowActions = append(list.RowActions, &action)
+			list.ItemActions = append(list.ItemActions, &action)
 		}
 		a, b := []search.Action{record("open a")}, record("open b")
 		if deck.preview {
@@ -64,12 +74,12 @@ func stripRootWith(ran *[]string, deck *stripDeck) *View {
 			b.Payload = "second"
 		}
 		all := []WidgetCard{
-			{Key: "a", Card: design.WidgetCardData{Title: "15°"}, Actions: a},
-			{Key: "b", Card: design.WidgetCardData{Title: "Track"}, Actions: []search.Action{b}},
+			{Key: "a", Card: design.WidgetCardData{Kind: design.WidgetStat, Value: "15°", Label: "Fixture City"}, Actions: a},
+			{Key: "b", Card: design.WidgetCardData{Kind: design.WidgetMedia, Title: "Track"}, Actions: []search.Action{b}},
 			list,
 		}
 		if deck.displayOnly {
-			all = append(all, WidgetCard{Key: "d", Card: design.WidgetCardData{Title: "9%"}})
+			all = append(all, WidgetCard{Key: "d", Card: design.WidgetCardData{Kind: design.WidgetStat, Value: "9%", Label: "Weekly"}})
 		}
 		var shown []WidgetCard
 		for _, card := range all {
@@ -80,7 +90,7 @@ func stripRootWith(ran *[]string, deck *stripDeck) *View {
 		}
 		return shown
 	}
-	root.Widgets = &WidgetStrip{Cards: cards, Version: func() uint64 { return 1 }}
+	root.Widgets = &WidgetStrip{Cards: cards, Version: func() uint64 { return 1 + deck.version }}
 	return root
 }
 
@@ -210,15 +220,16 @@ func TestCommandNumbersRunRowsAndPagesFlip(t *testing.T) {
 	h.key(Mod|ui.Shift, ui.KeyDown)
 	h.key(Mod|ui.Shift, ui.KeyDown)
 	h.key(Mod, ui.Key1)
+	h.key(Mod, ui.Key2)
 	h.key(Mod|ui.Shift, ui.KeyUp)
 	h.key(Mod, ui.Key2)
-	if want := []string{"row 2", "row 3", "row 5", "row 4"}; !slices.Equal(ran, want) {
+	if want := []string{"row 2", "row 4", "row 6", "row 7", "row 5"}; !slices.Equal(ran, want) {
 		t.Fatalf("ran %v, want %v", ran, want)
 	}
 	card, _ := h.p.focusedCard()
-	d := h.p.drawnCard(card, widgetStripFrame{focus: "c"})
-	if d.Page != 2 || d.Pages != 3 || len(d.Rows) != 2 || !d.Focused {
-		t.Fatalf("drawn page %d of %d with %d rows, focused %v", d.Page, d.Pages, len(d.Rows), d.Focused)
+	d := h.p.drawnCard(card, "c", false)
+	if d.Page != 2 || d.Pages != 3 || len(d.Items) != 3 || !d.Focused {
+		t.Fatalf("drawn page %d of %d with %d items, focused %v", d.Page, d.Pages, len(d.Items), d.Focused)
 	}
 }
 
@@ -281,7 +292,7 @@ func TestACardWithoutItsOwnActionRunsNothingOnEnterOrClick(t *testing.T) {
 	if len(ran) != 0 {
 		t.Fatalf("Enter on a card without an action ran %v; the host's actions must not be its primary", ran)
 	}
-	if d := h.p.drawnCard(card, widgetStripFrame{focus: "d"}); d.OnClick != nil {
+	if d := h.p.drawnCard(card, "d", false); d.OnClick != nil {
 		t.Fatal("a card without an action of its own is clickable")
 	}
 	look := h.p.footerLook(h.p.Top())

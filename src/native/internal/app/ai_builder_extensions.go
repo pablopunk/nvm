@@ -77,3 +77,12 @@ func (e builderExtensions) Catalog() []builder.Installed {
 	}
 	return installed
 }
+
+// Widgets renders an installed extension's widgets once, as the strip under the search field does.
+func (e builderExtensions) Widgets(ctx context.Context, id string) ([]api.Widget, *api.Failure, error) {
+	m, err := e.manager()
+	if err != nil {
+		return nil, nil, err
+	}
+	return m.WidgetsAfterStartup(ctx, id)
+}
