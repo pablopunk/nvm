@@ -9,6 +9,9 @@ import (
 // list card's header and three items, so a list of pull requests shows three to a page rather than two.
 const WidgetCardHeight = 84
 
+// WidgetStripCards is how many cards fit side by side in the strip; they share its width.
+const WidgetStripCards = 3
+
 const (
 	cardPadX = 12
 	cardPadY = 8

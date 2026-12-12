@@ -100,3 +100,11 @@ func TestMediaArtTakesItsPlaceBeforeItLoads(t *testing.T) {
 		t.Fatalf("a title beside art shows %d characters, without art %d; want fewer beside art", with, without)
 	}
 }
+
+func TestReportMeasuresACardAtItsWidthInAFullStrip(t *testing.T) {
+	title := "A track title long enough for a third of the strip"
+	preview := Of([]api.Widget{{ID: "now", Media: &api.MediaCard{Title: title}}})
+	if !strings.Contains(preview.Text, "title shows ") {
+		t.Fatalf("the report said a title fits that a full strip cuts:\n%s", preview.Text)
+	}
+}

@@ -43,7 +43,7 @@ func Of(widgets []api.Widget) Preview {
 	for i, widget := range widgets {
 		cards[i] = FirstPage(Data(widget, nil))
 	}
-	fits := design.FitWidgetStrip(cards)
+	fits := fitInAFullStrip(cards)
 	every := append(slices.Clone(fits), laterPageFits(widgets, cards)...)
 	lines := []string{fmt.Sprintf("Widgets ran once after the install and returned %d valid card(s), laid out as the strip draws them:", len(widgets))}
 	for i, widget := range widgets {
@@ -52,6 +52,16 @@ func Of(widgets []api.Widget) Preview {
 	}
 	design.KeepWidgetTextWidths(cards, fits)
 	return Preview{Text: strings.Join(lines, "\n"), Cards: cards}
+}
+
+// fitInAFullStrip measures cards as the strip lays them out beside other extensions' cards: at the narrowest width
+// a card gets, with every place of the strip taken. A line the report says fits then fits whatever shares the strip.
+func fitInAFullStrip(cards []design.WidgetCardData) []design.WidgetTextFit {
+	full := slices.Clone(cards)
+	for len(full) < design.WidgetStripCards {
+		full = append(full, design.WidgetCardData{Kind: design.WidgetStat})
+	}
+	return slices.DeleteFunc(design.FitWidgetStrip(full), func(fit design.WidgetTextFit) bool { return fit.Card >= len(cards) })
 }
 
 // laterPageFits measures the items on each list's later pages, as the strip lays a page out when it is flipped to,
@@ -68,7 +78,7 @@ func laterPageFits(widgets []api.Widget, firstPages []design.WidgetCardData) []d
 		if !more {
 			return fits
 		}
-		for _, fit := range design.FitWidgetStrip(paged) {
+		for _, fit := range fitInAFullStrip(paged) {
 			var n int
 			var part string
 			if widgets[fit.Card].List == nil || page >= firstPages[fit.Card].Pages {

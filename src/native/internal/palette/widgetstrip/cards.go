@@ -17,9 +17,6 @@ import (
 	"github.com/pablopunk/nvm/native/internal/search"
 )
 
-// maxCards is how many cards fit side by side in the palette.
-const maxCards = 3
-
 // maxImages caps the decoded pictures kept, such as the album art of the last tracks.
 const maxImages = 16
 
@@ -31,14 +28,14 @@ func (h *Host) cards() []palette.WidgetCard {
 	for _, id := range h.order {
 		if refusal, ok := h.refused[id]; ok {
 			cards = append(cards, h.noticeLocked(id, refusal))
-			if len(cards) == maxCards {
+			if len(cards) == design.WidgetStripCards {
 				return cards
 			}
 			continue
 		}
 		for i, widget := range h.byExt[id] {
 			cards = append(cards, h.cardLocked(id, i, widget))
-			if len(cards) == maxCards {
+			if len(cards) == design.WidgetStripCards {
 				return cards
 			}
 		}
