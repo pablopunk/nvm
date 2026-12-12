@@ -13,10 +13,10 @@ const WidgetCardHeight = 84
 const WidgetStripCards = 3
 
 const (
-	cardPadX = 12
-	cardPadY = 8
+	// cardPad is the inset on every side of a card, so art, text and the ring sit the same distance from its edge.
+	cardPad = 10
 	// widgetContentHeight is the height inside a card's padding: the side of a media card's art.
-	widgetContentHeight = WidgetCardHeight - 2*cardPadY
+	widgetContentHeight = WidgetCardHeight - 2*cardPad
 	// widgetTitleMinWidth is the width a list item's title always keeps, whatever sits beside it.
 	widgetTitleMinWidth = 72
 	// widgetBadgeMaxWidth caps a list item's badge column, so the title gets the rest of the line.
@@ -105,14 +105,14 @@ type WidgetCardItem struct {
 func WidgetCard(d WidgetCardData) {
 	k := Tokens()
 	card := ui.Row().Style(s.Grow(d.Kind.share()), s.Basis(0), s.MinWidth(0), s.Height(WidgetCardHeight), s.Gap(10), s.Align(s.Center),
-		s.Padding(cardPadY, cardPadX), s.Radius(ControlRadius), s.Overflow(s.Clip), s.Hover(s.Background(k.Interactive)))
+		s.Padding(cardPad), s.Radius(ControlRadius), s.Overflow(s.Clip), s.Hover(s.Background(k.Interactive)))
 	if d.OnClick != nil {
 		card.OnClick(d.OnClick)
 	}
 	card = Lens(card, k)
 	if d.Focused {
 		// The ring's extra pixel comes out of the padding, so focus never takes width from the text the builder measured.
-		card = card.Style(s.Background(k.Selected), s.BorderWidth(2), s.BorderColor(k.Focus), s.Padding(cardPadY-1, cardPadX-1))
+		card = card.Style(s.Background(k.Selected), s.BorderWidth(2), s.BorderColor(k.Focus), s.Padding(cardPad-1))
 	}
 	card.Children(func() {
 		switch d.Kind {

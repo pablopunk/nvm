@@ -152,3 +152,24 @@ func TestReportMeasuresEachCardAsIfItsSiblingsWereNotShown(t *testing.T) {
 		t.Fatalf("the list's title shows %d characters beside its own stats and %d when another extension's lists take their places", beside, alone)
 	}
 }
+
+func TestReportMeasuresAListTitleWithTheNumbersCommandShows(t *testing.T) {
+	title := strings.Repeat("Review the widget card layout ", 3)
+	card := FirstPage(Data(api.Widget{ID: "prs", List: &api.ListCard{Header: "PRs", Items: []api.ListItem{{Title: title}}}}, nil))
+	held := card
+	held.Focused, held.ShowNumbers, held.Stale = true, true, true
+	held.Items = []design.WidgetCardItem{{Title: title, OnClick: func() {}}}
+	lists := design.WidgetCardData{Kind: design.WidgetList}
+	shown := func(fits []design.WidgetTextFit) int {
+		for _, fit := range fits {
+			if fit.Card == 0 && fit.Slot == "item 1 title" {
+				return fit.Shown
+			}
+		}
+		t.Fatal("the title was not measured")
+		return 0
+	}
+	if got, want := shown(fitInAFullStrip([]design.WidgetCardData{card})), shown(design.FitWidgetStrip([]design.WidgetCardData{held, lists, lists})); got != want {
+		t.Fatalf("the report shows %d characters of the title; the strip shows %d while ⌘ numbers the rows", got, want)
+	}
+}

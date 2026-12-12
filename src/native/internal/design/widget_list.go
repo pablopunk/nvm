@@ -10,9 +10,6 @@ import (
 
 const widgetDotSize = 6
 
-// widgetNumberInset is how far into the card's padding an item's number sits.
-const widgetNumberInset = 10
-
 // widgetList is the list card: the header, always shown, with the count and the page beside it, then a line per item
 // with its dot (or, while ⌘ is held, the number that runs its action), its title and its badge. The badge column is
 // capped and the title keeps a minimum width, so a badge never starves the title; the title is what shrinks to fit.
@@ -46,13 +43,11 @@ func widgetListItem(d WidgetCardData, i int, item WidgetCardItem, k *TokenSet) {
 		line.OnClick(item.OnClick)
 	}
 	line.Children(func() {
-		if item.Tone != "" {
+		switch {
+		case d.ShowNumbers && item.OnClick != nil:
+			ui.Text(strconv.Itoa(i+1)).Style(fontItemNumber.attr(), s.TextColor(k.Muted), s.Width(widgetDotSize), s.NoShrink(true))
+		case item.Tone != "":
 			ui.Box().Style(s.Width(widgetDotSize), s.Height(widgetDotSize), s.Radius(widgetDotSize/2), s.Background(widgetTint(item.Tone, k)), s.NoShrink(true))
-		}
-		if d.ShowNumbers && item.OnClick != nil {
-			// The number sits in the card's padding, in one column whether or not the item has a dot, so the title keeps
-			// the width the builder measured.
-			ui.Text(strconv.Itoa(i+1)).Style(fontItemNumber.attr(), s.TextColor(k.Muted), s.Position(s.Absolute), s.Left(-widgetNumberInset))
 		}
 		d.line(fmt.Sprintf("item %d title", i+1), item.Title, fontItemTitle, k.Strong).Style(s.Grow(1), s.MinWidth(widgetTitleMinWidth))
 		if item.Badge != "" {
