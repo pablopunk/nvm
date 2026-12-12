@@ -97,9 +97,22 @@ func TestEnterAfterTheLastCardWentAwayRunsNoRow(t *testing.T) {
 	h := newHarness(t, stripRootWith(&ran, deck), true)
 	h.key(0, ui.KeyDown)
 	h.drawRefresh(deck, func() { deck.emptyFrom = deck.reads + 1 })
-	h.p.onEnter()
+	h.key(0, ui.KeyEnter)
 	if len(ran) != 0 || h.p.strip.focused {
 		t.Fatalf("Enter after the strip emptied ran %v, focused %v; want nothing run and the field back", ran, h.p.strip.focused)
+	}
+}
+
+func TestCommandKOpensTheMenuOfTheCardTheStripRings(t *testing.T) {
+	var ran []string
+	deck := &stripDeck{gone: map[string]bool{}}
+	h := newHarness(t, stripRootWith(&ran, deck), true)
+	h.key(0, ui.KeyDown)
+	h.key(0, ui.KeyRight)
+	h.drawRefresh(deck, func() { deck.gone["b"] = true })
+	h.key(Mod, ui.KeyK)
+	if !h.p.actionsOpen || h.p.menuOwner != widgetMenuOwner+"c" {
+		t.Fatalf("⌘K on a replaced card: open %v, owner %q; want the menu of the ringed card c", h.p.actionsOpen, h.p.menuOwner)
 	}
 }
 

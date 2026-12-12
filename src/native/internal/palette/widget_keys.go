@@ -70,14 +70,13 @@ func (p *Palette) stripFocusIn(cards []WidgetCard) string {
 	return cards[max(0, min(p.strip.at, len(cards)-1))].Key
 }
 
-// focusedCard is the card that has the keyboard, read without changing anything, so a frame may ask. A card that went
-// away has none until reconcileStrip hands the keyboard on.
+// focusedCard is the card that has the keyboard, read without changing anything, so a frame may ask. It is the card the
+// strip rings: in place of one that went away, the one now there, before reconcileStrip records it.
 func (p *Palette) focusedCard() (WidgetCard, bool) {
-	if !p.strip.focused {
-		return WidgetCard{}, false
-	}
-	for _, card := range p.stripCards() {
-		if card.Key == p.strip.key {
+	cards := p.stripCards()
+	key := p.stripFocusIn(cards)
+	for _, card := range cards {
+		if key != "" && card.Key == key {
 			return card, true
 		}
 	}
@@ -152,9 +151,11 @@ func (p *Palette) stripArrowKey(key ui.Key) bool {
 	if p.actionsOpen {
 		return false
 	}
+	hadKeyboard := p.strip.focused
 	p.reconcileStrip()
 	if !p.strip.focused {
-		return p.enterStrip(key)
+		// Enter on a strip that emptied runs nothing: the row it would reach is not shown chosen yet.
+		return (hadKeyboard && key == ui.KeyEnter) || p.enterStrip(key)
 	}
 	cards := p.stripCards()
 	at := slices.IndexFunc(cards, func(card WidgetCard) bool { return card.Key == p.strip.key })
