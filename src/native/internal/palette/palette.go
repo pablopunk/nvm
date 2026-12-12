@@ -150,7 +150,11 @@ type Palette struct {
 	menuSnapshot []search.Action
 	// menuSource is the action set the open menu was built from, hidden actions included. The menu lists it and its
 	// shortcuts resolve against it, so a key runs the action the menu shows.
-	menuSource         []search.Action
+	menuSource []search.Action
+	// menuDrawn and menuDrawnOwner are the menu's actions and owner as last drawn. A widget menu resolves Enter against
+	// them, so a key that arrives between a refresh and its redraw never runs an action the screen did not show.
+	menuDrawn          []search.Action
+	menuDrawnOwner     string
 	menuDismissedByKey bool
 	menuOwner          string
 	// menuActionsVersion is the page's ActionsVersion when the menu's actions were built.

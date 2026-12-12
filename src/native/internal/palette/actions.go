@@ -282,11 +282,20 @@ func (p *Palette) resolveDefaultEnter(v *View, q string, settled bool) {
 // runMenuAction closes the action menu and runs its action at index i, when there is one.
 func (p *Palette) runMenuAction(i int) {
 	acts := p.filteredMenuActions()
+	widgetMenu := strings.HasPrefix(p.menuOwner, widgetMenuOwner)
+	if widgetMenu {
+		// A widget menu runs what was last drawn, and only while its card still offers it: a refresh that replaced the
+		// card before the redraw leaves the key nothing to run.
+		if p.menuDrawnOwner != p.menuOwner {
+			return
+		}
+		acts = p.menuDrawn
+	}
 	if i < 0 || i >= len(acts) || acts[i].Disabled != "" || acts[i].Run == nil {
 		return
 	}
 	action := acts[i]
-	if strings.HasPrefix(p.menuOwner, widgetMenuOwner) && !p.cardMenuStillOffers(action) {
+	if widgetMenu && !p.cardMenuStillOffers(action) {
 		return
 	}
 	key, rowAction := p.chosenRowKey()

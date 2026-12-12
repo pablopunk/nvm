@@ -247,7 +247,8 @@ func (p *Palette) runCardPrimary(card WidgetCard) {
 }
 
 // cardMenuStillOffers reports whether the open menu of a widget card still lists action after the strip follows its
-// cards: a menu whose card went away closed, and a card whose actions changed no longer offers one it dropped. An
+// cards: a menu whose card went away with nothing in its place closed, a menu that moved to a replacement card is
+// another menu, and a card whose actions changed no longer offers one it dropped. An
 // action is the same only with the same title and payload: "Join meeting" retargeted to another meeting is not.
 func (p *Palette) cardMenuStillOffers(action search.Action) bool {
 	owner := p.menuOwner

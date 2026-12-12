@@ -46,6 +46,26 @@ func TestCardMenuFollowsAReplacementAtTheSamePosition(t *testing.T) {
 	}
 }
 
+func TestEnterBetweenAReplacementAndItsRedrawRunsNothing(t *testing.T) {
+	var ran []string
+	deck := &stripDeck{gone: map[string]bool{}}
+	h := newHarness(t, stripRootWith(&ran, deck), true)
+	h.key(0, ui.KeyDown)
+	h.key(0, ui.KeyRight)
+	h.key(Mod, ui.KeyK)
+	deck.gone["b"] = true
+	h.p.WidgetsChanged()
+	h.p.runMenuAction(h.p.actChosen)
+	if len(ran) != 0 {
+		t.Fatalf("Enter before the redraw ran %v, an action of a card the screen did not show", ran)
+	}
+	h.frame()
+	h.key(0, ui.KeyEnter)
+	if !slices.Equal(ran, []string{"open c"}) {
+		t.Fatalf("Enter after the redraw ran %v, want the replacement card's first menu action", ran)
+	}
+}
+
 func TestOpeningCardMenuUsesOneSnapshotEvenIfAnotherIsPublished(t *testing.T) {
 	var ran []string
 	deck := &stripDeck{gone: map[string]bool{}}

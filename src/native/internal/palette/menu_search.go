@@ -219,7 +219,8 @@ func (p *Palette) actionPanel() {
 	}, func() []design.MenuRow {
 		shape.Get()
 		var rows []design.MenuRow
-		rows, rowAction = actionMenuRows(p.filteredMenuActions(), -1, p.menuQuery)
+		p.menuDrawn, p.menuDrawnOwner = p.filteredMenuActions(), p.menuOwner
+		rows, rowAction = actionMenuRows(p.menuDrawn, -1, p.menuQuery)
 		for i, action := range rowAction {
 			if action >= 0 {
 				rows[i].IsSelected = func() bool { return isChosen.Is(action) }
@@ -276,5 +277,6 @@ func (p *Palette) resetActionMenu() {
 	p.setMenuQuery("")
 	p.menuSnapshot = nil
 	p.menuSource = nil
+	p.menuDrawn, p.menuDrawnOwner = nil, ""
 	p.menuRanked = nil
 }
