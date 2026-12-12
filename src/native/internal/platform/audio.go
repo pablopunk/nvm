@@ -14,7 +14,17 @@ type MicrophoneDevice struct {
 	ID      string
 	Title   string
 	Default bool
+	// InputTransport is empty when the platform cannot identify the connection.
+	InputTransport InputTransport
 }
+
+// InputTransport distinguishes microphones that may take time to switch into headset mode.
+type InputTransport string
+
+const (
+	InputTransportBluetooth InputTransport = "bluetooth"
+	InputTransportOther     InputTransport = "other"
+)
 
 // Microphone is the intent "list the input devices and record PCM from one". Capture needs the capability
 // microphone.capture; where the OS cannot provide it, Devices and Open return ErrUnsupported. Open returns

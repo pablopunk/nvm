@@ -50,6 +50,7 @@ type Engine struct {
 	service *Service
 	device  *DeviceTranscriber
 	muteMu  sync.Mutex
+	muteCtx context.Context
 	lease   *audiomute.Lease
 }
 
@@ -118,34 +119,32 @@ func (e *Engine) Devices() ([]api.DictationDevice, error) {
 	return out, nil
 }
 
-// Start mutes the output when asked, then opens the microphone. A failed start gives the output back.
+// Start opens the microphone. When requested, output is muted once capture is ready.
 func (e *Engine) Start(options api.DictationStartOptions) error {
 	return e.StartWithLevel(options, nil)
 }
 
 // StartWithLevel keeps the meter bound to the recording admitted by this start.
 func (e *Engine) StartWithLevel(options api.DictationStartOptions, sink func(float64, string, func() bool)) error {
-	if options.MuteSystemAudioWhileRecord {
-		e.beginMute()
-	}
 	transcriber, err := e.transcriberFor(options.Engine)
 	if err == nil && options.Engine == api.DictationEngineDevice {
 		err = e.useDeviceLanguage(options.Language)
 	}
 	if err != nil {
-		e.restoreMute()
 		return e.failure("start", err)
 	}
-	if err := e.service.StartOn(transcriber, microphoneOrderOf(options), sink); err != nil {
-		e.restoreMute()
+	var afterReady, afterCapture func(context.Context)
+	if options.MuteSystemAudioWhileRecord && e.cfg.Muter != nil {
+		afterReady, afterCapture = e.scheduleMute, e.restoreMute
+	}
+	if err := e.service.startOn(transcriber, microphoneOrderOf(options), sink, afterReady, afterCapture); err != nil {
 		return e.failure("start", err)
 	}
 	return nil
 }
 
-// Stop gives the output back, then ends the recording and returns the hosted transcript.
+// Stop ends the recording, gives the output back and returns the transcript.
 func (e *Engine) Stop() (string, error) {
-	e.restoreMute()
 	text, err := e.service.Stop()
 	if err != nil {
 		return "", e.failure("stop", err)
@@ -156,7 +155,6 @@ func (e *Engine) Stop() (string, error) {
 // Cancel drops the dictation in progress and gives the output back.
 func (e *Engine) Cancel() error {
 	e.service.Cancel()
-	e.restoreMute()
 	return nil
 }
 
@@ -210,30 +208,38 @@ func (e *Engine) DeleteRecording(id string) error {
 	return nil
 }
 
-// beginMute silences the output for the dictation. A mute that fails is logged, and the dictation goes on audible.
-func (e *Engine) beginMute() {
-	if e.cfg.Muter == nil {
+// scheduleMute keeps audio output calls off the path to the first microphone frame and the Listening indicator.
+func (e *Engine) scheduleMute(ctx context.Context) {
+	e.service.cfg.Background("dictation.mute", func() { e.beginMute(ctx) })
+}
+
+func (e *Engine) beginMute(ctx context.Context) {
+	e.muteMu.Lock()
+	defer e.muteMu.Unlock()
+	if ctx.Err() != nil {
 		return
 	}
+	// A cancelled capture may still be on its way to restore. Restore its lease before muting for this one.
+	e.restoreMuteLocked()
 	lease, err := e.cfg.Muter.Begin()
 	if err != nil {
 		e.warn("dictation.mute-failed", err)
 		return
 	}
-	e.muteMu.Lock()
-	defer e.muteMu.Unlock()
-	e.lease = lease
+	e.muteCtx, e.lease = ctx, lease
 }
 
-// restoreMute gives the output back its state from before the dictation. Only the first call does anything.
-func (e *Engine) restoreMute() {
+func (e *Engine) restoreMute(ctx context.Context) {
 	e.muteMu.Lock()
-	lease := e.lease
-	e.lease = nil
-	e.muteMu.Unlock()
-	if lease == nil {
-		return
+	defer e.muteMu.Unlock()
+	if e.muteCtx == ctx {
+		e.restoreMuteLocked()
 	}
+}
+
+func (e *Engine) restoreMuteLocked() {
+	lease := e.lease
+	e.muteCtx, e.lease = nil, nil
 	if err := lease.Restore(); err != nil {
 		e.warn("dictation.unmute-failed", err)
 	}

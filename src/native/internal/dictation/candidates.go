@@ -13,6 +13,7 @@ import (
 // the physical device, so the system default and the device it stands for count once, and title is what it is called.
 type microphone struct {
 	id, key, title string
+	transport      platform.InputTransport
 }
 
 // microphoneOrder is the user's microphones by priority for one dictation. It remembers which of them failed in this
@@ -84,7 +85,7 @@ func (o *microphoneOrder) toTryLocked(devices []platform.MicrophoneDevice, liste
 func resolveMicrophone(devices []platform.MicrophoneDevice, listed bool, id string) (microphone, bool) {
 	for _, device := range devices {
 		if id == "" && device.Default || id != "" && device.ID == id {
-			return microphone{id: id, key: device.ID, title: device.Title}, true
+			return microphone{id: id, key: device.ID, title: device.Title, transport: device.InputTransport}, true
 		}
 	}
 	return microphone{id: id, key: id}, id == "" || !listed
@@ -166,7 +167,7 @@ func (s *Service) useMicrophone(op *operation, mic microphone) {
 		return
 	}
 	op.tracker = nil
-	if NeedsBluetoothReadiness(mic.title) {
+	if mic.transport == platform.InputTransportBluetooth || mic.transport == "" && NeedsBluetoothReadiness(mic.title) {
 		op.tracker = &readinessTracker{}
 	}
 }

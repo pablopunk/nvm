@@ -161,6 +161,32 @@ func TestEngineStartFailureGivesTheOutputBackAndNamesTheCause(t *testing.T) {
 	}
 }
 
+func TestCancelledDictationCannotMuteOutputAfterCaptureEnds(t *testing.T) {
+	rig := newEngineRig(t, true)
+	var mute func()
+	rig.engine.service.cfg.Background = func(name string, fn func()) {
+		if name == "dictation.mute" {
+			mute = fn
+			return
+		}
+		fn()
+	}
+	rig.mic.Queue(frames(1, 0)...)
+	if err := rig.engine.Start(api.DictationStartOptions{MuteSystemAudioWhileRecord: true}); err != nil {
+		t.Fatal(err)
+	}
+	if mute == nil {
+		t.Fatal("capture became ready without scheduling output mute")
+	}
+	if err := rig.engine.Cancel(); err != nil {
+		t.Fatal(err)
+	}
+	mute()
+	if muted, _ := rig.output.Muted(); muted {
+		t.Fatal("delayed mute changed the output after cancellation")
+	}
+}
+
 func TestEngineStopReturnsTheHostedTranscript(t *testing.T) {
 	rig := newEngineRig(t, true)
 	rig.transcriber.texts = []string{"hello world"}

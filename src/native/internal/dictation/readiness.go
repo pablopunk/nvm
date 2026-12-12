@@ -8,19 +8,20 @@ import (
 
 // Readiness is the wait Bluetooth headsets need before the first words count. Their microphone takes a moment to start
 // delivering sound, and a recording that begins too early loses the first words. The rules are the Electron app's: a
-// frame with sound must be followed by a few more with sound in one unbroken stream, or the stream must stay silent for
-// five seconds, at which point the microphone is taken as ready.
+// frame with sound must be followed by two current frames, or the stream must stay silent for
+// two and a half seconds, at which point the microphone is taken as ready.
 const (
 	readinessMaxFrameGapMS = 250
 	readinessSignalFrames  = 3
-	readinessSilentMS      = 5000
+	readinessSilentMS      = 2500
+	// -70 dBFS, above the near-digital silence some Bluetooth devices deliver during profile switching.
+	readinessMinMeanSquare = 32768.0 * 32768.0 / 10_000_000
 )
 
 // bluetoothLabel matches the names the OS gives Bluetooth audio devices.
 var bluetoothLabel = regexp.MustCompile(`(?i)airp(od|ol)|bluetooth|beats|bose|jabra|headset`)
 
-// NeedsBluetoothReadiness reports whether a device with this name needs the readiness wait. The Electron app also looks
-// at the device's native sample rate; this build opens every device at 16 kHz, so the name decides alone.
+// NeedsBluetoothReadiness falls back to the device name when the platform cannot identify its transport.
 func NeedsBluetoothReadiness(name string) bool {
 	return bluetoothLabel.MatchString(name)
 }
@@ -49,6 +50,15 @@ func (r *readinessTracker) consume(nowMS float64, hasSound bool) bool {
 	}
 	r.lastFrameMS = nowMS
 	return r.framesSinceSound >= readinessSignalFrames || nowMS-r.streakStartMS >= readinessSilentMS
+}
+
+func hasBluetoothSignal(frame []int16) bool {
+	var energy float64
+	for _, sample := range frame {
+		value := float64(sample)
+		energy += value * value
+	}
+	return energy > float64(len(frame))*readinessMinMeanSquare
 }
 
 // hasSound reports whether a frame holds any sample other than silence.

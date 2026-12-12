@@ -6,6 +6,8 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
+	"os"
 	"os/exec"
 	"strconv"
 	"strings"
@@ -21,12 +23,15 @@ const microphoneSubcommand = "microphone"
 // microphoneRequestTimeout bounds the wait for the user to answer the system's microphone prompt.
 const microphoneRequestTimeout = 60 * time.Second
 
+// microphoneStreamHeader confirms permission and device selection before the raw PCM begins.
+const microphoneStreamHeader = "PCM\n"
+
 // defaultMicrophoneID is the device ID that means the system default input.
 const defaultMicrophoneID = "default"
 
 // macMicrophone records through the Swift helper that ships with the app. `microphone devices|access|request` answer
-// with the helper's envelope; `microphone stream <device> <rate> <channels>` writes signed 16-bit PCM to stdout until
-// it is killed, and says why it stopped on stderr with a prefix the stream error mapping reads.
+// with the helper's envelope. `microphone stream <device> <rate> <channels>` writes a header followed by signed
+// 16-bit PCM to stdout and reports failures on stderr.
 type macMicrophone struct {
 	helper platform.Helper
 	binary string
@@ -34,9 +39,10 @@ type macMicrophone struct {
 
 // microphoneDeviceWire is one entry of the helper's device list.
 type microphoneDeviceWire struct {
-	ID      string `json:"id"`
-	Title   string `json:"title"`
-	Default bool   `json:"default"`
+	ID        string                  `json:"id"`
+	Title     string                  `json:"title"`
+	Default   bool                    `json:"default"`
+	Transport platform.InputTransport `json:"transport"`
 }
 
 // Devices lists the input devices and marks the system default.
@@ -53,25 +59,19 @@ func (m macMicrophone) Devices() ([]platform.MicrophoneDevice, error) {
 		if title == "" {
 			title = device.ID
 		}
-		devices = append(devices, platform.MicrophoneDevice{ID: device.ID, Title: title, Default: device.Default})
+		devices = append(devices, platform.MicrophoneDevice{
+			ID: device.ID, Title: title, Default: device.Default, InputTransport: device.Transport,
+		})
 	}
 	return devices, nil
 }
 
-// Open checks the microphone permission (asking the system once when it has not been answered), checks the device
-// exists, and starts the helper's stream. A refused permission is ErrDenied and a missing device is ErrNotFound.
+// Open lets the streaming helper resolve permission and device selection in one process. Its header acknowledges
+// both checks, while the caller waits for actual audio separately.
 func (m macMicrophone) Open(ctx context.Context, deviceID string, format platform.AudioFormat) (platform.MicrophoneStream, error) {
-	if err := m.ensureAccess(); err != nil {
-		return nil, err
-	}
 	device := deviceID
 	if device == "" {
 		device = defaultMicrophoneID
-	}
-	if device != defaultMicrophoneID {
-		if err := m.ensureDevice(device); err != nil {
-			return nil, err
-		}
 	}
 	args := []string{microphoneSubcommand, "stream", device, strconv.Itoa(format.SampleRate), strconv.Itoa(format.Channels)}
 	cmd := exec.CommandContext(ctx, m.binary, args...)
@@ -84,7 +84,32 @@ func (m macMicrophone) Open(ctx context.Context, deviceID string, format platfor
 	if err := cmd.Start(); err != nil {
 		return nil, fmt.Errorf("the microphone stream could not start: %w", err)
 	}
-	return newPCMProcessStream(cmd, stdout, &stderr, macStreamError), nil
+	stream := newPCMProcessStream(cmd, stdout, &stderr, macStreamError)
+	pipe := stdout.(*os.File) // exec.Cmd.StdoutPipe returns the read end of an os.Pipe.
+	// Bound the permission prompt without giving the active recording a deadline.
+	if err := pipe.SetReadDeadline(time.Now().Add(microphoneRequestTimeout)); err != nil {
+		_ = stream.Close()
+		return nil, err
+	}
+	var header [len(microphoneStreamHeader)]byte
+	_, err = io.ReadFull(stream.out, header[:])
+	if err != nil {
+		err = stream.endError(err)
+		_ = stream.Close()
+		if ctx.Err() != nil {
+			return nil, ctx.Err()
+		}
+		return nil, fmt.Errorf("the microphone helper did not start: %w", err)
+	}
+	if string(header[:]) != microphoneStreamHeader {
+		_ = stream.Close()
+		return nil, errors.New("the microphone helper returned an invalid stream header")
+	}
+	if err := pipe.SetReadDeadline(time.Time{}); err != nil {
+		_ = stream.Close()
+		return nil, err
+	}
+	return stream, nil
 }
 
 // State reports the microphone permission without a prompt.
@@ -99,37 +124,6 @@ func (m macMicrophone) Request() (platform.PermissionState, error) {
 	ctx, cancel := context.WithTimeout(context.Background(), microphoneRequestTimeout)
 	defer cancel()
 	return m.accessStatus(ctx, "request")
-}
-
-// ensureAccess returns nil only when the microphone is allowed, asking the system first when it is undecided.
-func (m macMicrophone) ensureAccess() error {
-	state, err := m.State()
-	if err != nil {
-		return err
-	}
-	if state == platform.PermissionNotDetermined {
-		if state, err = m.Request(); err != nil {
-			return err
-		}
-	}
-	if state != platform.PermissionAllowed {
-		return platform.ErrDenied
-	}
-	return nil
-}
-
-// ensureDevice returns platform.ErrNotFound when no listed input device has the ID.
-func (m macMicrophone) ensureDevice(id string) error {
-	devices, err := m.Devices()
-	if err != nil {
-		return err
-	}
-	for _, device := range devices {
-		if device.ID == id {
-			return nil
-		}
-	}
-	return platform.ErrNotFound
 }
 
 func (m macMicrophone) accessStatus(ctx context.Context, subcommand string) (platform.PermissionState, error) {

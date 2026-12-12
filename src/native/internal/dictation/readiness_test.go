@@ -19,14 +19,24 @@ func TestReadyAfterThreeFramesOfAnUnbrokenStreamWithSound(t *testing.T) {
 	}
 }
 
-func TestSilenceForFiveSecondsIsReadyAnyway(t *testing.T) {
+func TestSilenceForTwoAndAHalfSecondsIsReadyAnyway(t *testing.T) {
 	var tracker readinessTracker
-	ready := false
-	for ms := 0.0; ms <= readinessSilentMS; ms += FrameMillis {
-		ready = tracker.consume(ms, false)
+	for ms := 0.0; ms < 2500; ms += FrameMillis {
+		if tracker.consume(ms, false) {
+			t.Fatalf("silence counted as ready at %v ms", ms)
+		}
 	}
-	if !ready {
-		t.Fatalf("five seconds of silence did not count as ready")
+	if !tracker.consume(2500, false) {
+		t.Fatal("2.5 seconds of silence did not count as ready")
+	}
+}
+
+func TestBluetoothReadinessIgnoresProfileSwitchNoise(t *testing.T) {
+	if hasBluetoothSignal(frames(1, 2)) {
+		t.Fatal("near-digital silence counted as Bluetooth signal")
+	}
+	if !hasBluetoothSignal(frames(1, 100)) {
+		t.Fatal("ordinary microphone input did not count as Bluetooth signal")
 	}
 }
 
