@@ -71,7 +71,7 @@ func readBasePrefixed(runes []rune, start int) (float64, int, bool) {
 		return 0, 0, false
 	}
 	value, err := strconv.ParseUint(string(runes[start+2:end]), base, 64)
-	if err != nil {
+	if err != nil || value > maxExactInteger {
 		return 0, 0, false
 	}
 	return float64(value), end, true
@@ -88,12 +88,21 @@ func isDigitInBase(r rune, base int) bool {
 	return false
 }
 
-// bitInteger truncates a value to the 64-bit integer the bitwise operators work on.
+// bitInteger converts a value to the integer the bitwise operators work on. Fractions and values past the exact
+// float64 range have no bits to operate on and are refused.
 func bitInteger(value float64) (int64, bool) {
-	if math.IsNaN(value) || math.Abs(value) >= 1<<63 {
+	if !isExactInteger(value) {
 		return 0, false
 	}
 	return int64(value), true
+}
+
+// exactBits returns an integer result as a value, or NaN when it left the exact float64 range.
+func exactBits(result int64) float64 {
+	if result > maxExactInteger || result < -maxExactInteger {
+		return math.NaN()
+	}
+	return float64(result)
 }
 
 // bitwiseNot is ~x.
@@ -102,11 +111,11 @@ func bitwiseNot(value float64) float64 {
 	if !ok {
 		return math.NaN()
 	}
-	return float64(^integer)
+	return exactBits(^integer)
 }
 
-// bitwiseBinary applies a bitwise operator to two values, or yields NaN when either is out of range or a shift
-// count is not between 0 and 63.
+// bitwiseBinary applies a bitwise operator to two integers, or yields NaN when an operand is not an exact integer, a
+// shift count is negative, or the result overflows the exact range.
 func bitwiseBinary(op byte, left, right float64) float64 {
 	a, okLeft := bitInteger(left)
 	b, okRight := bitInteger(right)
@@ -124,8 +133,12 @@ func bitwiseBinary(op byte, left, right float64) float64 {
 	if b < 0 || b > 63 {
 		return math.NaN()
 	}
-	if op == opShiftLeft {
-		return float64(a << uint(b))
+	if op == opShiftRight {
+		return float64(a >> uint(b))
 	}
-	return float64(a >> uint(b))
+	shifted := a << uint(b)
+	if shifted>>uint(b) != a {
+		return math.NaN()
+	}
+	return exactBits(shifted)
 }

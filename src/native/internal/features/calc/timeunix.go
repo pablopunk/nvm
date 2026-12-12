@@ -46,27 +46,36 @@ func (c *Calculator) calculateNowOrUnix(expression, query string) (Result, bool)
 		return c.unixDateResult(query, trimmed, groups[1])
 	}
 	if groups := dateToUnixPattern.FindStringSubmatch(trimmed); groups != nil {
-		instant, ok := c.parseLocalDateTime(groups)
+		instant, shifted, ok := c.parseLocalDateTime(groups)
 		if !ok {
 			return Result{}, false
 		}
-		return unixNumberResult(query, trimmed, instant), true
+		r := unixNumberResult(query, trimmed, instant)
+		if shifted {
+			r.Extra = append(r.Extra, DetailLine{Label: "Note", Value: "Clocks skip that time in " + c.zone.String() + "; read as " + instant.In(c.zone).Format("15:04")})
+			r = describe(r)
+		}
+		return r, true
 	}
 	return Result{}, false
 }
 
-// parseLocalDateTime reads the date and optional clock of a "to unix" question in the calculator's zone.
-func (c *Calculator) parseLocalDateTime(groups []string) (time.Time, bool) {
+// parseLocalDateTime reads the date and optional clock of a "to unix" question in the calculator's zone. A clock time
+// the zone skips, such as 02:30 on a spring-forward day, is moved past the gap and reported as shifted.
+func (c *Calculator) parseLocalDateTime(groups []string) (instant time.Time, shifted, ok bool) {
 	day, err := time.ParseInLocation(isoDateLayout, groups[1], c.zone)
 	if err != nil {
-		return time.Time{}, false
+		return time.Time{}, false, false
 	}
 	hour, minute, second := parseSmallInt(groups[2]), parseSmallInt(groups[3]), parseSmallInt(groups[4])
 	if hour > 23 || minute > 59 || second > 59 {
-		return time.Time{}, false
+		return time.Time{}, false, false
 	}
-	instant, ok := instantForZonedTime(c.zone, day.Year(), day.Month(), day.Day(), hour, minute)
-	return instant.Add(time.Duration(second) * time.Second), ok
+	instant, exact := instantForZonedTime(c.zone, day.Year(), day.Month(), day.Day(), hour, minute)
+	if !exact {
+		instant = time.Date(day.Year(), day.Month(), day.Day(), hour, minute, 0, 0, c.zone)
+	}
+	return instant.Add(time.Duration(second) * time.Second), !exact, true
 }
 
 // nowResult is the current date and clock in a zone.

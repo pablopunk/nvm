@@ -55,18 +55,25 @@ func TestBareConstantNamesAnswerWithSymbolAndUnit(t *testing.T) {
 	if facts["Symbol"] != "c" || facts["Constant"] != "Speed of light" || facts["Unit"] != "m/s" {
 		t.Errorf("detail = %+v", got.Detail)
 	}
-	planck, ok := c.Evaluate("planck")
+	planck, ok := c.Evaluate("planck constant")
 	if !ok || planck.Raw != "6.62607015e-34" {
-		t.Errorf("planck = %+v, %v", planck, ok)
+		t.Errorf("planck constant = %+v, %v", planck, ok)
 	}
-	for _, name := range []string{"avogadro number", "boltzmann", "golden ratio", "electron charge", "gas constant"} {
+	for _, name := range []string{"avogadro number", "boltzmann constant", "golden ratio", "electron charge", "gas constant"} {
 		if _, ok := c.Evaluate(name); !ok {
 			t.Errorf("%q has no answer", name)
 		}
 	}
-	for _, name := range []string{"gravity", "tau", "pi", "e"} {
+	for _, name := range []string{"gravity", "tau", "pi", "e", "planck", "boltzmann", "avogadro", "lightspeed", "phi", "Planck"} {
 		if _, ok := c.Evaluate(name); ok {
 			t.Errorf("%q alone answers, which would shadow other results", name)
 		}
 	}
+}
+
+func TestSingleWordConstantsStillAnswerInArithmeticOrAfterEquals(t *testing.T) {
+	checkRawCases(t, newTestCalculator(testNow), []rawCase{
+		{"= planck", "6.62607015e-34"},
+		{"avogadro * 1", "6.02214076e+23"},
+	})
 }

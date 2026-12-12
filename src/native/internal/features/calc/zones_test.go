@@ -1,6 +1,9 @@
 package calc
 
-import "testing"
+import (
+	"testing"
+	"time"
+)
 
 func TestCityAndIANAZonesResolve(t *testing.T) {
 	cases := map[string]string{
@@ -80,6 +83,12 @@ func TestNowAndUnixTime(t *testing.T) {
 		{"now in tokyo", "2026-06-06 21:00"},
 		{"now in los angeles", "2026-06-06 05:00"},
 		{"now in narnia", ""},
+		{"now in ab_", ""},
+		{"now in foo__bar", ""},
+		{"now in _", ""},
+		{"now in a/_b", ""},
+		{"now in New  York", "2026-06-06 08:00"},
+		{"now in america/new__york", ""},
 		{"now to unix", "1780747200"},
 		{"unix now", "1780747200"},
 		{"now in epoch", "1780747200"},
@@ -98,4 +107,55 @@ func TestNowAndUnixTime(t *testing.T) {
 		{"now in tokyo", "Sat, Jun 6 21:00 JST"},
 		{"unix 1700000000", "Tue, Nov 14 2023 22:13:20 UTC"},
 	})
+}
+
+func TestIANACandidatesSkipEmptyWords(t *testing.T) {
+	cases := map[string][]string{
+		"ab_":              {"ab_", "Ab_"},
+		"foo__bar":         {"foo__bar", "Foo__Bar"},
+		"america/new york": {"america/new york", "America/New_York"},
+		"_":                nil,
+	}
+	for name, want := range cases {
+		got := ianaCandidates(name)
+		if len(got) != len(want) {
+			t.Errorf("ianaCandidates(%q) = %q, want %q", name, got, want)
+			continue
+		}
+		for i := range want {
+			if got[i] != want[i] {
+				t.Errorf("ianaCandidates(%q) = %q, want %q", name, got, want)
+			}
+		}
+	}
+}
+
+func TestDateToUnixInSpringForwardGapIsShiftedWithANote(t *testing.T) {
+	madrid, err := time.LoadLocation("Europe/Madrid")
+	if err != nil {
+		t.Fatal(err)
+	}
+	c := New(clockAt(testNow), madrid, nil)
+	got, ok := c.Evaluate("2026-03-29 02:30 to unix")
+	if !ok || got.Raw != "1774747800" {
+		t.Fatalf("gap time = %+v, %v; want 03:30 CEST, 1774747800", got, ok)
+	}
+	note := ""
+	for _, line := range got.Detail {
+		if line.Label == "Note" {
+			note = line.Value
+		}
+	}
+	if note != "Clocks skip that time in Europe/Madrid; read as 03:30" {
+		t.Errorf("note = %q in %+v", note, got.Detail)
+	}
+	plain, ok := c.Evaluate("2026-03-29 04:30 to unix")
+	if !ok || plain.Raw != "1774751400" {
+		t.Fatalf("after gap = %+v, %v", plain, ok)
+	}
+	for _, line := range plain.Detail {
+		if line.Label == "Note" {
+			t.Errorf("unshifted time has a note: %+v", plain.Detail)
+		}
+	}
 }

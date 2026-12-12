@@ -26,9 +26,13 @@ var basesByWord = map[string]numberBase{
 	"dec": {radix: 10, prefix: "", label: "Decimal", swap: "dec"},
 }
 
-// isExactInteger reports whether value is a whole number a 64-bit integer holds.
+// maxExactInteger is the largest integer a float64 holds exactly. Integer math refuses anything larger rather than
+// show digits it has rounded away.
+const maxExactInteger = 1<<53 - 1
+
+// isExactInteger reports whether value is a whole number a float64 holds without rounding.
 func isExactInteger(value float64) bool {
-	return value == math.Trunc(value) && math.Abs(value) < 1<<63
+	return value == math.Trunc(value) && math.Abs(value) <= maxExactInteger
 }
 
 // integerTexts renders an exact integer: plain digits for copying and grouped digits for display.

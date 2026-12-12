@@ -10,7 +10,8 @@ func evaluateMathExpression(expression string) (float64, bool) {
 }
 
 // evaluateExpression is evaluateMathExpression that also reports whether the expression is integer math: it holds a
-// base-prefixed literal or a bitwise operator, so its value is exact and is not rounded to 12 digits.
+// base-prefixed literal or a bitwise operator, so its value is exact and is not rounded to 12 digits. Integer math past
+// the exact float64 range fails rather than show rounded digits.
 func evaluateExpression(expression string) (value float64, integer, ok bool) {
 	tokens, err := tokenize(expression)
 	if err != nil {
@@ -26,7 +27,7 @@ func evaluateExpression(expression string) (value float64, integer, ok bool) {
 	}
 	for _, tok := range tokens {
 		if tok.integer {
-			return value, true, true
+			return value, true, math.Abs(value) <= maxExactInteger
 		}
 	}
 	return normalizeFloatingPoint(value), false, true

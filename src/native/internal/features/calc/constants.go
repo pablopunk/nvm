@@ -20,7 +20,7 @@ type physicalConstant struct {
 	// letters that are also units (g gram) only mean a constant inside an arithmetic expression, where units never
 	// appear, because a conversion is recognized first.
 	symbols []string
-	// bare lets the name alone, with no "=" or "calc" before it, answer as a lookup.
+	// bare lets a spelled-out phrase of the name alone, with no "=" or "calc" before it, answer as a lookup.
 	bare bool
 }
 
@@ -98,9 +98,15 @@ func constantValue(raw string) (float64, bool) {
 	return 0, false
 }
 
-// bareConstant finds the constant a whole expression names, when the name may stand alone as a lookup.
+// bareConstant finds the constant a whole expression names, when the name may stand alone as a lookup. Only
+// spelled-out phrases such as "planck constant" count: a single word such as "planck" stays free for app and file
+// searches and answers only inside arithmetic or after "=".
 func bareConstant(expression string) (*physicalConstant, bool) {
-	word := strings.ReplaceAll(strings.ToLower(replaceConstantPhrases(strings.TrimSpace(expression))), " ", "")
+	trimmed := strings.TrimSpace(expression)
+	if !strings.ContainsAny(trimmed, " \t") {
+		return nil, false
+	}
+	word := strings.ReplaceAll(strings.ToLower(replaceConstantPhrases(trimmed)), " ", "")
 	c, ok := constantsByName[word]
 	return c, ok && c.bare
 }

@@ -31,11 +31,31 @@ func TestProgrammerLiteralsAndBitwiseOperators(t *testing.T) {
 	})
 }
 
+func TestIntegerMathRefusesWhatFloat64CannotHoldExactly(t *testing.T) {
+	checkRawCases(t, newTestCalculator(testNow), []rawCase{
+		{"0x1FFFFFFFFFFFFF + 0", "9007199254740991"},
+		{"0xFFFFFFFFFFFFFFF + 0", ""},
+		{"0x20000000000000 + 0", ""},
+		{"0x1FFFFFFFFFFFFF + 1", ""},
+		{"1 << 52", "4503599627370496"},
+		{"1 << 53", ""},
+		{"1 << 63", ""},
+		{"1 << 62 << 2", ""},
+		{"-1 << 60", ""},
+		{"3.7 & 1", ""},
+		{"1 | 0.5", ""},
+		{"~0.5", ""},
+		{"1 << 1.5", ""},
+		{"0xffffffffffffffff in hex", ""},
+		{"9007199254740991 in hex", "0x1fffffffffffff"},
+	})
+}
+
 func TestBitwiseOperatorsLeaveNormalMathAlone(t *testing.T) {
 	checkRawCases(t, newTestCalculator(testNow), []rawCase{
 		{"2^10", "1024"},
 		{"2 + 3 * 4", "14"},
-		{"1.5 & 2", "0"},
+		{"1.5 & 2", ""},
 		{"123456789012345 + 1", "123456789012000"},
 	})
 }

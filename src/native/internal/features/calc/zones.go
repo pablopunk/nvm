@@ -108,6 +108,9 @@ func ianaCandidates(name string) []string {
 	for i, segment := range segments {
 		words := strings.Split(segment, "_")
 		for j, word := range words {
+			if word == "" {
+				continue
+			}
 			words[j] = strings.ToUpper(word[:1]) + strings.ToLower(word[1:])
 		}
 		segments[i] = strings.Join(words, "_")
