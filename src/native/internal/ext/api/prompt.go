@@ -18,7 +18,7 @@ func (promptInput) Prompt(spec PromptSpec) Action {
 	}
 	submit := spec.Action
 	form := FormSpec{Fields: fields, Submit: &submit, SubmitTitle: spec.SubmitTitle}
-	form.Composer = len(spec.Fields) == 1 && form.validComposer()
+	form.Composer = form.validComposer()
 	view := View{
 		Kind: ViewForm, Title: spec.Title,
 		Form: &form,

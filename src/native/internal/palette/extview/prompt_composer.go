@@ -12,20 +12,25 @@ import (
 	"github.com/pablopunk/nvm/native/internal/search"
 )
 
-// promptComposer is the page of a prompt: a short message, one input of the prompt's field, and the line under it that
-// names the problem with the draft or how to start a new line. The draft and the problem are signals the input and
-// the line follow; pending is read by the footer, which the palette redraws.
+// promptComposer is the page of a prompt: a short message, one input of the prompt's main field, the line under it
+// that names the problem with the draft or how to start a new line, and the optional fields as small fields under it.
+// The draft, the problem, the options' revision and the selected stop are signals the page follows; pending is read
+// by the footer, which the palette redraws. send delivers an accepted draft to the prompt's submit action.
 type promptComposer struct {
 	session        *Session
 	host           search.Host
 	field          api.Field
-	submit         *api.Action
 	label, message string
 	draft          *ui.Signal[string]
 	problem        *ui.Signal[promptProblem]
 	input          ui.Element
 	composing      func() bool
 	pending        bool
+	options        []*promptOption
+	values         api.FormValues
+	revision       *ui.Signal[int]
+	selected       *ui.Signal[int]
+	send           func(h search.Host, value api.FormValue, draft string)
 }
 
 // promptProblem is what the prompt refused: the sentence it shows, and the draft it refused, so editing the draft
@@ -36,21 +41,34 @@ func (s *Session) promptComposerPage() *palette.View {
 	if s.palettePage != nil {
 		return s.palettePage
 	}
-	spec := s.view.Form
-	field := spec.Fields[len(spec.Fields)-1]
+	spec := *s.view.Form
+	layout, _ := spec.PromptLayout()
+	p := newPromptComposer(s, layout.Main, orDefault(spec.SubmitTitle, "Save"))
+	if layout.Message != nil {
+		p.message = orDefault(layout.Message.Description, layout.Message.Label)
+	}
+	p.options = newPromptOptions(layout.Options, p.values)
+	submit := spec.Submit
+	p.send = func(h search.Host, value api.FormValue, draft string) { p.invokeSubmit(h, submit, value, draft) }
+	return p.page(s.view.Title)
+}
+
+// newPromptComposer is a prompt for field with no options yet, whose Enter is labelled label.
+func newPromptComposer(s *Session, field api.Field, label string) *promptComposer {
 	draft := defaultFieldValue(field).Text
-	p := &promptComposer{
-		session: s, field: field, submit: spec.Submit,
-		label: orDefault(spec.SubmitTitle, "Save"), message: field.Description,
+	return &promptComposer{
+		session: s, field: field, label: label, message: field.Description,
 		draft: ui.NewSignal(draft), problem: ui.NewSignal(promptProblem{message: field.Error, draft: draft}),
 		composing: func() bool { return false },
+		values:    api.FormValues{}, revision: ui.NewSignal(0), selected: ui.NewSignal(noOption),
 	}
-	if len(spec.Fields) == 2 {
-		p.message = orDefault(spec.Fields[0].Description, spec.Fields[0].Label)
-	}
+}
+
+// page is the palette page that shows the prompt.
+func (p *promptComposer) page(title string) *palette.View {
 	return &palette.View{
-		Title: s.view.Title, Input: &p.input, FitBody: true,
-		Body: p.draw, Primary: p.primary, FooterPrimary: p.continuePrompt, OnLeave: s.close,
+		Title: title, Input: &p.input, FitBody: true,
+		Body: p.draw, Primary: p.primary, FooterPrimary: p.enter, OnLeave: p.session.close,
 	}
 }
 
@@ -70,6 +88,7 @@ func (p *promptComposer) draw(h search.Host) {
 					style.Margin(0, design.ControlPad, design.Inset))
 			})
 		})
+		p.optionFields(k)
 	})
 	p.announceProblems()
 }
@@ -90,8 +109,10 @@ func (p *promptComposer) textInput() ui.Element {
 	return in.Element
 }
 
-// draftChanged follows an edit of the draft: the problem of an earlier draft goes, and the footer's Save follows.
+// draftChanged follows an edit of the draft: the problem of an earlier draft goes, typing leaves a selected cell, and the
+// footer's Save follows.
 func (p *promptComposer) draftChanged() {
+	p.selected.Set(noOption)
 	if problem := p.problem.Peek(); problem.message != "" && problem.draft != p.draft.Peek() {
 		p.problem.Set(promptProblem{})
 	}
@@ -103,7 +124,10 @@ func (p *promptComposer) hintNow() string {
 	if problem := p.problem.Get(); problem.message != "" {
 		return problem.message
 	}
-	if p.field.Type == api.FieldTextarea {
+	switch {
+	case p.field.Type == api.FieldTextarea && len(p.options) > 0:
+		return "⇧↵ for a new line, ⇥ for the next field"
+	case p.field.Type == api.FieldTextarea:
 		return "⇧↵ for a new line"
 	}
 	return ""
@@ -133,17 +157,35 @@ func (p *promptComposer) refuse(message, draft string) {
 }
 
 func (p *promptComposer) primary() *design.KeyHint {
+	if i, ok := p.selectedChoice(); ok {
+		return &design.KeyHint{Title: optionVerb(p.options[i].field), Key: palette.KeyLabel("↵")}
+	}
 	disabled := p.pending || p.composing() || (p.field.Required && strings.TrimSpace(p.draft.Peek()) == "")
 	return &design.KeyHint{Title: p.label, Key: palette.KeyLabel("↵"), Disabled: disabled}
 }
 
 func (p *promptComposer) key(key ui.TextKey) bool {
-	if key.Key != ui.KeyEnter || key.Mods != 0 {
+	if p.optionKey(key) {
+		return true
+	}
+	if key.Key != ui.KeyEnter || (key.Mods != 0 && key.Mods != palette.Mod) {
 		return false
 	}
 	p.draft.Set(key.Text())
-	p.continuePrompt()
+	if key.Mods == palette.Mod {
+		p.selected.Set(noOption)
+	}
+	p.enter()
 	return true
+}
+
+// enter flips or opens the selected checkbox or choice, or else sends the prompt.
+func (p *promptComposer) enter() {
+	if i, ok := p.selectedChoice(); ok {
+		p.openOption(i)
+		return
+	}
+	p.continuePrompt()
 }
 
 func (p *promptComposer) continuePrompt() {
@@ -164,8 +206,13 @@ func (p *promptComposer) continuePrompt() {
 		p.refuse(fieldErrorCopy(p.field, err), draft)
 		return
 	}
+	p.send(h, value, draft)
+}
+
+// invokeSubmit runs the prompt's submit action with the main value and every option's value.
+func (p *promptComposer) invokeSubmit(h search.Host, submit *api.Action, value api.FormValue, draft string) {
 	s := p.session
-	if s.deps.Invoke == nil || p.submit == nil || p.submit.Ref == nil {
+	if s.deps.Invoke == nil || submit == nil || submit.Ref == nil {
 		p.refuse(unavailableMessage, draft)
 		return
 	}
@@ -173,7 +220,11 @@ func (p *promptComposer) continuePrompt() {
 	p.pending = true
 	redrawHost(h)
 	complete := beginOutcomeAction(h, func() bool { return !s.dismissed })
-	in := api.Invocation{Ref: *p.submit.Ref, Form: api.FormValues{p.field.ID: value}}
+	form := api.FormValues{p.field.ID: value}
+	for id, option := range p.values {
+		form[id] = option
+	}
+	in := api.Invocation{Ref: *submit.Ref, Form: form}
 	s.deps.Invoke(s.extID, in, func(result api.Result, failure *api.Failure) {
 		p.pending = false
 		redrawHost(h)

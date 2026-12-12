@@ -64,7 +64,7 @@ func newNoteForm() api.View {
 }
 
 // TestATypicalExtensionSessionReadsNoSignalOnce opens a list whose items an extension loads, filters it, opens a form
-// from a row, types a field and submits it, and takes the extension's refreshed rows: the views read no signal outside
+// from a row, types its one field and submits it, and takes the extension's refreshed rows: the views read no signal outside
 // a binding, write none while they are made, and leave no effect that never runs again.
 func TestATypicalExtensionSessionReadsNoSignalOnce(t *testing.T) {
 	x := &slowExtension{t: t, calls: map[string]func(api.Result, *api.Failure){}}
@@ -90,16 +90,9 @@ func TestATypicalExtensionSessionReadsNoSignalOnce(t *testing.T) {
 	form := newNoteForm()
 	x.answer("new", api.Result{View: &form, Navigation: api.NavPush})
 	tt.Frame()
-	if !tt.HasText("Name") {
-		t.Fatalf("the form did not open; texts = %v", tt.Texts())
-	}
-	tt.Key(0, ui.KeyEnter)
-	tt.Frame()
 	tt.Type("Ada")
 	tt.Frame()
 	tt.Key(0, ui.KeyEnter)
-	tt.Frame()
-	tt.Key(palette.Mod, ui.KeyEnter)
 	tt.Frame()
 	if x.created["name"].Text != "Ada" {
 		t.Fatalf("the form submitted %+v, want the typed name", x.created)

@@ -191,7 +191,7 @@ func (s *Session) pageOfKind() *palette.View {
 		return s.filePreviewPage()
 	case api.ViewForm:
 		if s.view.Form != nil {
-			if s.view.Form.Composer {
+			if _, ok := s.view.Form.PromptLayout(); ok {
 				return s.promptComposerPage()
 			}
 			return s.formPage()
