@@ -33,7 +33,9 @@ func newPromptOptions(fields []api.Field, values api.FormValues) []*promptOption
 	return options
 }
 
-func (o *promptOption) typed() bool { return !isChoice(o.field.Type) && o.field.Type != api.FieldCheckbox }
+func (o *promptOption) typed() bool {
+	return !isChoice(o.field.Type) && o.field.Type != api.FieldCheckbox
+}
 
 // optionFields are the prompt's optional fields as small labelled fields under the input, two to a line.
 func (p *promptComposer) optionFields(k *design.TokenSet) {

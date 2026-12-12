@@ -35,10 +35,10 @@ func waitClipboardEquals(t *testing.T, app *App, want string) {
 	}
 }
 
-// TestJourneyJ09SnippetCreateFindAndCopy is the J09 smoke: a snippet is created through the snippets form (name,
-// keyword, content), found at the root by its keyword, and Enter puts its text on the clipboard. The rig has no
-// paste gesture into another app, so the snippet's Copy to Clipboard row is what is asserted.
-// Editing and deleting, and the paste into another app, are not covered yet.
+// TestJourneyJ09SnippetCreateFindAndCopy is the J09 smoke: a snippet is created on the snippets prompt (the text in
+// its input, then Tab to the name and the keyword fields), found at the root by its keyword, and Enter puts its text
+// on the clipboard. The rig has no paste gesture into another app, so the snippet's Copy to Clipboard row is what is
+// asserted. Editing and deleting, and the paste into another app, are not covered yet.
 func TestJourneyJ09SnippetCreateFindAndCopy(t *testing.T) {
 	app := Launch(t, Options{})
 	nonce := fmt.Sprintf("Rig text %d", time.Now().UnixNano())
@@ -52,32 +52,19 @@ func TestJourneyJ09SnippetCreateFindAndCopy(t *testing.T) {
 	_, err = app.WaitFor("Search Snippets", elementWait)
 	must(t, err)
 	must(t, app.Key("Return")) // the first row creates a snippet
-	_, err = app.WaitFor("Create Snippet", elementWait)
-	must(t, err)
-	must(t, app.Key("Return")) // edit Name, the first row: the field is typed in the search field
-	waitForRow(t, app, "Clear Name", elementWait)
-	must(t, app.Type(name))
-	must(t, app.WaitForTogether(elementWait, "Set Name", name))
-	must(t, app.Key("Return")) // set Name
-	must(t, app.WaitForTogether(elementWait, name, "Keyword (optional", "Content"))
-	must(t, app.Key("Down")) // Keyword
-	must(t, app.Key("Return"))
-	waitForRow(t, app, "Clear Keyword (optional, type it in the palette to find the snippet)", elementWait)
-	must(t, app.Type(";rig"))
-	must(t, app.WaitForTogether(elementWait, "Set Keyword (optional", ";rig"))
-	must(t, app.Key("Return")) // set Keyword
-	must(t, app.WaitForTogether(elementWait, name, ";rig", "Keyword (optional", "Content"))
-	must(t, app.Key("Down")) // Content opens the text editor
-	must(t, app.Key("Return"))
-	_, err = app.WaitFor("Save ⌃↵", elementWait)
-	must(t, err)
-	must(t, app.Type(nonce))
+	must(t, app.WaitForTogether(elementWait, "Create Snippet", "Name", "Keyword"))
+	must(t, app.Type(nonce)) // the snippet's text goes in the prompt's input
 	_, err = app.WaitFor(nonce, elementWait)
 	must(t, err)
-	must(t, app.Key("ctrl+Return")) // the editor's save returns to the form
-	_, err = app.WaitFor("Create Snippet", elementWait)
+	must(t, app.Key("Tab")) // Name
+	must(t, app.Type(name))
+	_, err = app.WaitFor(name, elementWait)
 	must(t, err)
-	must(t, app.Key("ctrl+Return")) // save: the form closes back to the list
+	must(t, app.Key("Tab")) // Keyword
+	must(t, app.Type(";rig"))
+	_, err = app.WaitFor(";rig", elementWait)
+	must(t, err)
+	must(t, app.Key("Return")) // save from the keyword field: the prompt closes back to the list
 	_, err = app.WaitFor(name, elementWait)
 	must(t, err)
 	shoot(t, app, "j09-1-created")
