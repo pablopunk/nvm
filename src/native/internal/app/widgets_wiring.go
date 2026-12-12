@@ -53,7 +53,7 @@ func (p *App) widgetAction(extID string, action api.Action) search.Action {
 // tweakWidgetExtension opens the extension's own builder chat, as its Tweak with AI does, with draft in the composer for
 // the user to send.
 func (p *App) tweakWidgetExtension(extID, draft string) search.Action {
-	return search.Action{Title: "Tweak with AI", Dismiss: search.DismissNever, Run: func(h search.Host) {
+	return search.Action{Title: "Tweak with AI", Dismiss: search.DismissNever, Payload: draft, Run: func(h search.Host) {
 		h.Push(p.startedChatViewWithDraft("builder", "", extID, draft, false))
 	}}
 }
