@@ -169,8 +169,16 @@ func TestRootRowOffersOnlyTheDefineVerb(t *testing.T) {
 func TestDefineActionOpensTheWordsRows(t *testing.T) {
 	ctx, _ := serving(t, 200, "serene.json")
 	view := run(t, ctx, defineAction, "", map[string]string{wordArg: "serene"}).View
-	if view == nil || view.Title != "Define Word: serene" || len(view.Items) != 7 || view.Search == nil {
-		t.Fatalf("view = %+v, want the seven rows in a searchable list", view)
+	if view == nil || view.Title != "Define Word: serene" || view.Search == nil {
+		t.Fatalf("view = %+v, want a searchable list of serene", view)
+	}
+	// The host answers a searchable list from its search action, first with the empty field.
+	rows := run(t, ctx, view.Search.ID, "", view.Search.Args).Patch.Items
+	if len(rows) != 7 {
+		t.Fatalf("empty search of the word view = %d rows, want serene's seven", len(rows))
+	}
+	if typed := run(t, ctx, view.Search.ID, "qzxv", view.Search.Args).Patch.Items; len(typed) != 0 {
+		t.Fatalf("typing another word kept serene's rows: %d", len(typed))
 	}
 }
 

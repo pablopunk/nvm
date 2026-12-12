@@ -85,12 +85,13 @@ func writeFresh(ctx api.Context, name, content string) (api.FileRef, error) {
 		if attempt > 1 {
 			candidate += "-" + strconv.Itoa(attempt)
 		}
-		ref, err := files.WriteText(DefaultDirectory+"/"+candidate+".sh", content, false)
+		path := DefaultDirectory + "/" + candidate + ".sh"
+		ref, err := files.WriteText(path, content, false)
 		if err == nil {
 			return ref, nil
 		}
-		if _, exists := files.Metadata(DefaultDirectory + "/" + candidate + ".sh"); exists != nil {
-			return api.FileRef{}, err
+		if _, statErr := files.Metadata(path); statErr != nil {
+			return api.FileRef{}, fmt.Errorf("the script could not be written: %w", err)
 		}
 	}
 	return api.FileRef{}, fmt.Errorf("no free script name for %q", name)

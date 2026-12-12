@@ -52,7 +52,7 @@ type scoredApp struct {
 
 // openWithApps lists the installed apps that can open a file, the best match first.
 func (h *Handler) openWithApps(ctx context.Context, raw json.RawMessage) ([]api.App, error) {
-	path, err := absolutePathArg(raw)
+	path, err := h.userPathArg(raw)
 	if err != nil {
 		return nil, err
 	}

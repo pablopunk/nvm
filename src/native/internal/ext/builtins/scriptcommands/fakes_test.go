@@ -3,6 +3,7 @@ package scriptcommands
 import (
 	"context"
 	"errors"
+	"strings"
 
 	"github.com/pablopunk/nvm/native/internal/ext/api"
 )
@@ -25,6 +26,9 @@ func (f *fakeFiles) Find(roots []string, _ api.FindOptions) ([]api.FileRef, erro
 }
 
 func (f *fakeFiles) ReadText(path string) (string, error) {
+	if err := requireUserPath(path); err != nil {
+		return "", err
+	}
 	text, ok := f.files[path]
 	if !ok {
 		return "", api.ErrNotFound
@@ -32,7 +36,18 @@ func (f *fakeFiles) ReadText(path string) (string, error) {
 	return text, nil
 }
 
+// requireUserPath refuses a relative path, as the host's files service does.
+func requireUserPath(path string) error {
+	if !strings.HasPrefix(path, "/") && !strings.HasPrefix(path, "~/") {
+		return api.ErrInvalidInput
+	}
+	return nil
+}
+
 func (f *fakeFiles) WriteText(path, text string, overwrite bool) (api.FileRef, error) {
+	if err := requireUserPath(path); err != nil {
+		return api.FileRef{}, err
+	}
 	if _, exists := f.files[path]; exists && !overwrite {
 		return api.FileRef{}, errors.New("exists")
 	}
@@ -42,6 +57,9 @@ func (f *fakeFiles) WriteText(path, text string, overwrite bool) (api.FileRef, e
 }
 
 func (f *fakeFiles) Metadata(path string) (api.FileRef, error) {
+	if err := requireUserPath(path); err != nil {
+		return api.FileRef{}, err
+	}
 	if _, ok := f.files[path]; ok {
 		return api.FileRef{Path: path}, nil
 	}

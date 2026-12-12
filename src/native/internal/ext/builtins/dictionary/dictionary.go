@@ -94,7 +94,7 @@ func (Extension) RunAction(ctx api.Context, in api.Invocation) (api.Result, erro
 		view := searchView()
 		return api.Result{View: &view}, nil
 	case rowsAction:
-		return api.Result{Patch: &api.ViewPatch{Items: cachedRows(ctx, in.Value)}}, nil
+		return api.Result{Patch: &api.ViewPatch{Items: cachedRows(ctx, searchedWord(in))}}, nil
 	case lookupAction:
 		return lookup(ctx, in.Value), nil
 	case defineAction:
@@ -114,11 +114,21 @@ func searchView() api.View {
 	}
 }
 
-// wordView is the list of one word's rows, opened from the root row or a synonym.
-func wordView(word string, items []api.Item, empty api.EmptyState) api.View {
+// searchedWord is the word a search asks about: the typed text, or, while the field is empty, the word the view was
+// opened for.
+func searchedWord(in api.Invocation) string {
+	if strings.TrimSpace(in.Value) != "" {
+		return in.Value
+	}
+	return in.Ref.Args[wordArg]
+}
+
+// wordView is the list of one word's rows, opened from the root row or a synonym. The host answers a searchable list
+// from its search action, so the word rides on that action and answers the empty field; typing looks up another word.
+func wordView(word string, empty api.EmptyState) api.View {
 	view := searchView()
 	view.Title = Title + ": " + word
-	view.Items = items
+	view.Search = &api.ActionRef{ID: rowsAction, Args: map[string]string{wordArg: word}}
 	view.EmptyView = &empty
 	return view
 }
@@ -159,11 +169,8 @@ func define(ctx api.Context, text string) api.Result {
 	if !ok {
 		return api.Result{}
 	}
-	found, state := entryFor(ctx, word)
-	view := wordView(word, nil, emptyFor(state, word))
-	if state == lookupFound {
-		view.Items = rowsOf(word, found)
-	}
+	_, state := entryFor(ctx, word)
+	view := wordView(word, emptyFor(state, word))
 	return api.Result{View: &view}
 }
 
