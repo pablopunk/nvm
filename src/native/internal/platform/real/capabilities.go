@@ -67,6 +67,9 @@ func capabilitiesFor(goos string, getenv func(string) string, hasTool func(strin
 	if goos == "darwin" {
 		supported = append(supported, platform.CapabilitySelectionGuardedRead)
 	}
+	if _, found := primarySelectionCommand(goos, getenv, hasTool); found {
+		supported = append(supported, platform.CapabilitySelectionPrimary)
+	}
 	supported = append(supported, platform.CapabilityWindowAlwaysOnTop)
 	if goos != "windows" {
 		supported = append(supported, platform.CapabilityWindowAllSpaces)

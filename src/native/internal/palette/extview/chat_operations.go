@@ -24,6 +24,9 @@ func (s *Session) chatOperation(action api.Action, title string, byUser bool) se
 	payload := *action.Chat
 	switch action.Op {
 	case api.ChatNew:
+		if payload.Context != nil && api.IsBuiltInID(s.extID) {
+			return s.startChatAbout(title, payload)
+		}
 		return s.startChat(title, kindConversation, payload.Prompt, "", payload.Replace, payload.TypedByUser)
 	case api.ChatContinue:
 		if payload.Message == "" && len(payload.Images) == 0 && len(payload.Files) == 0 {
@@ -128,6 +131,28 @@ func (s *Session) startChat(title, kind, prompt, extension string, replace, type
 			return
 		}
 		s.openChat(h, id, replace)
+	}}
+}
+
+// startChatAbout starts a chat about what the user looks at, which only a built-in extension may ask for. The chat opens
+// once the capture is done; what could not be attached, or why nothing was captured, is a toast.
+func (s *Session) startChatAbout(title string, payload api.ChatAction) search.Action {
+	return search.Action{Title: title, Dismiss: search.DismissNever, Run: func(h search.Host) {
+		starter, ok := s.deps.Chats.(ContextChats)
+		if !ok {
+			h.Toast(unavailableMessage)
+			return
+		}
+		starter.StartAbout(payload.Prompt, *payload.Context, false, func(id string, notes []string, err error) {
+			if err != nil {
+				h.Toast(err.Error())
+				return
+			}
+			s.openChat(h, id, payload.Replace)
+			if len(notes) > 0 {
+				h.Toast(notes[0])
+			}
+		})
 	}}
 }
 

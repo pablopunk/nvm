@@ -60,7 +60,7 @@ func TestIndicatorWaitsForHostReadinessAndIgnoresLateName(t *testing.T) {
 		surface := &lockedIndicators{}
 		ctx := gatedContext{fakeContext: newContext(), recorder: d, surface: surface}
 		done := make(chan struct{})
-		go func() { _, _ = New(Legacy{}).start(ctx); close(done) }()
+		go func() { _, _ = New(Legacy{}).start(ctx, false); close(done) }()
 		<-d.entered
 		history := surface.snapshot()
 		if len(history) != 1 || history[0].Status != api.IndicatorLoading {

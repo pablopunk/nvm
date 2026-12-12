@@ -79,18 +79,19 @@ func (s *Session) chatAnswering() bool {
 func (s *Session) chatSpec() aichat.ExtensionChatSpec {
 	spec := s.view.Chat
 	out := aichat.ExtensionChatSpec{
-		Title:       s.view.Title,
-		Messages:    chatMessages(spec.Messages, s.now()),
-		Placeholder: spec.Placeholder,
-		Draft:       spec.Draft,
-		Answering:   s.chatAnswering(),
-		Tier:        chatTier(spec.Tier),
-		Actions:     s.pageActions,
-		Attach:      spec.Attach,
-		AttachFiles: spec.AttachFiles,
-		PickFiles:   s.deps.PickFiles,
-		PasteImages: s.deps.PasteImages,
-		CopyMessage: s.messageCopier(),
+		Title:            s.view.Title,
+		Messages:         chatMessages(spec.Messages, s.now()),
+		Placeholder:      spec.Placeholder,
+		Draft:            spec.Draft,
+		DraftAttachments: chat.Attachments{Images: chatImages(spec.DraftImages), Files: chat.FilesFromAPI(spec.DraftFiles)},
+		Answering:        s.chatAnswering(),
+		Tier:             chatTier(spec.Tier),
+		Actions:          s.pageActions,
+		Attach:           spec.Attach,
+		AttachFiles:      spec.AttachFiles,
+		PickFiles:        s.deps.PickFiles,
+		PasteImages:      s.deps.PasteImages,
+		CopyMessage:      s.messageCopier(),
 	}
 	if s.chatCopies != nil && out.CopyMessage != nil {
 		out.CopyRevision = s.chatCopies.identity

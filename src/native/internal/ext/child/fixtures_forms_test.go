@@ -127,3 +127,17 @@ func TestPickerFixtureDeclaresFileFilesAndFolderFields(t *testing.T) {
 		}
 	}
 }
+
+func TestChatDraftFixtureStartsTheComposerWithAPictureAndATextChip(t *testing.T) {
+	result := runFixtureCommand(t, "acme.chatdraft", "chat-draft")
+	if result.View == nil || result.View.Kind != api.ViewChat || result.View.Chat == nil {
+		t.Fatalf("view = %+v; want a chat", result.View)
+	}
+	chat := result.View.Chat
+	if len(chat.DraftImages) != 1 || chat.DraftImages[0].Title != "Screenshot" || len(chat.DraftFiles) != 1 || chat.DraftFiles[0].Title != "Selected text" {
+		t.Fatalf("draft = %+v, %+v; want a picture chip and a text chip", chat.DraftImages, chat.DraftFiles)
+	}
+	if err := result.View.Validate(); err != nil {
+		t.Fatalf("the chat view does not validate: %v", err)
+	}
+}

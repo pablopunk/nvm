@@ -21,8 +21,13 @@ const ID = api.ChatViewExtensionID
 // CommandAIChats is the command that opens the AI Chats list, and cleanupCommandID the hidden job that removes expired
 // conversations. Their IDs double as the refs their handlers answer to.
 const (
-	CommandAIChats   = "ai-chats"
-	cleanupCommandID = "cleanup-expired-conversations"
+	CommandAIChats = "ai-chats"
+	// The commands that ask AI about what the user looks at. Each one captures it, with no further question: running the
+	// command is the consent.
+	CommandAskAboutThis      = "ask-ai-about-this"
+	CommandAskAboutSelection = "ask-ai-about-selection"
+	CommandAskAboutScreen    = "ask-ai-about-screen"
+	cleanupCommandID         = "cleanup-expired-conversations"
 )
 
 // Handler IDs of the actions the built-in's rows and views run. Args carry the chat ID under argChatID.
@@ -72,7 +77,8 @@ func (Extension) Manifest() api.Manifest {
 
 // Commands lists the AI Chats command and the hidden cleanup job that runs at startup and hourly.
 func (Extension) Commands(ctx api.Context) ([]api.Command, error) {
-	return []api.Command{aiChatsCommand(chatCount(ctx)), cleanupCommand()}, nil
+	commands := []api.Command{aiChatsCommand(chatCount(ctx)), cleanupCommand()}
+	return append(commands, askAboutCommands(ctx)...), nil
 }
 
 // RootItems lists, as Continue rows, up to four conversations and builder chats used in the last hour, unless the
@@ -123,6 +129,12 @@ func (Extension) RunAction(ctx api.Context, in api.Invocation) (api.Result, erro
 	switch in.Ref.ID {
 	case CommandAIChats:
 		return ctx.Navigation().Push(historyView(ctx)), nil
+	case CommandAskAboutThis:
+		return next(askAboutAction(true, true)), nil
+	case CommandAskAboutSelection:
+		return next(askAboutAction(true, false)), nil
+	case CommandAskAboutScreen:
+		return next(askAboutAction(false, true)), nil
 	case cleanupCommandID:
 		_, err := ctx.AIBuilder().CleanupExpiredConversations()
 		return api.Result{}, err

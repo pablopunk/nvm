@@ -2,12 +2,14 @@ package tools
 
 import (
 	"context"
+	"encoding/base64"
 	"encoding/json"
 	"fmt"
 	"strings"
 	"unicode/utf8"
 
 	"github.com/pablopunk/nvm/native/internal/ai/agent"
+	"github.com/pablopunk/nvm/native/internal/features/screenpic"
 	"github.com/pablopunk/nvm/native/internal/features/screentext"
 )
 
@@ -18,6 +20,15 @@ type Screen interface {
 	Resolve(ctx context.Context, summon screentext.Summon) (screentext.Summon, error)
 	Read(ctx context.Context, summon screentext.Summon) (string, error)
 }
+
+// ScreenPicture is a Screen that can also return the picture of the window it read. read_screen offers it to the model
+// beside the text, where the model sees pictures.
+type ScreenPicture interface {
+	ReadPicture(ctx context.Context, summon screentext.Summon) (screentext.Reading, error)
+}
+
+// screenPictureLimits fit a window capture to what a chat message carries (see chat.ImageMaxDimension).
+var screenPictureLimits = screenpic.Limits{MaxDimension: 2048, MaxBytes: 1 << 20}
 
 // maxScreenRunes bounds the window text the model receives.
 const maxScreenRunes = 100000
@@ -84,13 +95,16 @@ func (s screenTools) runRead(ctx context.Context, args json.RawMessage) (agent.R
 // readFrom is the run that reads the window of the summon the user was asked about, and no other.
 func (s screenTools) readFrom(summon screentext.Summon) agent.RunFunc {
 	return func(ctx context.Context, _ json.RawMessage) (agent.Result, error) {
-		text, err := s.screen.Read(ctx, summon)
+		text, picture, err := s.readWindow(ctx, summon)
 		if err != nil {
 			return agent.Result{}, err
 		}
 		app := summon.Window.DisplayName()
 		if strings.TrimSpace(text) == "" {
-			return agent.Result{Text: agent.UntrustedContent("No text was found on screen", sourceBody(app, "")), Outcome: "No text on screen"}, nil
+			return agent.Result{
+				Text: agent.UntrustedContent("No text was found on screen", sourceBody(app, "")), Outcome: "No text on screen",
+				Pictures: picture,
+			}, nil
 		}
 		clipped, cut := clipRunes(text, maxScreenRunes)
 		note := ""
@@ -98,10 +112,30 @@ func (s screenTools) readFrom(summon screentext.Summon) agent.RunFunc {
 			note = fmt.Sprintf(" (cut to the first %d characters)", maxScreenRunes)
 		}
 		return agent.Result{
-			Text:    agent.UntrustedContent("Text recognized on screen"+note, sourceBody(app, clipped)),
-			Outcome: fmt.Sprintf("Read %d characters from %s", utf8.RuneCountInString(text), app),
+			Text:     agent.UntrustedContent("Text recognized on screen"+note, sourceBody(app, clipped)),
+			Outcome:  fmt.Sprintf("Read %d characters from %s", utf8.RuneCountInString(text), app),
+			Pictures: picture,
 		}, nil
 	}
+}
+
+// readWindow reads the window's text and, where the screen can, its picture fitted to a message. A picture that cannot
+// be fitted is left out: the text stands alone.
+func (s screenTools) readWindow(ctx context.Context, summon screentext.Summon) (string, []agent.Picture, error) {
+	pictures, ok := s.screen.(ScreenPicture)
+	if !ok {
+		text, err := s.screen.Read(ctx, summon)
+		return text, nil, err
+	}
+	reading, err := pictures.ReadPicture(ctx, summon)
+	if err != nil {
+		return "", nil, err
+	}
+	data, mime, err := screenpic.Fit(reading.PNG, screenPictureLimits)
+	if err != nil {
+		return reading.Text, nil, nil
+	}
+	return reading.Text, []agent.Picture{{MimeType: mime, Data: base64.StdEncoding.EncodeToString(data), Caption: "a screenshot of the window"}}, nil
 }
 
 // sourceBody is an untrusted block's body: the app the text came from, then the text. The app's name is the app's own

@@ -29,11 +29,13 @@ func NewFile(path string) File {
 type Attachments struct {
 	Images []Image
 	Files  []File
+	// Snippets are text the host captured for the message; they travel as labelled blocks, not as files.
+	Snippets []Snippet
 }
 
 // Empty reports whether nothing is attached.
 func (a Attachments) Empty() bool {
-	return len(a.Images) == 0 && len(a.Files) == 0
+	return len(a.Images) == 0 && len(a.Files) == 0 && len(a.Snippets) == 0
 }
 
 // SendAttached sends text with what it carries. typedByUser marks text the human typed into the composer (see
@@ -83,6 +85,9 @@ func fileNote(files []File) string {
 func attachmentPrompt(message Message) string {
 	if len(message.Images) > 0 {
 		return picturePrompt(len(message.Images))
+	}
+	if len(message.Snippets) > 0 && len(message.Files) == 0 {
+		return "Look at the attached context."
 	}
 	if len(message.Files) == 1 {
 		return "Look at the attached file."

@@ -9,7 +9,7 @@ import (
 
 // toggle starts a dictation when none runs and stops the running one. A key pressed while the microphone is still
 // opening, or while the transcript is on its way, does nothing, as 1.x did.
-func (e Extension) toggle(ctx api.Context) (api.Result, error) {
+func (e Extension) toggle(ctx api.Context, toAI bool) (api.Result, error) {
 	if e.session.isStarting() {
 		return api.Result{}, nil
 	}
@@ -21,14 +21,14 @@ func (e Extension) toggle(ctx api.Context) (api.Result, error) {
 	case api.DictationTranscribing:
 		return api.Result{}, nil
 	case api.DictationIdle:
-		return e.start(ctx)
+		return e.start(ctx, toAI)
 	}
 	return e.stop(ctx)
 }
 
 // start opens the first microphone of the order that works, muting the output while it records. The indicator says so
 // while the microphone opens, and names the one it expects once the microphones are listed.
-func (e Extension) start(ctx api.Context) (api.Result, error) {
+func (e Extension) start(ctx api.Context, toAI bool) (api.Result, error) {
 	settings := readSettings(ctx)
 	if settings.EngineUnreadable != nil {
 		showIndicator(ctx, failureIndicator(settings.EngineUnreadable.Error()))
@@ -36,6 +36,7 @@ func (e Extension) start(ctx api.Context) (api.Result, error) {
 	}
 	optIns := optInsOf(settings, aiAvailable(ctx))
 	e.session.beginStart(frontmostAppID(ctx), optIns)
+	e.session.setToAI(toAI)
 	defer e.session.endStart()
 	showIndicator(ctx, waitingIndicator(""))
 	if optIns.cleanWithAI {
@@ -80,6 +81,7 @@ func showFailure(ctx api.Context, err error) {
 func (e Extension) stop(ctx api.Context) (api.Result, error) {
 	settings := readSettings(ctx)
 	target, started := e.session.takeStart()
+	toAI := e.session.takeToAI()
 	optIns := started.stillOnIn(optInsOf(settings, aiAvailable(ctx)))
 	showIndicator(ctx, transcribingIndicator())
 	screen := screenTermsAsync(ctx, optIns)
@@ -98,6 +100,9 @@ func (e Extension) stop(ctx api.Context) (api.Result, error) {
 	text := cleanTranscript(ctx, transcript, optIns.cleanWithAI, settings.Dictionary, <-screen)
 	e.saveTranscript(ctx, text)
 	hideIndicator(ctx)
+	if toAI {
+		return api.Result{Next: askAIAction(text)}, nil
+	}
 	return api.Result{Next: pasteAction(text, optIns.keepOnClipboard, target)}, nil
 }
 
@@ -168,4 +173,11 @@ func screenTermsAsync(ctx api.Context, optIns privacyOptIns) <-chan []string {
 	}
 	go func() { terms <- readScreenTerms(ctx) }()
 	return terms
+}
+
+// askAIAction opens a chat whose first message is the transcript, with what the user looks at attached: the selection and
+// the window of the app they dictated over.
+func askAIAction(transcript string) *api.Action {
+	return &api.Action{Kind: api.ActionChat, Title: dictateToAITitle, Op: api.ChatNew,
+		Chat: &api.ChatAction{Prompt: transcript, Context: &api.ChatContext{Selection: true, Screen: true}}}
 }

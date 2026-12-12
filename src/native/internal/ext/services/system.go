@@ -69,6 +69,10 @@ func (h *Handler) publicCapability(name string) bool {
 		return h.appLifecycleSupported(platform.Capability(name))
 	case "camera.devices":
 		return h.camerasListable()
+	case "ask-ai.selection":
+		return h.deps.Capabilities.Supported(platform.CapabilitySelectionGuardedRead) || h.deps.Capabilities.Supported(platform.CapabilitySelectionPrimary)
+	case "ask-ai.screen":
+		return h.deps.Capabilities.Supported(platform.CapabilityScreenWindowCapture) && h.deps.Capabilities.Supported(platform.CapabilityTextRecognize)
 	case "window-management":
 		return h.deps.Capabilities.Supported(platform.CapabilityWindowManagement)
 	case "apps.frontmost", "notifications.show",

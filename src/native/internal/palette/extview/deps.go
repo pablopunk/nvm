@@ -191,6 +191,13 @@ type ChatPages interface {
 	Retry(chatID string, index int, shown []api.ChatMessage, byUser bool) (newChatID string, err error)
 }
 
+// ContextChats is the part of the chat pages that starts a chat about what the user looks at. StartAbout captures what
+// about asks for and calls done on the UI thread with the new chat, the notes on what could not be attached, or the
+// reason nothing was captured. Only a built-in extension's action reaches it.
+type ContextChats interface {
+	StartAbout(prompt string, about api.ChatContext, typedByUser bool, done func(chatID string, notes []string, err error))
+}
+
 // userActionInvoker is the runner of an action the user chose: InvokeUserAction, or Invoke without one.
 func (d Deps) userActionInvoker() func(extID string, in api.Invocation, done func(api.Result, *api.Failure)) {
 	if d.InvokeUserAction != nil {
