@@ -12,6 +12,12 @@ import (
 // staleNote says what the strip shows while the extension's cards cannot render.
 const staleNote = "Until a render succeeds, the strip keeps the cards it showed before, marked stale, or shows no card."
 
+// stripNote says how the report measures: the strip is shared by every extension's cards, so each is measured at the
+// width it has when the strip is full, and what fits here fits whatever else the strip shows.
+var stripNote = fmt.Sprintf("The strip shows at most %[1]d cards from all extensions, in the user's order, sharing its width "+
+	"equally; each card below is measured at 1/%[1]d of the strip, the width it has when the strip is full, so a line that "+
+	"fits here fits whatever shares the strip:", design.WidgetStripCards)
+
 // Preview is one render of an extension's widgets as the strip would show it: Text, a layout report any model reads,
 // and Cards, the cards to draw when the render is valid.
 type Preview struct {
@@ -45,7 +51,7 @@ func Of(widgets []api.Widget) Preview {
 	}
 	fits := fitInAFullStrip(cards)
 	every := append(slices.Clone(fits), laterPageFits(widgets, cards)...)
-	lines := []string{fmt.Sprintf("Widgets ran once after the install and returned %d valid card(s), laid out as the strip draws them:", len(widgets))}
+	lines := []string{fmt.Sprintf("Widgets ran once after the install and returned %d valid card(s). %s", len(widgets), stripNote)}
 	for i, widget := range widgets {
 		lines = append(lines, cardLine(i, widget, every))
 		cards[i] = maskCard(cards[i])
