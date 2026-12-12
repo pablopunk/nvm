@@ -163,7 +163,7 @@ type LaunchContext struct {
 	//
 	// Read them with Argument, NumberArgument or BoolArgument; other runs leave it empty.
 	Arguments map[string]string `json:"arguments,omitempty"`
-	// Reason is "manual", "command-line", "startup", "interval", "event:<name>" or "refresh".
+	// Reason is "manual", "command-line", "startup", "interval", "schedule", "event:<name>" or "refresh".
 	Reason      string `json:"reason,omitempty"`
 	StartedAtMs int64  `json:"startedAtMs"`
 }

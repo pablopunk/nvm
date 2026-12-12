@@ -212,6 +212,7 @@ func init() {
 		"FormText":                        reflect.ValueOf(api.FormText),
 		"FormView":                        reflect.ValueOf(api.FormView),
 		"Fraction":                        reflect.ValueOf(api.Fraction),
+		"Friday":                          reflect.ValueOf(api.Friday),
 		"GridView":                        reflect.ValueOf(api.GridView),
 		"HostToggleMenuBar":               reflect.ValueOf(constant.MakeFromLiteral("\"toggle-menu-bar\"", token.STRING, 0)),
 		"IndicatorError":                  reflect.ValueOf(api.IndicatorError),
@@ -234,6 +235,7 @@ func init() {
 		"JobStatusSucceeded":              reflect.ValueOf(constant.MakeFromLiteral("\"succeeded\"", token.STRING, 0)),
 		"JobTriggerEvent":                 reflect.ValueOf(constant.MakeFromLiteral("\"event\"", token.STRING, 0)),
 		"JobTriggerInterval":              reflect.ValueOf(constant.MakeFromLiteral("\"interval\"", token.STRING, 0)),
+		"JobTriggerSchedule":              reflect.ValueOf(constant.MakeFromLiteral("\"schedule\"", token.STRING, 0)),
 		"JobTriggerStartup":               reflect.ValueOf(constant.MakeFromLiteral("\"startup\"", token.STRING, 0)),
 		"KnownCapabilities":               reflect.ValueOf(api.KnownCapabilities),
 		"KnownMenuBarIcon":                reflect.ValueOf(api.KnownMenuBarIcon),
@@ -265,7 +267,9 @@ func init() {
 		"MaxCommandArguments":             reflect.ValueOf(constant.MakeFromLiteral("16", token.INT, 0)),
 		"MaxLaunchApps":                   reflect.ValueOf(constant.MakeFromLiteral("50", token.INT, 0)),
 		"MaxRunningPaths":                 reflect.ValueOf(constant.MakeFromLiteral("30", token.INT, 0)),
+		"MaxScheduleTriggers":             reflect.ValueOf(constant.MakeFromLiteral("8", token.INT, 0)),
 		"MaxScheduledRuns":                reflect.ValueOf(constant.MakeFromLiteral("16", token.INT, 0)),
+		"MaxSchedules":                    reflect.ValueOf(constant.MakeFromLiteral("32", token.INT, 0)),
 		"MenuBarIcons":                    reflect.ValueOf(&api.MenuBarIcons).Elem(),
 		"MenuIconDefault":                 reflect.ValueOf(api.MenuIconDefault),
 		"MetadataLink":                    reflect.ValueOf(api.MetadataLink),
@@ -277,6 +281,7 @@ func init() {
 		"ModeView":                        reflect.ValueOf(api.ModeView),
 		"ModelFast":                       reflect.ValueOf(api.ModelFast),
 		"ModelSmart":                      reflect.ValueOf(api.ModelSmart),
+		"Monday":                          reflect.ValueOf(api.Monday),
 		"NavPop":                          reflect.ValueOf(api.NavPop),
 		"NavPush":                         reflect.ValueOf(api.NavPush),
 		"NavReplace":                      reflect.ValueOf(api.NavReplace),
@@ -319,6 +324,7 @@ func init() {
 		"PanelHidden":                     reflect.ValueOf(api.PanelHidden),
 		"PanelMenu":                       reflect.ValueOf(api.PanelMenu),
 		"PanelVisible":                    reflect.ValueOf(api.PanelVisible),
+		"ParseClockTime":                  reflect.ValueOf(api.ParseClockTime),
 		"ParseVersion":                    reflect.ValueOf(api.ParseVersion),
 		"Paste":                           reflect.ValueOf(api.Paste),
 		"PasteText":                       reflect.ValueOf(api.PasteText),
@@ -362,6 +368,7 @@ func init() {
 		"RootView":                        reflect.ValueOf(api.RootView),
 		"RowFromArgs":                     reflect.ValueOf(api.RowFromArgs),
 		"Run":                             reflect.ValueOf(api.Run),
+		"Saturday":                        reflect.ValueOf(api.Saturday),
 		"ScheduleKeyLimit":                reflect.ValueOf(constant.MakeFromLiteral("64", token.INT, 0)),
 		"Section":                         reflect.ValueOf(api.Section),
 		"SelectCamera":                    reflect.ValueOf(api.SelectCamera),
@@ -397,8 +404,10 @@ func init() {
 		"StepComplete":                    reflect.ValueOf(api.StepComplete),
 		"StepFailed":                      reflect.ValueOf(api.StepFailed),
 		"StepPending":                     reflect.ValueOf(api.StepPending),
+		"Sunday":                          reflect.ValueOf(api.Sunday),
 		"SystemOp":                        reflect.ValueOf(api.SystemOp),
 		"TextValue":                       reflect.ValueOf(api.TextValue),
+		"Thursday":                        reflect.ValueOf(api.Thursday),
 		"ToneAccent":                      reflect.ValueOf(api.ToneAccent),
 		"ToneDanger":                      reflect.ValueOf(api.ToneDanger),
 		"ToneDefault":                     reflect.ValueOf(api.ToneDefault),
@@ -434,8 +443,10 @@ func init() {
 		"TriggerFilesChanged":             reflect.ValueOf(api.TriggerFilesChanged),
 		"TriggerInterval":                 reflect.ValueOf(api.TriggerInterval),
 		"TriggerLogin":                    reflect.ValueOf(api.TriggerLogin),
+		"TriggerSchedule":                 reflect.ValueOf(api.TriggerSchedule),
 		"TriggerStartup":                  reflect.ValueOf(api.TriggerStartup),
 		"TriggerWake":                     reflect.ValueOf(api.TriggerWake),
+		"Tuesday":                         reflect.ValueOf(api.Tuesday),
 		"TypeText":                        reflect.ValueOf(api.TypeText),
 		"UpdateChannelDev":                reflect.ValueOf(constant.MakeFromLiteral("\"dev\"", token.STRING, 0)),
 		"UpdateChannelNightly":            reflect.ValueOf(constant.MakeFromLiteral("\"nightly\"", token.STRING, 0)),
@@ -476,6 +487,10 @@ func init() {
 		"WebviewClipboardWrite":           reflect.ValueOf(api.WebviewClipboardWrite),
 		"WebviewDisplayCapture":           reflect.ValueOf(api.WebviewDisplayCapture),
 		"WebviewMicrophone":               reflect.ValueOf(api.WebviewMicrophone),
+		"Wednesday":                       reflect.ValueOf(api.Wednesday),
+		"WeekdayName":                     reflect.ValueOf(api.WeekdayName),
+		"WeekdayOf":                       reflect.ValueOf(api.WeekdayOf),
+		"Weekdays":                        reflect.ValueOf(api.Weekdays),
 		"WidgetGauge":                     reflect.ValueOf(api.WidgetGauge),
 		"WidgetList":                      reflect.ValueOf(api.WidgetList),
 		"WidgetMedia":                     reflect.ValueOf(api.WidgetMedia),
@@ -662,6 +677,8 @@ func init() {
 		"Note":                    reflect.ValueOf((*api.Note)(nil)),
 		"NoteMatch":               reflect.ValueOf((*api.NoteMatch)(nil)),
 		"Notes":                   reflect.ValueOf((*api.Notes)(nil)),
+		"Notification":            reflect.ValueOf((*api.Notification)(nil)),
+		"NotificationAction":      reflect.ValueOf((*api.NotificationAction)(nil)),
 		"OCR":                     reflect.ValueOf((*api.OCR)(nil)),
 		"OCRBlock":                reflect.ValueOf((*api.OCRBlock)(nil)),
 		"OCRInput":                reflect.ValueOf((*api.OCRInput)(nil)),
@@ -699,7 +716,10 @@ func init() {
 		"RowActionProvider":       reflect.ValueOf((*api.RowActionProvider)(nil)),
 		"Rules":                   reflect.ValueOf((*api.Rules)(nil)),
 		"SavedDictation":          reflect.ValueOf((*api.SavedDictation)(nil)),
+		"Schedule":                reflect.ValueOf((*api.Schedule)(nil)),
+		"ScheduleEntry":           reflect.ValueOf((*api.ScheduleEntry)(nil)),
 		"Scheduler":               reflect.ValueOf((*api.Scheduler)(nil)),
+		"Schedules":               reflect.ValueOf((*api.Schedules)(nil)),
 		"SearchProvider":          reflect.ValueOf((*api.SearchProvider)(nil)),
 		"Secrets":                 reflect.ValueOf((*api.Secrets)(nil)),
 		"Selection":               reflect.ValueOf((*api.Selection)(nil)),
@@ -765,6 +785,7 @@ func init() {
 		"Views":                   reflect.ValueOf((*api.Views)(nil)),
 		"WebviewPermission":       reflect.ValueOf((*api.WebviewPermission)(nil)),
 		"WebviewSpec":             reflect.ValueOf((*api.WebviewSpec)(nil)),
+		"Weekday":                 reflect.ValueOf((*api.Weekday)(nil)),
 		"Widget":                  reflect.ValueOf((*api.Widget)(nil)),
 		"WidgetKind":              reflect.ValueOf((*api.WidgetKind)(nil)),
 		"WidgetProvider":          reflect.ValueOf((*api.WidgetProvider)(nil)),
@@ -827,6 +848,7 @@ func init() {
 		"_RootProvider":      reflect.ValueOf((*_github_com_pablopunk_nvm_native_internal_ext_api_RootProvider)(nil)),
 		"_RowActionProvider": reflect.ValueOf((*_github_com_pablopunk_nvm_native_internal_ext_api_RowActionProvider)(nil)),
 		"_Scheduler":         reflect.ValueOf((*_github_com_pablopunk_nvm_native_internal_ext_api_Scheduler)(nil)),
+		"_Schedules":         reflect.ValueOf((*_github_com_pablopunk_nvm_native_internal_ext_api_Schedules)(nil)),
 		"_SearchProvider":    reflect.ValueOf((*_github_com_pablopunk_nvm_native_internal_ext_api_SearchProvider)(nil)),
 		"_Secrets":           reflect.ValueOf((*_github_com_pablopunk_nvm_native_internal_ext_api_Secrets)(nil)),
 		"_Selection":         reflect.ValueOf((*_github_com_pablopunk_nvm_native_internal_ext_api_Selection)(nil)),
@@ -1263,6 +1285,7 @@ type _github_com_pablopunk_nvm_native_internal_ext_api_Context struct {
 	WPalette     func() api.Palette
 	WPreferences func() api.Preferences
 	WScheduler   func() api.Scheduler
+	WSchedules   func() api.Schedules
 	WSecrets     func() api.Secrets
 	WSelf        func() api.Self
 	WSettings    func() api.Settings
@@ -1364,6 +1387,9 @@ func (W _github_com_pablopunk_nvm_native_internal_ext_api_Context) Preferences()
 }
 func (W _github_com_pablopunk_nvm_native_internal_ext_api_Context) Scheduler() api.Scheduler {
 	return W.WScheduler()
+}
+func (W _github_com_pablopunk_nvm_native_internal_ext_api_Context) Schedules() api.Schedules {
+	return W.WSchedules()
 }
 func (W _github_com_pablopunk_nvm_native_internal_ext_api_Context) Secrets() api.Secrets {
 	return W.WSecrets()
@@ -2025,6 +2051,24 @@ func (W _github_com_pablopunk_nvm_native_internal_ext_api_Scheduler) Pending(key
 	return W.WPending(key)
 }
 
+// _github_com_pablopunk_nvm_native_internal_ext_api_Schedules is an interface wrapper for Schedules type
+type _github_com_pablopunk_nvm_native_internal_ext_api_Schedules struct {
+	IValue  interface{}
+	WList   func() ([]api.ScheduleEntry, error)
+	WRemove func(key string) (bool, error)
+	WSet    func(key string, schedule api.Schedule) error
+}
+
+func (W _github_com_pablopunk_nvm_native_internal_ext_api_Schedules) List() ([]api.ScheduleEntry, error) {
+	return W.WList()
+}
+func (W _github_com_pablopunk_nvm_native_internal_ext_api_Schedules) Remove(key string) (bool, error) {
+	return W.WRemove(key)
+}
+func (W _github_com_pablopunk_nvm_native_internal_ext_api_Schedules) Set(key string, schedule api.Schedule) error {
+	return W.WSet(key, schedule)
+}
+
 // _github_com_pablopunk_nvm_native_internal_ext_api_SearchProvider is an interface wrapper for SearchProvider type
 type _github_com_pablopunk_nvm_native_internal_ext_api_SearchProvider struct {
 	IValue       interface{}
@@ -2219,6 +2263,7 @@ type _github_com_pablopunk_nvm_native_internal_ext_api_System struct {
 	WHasCapability      func(name string) bool
 	WLabels             func() api.SystemLabels
 	WNotify             func(title string, body string) error
+	WNotifyWith         func(notification api.Notification) error
 	WOS                 func() string
 	WOpenPermissionPane func(kind string) error
 	WPermissions        func() []api.PermissionStatus
@@ -2235,6 +2280,9 @@ func (W _github_com_pablopunk_nvm_native_internal_ext_api_System) Labels() api.S
 }
 func (W _github_com_pablopunk_nvm_native_internal_ext_api_System) Notify(title string, body string) error {
 	return W.WNotify(title, body)
+}
+func (W _github_com_pablopunk_nvm_native_internal_ext_api_System) NotifyWith(notification api.Notification) error {
+	return W.WNotifyWith(notification)
 }
 func (W _github_com_pablopunk_nvm_native_internal_ext_api_System) OS() string {
 	return W.WOS()

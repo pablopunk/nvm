@@ -85,6 +85,12 @@ func TestTriggerValidationChecksTypeAndFields(t *testing.T) {
 		{name: "files with roots", trigger: Trigger{Type: TriggerFilesChanged, Roots: []string{"~/Downloads"}, FileKind: FileKindImage}},
 		{name: "files unknown kind", trigger: Trigger{Type: TriggerFilesChanged, Roots: []string{"~/x"}, FileKind: "spreadsheet"}, wantErr: true},
 		{name: "clipboard", trigger: Trigger{Type: TriggerClipboardChanged, DebounceMs: 200}},
+		{name: "schedule daily", trigger: Trigger{Type: TriggerSchedule, At: "08:30"}},
+		{name: "schedule weekdays", trigger: Trigger{Type: TriggerSchedule, At: "18:00", Days: Weekdays()}},
+		{name: "schedule without a time", trigger: Trigger{Type: TriggerSchedule}, wantErr: true},
+		{name: "schedule 24 hour overflow", trigger: Trigger{Type: TriggerSchedule, At: "24:00"}, wantErr: true},
+		{name: "schedule loose time", trigger: Trigger{Type: TriggerSchedule, At: "8:30"}, wantErr: true},
+		{name: "schedule unknown day", trigger: Trigger{Type: TriggerSchedule, At: "08:30", Days: []Weekday{"funday"}}, wantErr: true},
 		{name: "unknown type", trigger: Trigger{Type: "moon-rise"}, wantErr: true},
 	}
 	for _, tt := range tests {

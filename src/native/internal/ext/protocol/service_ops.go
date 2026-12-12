@@ -209,3 +209,9 @@ type DictationRecordingArgs struct {
 	ID     string              `json:"id"`
 	Engine api.DictationEngine `json:"engine,omitempty"`
 }
+
+// ScheduleSetArgs registers a schedule under Key.
+type ScheduleSetArgs struct {
+	Key      string       `json:"key"`
+	Schedule api.Schedule `json:"schedule"`
+}

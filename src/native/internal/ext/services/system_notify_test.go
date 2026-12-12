@@ -80,6 +80,67 @@ func (n *countingNotifier) Show(_, _ string) error {
 	return n.err
 }
 
+func (n *countingNotifier) Post(platform.Notice) error {
+	n.calls++
+	return n.err
+}
+
+func (n *countingNotifier) OnClick(func(string)) func() { return func() {} }
+
+// fakeActions is the host's book of notification actions.
+type fakeActions struct {
+	kept map[string]api.NotificationAction
+	by   map[string]string
+}
+
+func (a *fakeActions) Remember(extensionID string, action api.NotificationAction) (string, error) {
+	if err := action.Validate(); err != nil {
+		return "", err
+	}
+	id := "nvm-" + extensionID
+	if a.kept == nil {
+		a.kept, a.by = map[string]api.NotificationAction{}, map[string]string{}
+	}
+	a.kept[id], a.by[id] = action, extensionID
+	return id, nil
+}
+
+func TestNotifyWithAnActionPostsOnlyAnOpaqueIdentifierAndKeepsTheAction(t *testing.T) {
+	notifier, _, deps := notifyHost(t)
+	actions := &fakeActions{}
+	deps.NoticeActions = actions
+	h := desktopHandler(t, deps, api.CapabilitySystem)
+	action := &api.NotificationAction{Command: "open-result", Arguments: map[string]string{"id": "p1"}}
+	mustOK(t, serve(t, h, protocol.ServiceSystem, protocol.OpNotify, protocol.NotifyArgs{Title: "Prompt", Body: "Ready", Action: action}))
+
+	shown := notifier.Shown()
+	if len(shown) != 1 || shown[0].ID == "" || shown[0].Title != "Prompt" {
+		t.Fatalf("shown = %+v, want one notification with an identifier", shown)
+	}
+	if strings.Contains(shown[0].Body+shown[0].Title+shown[0].ID, "open-result") {
+		t.Fatalf("the action leaked into what the system shows: %+v", shown[0])
+	}
+	if got := actions.kept[shown[0].ID]; got.Command != "open-result" || got.Arguments["id"] != "p1" {
+		t.Fatalf("kept = %+v", actions.kept)
+	}
+	if actions.by[shown[0].ID] != h.manifest.ID {
+		t.Fatalf("the action must belong to the posting extension, got %q", actions.by[shown[0].ID])
+	}
+}
+
+func TestNotifyWithAnInvalidOrUnsupportedActionIsRefusedBeforeAnythingShows(t *testing.T) {
+	notifier, _, deps := notifyHost(t)
+	deps.NoticeActions = &fakeActions{}
+	h := desktopHandler(t, deps, api.CapabilitySystem)
+	requireCode(t, serve(t, h, protocol.ServiceSystem, protocol.OpNotify, protocol.NotifyArgs{Title: "T", Action: &api.NotificationAction{}}), api.CodeInvalid, "command")
+	deps.NoticeActions = nil
+	h = desktopHandler(t, deps, api.CapabilitySystem)
+	requireCode(t, serve(t, h, protocol.ServiceSystem, protocol.OpNotify, protocol.NotifyArgs{Title: "T", Action: &api.NotificationAction{Command: "c"}}), api.CodeUnavailable, "action")
+	if len(notifier.Shown()) != 0 {
+		t.Fatalf("shown = %+v", notifier.Shown())
+	}
+}
+
 func TestNotifyAdmissionThroughServe(t *testing.T) {
 	for _, state := range []string{"cancelled", "stopped", "closed", "normal", "denied", "missing"} {
 		t.Run(state, func(t *testing.T) {

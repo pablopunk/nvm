@@ -223,6 +223,7 @@
       "Palette",
       "Preferences",
       "Scheduler",
+      "Schedules",
       "Secrets",
       "Self",
       "Settings",
@@ -553,6 +554,17 @@
     ]
   },
   {
+    "interface": "Schedules",
+    "kind": "service",
+    "package": "child",
+    "implementation": "remoteSchedules",
+    "methods": [
+      "List",
+      "Remove",
+      "Set"
+    ]
+  },
+  {
     "interface": "SearchProvider",
     "kind": "extension-callback",
     "methods": [
@@ -692,6 +704,7 @@
       "HasCapability",
       "Labels",
       "Notify",
+      "NotifyWith",
       "OS",
       "OpenPermissionPane",
       "Permissions",
