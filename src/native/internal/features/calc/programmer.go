@@ -113,7 +113,7 @@ func calculateBaseConversion(expression, query string) (Result, bool) {
 	if groups == nil {
 		return Result{}, false
 	}
-	value, _, ok := evaluateExpression(normalizeNaturalMath(groups[1]))
+	value, _, ok := evaluateUnrounded(normalizeNaturalMath(groups[1]))
 	if !ok || !isExactInteger(value) {
 		return Result{}, false
 	}

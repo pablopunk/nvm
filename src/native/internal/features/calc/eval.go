@@ -13,6 +13,16 @@ func evaluateMathExpression(expression string) (float64, bool) {
 // base-prefixed literal or a bitwise operator, so its value is exact and is not rounded to 12 digits. Integer math past
 // the exact float64 range fails rather than show rounded digits.
 func evaluateExpression(expression string) (value float64, integer, ok bool) {
+	value, integer, ok = evaluateUnrounded(expression)
+	if !ok || integer {
+		return value, integer, ok
+	}
+	return normalizeFloatingPoint(value), false, true
+}
+
+// evaluateUnrounded evaluates an expression without rounding plain arithmetic to 12 digits, for answers that need
+// every digit, such as a decimal integer written in another base.
+func evaluateUnrounded(expression string) (value float64, integer, ok bool) {
 	tokens, err := tokenize(expression)
 	if err != nil {
 		return 0, false, false
@@ -30,7 +40,7 @@ func evaluateExpression(expression string) (value float64, integer, ok bool) {
 			return value, true, math.Abs(value) <= maxExactInteger
 		}
 	}
-	return normalizeFloatingPoint(value), false, true
+	return value, false, true
 }
 
 // evaluateNode computes a tree. Percent-of-operand additions follow the original: "a + b%" means a + a*b/100,

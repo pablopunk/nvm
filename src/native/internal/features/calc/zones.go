@@ -98,20 +98,21 @@ func (c *zoneCache) zoneForAlias(alias string) (string, *time.Location, bool) {
 // ianaNamePattern is the shape of an IANA zone name. Anything else, such as a path, is never looked up.
 var ianaNamePattern = regexp.MustCompile(`^[A-Za-z][A-Za-z0-9_+\- ]*(?:/[A-Za-z][A-Za-z0-9_+\- ]*)*$`)
 
-// ianaCandidates lists the spellings to try for a typed zone name: as typed, then with spaces as underscores and each
-// word capitalized, so "america/new york" finds America/New_York.
+// ianaCandidates lists the spellings to try for a typed zone name: first the canonical spelling, with spaces as
+// underscores, empty words dropped and each word capitalized, so "america/new  york" finds America/New_York; then the
+// name as typed, for names such as Etc/GMT+5 whose capitals the canonical spelling would change. Trying the canonical
+// spelling first keeps the answer the same on case-insensitive file systems.
 func ianaCandidates(name string) []string {
 	if !ianaNamePattern.MatchString(name) {
 		return nil
 	}
 	segments := strings.Split(strings.ReplaceAll(name, " ", "_"), "/")
 	for i, segment := range segments {
-		words := strings.Split(segment, "_")
-		for j, word := range words {
-			if word == "" {
-				continue
+		var words []string
+		for _, word := range strings.Split(segment, "_") {
+			if word != "" {
+				words = append(words, strings.ToUpper(word[:1])+strings.ToLower(word[1:]))
 			}
-			words[j] = strings.ToUpper(word[:1]) + strings.ToLower(word[1:])
 		}
 		segments[i] = strings.Join(words, "_")
 	}
@@ -119,7 +120,7 @@ func ianaCandidates(name string) []string {
 	if titled == name {
 		return []string{name}
 	}
-	return []string{name, titled}
+	return []string{titled, name}
 }
 
 // fixedOffsetPattern matches "UTC+2", "gmt-5" and "utc+5:30".

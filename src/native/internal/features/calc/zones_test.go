@@ -88,7 +88,7 @@ func TestNowAndUnixTime(t *testing.T) {
 		{"now in _", ""},
 		{"now in a/_b", ""},
 		{"now in New  York", "2026-06-06 08:00"},
-		{"now in america/new__york", ""},
+		{"now in america/new__york", "2026-06-06 08:00"},
 		{"now to unix", "1780747200"},
 		{"unix now", "1780747200"},
 		{"now in epoch", "1780747200"},
@@ -111,9 +111,9 @@ func TestNowAndUnixTime(t *testing.T) {
 
 func TestIANACandidatesSkipEmptyWords(t *testing.T) {
 	cases := map[string][]string{
-		"ab_":              {"ab_", "Ab_"},
-		"foo__bar":         {"foo__bar", "Foo__Bar"},
-		"america/new york": {"america/new york", "America/New_York"},
+		"ab_":              {"Ab", "ab_"},
+		"foo__bar":         {"Foo_Bar", "foo__bar"},
+		"america/new york": {"America/New_York", "america/new york"},
 		"_":                nil,
 	}
 	for name, want := range cases {
