@@ -38,7 +38,8 @@ type IndexStatus struct {
 	ScannedFiles int64 `json:"scannedFiles"`
 }
 
-// Files finds, reads, writes and previews local files. Paths may start with "~".
+// Files finds, reads, writes and previews local files. Every path is absolute or starts with "~/" for the home folder;
+// the host refuses a relative path.
 type Files interface {
 	// Find walks roots. Missing roots are skipped with a logged warning, so one batch covers them all.
 	Find(roots []string, options FindOptions) ([]FileRef, error)

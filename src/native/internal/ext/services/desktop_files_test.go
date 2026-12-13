@@ -234,3 +234,15 @@ func TestWriteBytesCreatesReplacesAndRefusesAsDocumented(t *testing.T) {
 		}
 	}
 }
+
+func TestWriteAndMetadataResolveTheHomeFolderAndRefuseRelativePaths(t *testing.T) {
+	_, deps := newDesktopHost(t)
+	deps.Home = t.TempDir()
+	handler := realFilesHandler(t, deps)
+	mustOK(t, serve(t, handler, protocol.ServiceDesktopFiles, protocol.OpWriteText, protocol.WriteFileTextArgs{Path: "~/note.txt", Text: "hi"}))
+	if data, err := os.ReadFile(filepath.Join(deps.Home, "note.txt")); err != nil || string(data) != "hi" {
+		t.Fatalf("~/note.txt was not written under home: %q, %v", data, err)
+	}
+	mustOK(t, serve(t, handler, protocol.ServiceDesktopFiles, protocol.OpMetadata, protocol.PathArgs{Path: "~/note.txt"}))
+	requireCode(t, serve(t, handler, protocol.ServiceDesktopFiles, protocol.OpWriteText, protocol.WriteFileTextArgs{Path: "note.txt", Text: "hi"}), api.CodeInvalid, "absolute")
+}
