@@ -115,8 +115,11 @@ func TestCommandsKeepTheOneXShortcutIDsAndRunInTheBackground(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(commands) != 2 || commands[0].ID != DictateCommandID || commands[1].ID != HistoryCommandID {
-		t.Fatalf("commands %+v; want Dictate and Dictation History", commands)
+	if len(commands) != 3 || commands[0].ID != DictateCommandID || commands[1].ID != HistoryCommandID || commands[2].ID != DictateToAICommandID {
+		t.Fatalf("commands %+v; want Dictate, Dictation History and, with AI available, Dictate to AI", commands)
+	}
+	if toAI := commands[2]; toAI.Mode != api.ModeBackground || !toAI.DismissAfterRun {
+		t.Fatalf("Dictate to AI %+v; want a background command that dismisses, like Dictate", toAI)
 	}
 	if !commands[0].TakesCustomization() || commands[0].Mode != api.ModeBackground || !commands[0].DismissAfterRun {
 		t.Fatalf("Dictate %+v; want a customizable background command that dismisses", commands[0])

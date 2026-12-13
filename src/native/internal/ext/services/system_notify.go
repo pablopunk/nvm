@@ -38,7 +38,36 @@ func (h *Handler) notify(ctx context.Context, raw json.RawMessage) error {
 	if err := h.admitDesktopEffect(ctx); err != nil {
 		return err
 	}
-	return notificationFailure(h.deps.Notifier.Show(args.Title, args.Body))
+	if args.Action == nil {
+		return notificationFailure(h.deps.Notifier.Show(args.Title, args.Body))
+	}
+	return h.postWithAction(args)
+}
+
+// postWithAction shows a notification whose click runs a command of this extension. The host keeps the action and the
+// notification carries only the identifier it was kept under.
+func (h *Handler) postWithAction(args protocol.NotifyArgs) error {
+	if h.deps.NoticeActions == nil {
+		return unavailable("notification actions are not available on this system")
+	}
+	if err := args.Action.Validate(); err != nil {
+		return invalid("%s", err)
+	}
+	if h.deps.CommandDeclared != nil {
+		if declared, known := h.deps.CommandDeclared(h.manifest.ID, args.Action.Command); known && !declared {
+			return invalid("a notification action runs a command the extension declares; %q is not one", args.Action.Command)
+		}
+	}
+	id, err := h.deps.NoticeActions.Remember(h.manifest.ID, *args.Action)
+	if err != nil {
+		return invalid("%s", err)
+	}
+	return notificationFailure(h.deps.Notifier.Post(platform.Notice{ID: id, Title: args.Title, Body: args.Body}))
+}
+
+// NoticeActions keeps what a click on a notification does. See package noticeactions.
+type NoticeActions interface {
+	Remember(extensionID string, action api.NotificationAction) (id string, err error)
 }
 
 // checkNotification refuses an empty title and text longer than the limits.

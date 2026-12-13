@@ -17,6 +17,7 @@ func (s *Scheduler) watchWake(heartbeat platform.Ticker, last time.Time) {
 			return
 		case beat := <-heartbeat.C():
 			if slept(last, beat, s.sleepGap) {
+				s.broadcastWake()
 				s.Emit(EventWake, nil)
 			}
 			last = beat
@@ -28,4 +29,19 @@ func (s *Scheduler) watchWake(heartbeat platform.Ticker, last time.Time) {
 // the monotonic reading of a time stops while the machine sleeps on macOS, so Sub would see no gap at all.
 func slept(previous, current time.Time, gap time.Duration) bool {
 	return current.Round(0).Sub(previous.Round(0)) > gap
+}
+
+// broadcastWake tells every schedule loop that the machine woke.
+func (s *Scheduler) broadcastWake() {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	close(s.wake)
+	s.wake = make(chan struct{})
+}
+
+// wakeSignal is the channel that closes at the next wake.
+func (s *Scheduler) wakeSignal() <-chan struct{} {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.wake
 }

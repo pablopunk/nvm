@@ -32,6 +32,9 @@ func RateAddress(source, target string) string {
 
 // fetchQuote asks the rate source for one pair and reads its quote.
 func (s *RateService) fetchQuote(ctx context.Context, fetch RateFetcher, clock Clock, pair currencyPair) (Quote, error) {
+	if isCrypto(pair.source) {
+		return s.fetchCryptoQuote(ctx, fetch, clock, pair)
+	}
 	status, body, err := fetch(ctx, RateAddress(pair.source, pair.target))
 	if err != nil {
 		return Quote{}, err

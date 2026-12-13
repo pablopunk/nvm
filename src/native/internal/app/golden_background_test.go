@@ -29,10 +29,10 @@ func backgroundGoldenJobs(now time.Time) []api.Job {
 	return []api.Job{
 		{
 			ID: "clipboard.images.gc", Title: "Clipboard Image Cleanup", Owner: api.JobOwnerHost, Scope: "cache", Enabled: true,
-			Status: api.JobStatusSucceeded, Runs: 12, LastReason: "interval",
-			Triggers:      []api.JobTrigger{{Kind: api.JobTriggerInterval, EveryMs: 3600000}},
+			Status: api.JobStatusSucceeded, Runs: 12, LastReason: "schedule",
+			Triggers:      []api.JobTrigger{{Kind: api.JobTriggerStartup}, {Kind: api.JobTriggerSchedule, At: "04:00"}},
 			LastStartedAt: ago(90 * time.Minute), LastFinishedAt: ago(90 * time.Minute), LastDurationMs: 12,
-			History: []api.JobRun{{StartedAt: ago(90 * time.Minute), FinishedAt: ago(90 * time.Minute), DurationMs: 12, Outcome: api.JobOutcomeSucceeded, Reason: "interval"}},
+			History: []api.JobRun{{StartedAt: ago(90 * time.Minute), FinishedAt: ago(90 * time.Minute), DurationMs: 12, Outcome: api.JobOutcomeSucceeded, Reason: "schedule"}},
 		},
 		{
 			ID: "extension.acme.feed.fetch", Title: "Fetch Feed", Owner: api.JobOwnerExtension, Scope: "acme.feed", Enabled: true,

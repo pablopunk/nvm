@@ -65,6 +65,7 @@ func chatView(ctx api.Context, detail api.ChatDetail) *api.View {
 		Kind: api.ViewChat, Title: chatTitle(detail.Title),
 		Chat: &api.ChatSpec{
 			Messages: detail.Messages, Tier: detail.Tier, Attach: attachable(detail.Tier), AttachFiles: true,
+			DraftImages: detail.DraftImages, DraftFiles: detail.DraftFiles,
 			OnTier: chatRef(opTier, id), Submit: chatRef(opSubmit, id), Stop: chatRef(opStop, id),
 			Side:          builderPreview(ctx, detail),
 			SideExtension: detail.ExtensionID,

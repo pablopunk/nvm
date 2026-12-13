@@ -86,11 +86,33 @@ func TestScreenCapturesToTheTempFolderReadsAndRemovesTheCapture(t *testing.T) {
 	if got.Text != "Invoice 42" {
 		t.Fatalf("text = %q", got.Text)
 	}
-	if !strings.HasPrefix(written, tempFolder+string(filepath.Separator)+"nvm-ocr-") || !strings.HasSuffix(written, ".png") {
+	if filepath.Dir(filepath.Dir(written)) != tempFolder || !strings.HasPrefix(filepath.Base(filepath.Dir(written)), "nvm-ocr-") {
 		t.Fatalf("capture path = %q", written)
 	}
-	if _, err := fsys.Stat(written); !errors.Is(err, fs.ErrNotExist) {
-		t.Fatalf("capture still exists: %v", err)
+	for _, left := range []string{written, filepath.Dir(written)} {
+		if _, err := fsys.Stat(left); !errors.Is(err, fs.ErrNotExist) {
+			t.Fatalf("%s still exists: %v", left, err)
+		}
+	}
+}
+
+func TestCapturesMakeTheirFolderOnAFreshProfile(t *testing.T) {
+	fsys := fake.NewFS()
+	capture := fake.NewScreenCapturer()
+	capture.OnCapture(func(dst string) {
+		if err := fsys.WriteFile(dst, []byte("png"), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	})
+	svc := New(Deps{Text: scriptedRecognizer{result: invoiceResult(), fsys: fsys, t: t}, Capture: capture, FS: fsys, TempDir: tempFolder})
+	if got, err := svc.ImagePNG(context.Background(), []byte("png"), Options{}); err != nil || got.Text != "Invoice 42" {
+		t.Fatalf("clipboard read = %+v, %v", got, err)
+	}
+	if got, err := svc.Screen(context.Background(), Options{}); err != nil || got.Text != "Invoice 42" {
+		t.Fatalf("screen read = %+v, %v", got, err)
+	}
+	if info, err := fsys.Stat(tempFolder); err != nil || info.Mode().Perm() != privateFolderMode {
+		t.Fatalf("capture folder = %v, %v", info, err)
 	}
 }
 

@@ -30,9 +30,15 @@ func (p *App) removeExtensionOfChat(record chat.Chat) {
 	})
 }
 
-// forgetRemovedExtension drops what the host keeps for an uninstalled extension: its builder chats and its MCP grants.
+// forgetRemovedExtension drops what the host keeps for an uninstalled extension: its builder chats, its MCP grants and
+// its schedules.
 func (p *App) forgetRemovedExtension(extension string) {
 	p.removeChatsOfExtension(extension)
+	if p.schedules != nil {
+		if err := p.schedules.RemoveExtension(extension); err != nil {
+			log.Println("schedules: could not remove the schedules of an uninstalled extension:", err)
+		}
+	}
 	if host := p.toolServerHost(); host != nil {
 		host.RevokeExtensionGrants(extension)
 	}

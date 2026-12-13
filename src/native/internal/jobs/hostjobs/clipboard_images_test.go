@@ -43,7 +43,7 @@ func newCleanupScheduler(t *testing.T, clock *fake.Clock, spy *sweepSpy) *jobs.S
 	return sched
 }
 
-func TestCleanupSweepsThirtySecondsAfterStartThenHourly(t *testing.T) {
+func TestCleanupSweepsThirtySecondsAfterStartThenEveryNightAtFour(t *testing.T) {
 	clock := fake.NewClock()
 	spy := &sweepSpy{sweeps: make(chan clipboard.GCRefs, 4)}
 	sched := newCleanupScheduler(t, clock, spy)
@@ -53,15 +53,17 @@ func TestCleanupSweepsThirtySecondsAfterStartThenHourly(t *testing.T) {
 	<-spy.sweeps
 	awaitFinished(t, sched, ClipboardImageCleanupID, 1)
 
-	clock.AwaitTimerDueIn(ClipboardImageCleanupEvery)
-	clock.Advance(ClipboardImageCleanupEvery)
+	// The fake clock starts at 09:00, so the next 04:00 is nineteen hours away.
+	nightly := 19*time.Hour - ClipboardImageCleanupDelay
+	clock.AwaitTimerDueIn(nightly)
+	clock.Advance(nightly)
 	<-spy.sweeps
 
 	snap := findJob(t, sched, ClipboardImageCleanupID)
 	if snap.Title != "Clipboard Image Cleanup" || snap.Owner != jobs.OwnerHost || snap.Scope != "cache" {
 		t.Fatalf("job identity = %+v", snap)
 	}
-	if len(snap.Triggers) != 1 || snap.Triggers[0].Every != time.Hour {
+	if len(snap.Triggers) != 2 || snap.Triggers[1].Kind != jobs.TriggerSchedule || snap.Triggers[1].At != ClipboardImageCleanupAt {
 		t.Fatalf("triggers = %+v", snap.Triggers)
 	}
 }

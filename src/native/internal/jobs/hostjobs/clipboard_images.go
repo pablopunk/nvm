@@ -8,11 +8,11 @@ import (
 	"github.com/pablopunk/nvm/native/internal/jobs"
 )
 
-// Clipboard image cleanup keeps the stored pictures that no history entry references. It runs an hour apart, first
-// thirty seconds after launch, as the 1.x host job did.
+// Clipboard image cleanup keeps the stored pictures that no history entry references. It runs thirty seconds after
+// launch and then every night at 04:00 by the wall clock; a night the app was closed for is caught up at the next launch.
 const (
 	ClipboardImageCleanupID      = "clipboard.images.gc"
-	ClipboardImageCleanupEvery   = time.Hour
+	ClipboardImageCleanupAt      = 4 * time.Hour
 	ClipboardImageCleanupDelay   = 30 * time.Second
 	ClipboardImageCleanupTimeout = 20 * time.Second
 )
@@ -30,11 +30,10 @@ func ClipboardImageCleanup(images ImageSweeper, refs clipboard.GCRefs) jobs.Defi
 		Title: "Clipboard Image Cleanup",
 		Owner: jobs.OwnerHost,
 		Scope: "cache",
-		Triggers: []jobs.Trigger{{
-			Kind:  jobs.TriggerInterval,
-			Every: ClipboardImageCleanupEvery,
-			Delay: ClipboardImageCleanupDelay,
-		}},
+		Triggers: []jobs.Trigger{
+			{Kind: jobs.TriggerStartup, Delay: ClipboardImageCleanupDelay},
+			{Kind: jobs.TriggerSchedule, At: ClipboardImageCleanupAt},
+		},
 		Budget: jobs.Budget{Timeout: ClipboardImageCleanupTimeout},
 		Run: func(_ context.Context, _ jobs.Run) error {
 			images.GC(refs)

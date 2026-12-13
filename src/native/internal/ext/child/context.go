@@ -133,6 +133,11 @@ func (c hostContext) Scheduler() api.Scheduler {
 	return remoteScheduler{link: c.link}
 }
 
+// Schedules registers recurring runs of this extension's own actions in the host.
+func (c hostContext) Schedules() api.Schedules {
+	return remoteSchedules{link: c.link}
+}
+
 func (c hostContext) AI() api.AI {
 	return remoteAI{link: c.link}
 }

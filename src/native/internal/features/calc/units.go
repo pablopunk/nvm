@@ -11,6 +11,13 @@ const (
 	dimensionTime        dimension = "time"
 	dimensionDesign      dimension = "design"
 	dimensionTemperature dimension = "temperature"
+	dimensionArea        dimension = "area"
+	dimensionSpeed       dimension = "speed"
+	dimensionPressure    dimension = "pressure"
+	dimensionEnergy      dimension = "energy"
+	dimensionPower       dimension = "power"
+	dimensionAngle       dimension = "angle"
+	dimensionFuel        dimension = "fuel economy"
 )
 
 // unit converts between its own scale and a dimension's base unit. Linear units only need factor; temperatures
@@ -42,14 +49,15 @@ func buildUnitTable() map[string]unit {
 	addLengthUnits(addLinear)
 	addMassVolumeUnits(addLinear)
 	addDataTimeDesignUnits(addLinear)
+	addExtendedUnits(units, addLinear)
 	addTemperature("°C",
 		func(value float64) float64 { return value },
 		func(value float64) float64 { return value },
-		"c", "°c", "celsius")
+		"c", "°c", "celsius", "centigrade", "degc")
 	addTemperature("°F",
 		func(value float64) float64 { return ((value - 32) * 5) / 9 },
 		func(value float64) float64 { return (value*9)/5 + 32 },
-		"f", "°f", "fahrenheit")
+		"f", "°f", "fahrenheit", "degf")
 	addTemperature("K",
 		func(value float64) float64 { return value - 273.15 },
 		func(value float64) float64 { return value + 273.15 },
@@ -76,7 +84,7 @@ func addLengthUnits(add linearAdder) {
 func addMassVolumeUnits(add linearAdder) {
 	add(dimensionMass, "mg", 0.000001, "mg", "milligram", "milligrams")
 	add(dimensionMass, "g", 0.001, "g", "gram", "grams")
-	add(dimensionMass, "kg", 1, "kg", "kilogram", "kilograms")
+	add(dimensionMass, "kg", 1, "kg", "kilogram", "kilograms", "kilo", "kilos")
 	add(dimensionMass, "oz", 0.028349523125, "oz", "ounce", "ounces")
 	add(dimensionMass, "lb", 0.45359237, "lb", "lbs", "pound", "pounds")
 	add(dimensionVolume, "ml", 0.001, "ml", "milliliter", "milliliters", "millilitre", "millilitres")

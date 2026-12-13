@@ -1,6 +1,7 @@
 package app
 
 import (
+	"context"
 	"strings"
 	"sync"
 
@@ -15,6 +16,7 @@ import (
 	snippetsbuiltin "github.com/pablopunk/nvm/native/internal/ext/builtins/snippets"
 	windowmanagementbuiltin "github.com/pablopunk/nvm/native/internal/ext/builtins/windowmanagement"
 	"github.com/pablopunk/nvm/native/internal/palette/extview"
+	"github.com/pablopunk/nvm/native/internal/safego"
 	"github.com/pablopunk/nvm/native/internal/search"
 	"github.com/pablopunk/nvm/native/internal/shortcuts"
 )
@@ -191,7 +193,7 @@ func (p *App) builtInCommandRow(title string) (search.Item, bool) {
 	return search.Item{}, false
 }
 
-// runShortcutCommand runs the row a shortcut names, as choosing it from the root does. Apps open without the palette,
+// runShortcutCommand runs the row a shortcut names, as choosing it from the root does. Apps toggle without the palette: an app in front is hidden where the system can, any other is shown,
 // and so do extension commands that run in place; every other row opens the palette and runs its first action.
 func (p *App) runShortcutCommand(actionID string) {
 	if path, ok := shortcuts.AppPathOf(actionID); ok {
@@ -216,7 +218,7 @@ func (p *App) runShortcutInPalette(actionID string) {
 func (p *App) openShortcutApp(path string) {
 	for _, a := range p.appsSnapshot() {
 		if a.Path == path {
-			_ = p.ports.Shell.LaunchApp(shellApp(a))
+			safego.Go("apps.shortcut-toggle", func(context.Context) { _ = p.appsvc.ShowOrHide(a) })
 			return
 		}
 	}

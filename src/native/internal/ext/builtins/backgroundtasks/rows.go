@@ -2,6 +2,7 @@ package backgroundtasks
 
 import (
 	"fmt"
+	"slices"
 	"strings"
 	"time"
 
@@ -95,6 +96,8 @@ func triggerName(trigger api.JobTrigger) string {
 		return fmt.Sprintf("Every %ds", (trigger.EveryMs+500)/1000)
 	case api.JobTriggerEvent:
 		return "On " + trigger.Event
+	case api.JobTriggerSchedule:
+		return scheduleName(trigger)
 	}
 	return "Manual"
 }
@@ -137,4 +140,21 @@ func orDefault(value, fallback string) string {
 		return fallback
 	}
 	return value
+}
+
+// scheduleName says a schedule as "Daily 04:00", "Mon Wed 09:30" or "Weekdays 18:00".
+func scheduleName(trigger api.JobTrigger) string {
+	switch len(trigger.Days) {
+	case 0, 7:
+		return "Daily " + trigger.At
+	case 5:
+		if !slices.Contains(trigger.Days, string(api.Saturday)) && !slices.Contains(trigger.Days, string(api.Sunday)) {
+			return "Weekdays " + trigger.At
+		}
+	}
+	names := make([]string, 0, len(trigger.Days))
+	for _, day := range trigger.Days {
+		names = append(names, strings.ToUpper(day[:1])+day[1:])
+	}
+	return strings.Join(names, " ") + " " + trigger.At
 }

@@ -1,0 +1,29 @@
+[
+  {
+    "word": "serene",
+    "phonetic": "/səˈɹin/",
+    "meanings": [
+      {
+        "partOfSpeech": "adjective",
+        "definitions": [
+          {"definition": "Calm, peaceful, untroubled.", "example": "a serene smile", "synonyms": ["tranquil"]},
+          {"definition": "Clear and bright; unclouded.", "synonyms": []}
+        ],
+        "synonyms": ["calm", "placid", "tranquil"]
+      },
+      {
+        "partOfSpeech": "noun",
+        "definitions": [
+          {"definition": "A clear, calm expanse.", "synonyms": []}
+        ],
+        "synonyms": []
+      }
+    ]
+  },
+  {
+    "word": "serene",
+    "meanings": [
+      {"partOfSpeech": "verb", "definitions": [{"definition": "To make calm.", "synonyms": []}], "synonyms": []}
+    ]
+  }
+]

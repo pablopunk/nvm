@@ -15,6 +15,7 @@ const (
 	ReasonManual   = "manual"
 	ReasonStartup  = "startup"
 	ReasonInterval = "interval"
+	ReasonSchedule = "schedule"
 	ReasonMissed   = "missed"
 	ReasonRetry    = "retry"
 )

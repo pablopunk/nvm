@@ -27,19 +27,6 @@ var functionArity = map[string]arity{
 	"max":   {1, unbounded},
 }
 
-// constants are the named values; "e" is Euler's number, not an exponent.
-var constants = map[string]float64{
-	"pi": math.Pi,
-	"π":  math.Pi,
-	"e":  math.E,
-}
-
-// constantValue returns the value of a named constant.
-func constantValue(name string) (float64, bool) {
-	value, ok := constants[name]
-	return value, ok
-}
-
 // knownFunction reports whether name is a calculator function.
 func knownFunction(name string) bool {
 	_, ok := functionArity[name]

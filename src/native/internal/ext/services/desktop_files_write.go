@@ -37,12 +37,13 @@ func (h *Handler) writeText(ctx context.Context, raw json.RawMessage) (api.FileR
 	return h.writeContent(ctx, args.Path, []byte(args.Text), args.Overwrite, args.Expect)
 }
 
-// writeContent is the shared write of writeBytes and writeText: the path must be absolute and its folder must exist. A
+// writeContent is the shared write of writeBytes and writeText: the path must be absolute or under "~/" and its folder must exist. A
 // new file claims its name atomically, so a file that appears meanwhile is never replaced; an overwrite with expect set
 // replaces only the file expect names.
 func (h *Handler) writeContent(ctx context.Context, rawPath string, data []byte, overwrite bool, expect *platform.FileIdentity) (api.FileRef, error) {
-	if !filepath.IsAbs(rawPath) {
-		return api.FileRef{}, invalid("a file path must be absolute")
+	path, err := h.userPath(rawPath)
+	if err != nil {
+		return api.FileRef{}, err
 	}
 	if len(data) > maxWriteBytes {
 		return api.FileRef{}, invalid("a file write is limited to %d bytes per call", maxWriteBytes)
@@ -50,7 +51,6 @@ func (h *Handler) writeContent(ctx context.Context, rawPath string, data []byte,
 	if h.deps.Files == nil {
 		return api.FileRef{}, unavailable("files are not available in this build")
 	}
-	path := filepath.Clean(rawPath)
 	if err := h.refuseHostOwnedPath(path); err != nil {
 		return api.FileRef{}, err
 	}

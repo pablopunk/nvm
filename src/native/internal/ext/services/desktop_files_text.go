@@ -17,7 +17,7 @@ const maxReadTextBytes = 256 << 10
 
 // readText returns the whole text of an absolute file, refused above maxReadTextBytes.
 func (h *Handler) readText(raw json.RawMessage) (string, error) {
-	path, err := absolutePathArg(raw)
+	path, err := h.userPathArg(raw)
 	if err != nil {
 		return "", err
 	}
@@ -36,7 +36,7 @@ func (h *Handler) readText(raw json.RawMessage) (string, error) {
 
 // quickLookFile shows a file in the system's previewer, outside Nevermind. Systems without one refuse it.
 func (h *Handler) quickLookFile(ctx context.Context, raw json.RawMessage) error {
-	path, err := absolutePathArg(raw)
+	path, err := h.userPathArg(raw)
 	if err != nil {
 		return err
 	}

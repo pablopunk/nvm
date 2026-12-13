@@ -175,3 +175,8 @@ func groupThousands(whole string) string {
 	}
 	return b.String()
 }
+
+// scientificText writes a value as a mantissa of at most 12 digits and a power of ten, such as 6.62607015e-34.
+func scientificText(value float64) string {
+	return strconv.FormatFloat(normalizeFloatingPoint(value), 'e', -1, 64)
+}

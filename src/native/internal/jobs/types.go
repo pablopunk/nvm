@@ -24,6 +24,9 @@ const (
 	TriggerInterval TriggerKind = "interval"
 	// TriggerEvent runs the job when Scheduler.Emit names Event, after Debounce of quiet, at most MaxWait late.
 	TriggerEvent TriggerKind = "event"
+	// TriggerSchedule runs the job at a time of day (At) on the days of Days, by the wall clock of Zone. A run that fell
+	// due while the app was closed or the machine slept runs once when it is back, unless Missed says skip.
+	TriggerSchedule TriggerKind = "schedule"
 )
 
 // Events the scheduler emits itself. Extensions and host jobs may subscribe to them like any other event.
@@ -57,6 +60,12 @@ type Trigger struct {
 	Event    string        `json:"event,omitempty"`
 	Debounce time.Duration `json:"debounce,omitempty"`
 	MaxWait  time.Duration `json:"maxWait,omitempty"`
+	// At is the time of day of a schedule trigger, as the time since midnight on that day's wall clock: 8h30m is 08:30.
+	At time.Duration `json:"at,omitempty"`
+	// Days are the days a schedule trigger runs on; the zero set means every day.
+	Days Weekdays `json:"days,omitempty"`
+	// Zone is the zone a schedule trigger's wall clock is read in. Nil means the zone of the scheduler's clock.
+	Zone *time.Location `json:"-"`
 }
 
 // Budget bounds one job: how long a run may take and how many runs may start in a window.

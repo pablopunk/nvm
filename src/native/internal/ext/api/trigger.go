@@ -21,7 +21,55 @@ const (
 	TriggerAppTerminated TriggerType = "app.terminated"
 	TriggerWake          TriggerType = "wake"
 	TriggerLogin         TriggerType = "login"
+	// TriggerSchedule runs at a time of day on the wall clock, on the Days given or every day; see Trigger.At. A run
+	// that fell due while the app was closed or the machine slept runs once when it is back. The launch reason is
+	// "schedule", or "schedule" again for that catch-up run.
+	TriggerSchedule TriggerType = "schedule"
 )
+
+// Weekday names a day of the week in a schedule trigger.
+type Weekday string
+
+// The days a schedule trigger may name.
+const (
+	Sunday    Weekday = "sun"
+	Monday    Weekday = "mon"
+	Tuesday   Weekday = "tue"
+	Wednesday Weekday = "wed"
+	Thursday  Weekday = "thu"
+	Friday    Weekday = "fri"
+	Saturday  Weekday = "sat"
+)
+
+// Weekdays are Monday to Friday, for Trigger.Days.
+func Weekdays() []Weekday {
+	return []Weekday{Monday, Tuesday, Wednesday, Thursday, Friday}
+}
+
+// ParseClockTime reads a time of day written as "HH:MM", 24 hours, such as "08:30". It returns the minutes since
+// midnight.
+func ParseClockTime(at string) (minutes int, err error) {
+	parsed, err := time.Parse("15:04", at)
+	if err != nil || len(at) != 5 {
+		return 0, fmt.Errorf("schedule time %q is not HH:MM, such as \"08:30\"", at)
+	}
+	return parsed.Hour()*60 + parsed.Minute(), nil
+}
+
+// WeekdayOf is the time package's day for a Weekday name, and false for a name that is not a day.
+func WeekdayOf(day Weekday) (time.Weekday, bool) {
+	for index, name := range []Weekday{Sunday, Monday, Tuesday, Wednesday, Thursday, Friday, Saturday} {
+		if name == day {
+			return time.Weekday(index), true
+		}
+	}
+	return 0, false
+}
+
+// WeekdayName is the Weekday name of a time package day.
+func WeekdayName(day time.Weekday) Weekday {
+	return []Weekday{Sunday, Monday, Tuesday, Wednesday, Thursday, Friday, Saturday}[day%7]
+}
 
 // FileKindFilter narrows files.changed events.
 type FileKindFilter string
@@ -51,6 +99,11 @@ type Trigger struct {
 	Extensions    []string       `json:"extensions,omitempty"`
 	FileKind      FileKindFilter `json:"fileKind,omitempty"`
 	Ignore        []string       `json:"ignore,omitempty"`
+	// At is the time of day of a schedule trigger, "HH:MM" on a 24-hour wall clock in the user's time zone. Days are
+	// the days of the week it runs on; empty means every day. The time stays the same wall-clock time across a change
+	// of daylight saving time. Schedule only.
+	At   string    `json:"at,omitempty"`
+	Days []Weekday `json:"days,omitempty"`
 }
 
 // Validate checks the trigger type and the fields that type requires.
@@ -62,10 +115,24 @@ func (t Trigger) Validate() error {
 		return validateInterval(t.Every)
 	case TriggerFilesChanged:
 		return validateFilesChanged(t)
+	case TriggerSchedule:
+		return validateSchedule(t)
 	case TriggerClipboardChanged, TriggerAppFrontmostChange, TriggerAppLaunched, TriggerAppTerminated:
 		return nil
 	}
 	return fmt.Errorf("unknown trigger type %q", t.Type)
+}
+
+func validateSchedule(t Trigger) error {
+	if _, err := ParseClockTime(t.At); err != nil {
+		return err
+	}
+	for _, day := range t.Days {
+		if _, ok := WeekdayOf(day); !ok {
+			return fmt.Errorf("unknown weekday %q, use sun, mon, tue, wed, thu, fri or sat", day)
+		}
+	}
+	return nil
 }
 
 func validateInterval(every string) error {

@@ -38,6 +38,7 @@ var (
 	_ api.Palette           = (*remotePalette)(nil)
 	_ api.Ownership         = (*remoteOwnership)(nil)
 	_ api.Scheduler         = (*remoteScheduler)(nil)
+	_ api.Schedules         = (*remoteSchedules)(nil)
 	_ api.Secrets           = (*remoteSecrets)(nil)
 	_ api.Selection         = (*remoteSelection)(nil)
 	_ api.Self              = (*remoteSelf)(nil)

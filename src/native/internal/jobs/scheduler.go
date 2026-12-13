@@ -58,6 +58,9 @@ type Scheduler struct {
 	state    State
 	subs     map[int]chan struct{}
 	nextSub  int
+	// wake is closed, and replaced, each time the machine wakes from sleep, so a schedule waiting on a timer that did
+	// not count the sleep looks at the wall clock again.
+	wake chan struct{}
 }
 
 // New starts a scheduler on cfg. Triggers start when jobs are registered, and wake detection starts now.
@@ -81,6 +84,7 @@ func New(cfg Config) (*Scheduler, error) {
 		jobs:        map[string]*record{},
 		state:       loadState(cfg.State),
 		subs:        map[int]chan struct{}{},
+		wake:        make(chan struct{}),
 	}
 	if s.log == nil {
 		s.log = logx.Default()

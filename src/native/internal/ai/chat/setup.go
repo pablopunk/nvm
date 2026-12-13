@@ -19,7 +19,7 @@ func (s *Service) setupFor(chat Chat) (agent.Setup, *BuilderTurn) {
 			preflight: s.opts.Preflight,
 		},
 		Clock:        s.opts.Clock,
-		SeesPictures: s.modelSeesPictures(chat.Tier),
+		SeesPictures: s.ModelSeesPictures(chat.Tier),
 	}
 	if chat.Kind != KindConversation {
 		return setup, nil
@@ -52,8 +52,8 @@ func MergeTools(registries ...*agent.Registry) (*agent.Registry, error) {
 	return agent.NewRegistry(all...)
 }
 
-// modelSeesPictures reports whether the route of tier takes images, as the backend last described it. A route not yet
+// ModelSeesPictures reports whether the route of tier takes images, as the backend last described it. A route not yet
 // described takes text only, so a tool's pictures never reach a model that cannot read them.
-func (s *Service) modelSeesPictures(tier Tier) bool {
+func (s *Service) ModelSeesPictures(tier Tier) bool {
 	return slices.Contains(s.models[tier].Input, "image")
 }

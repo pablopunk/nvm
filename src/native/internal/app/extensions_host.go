@@ -88,7 +88,7 @@ func (p *App) newExtensionManager() (*manager.Manager, error) {
 		return nil, err
 	}
 	mygo.App.OnQuit(closeStoreOnQuit(state))
-	textReader := ocr.New(ocr.Deps{Text: ports.Text, Capture: ports.Capture, FS: ports.FS, TempDir: os.TempDir()})
+	textReader := ocr.New(ocr.Deps{Text: ports.Text, Capture: ports.Capture, FS: ports.FS, TempDir: screenReadDir()})
 	selections := p.extensionSelection()
 	return manager.New(manager.Ports{
 		Files:              ports.FS,
@@ -113,6 +113,7 @@ func (p *App) newExtensionManager() (*manager.Manager, error) {
 		Frontmost:       ports.Windows,
 		Menus:           p.menuPort(),
 		Notifier:        ports.Notifier,
+		NoticeActions:   p.noticeActionBookPort(),
 		Shortcuts:       p.extensionShortcuts(),
 		ShortcutEditor:  p.extensionShortcutEditor(),
 		AliasEditor:     p.extensionAliasEditor(),
@@ -122,6 +123,7 @@ func (p *App) newExtensionManager() (*manager.Manager, error) {
 		Updates:         updatesSurface{p: p},
 		Diagnostics:     diagnosticsSurface{p: p},
 		Jobs:            jobsSurface{p: p},
+		Schedules:       schedulesSurface{p: p},
 		Extensions:      p.extensionsEditor(),
 		Account:         extensionAccount{p: p},
 		OCR:             textReader,
