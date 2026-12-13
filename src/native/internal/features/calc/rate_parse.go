@@ -72,6 +72,9 @@ func parseRateExpression(query string) (RateExpression, bool) {
 	}
 	source, ok := currencyForAlias(shape.source)
 	if !ok {
+		shape, source, ok = regluedSuffix(shape)
+	}
+	if !ok {
 		return RateExpression{}, false
 	}
 	target, ok := currencyForAlias(shape.target)
@@ -96,4 +99,17 @@ func parseRateExpression(query string) (RateExpression, bool) {
 func looksLikeRateExpression(expression string) bool {
 	_, ok := parseRateExpression(expression)
 	return ok
+}
+
+// regluedSuffix handles a currency word that starts with k, m or b, such as "bitcoin" in "0.5 bitcoin in usd": the
+// amount pattern took the letter as a magnitude suffix, so it is given back to the currency.
+func regluedSuffix(shape rateShape) (rateShape, string, bool) {
+	amount := strings.TrimSpace(shape.amount)
+	if amount == "" || !strings.ContainsAny(amount[len(amount)-1:], "kKmMbB") {
+		return shape, "", false
+	}
+	shape.source = amount[len(amount)-1:] + shape.source
+	shape.amount = strings.TrimSpace(amount[:len(amount)-1])
+	code, ok := currencyForAlias(shape.source)
+	return shape, code, ok
 }

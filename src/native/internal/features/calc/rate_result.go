@@ -17,7 +17,11 @@ func calculateRateResult(query string, parsed RateExpression, quote Quote, now t
 	if math.IsNaN(value) || math.IsInf(value, 0) {
 		return Result{}, false
 	}
-	rawAmount := formatRawNumber(value, 4)
+	digits := 4
+	if isCrypto(parsed.TargetCurrency) {
+		digits = 8
+	}
+	rawAmount := formatRawNumber(value, digits)
 	perUnit := ""
 	if parsed.RateUnit != "" {
 		perUnit = "/" + parsed.RateUnit
@@ -28,7 +32,11 @@ func calculateRateResult(query string, parsed RateExpression, quote Quote, now t
 	var age time.Duration
 	if !quote.FetchedAt.IsZero() {
 		age = now.Sub(quote.FetchedAt)
-		if label := ageLabel(age); label != "" {
+		label := ageLabel(age)
+		if involvesCrypto(parsed.SourceCurrency, parsed.TargetCurrency) {
+			label = cryptoAgeLabel(age)
+		}
+		if label != "" {
 			subtitle += " · " + label
 		}
 	}
@@ -39,18 +47,28 @@ func calculateRateResult(query string, parsed RateExpression, quote Quote, now t
 	r.Source = quote.Provider
 	r.SwapQuery = rawAmount + " " + parsed.TargetCurrency + perUnit + " to " + parsed.SourceCurrency
 	r.CacheAge = age
-	r.Stale = quoteIsStale(quote, now)
+	window := staleWindowFor(parsed.SourceCurrency, parsed.TargetCurrency)
+	r.Stale = quoteIsStaleWithin(quote, now, window)
+	r.StaleWindow = window
 	return describe(r), true
 }
 
 // quoteIsStale reports whether a quote is older than the refresh window, or undated.
 func quoteIsStale(quote Quote, now time.Time) bool {
-	return quote.FetchedAt.IsZero() || now.Sub(quote.FetchedAt) >= rateStaleAfter
+	return quoteIsStaleWithin(quote, now, rateStaleAfter)
+}
+
+// quoteIsStaleWithin reports whether a quote is older than window, or undated.
+func quoteIsStaleWithin(quote Quote, now time.Time, window time.Duration) bool {
+	return quote.FetchedAt.IsZero() || now.Sub(quote.FetchedAt) >= window
 }
 
 // formatCurrencyAmount renders an amount in a currency the way money is written: the symbol, grouped thousands
 // and exactly the currency's minor units (two decimals, none for yen). The raw text keeps four decimals.
 func formatCurrencyAmount(value float64, code string) string {
+	if isCrypto(code) {
+		return formatCryptoAmount(value, code)
+	}
 	digits := currencyFractionDigits(code)
 	body := formatDecimal(math.Abs(value), digits, digits, true)
 	text := currencyText(code, body)

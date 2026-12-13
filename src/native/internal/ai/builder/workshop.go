@@ -30,6 +30,8 @@ type Workshop struct {
 	chats      Conversation
 	extensions Extensions
 	dispatch   func(fn func())
+	// raycast reads public Raycast extension sources for fetch_raycast_extension; nil when the host wires none.
+	raycast HTTPGetter
 	// written holds the extension a builder chat installed in its current turn, bound to the chat when the turn settles.
 	written map[string]string
 }
@@ -45,7 +47,7 @@ func (w *Workshop) Toolset(chatID string) chat.Toolset {
 	turn := chat.NewBuilderTurn()
 	reads := newEditReads(w.extensions.EditSnapshot)
 	guide := &guideRead{}
-	registry, err := agent.NewRegistry(w.guideTool(guide), readAPITool(), read1xMappingTool(), listCapabilitiesTool(), listExtensionsTool(w.extensions), w.readExtensionTool(reads), w.readCurrentExtensionTool(chatID, reads), w.writeTool(chatID, reads, guide, turn))
+	registry, err := agent.NewRegistry(w.guideTool(guide), readAPITool(), read1xMappingTool(), readRaycastMappingTool(), w.fetchRaycastTool(), listCapabilitiesTool(), listExtensionsTool(w.extensions), w.readExtensionTool(reads), w.readCurrentExtensionTool(chatID, reads), w.writeTool(chatID, reads, guide, turn))
 	if err != nil {
 		log.Println("builder: could not register the tools:", err)
 		return chat.Toolset{}

@@ -146,7 +146,7 @@ func TestCopyAndSetQueryActionsFollowTheNativeOrder(t *testing.T) {
 	if got := strings.Join(titles, "|"); got != want {
 		t.Fatalf("actions = %q, want %q", got, want)
 	}
-	if items[0].Primary == nil || items[0].Primary.Title != "Copy Result" || items[0].Primary.Text != "132" {
+	if items[0].Primary == nil || items[0].Primary.Title != "Copy Result" || items[0].Primary.Ref.Args[argCopy] != "132" {
 		t.Fatalf("primary = %+v, want Copy Result of 132", items[0].Primary)
 	}
 }
