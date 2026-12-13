@@ -525,6 +525,7 @@ func init() {
 		"Cameras":                 reflect.ValueOf((*api.Cameras)(nil)),
 		"Capability":              reflect.ValueOf((*api.Capability)(nil)),
 		"ChatAction":              reflect.ValueOf((*api.ChatAction)(nil)),
+		"ChatContext":             reflect.ValueOf((*api.ChatContext)(nil)),
 		"ChatDetail":              reflect.ValueOf((*api.ChatDetail)(nil)),
 		"ChatFile":                reflect.ValueOf((*api.ChatFile)(nil)),
 		"ChatImage":               reflect.ValueOf((*api.ChatImage)(nil)),

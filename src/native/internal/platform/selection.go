@@ -48,3 +48,18 @@ type GuardedSelection interface {
 	// ErrUnverifiedTarget. Either way nothing is sent.
 	CopySelectionOf(ctx context.Context, target SelectionTarget) error
 }
+
+// PrimarySelection is the intent "read the text the user has selected anywhere, without a keystroke and without
+// touching the clipboard". Capability selection.primary reports whether the OS keeps such a selection.
+//
+// Per-OS contract: Linux keeps the selection in the display server's primary selection, which any app owns the moment
+// the user selects text. Wayland sessions read it with wl-paste --primary (Hyprland and other wlroots compositors), X11
+// sessions with xclip or xsel. The read needs no focus on the source app, so the palette being in front changes
+// nothing. It is not checked against a password field: toolkits do not publish a hidden field's text as a selection.
+// macOS, Windows and Linux without those tools omit the capability; macOS reads its selection through
+// GuardedSelection instead.
+type PrimarySelection interface {
+	// ReadPrimarySelection returns the selected text, or "" with a nil error when nothing is selected. It returns
+	// ErrUnsupported where the OS keeps no such selection.
+	ReadPrimarySelection(ctx context.Context) (string, error)
+}

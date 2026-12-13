@@ -6,7 +6,11 @@
 // before that and the calls themselves fail loudly if made too early, as MyGo documents.
 package real
 
-import "github.com/pablopunk/nvm/native/internal/platform"
+import (
+	"os"
+
+	"github.com/pablopunk/nvm/native/internal/platform"
+)
 
 // NewPorts returns the production port set. It has no side effects until a port method is called.
 func NewPorts() platform.Ports {
@@ -26,6 +30,7 @@ func NewPorts() platform.Ports {
 		Clipboard:        newClipboard(),
 		Paster:           NewPaster(helper{}, nil),
 		SelectedText:     NewSelectedText(helper{}),
+		PrimarySelection: NewPrimarySelection(helper{}, os.Getenv, hasTool),
 		Shell:            shell{},
 		Screens:          screens{},
 		Notifier:         notifier{},

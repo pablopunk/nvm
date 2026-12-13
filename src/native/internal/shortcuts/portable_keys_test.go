@@ -12,7 +12,7 @@ var allBuiltInCommandIDs = []string{
 	CommandShowRecentErrors, CommandReportProblem, CommandOSPermissions, CommandFixSelectedText,
 	CommandClassifyImage, CommandLockScreen, CommandSleep, CommandRestart,
 	CommandSystemSettings, CommandQuitNevermind, CommandPlaceDownloads, CommandPlaceDocuments, CommandPlaceDesktop,
-	CommandSignInOut, CommandSwitchBackend, CommandBackendStatus,
+	CommandSignInOut, CommandSwitchBackend, CommandBackendStatus, CommandCopyScreenText,
 }
 
 func TestBuiltInCommandIDsAreStableNamesWithOneKeyEach(t *testing.T) {
