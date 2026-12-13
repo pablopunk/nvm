@@ -128,6 +128,14 @@ func (s *Service) StartWithLevel(deviceID string, sink func(float64, string, fun
 // of deviceIDs that works, by priority; the system default always comes last. A microphone that does not open, or
 // ends or fails before its first frame, gives way to the next one, and so does one that never becomes ready.
 func (s *Service) StartOn(transcriber Transcriber, deviceIDs []string, sink func(float64, string, func() bool)) error {
+	return s.startOn(transcriber, deviceIDs, sink, nil, nil)
+}
+
+func (s *Service) startOn(transcriber Transcriber, deviceIDs []string, sink func(float64, string, func() bool), afterReady, afterCapture func(context.Context)) error {
+	var started time.Time
+	if s.cfg.Clock != nil {
+		started = s.cfg.Clock.Now()
+	}
 	s.mu.Lock()
 	if s.phase != PhaseIdle {
 		s.mu.Unlock()
@@ -137,6 +145,7 @@ func (s *Service) StartOn(transcriber Transcriber, deviceIDs []string, sink func
 	s.level.Store(0)
 	op := newOperation()
 	op.transcriber = transcriber
+	op.afterCapture = afterCapture
 	op.keepPCM = readsWholeRecording(transcriber)
 	op.levelSink = sink
 	op.onLevel = func(level float64) { s.publishOperationLevel(op, level) }
@@ -180,7 +189,17 @@ func (s *Service) StartOn(transcriber Transcriber, deviceIDs []string, sink func
 	}
 	safego.Go("dictation.capture", func(context.Context) { op.capture() })
 	s.mu.Unlock()
-	return s.awaitReady(op)
+	if err := s.awaitReady(op); err != nil {
+		return err
+	}
+	s.logSlowStart(op.id, started, op.capturing)
+	if afterReady != nil {
+		afterReady(op.captureCtx)
+		if op.captureCtx.Err() != nil {
+			return ErrCancelled
+		}
+	}
+	return nil
 }
 
 // retryWarning returns the hook that logs each automatic retry of one step, so a failure the user never sees still
@@ -363,20 +382,4 @@ func (s *Service) transcribe(op *operation) (string, error) {
 		return "", op.ctx.Err()
 	}
 	return readWhole(op.ctx, op.transcriber.(pcmReader), s.cfg.Retry, op.pcm, s.retryWarning("dictation.transcribe-retry"))
-}
-
-// captureGapLimit is how much shorter than the time the user held a dictation its audio may be before the gap is logged.
-const captureGapLimit = time.Second
-
-// checkCaptureCovered logs a dictation whose audio is shorter than the time between its start and Stop, which means
-// the microphone stopped delivering partway and the words after that were never heard.
-func (s *Service) checkCaptureCovered(op *operation) {
-	if s.cfg.Clock == nil {
-		return
-	}
-	held := s.cfg.Clock.Now().Sub(op.capturing)
-	audio := time.Duration(op.frames*FrameMillis) * time.Millisecond
-	if held-audio > captureGapLimit && s.cfg.Warn != nil {
-		s.cfg.Warn("dictation.capture-gap", map[string]any{"heldMs": held.Milliseconds(), "audioMs": audio.Milliseconds(), "id": op.id})
-	}
 }

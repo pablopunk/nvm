@@ -16,10 +16,9 @@ import (
 )
 
 const (
-	micAllowed       = `{"ok":true,"code":"ok","data":{"status":"allowed"}}`
-	micDenied        = `{"ok":true,"code":"ok","data":{"status":"denied"}}`
-	micNotDetermined = `{"ok":true,"code":"ok","data":{"status":"not-determined"}}`
-	micDevices       = `{"ok":true,"code":"ok","data":[{"id":"mic-usb","title":"USB Mic","default":false},{"id":"mic-builtin","title":"","default":true}]}`
+	micDenied  = `{"ok":true,"code":"ok","data":{"status":"denied"}}`
+	micDevices = `{"ok":true,"code":"ok","data":[{"id":"mic-usb","title":"USB Mic","default":false,"transport":"other"},{"id":"mic-builtin","title":"","default":true}]}`
+	micHeader  = `printf 'PCM\n'`
 )
 
 var micFormat = platform.AudioFormat{SampleRate: 16000, Channels: 1}
@@ -44,7 +43,7 @@ func TestDevicesReadTheHelperListAndTitleAnUnnamedDevice(t *testing.T) {
 		t.Fatalf("Devices: %v", err)
 	}
 	want := []platform.MicrophoneDevice{
-		{ID: "mic-usb", Title: "USB Mic"},
+		{ID: "mic-usb", Title: "USB Mic", InputTransport: platform.InputTransportOther},
 		{ID: "mic-builtin", Title: "mic-builtin", Default: true},
 	}
 	if !slices.Equal(devices, want) {
@@ -95,37 +94,20 @@ func TestHelperErrorEnvelopesAndCrashesAreErrors(t *testing.T) {
 }
 
 func TestOpenRefusedAccessIsDeniedAndStartsNoStream(t *testing.T) {
-	mic, helper := newScriptedMicrophone(t, "echo started >&2", fake.HelperScript{Stdout: []byte(micDenied)})
+	requireUnixShell(t)
+	mic, helper := newScriptedMicrophone(t, "echo 'denied: Microphone access is denied' >&2; exit 2")
 	stream, err := mic.Open(context.Background(), "", micFormat)
 	if !errors.Is(err, platform.ErrDenied) || stream != nil {
 		t.Fatalf("Open() = %v, %v; want ErrDenied and no stream", stream, err)
 	}
-	if calls := helper.Calls(); len(calls) != 1 {
-		t.Fatalf("helper calls = %d, want only the access check", len(calls))
-	}
-}
-
-func TestOpenAsksOnceWhenTheMicrophoneIsUndecided(t *testing.T) {
-	requireUnixShell(t)
-	pcm := []byte{1, 0}
-	pcmPath := writePCMFile(t, pcm)
-	mic, helper := newScriptedMicrophone(t, "cat "+pcmPath,
-		fake.HelperScript{Stdout: []byte(micNotDetermined)},
-		fake.HelperScript{Stdout: []byte(micAllowed)},
-	)
-	stream, err := mic.Open(context.Background(), "", micFormat)
-	if err != nil {
-		t.Fatalf("Open: %v", err)
-	}
-	defer func() { _ = stream.Close() }()
-	calls := helper.Calls()
-	if len(calls) != 2 || !slices.Equal(calls[1].Args, []string{"microphone", "request"}) {
-		t.Fatalf("helper calls = %+v, want access then request", calls)
+	if calls := helper.Calls(); len(calls) != 0 {
+		t.Fatalf("standalone helper calls = %d, want none", len(calls))
 	}
 }
 
 func TestOpenMissingDeviceIsNotFound(t *testing.T) {
-	mic, _ := newScriptedMicrophone(t, "", fake.HelperScript{Stdout: []byte(micAllowed)}, fake.HelperScript{Stdout: []byte(micDevices)})
+	requireUnixShell(t)
+	mic, _ := newScriptedMicrophone(t, "echo 'not-found: No microphone was found' >&2; exit 3")
 	if _, err := mic.Open(context.Background(), "gone", micFormat); !errors.Is(err, platform.ErrNotFound) {
 		t.Fatalf("Open(gone) error = %v, want ErrNotFound", err)
 	}
@@ -139,13 +121,13 @@ func TestOpenStreamsTheDeviceAndFormatTheHelperWasGiven(t *testing.T) {
 		binary.LittleEndian.PutUint16(raw[2*i:], uint16(sample))
 	}
 	argsPath := filepath.Join(t.TempDir(), "args.txt")
-	mic, _ := newScriptedMicrophone(t, `echo "$*" > `+argsPath+`; cat `+writePCMFile(t, raw),
-		fake.HelperScript{Stdout: []byte(micAllowed)},
-		fake.HelperScript{Stdout: []byte(micDevices)},
-	)
+	mic, helper := newScriptedMicrophone(t, `echo "$*" > `+argsPath+`; `+micHeader+`; cat `+writePCMFile(t, raw))
 	stream, err := mic.Open(context.Background(), "mic-usb", micFormat)
 	if err != nil {
 		t.Fatalf("Open: %v", err)
+	}
+	if calls := helper.Calls(); len(calls) != 0 {
+		t.Fatalf("standalone helper calls = %d, want none", len(calls))
 	}
 	got := readAllSamples(t, stream)
 	if !slices.Equal(got, samples) {
@@ -157,17 +139,12 @@ func TestOpenStreamsTheDeviceAndFormatTheHelperWasGiven(t *testing.T) {
 	}
 }
 
-func TestStreamEndsWithTheDeniedStderrAsErrDenied(t *testing.T) {
+func TestOpenRejectsAnInvalidStreamHeader(t *testing.T) {
 	requireUnixShell(t)
-	mic, _ := newScriptedMicrophone(t, "echo 'denied: Microphone access is denied' >&2; exit 2", fake.HelperScript{Stdout: []byte(micAllowed)})
+	mic, _ := newScriptedMicrophone(t, "printf 'BAD\n'")
 	stream, err := mic.Open(context.Background(), "", micFormat)
-	if err != nil {
-		t.Fatalf("Open: %v", err)
-	}
-	defer func() { _ = stream.Close() }()
-	_, readErr := stream.Read(make([]int16, 4))
-	if !errors.Is(readErr, platform.ErrDenied) {
-		t.Fatalf("Read error = %v, want ErrDenied", readErr)
+	if stream != nil || err == nil || !strings.Contains(err.Error(), "invalid stream header") {
+		t.Fatalf("Open() = %v, %v; want an invalid stream header error", stream, err)
 	}
 }
 
@@ -183,7 +160,7 @@ func TestStreamStderrClassifiesTheFailure(t *testing.T) {
 
 func TestEmptyStreamEndsWithEOF(t *testing.T) {
 	requireUnixShell(t)
-	mic, _ := newScriptedMicrophone(t, "true", fake.HelperScript{Stdout: []byte(micAllowed)})
+	mic, _ := newScriptedMicrophone(t, micHeader)
 	stream, err := mic.Open(context.Background(), "", micFormat)
 	if err != nil {
 		t.Fatalf("Open: %v", err)

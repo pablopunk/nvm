@@ -161,6 +161,47 @@ func TestEngineStartFailureGivesTheOutputBackAndNamesTheCause(t *testing.T) {
 	}
 }
 
+func TestEndingCaptureDuringStartupPreventsDelayedMute(t *testing.T) {
+	for _, action := range []string{"Stop", "Cancel"} {
+		t.Run(action, func(t *testing.T) {
+			rig := newEngineRig(t, true)
+			muteQueued := make(chan func())
+			rig.engine.service.cfg.Background = func(name string, fn func()) {
+				if name == "dictation.mute" {
+					muteQueued <- fn
+					return
+				}
+				fn()
+			}
+			rig.mic.Queue(frames(1, 0)...)
+			started := make(chan error, 1)
+			go func() {
+				started <- rig.engine.Start(api.DictationStartOptions{MuteSystemAudioWhileRecord: true})
+			}()
+			mute := <-muteQueued
+			if opened := rig.mic.Opened(); len(opened) != 1 {
+				t.Fatalf("mute queued with %d open calls, want one", len(opened))
+			}
+			var err error
+			if action == "Stop" {
+				_, err = rig.engine.Stop()
+			} else {
+				err = rig.engine.Cancel()
+			}
+			if err != nil {
+				t.Fatal(err)
+			}
+			if err := <-started; !errors.Is(err, api.ErrNotAvailable) || err.Error() != "" {
+				t.Fatalf("Start returned %v, want cancellation", err)
+			}
+			mute()
+			if changes := rig.output.Changes(); len(changes) != 0 {
+				t.Fatalf("delayed mute changed the output after %s: %v", action, changes)
+			}
+		})
+	}
+}
+
 func TestEngineStopReturnsTheHostedTranscript(t *testing.T) {
 	rig := newEngineRig(t, true)
 	rig.transcriber.texts = []string{"hello world"}

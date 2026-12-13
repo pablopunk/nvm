@@ -24,12 +24,13 @@ type operation struct {
 	ctx    context.Context
 	cancel context.CancelFunc
 	// captureCtx ends the capture: Stop and Cancel end it, and with it the microphone the capture holds.
-	captureCtx  context.Context
-	stopCapture context.CancelFunc
-	streamMu    sync.Mutex
-	endOnce     sync.Once
-	stream      platform.MicrophoneStream
-	restart     bool
+	captureCtx   context.Context
+	stopCapture  context.CancelFunc
+	afterCapture func(context.Context)
+	streamMu     sync.Mutex
+	endOnce      sync.Once
+	stream       platform.MicrophoneStream
+	restart      bool
 	// order is the microphones by priority and which of them failed; reopen opens one again after its stream failed,
 	// retry bounds how often, and onRetry hears each try.
 	order   *microphoneOrder
@@ -218,7 +219,7 @@ func (op *operation) noteFrame(frame []int16) {
 	if op.ready == nil || op.readyClosed {
 		return
 	}
-	if op.tracker == nil || op.tracker.consume(float64(op.frames*FrameMillis), hasSound(frame)) {
+	if op.tracker == nil || op.tracker.consume(float64(op.frames*FrameMillis), hasBluetoothSignal(frame)) {
 		op.tracker = nil
 		op.readyClosed = true
 		close(op.ready)
@@ -274,6 +275,9 @@ func (op *operation) endCapture() {
 		op.stopCapture()
 		if stream := op.currentStream(); stream != nil {
 			_ = stream.Close()
+		}
+		if op.afterCapture != nil {
+			op.afterCapture(op.captureCtx)
 		}
 	})
 }

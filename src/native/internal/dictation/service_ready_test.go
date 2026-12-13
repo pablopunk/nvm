@@ -14,7 +14,9 @@ import (
 
 // withBluetoothDefault makes the scripted microphone's default device an AirPods headset.
 func withBluetoothDefault(h harness) {
-	h.mic.SetDevices(platform.MicrophoneDevice{ID: "airpods", Title: "AirPods Pro", Default: true})
+	h.mic.SetDevices(platform.MicrophoneDevice{
+		ID: "airpods", Title: "My Microphone", Default: true, InputTransport: platform.InputTransportBluetooth,
+	})
 }
 
 // frames returns n frames of sound, exactly n*FrameMillis of audio.
@@ -50,6 +52,18 @@ func TestASilentBluetoothMicrophoneFailsWithNotReady(t *testing.T) {
 	if got := h.service.Snapshot().Phase; got != PhaseIdle {
 		t.Fatalf("phase after a silent start = %s, want idle", got)
 	}
+}
+
+func TestAUSBHeadsetIsReadyOnItsFirstFrame(t *testing.T) {
+	h := newHarness(t)
+	h.mic.SetDevices(platform.MicrophoneDevice{
+		ID: "usb", Title: "USB Headset", Default: true, InputTransport: platform.InputTransportOther,
+	})
+	h.mic.Queue(frames(1, 0)...)
+	if err := h.service.Start(""); err != nil {
+		t.Fatalf("Start: %v", err)
+	}
+	h.service.Cancel()
 }
 
 func TestAMicrophoneThatNeverDeliversTimesOut(t *testing.T) {
