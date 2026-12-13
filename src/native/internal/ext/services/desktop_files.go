@@ -7,10 +7,11 @@ import (
 
 	"github.com/pablopunk/nvm/native/internal/ext/api"
 	"github.com/pablopunk/nvm/native/internal/ext/protocol"
+	"github.com/pablopunk/nvm/native/internal/features/files"
 )
 
 // serveDesktopFiles answers the files service: opening and revealing files in other apps, finding files, and
-// describing, previewing and naming them. Paths must be absolute, so a relative name never resolves against the app's
+// describing, previewing and naming them. Paths must be absolute or start with "~/" for the home folder, so a relative name never resolves against the app's
 // working folder.
 func (h *Handler) serveDesktopFiles(ctx context.Context, call protocol.ServiceCall) (any, error) {
 	if err := h.require(api.CapabilityDesktopFiles); err != nil {
@@ -55,7 +56,7 @@ func (h *Handler) openOrRevealPath(call protocol.ServiceCall) error {
 	if h.deps.Shell == nil {
 		return unavailable("files are not available in this build")
 	}
-	path, err := absolutePathArg(call.Args)
+	path, err := h.userPathArg(call.Args)
 	if err != nil {
 		return err
 	}
@@ -68,13 +69,21 @@ func (h *Handler) openOrRevealPath(call protocol.ServiceCall) error {
 	return h.deps.Shell.OpenPath(path)
 }
 
-func absolutePathArg(raw json.RawMessage) (string, error) {
+// userPathArg is the path a call names, absolute or under the home folder as "~/...".
+func (h *Handler) userPathArg(raw json.RawMessage) (string, error) {
 	var args protocol.PathArgs
 	if err := decodeArgs(raw, &args); err != nil {
 		return "", err
 	}
-	if !filepath.IsAbs(args.Path) {
-		return "", invalid("a file path must be absolute")
+	return h.userPath(args.Path)
+}
+
+// userPath resolves a leading "~" to the home folder and refuses any path that is still relative, so a relative name
+// never resolves against the app's working folder.
+func (h *Handler) userPath(raw string) (string, error) {
+	path := files.ExpandUserPath(h.deps.Home, raw)
+	if !filepath.IsAbs(path) {
+		return "", invalid("a file path must be absolute or start with ~/")
 	}
-	return filepath.Clean(args.Path), nil
+	return filepath.Clean(path), nil
 }

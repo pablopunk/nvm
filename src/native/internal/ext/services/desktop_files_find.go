@@ -115,7 +115,7 @@ func findOrder(order string) files.Order {
 
 // fileMetadata describes one file, with its image dimensions when it is a picture.
 func (h *Handler) fileMetadata(raw json.RawMessage) (api.FileRef, error) {
-	path, err := absolutePathArg(raw)
+	path, err := h.userPathArg(raw)
 	if err != nil {
 		return api.FileRef{}, err
 	}
@@ -138,7 +138,7 @@ func (h *Handler) fileMetadata(raw json.RawMessage) (api.FileRef, error) {
 // decodes the picture when its tile is drawn, so pictures fill in one by one, and a file with no picture stays a
 // placeholder. The picture is also made ahead of time, so a grid opened later finds it ready.
 func (h *Handler) fileThumbnail(raw json.RawMessage) (protocol.ThumbnailResult, error) {
-	path, err := absolutePathArg(raw)
+	path, err := h.userPathArg(raw)
 	if err != nil {
 		return protocol.ThumbnailResult{}, err
 	}
@@ -174,7 +174,7 @@ func (h *Handler) drawsPictureOf(path string, size int64) bool {
 
 // fileURLOf returns the file: URL of an absolute path.
 func (h *Handler) fileURLOf(raw json.RawMessage) (string, error) {
-	path, err := absolutePathArg(raw)
+	path, err := h.userPathArg(raw)
 	if err != nil {
 		return "", err
 	}
