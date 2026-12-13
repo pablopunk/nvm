@@ -55,12 +55,15 @@ const (
 	// CapabilitySelectionGuardedRead reads the selection of one approved app and window, with a positive check that
 	// the focused field is not a password field before any copy. The built-in AI reads the selection only with it.
 	CapabilitySelectionGuardedRead Capability = "selection.guarded-read"
-	CapabilityWebView              Capability = "webview.embedded"
-	CapabilityCameraPreview        Capability = "camera.preview"
-	CapabilityCameraDevices        Capability = "camera.devices"
-	CapabilityKeyboardTypeText     Capability = "keyboard.type-text"
-	CapabilityAppRunning           Capability = "apps.running"
-	CapabilityAppQuit              Capability = "apps.quit"
+	// CapabilitySelectionPrimary reads the text selected anywhere, as the display server's primary selection, with no
+	// keystroke and no clipboard change (Linux with wl-paste, xclip or xsel).
+	CapabilitySelectionPrimary Capability = "selection.primary"
+	CapabilityWebView          Capability = "webview.embedded"
+	CapabilityCameraPreview    Capability = "camera.preview"
+	CapabilityCameraDevices    Capability = "camera.devices"
+	CapabilityKeyboardTypeText Capability = "keyboard.type-text"
+	CapabilityAppRunning       Capability = "apps.running"
+	CapabilityAppQuit          Capability = "apps.quit"
 	// CapabilityAppForceQuit is ending an app's running instances at once, where the system ties each process to its
 	// app positively (macOS today). Elsewhere force quit is unavailable rather than guessed.
 	CapabilityAppForceQuit Capability = "apps.force-quit"
@@ -78,7 +81,7 @@ func AllCapabilities() []Capability {
 		CapabilityFileWatch, CapabilityFocusReturn, CapabilityFrontmostApp, CapabilityGlobalHotkeys, CapabilityHelperRun,
 		CapabilityKeychain, CapabilityMicrophone, CapabilityNotifications, CapabilityProcessList,
 		CapabilityProcessSignal, CapabilityScreensDisplays, CapabilityShellAppIcons, CapabilityShellApps,
-		CapabilityShellBeep, CapabilityShellQuickLook, CapabilityShellReveal, CapabilityShellTrash, CapabilitySelectionCopy, CapabilitySelectionGuardedRead, CapabilitySystemEmptyTrash,
+		CapabilityShellBeep, CapabilityShellQuickLook, CapabilityShellReveal, CapabilityShellTrash, CapabilitySelectionCopy, CapabilitySelectionGuardedRead, CapabilitySelectionPrimary, CapabilitySystemEmptyTrash,
 		CapabilitySystemLock, CapabilitySystemLogOut, CapabilitySystemRestart, CapabilitySystemSettings,
 		CapabilitySystemShutDown, CapabilitySystemSleep, CapabilityTrayMenu, CapabilityWindowManagement,
 		CapabilityWindowPlacement, CapabilityTextRecognize, CapabilityScreenCapture, CapabilityScreenWindowCapture,

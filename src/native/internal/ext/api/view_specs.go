@@ -245,6 +245,11 @@ type ChatSpec struct {
 	AttachFiles bool `json:"attachFiles,omitempty"`
 	// Draft fills the composer once, when the view first shows; the user still sends it.
 	Draft string `json:"draft,omitempty"`
+	// DraftImages and DraftFiles fill the composer's attachments once, when the view first shows. The user sees each as a
+	// removable chip and still sends the message. A DraftFiles path the host issued for text it captured, such as a
+	// selection, is an opaque handle: pass it through unchanged.
+	DraftImages []ChatImage `json:"draftImages,omitempty"`
+	DraftFiles  []ChatFile  `json:"draftFiles,omitempty"`
 
 	// Side is a view drawn beside the transcript, as the AI Chats page draws the preview of a builder's extension. The
 	// host hides and shows it with a palette action, and keeps the side's place while the owner returns the same view.

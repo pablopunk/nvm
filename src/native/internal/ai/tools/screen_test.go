@@ -1,7 +1,10 @@
 package tools
 
 import (
+	"bytes"
 	"context"
+	"image"
+	"image/png"
 	"strings"
 	"testing"
 
@@ -208,3 +211,57 @@ func TestAWindowChangedDuringItsCaptureIsDiscardedAndTheUserToldToReopen(t *test
 		t.Fatal("a window that changed during its capture was kept or read")
 	}
 }
+
+// windowPNG is a small window picture.
+func windowPNG(t *testing.T) []byte {
+	t.Helper()
+	var out bytes.Buffer
+	if err := png.Encode(&out, image.NewRGBA(image.Rect(0, 0, 64, 32))); err != nil {
+		t.Fatal(err)
+	}
+	return out.Bytes()
+}
+
+func TestReadScreenReturnsAFittedPictureOfTheWindowBesideItsText(t *testing.T) {
+	windows := fake.NewScreenWindows()
+	windows.Show(terminalWindow)
+	files := fake.NewFS()
+	windows.DrawPicture(files, windowPNG(t))
+	recognizer := fake.NewTextRecognizer()
+	recognizer.ScriptEvery(platform.TextResult{Text: "error: cannot find module"})
+	reader := ocr.New(ocr.Deps{Text: recognizer, Windows: windows, FS: files, WindowCaptureDir: testpath.Abs("cache", "screen-reads")})
+	summons := screentext.NewSummons(windows, reader)
+	summons.Begin(platform.WindowApp{PID: terminalWindow.PID})
+	tool := screenTools{screen: summons}.read()
+	prepared, err := tool.Prepare(context.Background(), nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	result, err := prepared.Run(context.Background(), nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(result.Text, "error: cannot find module") || len(result.Pictures) != 1 || result.Pictures[0].MimeType != "image/jpeg" ||
+		result.Pictures[0].Data == "" {
+		t.Fatalf("result = %+v; want the text and one JPEG of the window", result)
+	}
+	if left, _ := files.ReadDir(testpath.Abs("cache", "screen-reads")); len(left) != 0 {
+		t.Fatalf("the capture left %d entries behind", len(left))
+	}
+}
+
+func TestReadScreenWithoutAPictureSourceReturnsTheTextAlone(t *testing.T) {
+	result, err := screenTools{screen: textOnlyScreen{text: "hello"}}.readFrom(screentext.Summon{})(context.Background(), nil)
+	if err != nil || len(result.Pictures) != 0 || !strings.Contains(result.Text, "hello") {
+		t.Fatalf("result = %+v, %v; want the text and no picture", result, err)
+	}
+}
+
+// textOnlyScreen is a Screen that cannot return a picture.
+type textOnlyScreen struct{ text string }
+
+func (textOnlyScreen) Current() (screentext.Summon, error) { return screentext.Summon{}, nil }
+func (textOnlyScreen) Resolve(_ context.Context, s screentext.Summon) (screentext.Summon, error) {
+	return s, nil
+}
+func (s textOnlyScreen) Read(context.Context, screentext.Summon) (string, error) { return s.text, nil }

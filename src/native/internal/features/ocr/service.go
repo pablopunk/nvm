@@ -54,7 +54,9 @@ func Availability(caps platform.Capabilities) Features {
 	}
 }
 
-// Deps are the ports and folders a Service is built from. TempDir holds the screen captures while they are read.
+// Deps are the ports and folders a Service is built from. TempDir is the app's private folder for screen and clipboard
+// captures while they are read; each capture gets its own folder in it, made on use, so ClearWindowCaptures covers what
+// a crash leaves.
 // WindowCaptureDir is the app's private folder for window captures (see Window); it is never a shared temporary folder.
 type Deps struct {
 	Text             platform.TextRecognizer
@@ -116,15 +118,14 @@ func (s *Service) ImagePNG(ctx context.Context, png []byte, opts Options) (platf
 	}
 	ctx, cancel := context.WithTimeout(ctx, boundedTimeout(opts.Timeout))
 	defer cancel()
-	name, err := captureName()
-	if err != nil {
-		return platform.TextResult{}, err
-	}
-	dst := filepath.Join(s.deps.TempDir, name)
 	if err := ctx.Err(); err != nil {
 		return platform.TextResult{}, err
 	}
-	defer func() { _ = s.deps.FS.Remove(dst) }()
+	dst, err := s.newPrivateCaptureFile(s.deps.TempDir)
+	if err != nil {
+		return platform.TextResult{}, err
+	}
+	defer s.removeCaptureFile(dst)
 	if err := s.deps.FS.WriteFile(dst, png, 0o600); err != nil {
 		return platform.TextResult{}, err
 	}
@@ -165,15 +166,14 @@ func (s *Service) captured(ctx context.Context, opts Options, capture func(ctx c
 	}
 	ctx, cancel := context.WithTimeout(ctx, boundedTimeout(opts.Timeout))
 	defer cancel()
-	name, err := captureName()
-	if err != nil {
-		return platform.TextResult{}, err
-	}
-	dst := filepath.Join(s.deps.TempDir, name)
-	defer func() { _ = s.deps.FS.Remove(dst) }()
 	if err := ctx.Err(); err != nil {
 		return platform.TextResult{}, err
 	}
+	dst, err := s.newPrivateCaptureFile(s.deps.TempDir)
+	if err != nil {
+		return platform.TextResult{}, err
+	}
+	defer s.removeCaptureFile(dst)
 	if err := capture(ctx, dst); err != nil {
 		return platform.TextResult{}, err
 	}

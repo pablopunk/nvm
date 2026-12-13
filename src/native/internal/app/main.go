@@ -182,6 +182,8 @@ type App struct {
 	// screenTextSummons records the window each summon opened over (screen_source.go).
 	screenTextSummons *screentext.Summons
 	screenSummonsOnce sync.Once
+	// contextHeld keeps the text and pictures captured for a chat about what the user looks at (context_holds.go).
+	contextHeld contextHolds
 	// paletteRuns counts the extension runs the palette started that have not returned. A window call made meanwhile acts
 	// on the window the palette was summoned from, as the palette's own commands did; the palette hides before the call.
 	paletteRuns atomic.Int32

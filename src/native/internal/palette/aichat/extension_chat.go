@@ -27,6 +27,8 @@ type ExtensionChatSpec struct {
 	Messages    []chat.Message
 	Placeholder string
 	Draft       string
+	// DraftAttachments are what the composer starts with, as Draft is the text it starts with.
+	DraftAttachments chat.Attachments
 	// Answering marks a turn that still runs where the transcript shows nothing running, such as while a call prepares.
 	Answering   bool
 	Tier        chat.Tier
@@ -112,7 +114,7 @@ func sameAttachments(a, b chat.Attachments) bool { return reflect.DeepEqual(a, b
 // handler or a posted update runs, never while a view is made.
 func (x *ExtensionChat) SetSpec(spec ExtensionChatSpec) {
 	x.spec = spec
-	x.seedDraftOnce(spec.Draft)
+	x.seedDraftOnce(spec.Draft, spec.DraftAttachments)
 	x.presentation = presentChat(spec.Messages)
 	x.followSideRoot()
 	x.touch()
@@ -126,13 +128,16 @@ func (x *ExtensionChat) follow() { x.rev.Get() }
 
 // seedDraftOnce puts the view's draft in an untouched composer the first time the view brings one; later specs, such as a
 // refreshed transcript, never overwrite what the user typed.
-func (x *ExtensionChat) seedDraftOnce(draft string) {
-	if x.draftSeeded || draft == "" {
+func (x *ExtensionChat) seedDraftOnce(draft string, attachments chat.Attachments) {
+	if x.draftSeeded || (draft == "" && attachments.Empty()) {
 		return
 	}
 	x.draftSeeded = true
 	if x.draft.Peek() == "" {
 		x.draft.Set(draft)
+	}
+	if x.attached.Peek().Empty() {
+		x.attached.Set(attachments)
 	}
 }
 
