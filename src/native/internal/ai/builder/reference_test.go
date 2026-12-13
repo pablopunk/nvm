@@ -83,8 +83,9 @@ func TestReferenceNamesTheEntryPointsAndTheirContext(t *testing.T) {
 // widget put a repository in a row's accessory, and nothing told it the title would be squeezed to nothing. Saying a
 // refused card shows the host's card asking for an update (WidgetProvider) added 56, so a builder knows an invalid
 // card is not silently kept. IndicatorInput.Compact added 19 bytes.
+// Chat draft attachments and context actions added 1074 bytes.
 // Scheduled triggers, schedules and notification actions added 1720 bytes.
-const maxReferenceBytes = 63<<10 + 1536 + 1574 + 30 + 232 + 31 + 100 + 159 + 131 + 42 + 97 + 20 + 220 + 848 + 673 + 73 + 730 + 501 + 372 + 1390 + 340 + 75 + 238 + 1780 + 210 + 130 + 100 + 80 + 924 + 230 + 56 + 19 + 1720
+const maxReferenceBytes = 63<<10 + 1536 + 1574 + 30 + 232 + 31 + 100 + 159 + 131 + 42 + 97 + 20 + 220 + 848 + 673 + 73 + 730 + 501 + 372 + 1390 + 340 + 75 + 238 + 1780 + 210 + 130 + 100 + 80 + 924 + 230 + 56 + 19 + 1074 + 1720
 
 func TestReferenceStaysWithinItsSizeBudget(t *testing.T) {
 	if len(apiReference) > maxReferenceBytes {
@@ -109,8 +110,9 @@ func TestReferenceStaysWithinItsSizeBudget(t *testing.T) {
 // The extension's own icon (Manifest.Icon) added 10. Widget actions, row actions, rings and charts added 132. The
 // closed set of card types and their slots (StatCard, ListCard, ListItem, GaugeCard, GaugeRing, TrendCard, MediaCard)
 // added 200. IndicatorInput.Compact added 13 bytes.
+// Chat draft attachments and context actions added 333 bytes.
 // Scheduled triggers, schedules and notification actions added 930 bytes.
-const maxCompactReferenceBytes = 39<<10 + 100 + 96 + 14 + 294 + 19 + 218 + 138 + 106 + 704 + 113 + 30 + 57 + 389 + 127 + 100 + 10 + 132 + 200 + 13 + 930
+const maxCompactReferenceBytes = 39<<10 + 100 + 96 + 14 + 294 + 19 + 218 + 138 + 106 + 704 + 113 + 30 + 57 + 389 + 127 + 100 + 10 + 132 + 200 + 13 + 333 + 930
 
 func TestCompactReferenceStaysWithinItsSizeBudget(t *testing.T) {
 	if len(apiReferenceCompact) > maxCompactReferenceBytes {

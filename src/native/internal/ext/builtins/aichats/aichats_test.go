@@ -73,6 +73,7 @@ func (fakeNavigation) Push(view *api.View) api.Result { return api.Result{View: 
 
 type fakeContext struct {
 	api.Context
+	caps       map[string]bool
 	chats      fakeChats
 	builder    *fakeBuilder
 	now        time.Time
@@ -95,6 +96,7 @@ func (s fakeSettings) Get(id string, into any) error {
 
 func (c fakeContext) Settings() api.Settings { return fakeSettings{rootHidden: c.rootHidden} }
 
+func (c fakeContext) System() api.System       { return fakeSystem{caps: c.caps} }
 func (c fakeContext) AI() api.AI               { return fakeAI{chats: c.chats} }
 func (c fakeContext) AIBuilder() api.AIBuilder { return c.builder }
 func (c fakeContext) Clock() api.Clock         { return fakeClock{now: c.now} }
@@ -387,3 +389,11 @@ func user(text string) api.ChatMessage {
 func assistant(text string) api.ChatMessage {
 	return api.ChatMessage{Role: "assistant", Content: text}
 }
+
+// fakeSystem answers the capability checks of the ask-about commands.
+type fakeSystem struct {
+	api.System
+	caps map[string]bool
+}
+
+func (s fakeSystem) HasCapability(name string) bool { return s.caps[name] }

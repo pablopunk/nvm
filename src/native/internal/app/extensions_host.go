@@ -88,7 +88,7 @@ func (p *App) newExtensionManager() (*manager.Manager, error) {
 		return nil, err
 	}
 	mygo.App.OnQuit(closeStoreOnQuit(state))
-	textReader := ocr.New(ocr.Deps{Text: ports.Text, Capture: ports.Capture, FS: ports.FS, TempDir: os.TempDir()})
+	textReader := ocr.New(ocr.Deps{Text: ports.Text, Capture: ports.Capture, FS: ports.FS, TempDir: screenReadDir()})
 	selections := p.extensionSelection()
 	return manager.New(manager.Ports{
 		Files:              ports.FS,
