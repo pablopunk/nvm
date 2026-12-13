@@ -46,6 +46,7 @@ const (
 	ServiceViews      = "views"
 	ServiceIndicators = "indicators"
 	ServiceScheduler  = "scheduler"
+	ServiceSchedules  = "schedules"
 	ServiceAI         = "ai"
 	ServiceBuilder    = "builder"
 	ServiceLearnings  = "learnings"

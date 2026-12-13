@@ -101,6 +101,9 @@ type Deps struct {
 	Indicators IndicatorSurface
 	// RunScheduled runs the handler of a one-shot run the extension scheduled, when it is due. Nil drops the run.
 	RunScheduled func(extID string, inv api.Invocation)
+	// CommandDeclared reports whether the extension's last known commands include commandID, and whether they are
+	// known at all, so a notification action names only a declared command. Nil knows no commands.
+	CommandDeclared func(extensionID, commandID string) (declared, known bool)
 	// Selection reads, replaces and undoes the selected text of the summoned app. Nil answers unavailable.
 	Selection SelectionEngine
 	// Paste puts content on the clipboard, pastes it and types text into the app in front. Nil answers unavailable.
@@ -139,6 +142,10 @@ type Deps struct {
 	// HostOwnedPaths are files and folders no extension file operation may write, move or trash, such as mcp.json and
 	// the MCP servers' records.
 	HostOwnedPaths []string
+	// Schedules keeps the recurring runs extensions register and runs them as jobs. Nil answers unavailable.
+	Schedules SchedulesSurface
+	// NoticeActions keeps the actions of clickable notifications. Nil answers unavailable to a notification with one.
+	NoticeActions NoticeActions
 	// Notify shows a failure the user must see, such as a refused AppleScript. Nil leaves it to the log.
 	Notify NotifyFunc
 	// AIQuota shares each extension's model-call count with the app's other callers of the same owner. Nil counts
@@ -323,6 +330,8 @@ func (h *Handler) dispatch(ctx context.Context, call protocol.ServiceCall) (any,
 		return h.serveIndicators(call)
 	case protocol.ServiceScheduler:
 		return h.serveScheduler(call)
+	case protocol.ServiceSchedules:
+		return h.serveSchedules(call)
 	case protocol.ServiceAI:
 		return h.serveAI(ctx, call)
 	case protocol.ServiceBuilder:

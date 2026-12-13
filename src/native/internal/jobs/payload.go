@@ -3,6 +3,10 @@ package jobs
 // ChangedPaths is the payload key that carries the files an event names. Bursts merge their lists.
 const ChangedPaths = "changedPaths"
 
+// MissedTrigger is the payload key of a catch-up run (ReasonMissed): the TriggerKind whose due time passed unserved,
+// so the run can say whether an interval or a schedule was missed.
+const MissedTrigger = "missedTrigger"
+
 // MergingPayloadValue is a payload value that combines itself with the value the next event of a burst carries for
 // the same key, such as a bounded list of events. Values that are not one are replaced by the later value.
 type MergingPayloadValue interface {

@@ -41,6 +41,8 @@ type QueryArgs struct {
 type NotifyArgs struct {
 	Title string `json:"title"`
 	Body  string `json:"body"`
+	// Action is what a click runs; the host replaces it with an identifier it keeps.
+	Action *api.NotificationAction `json:"action,omitempty"`
 }
 
 // CapabilityArgs names a public capability, as api.System.HasCapability does.

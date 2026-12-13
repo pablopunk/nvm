@@ -38,3 +38,21 @@ func TestDeclaredDataChangeCoalescesRefresh(t *testing.T) {
 		t.Fatal("dismissed view started a refresh")
 	}
 }
+
+func TestDataChangeSearchesAgainOnAViewWithSearch(t *testing.T) {
+	s := NewSession(Deps{}, "nevermind.scheduled-prompts", api.View{Kind: api.ViewList, Search: &api.ActionRef{ID: "search"}})
+	host := &fakeHost{}
+	page := s.Open(host)
+	if page.OnDataChanged == nil {
+		t.Fatal("a view with Search does not follow Views.Invalidate")
+	}
+	page.OnDataChanged()
+	if host.refresh != 1 {
+		t.Fatalf("searches again = %d, want 1", host.refresh)
+	}
+	page.OnLeave()
+	page.OnDataChanged()
+	if host.refresh != 1 {
+		t.Fatal("a dismissed view searched again")
+	}
+}

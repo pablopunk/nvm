@@ -53,6 +53,8 @@ func mapTrigger(jobID string, index int, trigger api.Trigger, home string) (jobs
 			return jobs.Trigger{}, nil, false
 		}
 		return jobs.Trigger{Kind: jobs.TriggerInterval, Every: every, Delay: millis(trigger.DelayMs)}, nil, true
+	case api.TriggerSchedule:
+		return scheduleTrigger(trigger)
 	case api.TriggerWake:
 		return eventTrigger(jobs.EventWake, debounce), nil, true
 	case api.TriggerLogin:
@@ -152,4 +154,22 @@ func expandRoots(roots []string, home string) []string {
 		}
 	}
 	return expanded
+}
+
+// scheduleTrigger maps a declared schedule onto the scheduler's wall-clock trigger. It reports false for a time or a
+// day the API refuses.
+func scheduleTrigger(trigger api.Trigger) (jobs.Trigger, *fileWatch, bool) {
+	minutes, err := api.ParseClockTime(trigger.At)
+	if err != nil {
+		return jobs.Trigger{}, nil, false
+	}
+	var days []time.Weekday
+	for _, name := range trigger.Days {
+		day, ok := api.WeekdayOf(name)
+		if !ok {
+			return jobs.Trigger{}, nil, false
+		}
+		days = append(days, day)
+	}
+	return jobs.Trigger{Kind: jobs.TriggerSchedule, At: time.Duration(minutes) * time.Minute, Days: jobs.OnDays(days...)}, nil, true
 }

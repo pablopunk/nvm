@@ -34,6 +34,9 @@ func (d Definition) validate() error {
 
 // validate checks a trigger's kind and that only the fields its kind uses are set.
 func (t Trigger) validate() error {
+	if t.Kind != TriggerSchedule && (t.At != 0 || t.Days != 0 || t.Zone != nil) {
+		return fmt.Errorf("only a schedule takes a time of day, days or a zone")
+	}
 	switch t.Kind {
 	case TriggerStartup:
 		if t.Every != 0 || t.Event != "" || t.Debounce != 0 || t.MaxWait != 0 || t.Missed != "" || t.Delay < 0 {
@@ -41,6 +44,8 @@ func (t Trigger) validate() error {
 		}
 	case TriggerInterval:
 		return t.validateInterval()
+	case TriggerSchedule:
+		return t.validateSchedule()
 	case TriggerEvent:
 		if t.Event == "" || t.Every != 0 || t.Delay != 0 || t.Debounce < 0 || t.MaxWait < 0 || t.Missed != "" {
 			return fmt.Errorf("event %q needs a name and only debounce and maxWait", t.Event)

@@ -303,9 +303,12 @@ type System interface {
 	// Places lists the standard folders of the user's home, in the order the palette shows them. Empty without a home.
 	Places() []Place
 	// Notify shows an operating-system notification with a title and a body. It needs the notify declaration. It has no
-	// click action: the Electron extension API had none. It returns an error when the user or the OS turned notifications
-	// off, and when the system cannot show them.
+	// click action; use NotifyWith for one. It returns an error when the user or the OS turned notifications off, and
+	// when the system cannot show them.
 	Notify(title, body string) error
+	// NotifyWith shows a notification that, when the user clicks it, runs one of this extension's own commands with the
+	// arguments given, which opens the palette there. It needs the notify declaration, as Notify does.
+	NotifyWith(notification Notification) error
 	// Permissions lists the OS permissions the platform has, with the state the OS reports for each.
 	Permissions() []PermissionStatus
 	// RequestPermission asks the OS to show its prompt for a permission kind. It fails with the reason when the OS has

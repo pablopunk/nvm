@@ -46,6 +46,12 @@ func (s remoteSystem) Notify(title, body string) error {
 	return s.link.Call(protocol.ServiceSystem, protocol.OpNotify, protocol.NotifyArgs{Title: title, Body: body}, nil)
 }
 
+// NotifyWith asks the host to show a notification whose click runs one of this extension's commands.
+func (s remoteSystem) NotifyWith(notification api.Notification) error {
+	args := protocol.NotifyArgs{Title: notification.Title, Body: notification.Body, Action: notification.Action}
+	return s.link.Call(protocol.ServiceSystem, protocol.OpNotify, args, nil)
+}
+
 // Permissions reads the OS permissions the platform lists. A failed exchange reads as none.
 func (s remoteSystem) Permissions() []api.PermissionStatus {
 	var permissions []api.PermissionStatus

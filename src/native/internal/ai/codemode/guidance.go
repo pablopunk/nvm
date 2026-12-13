@@ -15,8 +15,8 @@ import (
 // added 14, so the model can see that the update check cannot be turned off before it asks the user. Apps and windows
 // added 104: their reach words (23) and their accessors in the index pointer (81); their methods and types ride in
 // the index. Widget show, hide and order added 143: the Extensions reach words, SetWidgets, OrderWidgets and the
-// ExtensionRecord widget fields, so "reorder my widgets" reaches a program.
-const MaxGuidanceBytes = 4480 + 30 + 41 + 14 + 104 + 143
+// ExtensionRecord widget fields, so "reorder my widgets" reaches a program. JobTrigger's schedule time and days added 30.
+const MaxGuidanceBytes = 4480 + 30 + 41 + 14 + 104 + 143 + 30
 
 // contract is the part of the guidance that is not the api: what a program is, what it can use, and how it ends.
 const contract = `Runs a short Go program that reads or changes the user's Nevermind data: REACH. Use it for any request about them.

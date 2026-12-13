@@ -5,6 +5,8 @@ import (
 	"context"
 	"github.com/pablopunk/nvm/native/internal/ai/quota"
 	"github.com/pablopunk/nvm/native/internal/ext/menushost"
+	"github.com/pablopunk/nvm/native/internal/ext/noticeactions"
+	"github.com/pablopunk/nvm/native/internal/jobs/extjobs"
 	"log"
 	"runtime"
 	"slices"
@@ -155,6 +157,10 @@ type App struct {
 	userStore    *store.Store
 	userNotices  <-chan store.Notice
 	userReadOnly bool
+	// noticeActions remembers what a click on an extension's notification runs; see noticeActionBook.
+	noticeActions *noticeactions.Book
+	// schedules keeps the recurring runs extensions register; nil without a writable user store or a scheduler.
+	schedules *extjobs.ScheduleBook
 	// sharedConfig is config.json in the folder 1.x shares: the palette shortcut, shortcuts, the diagnostics switch and the
 	// update channel live there.
 	sharedConfig *portable.Store

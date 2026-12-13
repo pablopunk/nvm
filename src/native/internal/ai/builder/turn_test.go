@@ -210,7 +210,8 @@ func toolCallReply(writer io.Writer, id, name string, args any) {
 // put a repository in a row's accessory and squeezed every title to nothing.
 // Asking AI about what the user looks at (ChatAction.Context, ChatContext and chat draft attachments) adds 360. The
 // Raycast porting tools (fetch_raycast_extension and read_raycast_mapping) and the rule that names their workflow add 900.
-const turnRequestBudgetBytes = 49717 + 667 + 30 + 30 + 40 + 10 + 15 + 300 + 120 + 274 + 317 + 356 + 620 + 120 + 60 + 420 + 124 + 115 + 110 + 160 + 190 + 1000 + 100 + 160 + 300 + 440 + 360 + 900
+// Scheduled runs (the schedule trigger, Schedules and Notification with its click action) add 980.
+const turnRequestBudgetBytes = 49717 + 667 + 30 + 30 + 40 + 10 + 15 + 300 + 120 + 274 + 317 + 356 + 620 + 120 + 60 + 420 + 124 + 115 + 110 + 160 + 190 + 1000 + 100 + 160 + 300 + 440 + 360 + 900 + 980
 
 // conversationPrompt is a conversation's instruction as the app builds it: the conversation's own, and for a chat that
 // writes an extension the builder's guide and its extension's source too.

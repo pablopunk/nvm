@@ -69,22 +69,34 @@ func launchInvocation(command api.Command, run jobs.Run) api.Invocation {
 			Files:        fileRefs(paths),
 			ChangedPaths: paths,
 			AppEvents:    launchApps(run.Payload),
-			Reason:       publicReason(run.Reason, event),
+			Reason:       publicReason(run, event),
 			StartedAtMs:  run.StartedAt.UnixMilli(),
 		},
 	}
 }
 
-// publicReason maps a scheduler reason onto the reasons the API documents: manual, startup, interval, event:<name>.
-func publicReason(reason, event string) string {
+// publicReason maps a scheduler reason onto the reasons the API documents: manual, startup, interval, schedule,
+// event:<name>. A catch-up run reports the kind of trigger it catches up on.
+func publicReason(run jobs.Run, event string) string {
+	reason := run.Reason
 	switch {
 	case strings.HasPrefix(reason, "event:"):
 		return "event:" + event
+	case reason == jobs.ReasonMissed && missedTriggerOf(run) == jobs.TriggerSchedule:
+		return jobs.ReasonSchedule
 	case reason == jobs.ReasonMissed || reason == jobs.ReasonRetry:
 		return jobs.ReasonInterval
 	default:
 		return reason
 	}
+}
+
+// missedTriggerOf is the kind of trigger a catch-up run catches up on; interval when the run does not say.
+func missedTriggerOf(run jobs.Run) jobs.TriggerKind {
+	if kind, ok := run.Payload[jobs.MissedTrigger].(jobs.TriggerKind); ok {
+		return kind
+	}
+	return jobs.TriggerInterval
 }
 
 // eventOf names the host event that started a run, or "" when none did.
@@ -101,7 +113,7 @@ func triggerFor(declared []api.Trigger, run jobs.Run) *api.Trigger {
 	if trigger, ok := run.Payload["trigger"].(api.Trigger); ok {
 		return &trigger
 	}
-	kind := triggerKindOf(run.Reason)
+	kind := triggerKindOf(run)
 	for _, trigger := range declared {
 		if trigger.Type == kind {
 			return &trigger
@@ -110,10 +122,13 @@ func triggerFor(declared []api.Trigger, run jobs.Run) *api.Trigger {
 	return nil
 }
 
-func triggerKindOf(reason string) api.TriggerType {
+func triggerKindOf(run jobs.Run) api.TriggerType {
+	reason := run.Reason
 	switch {
 	case reason == jobs.ReasonStartup:
 		return api.TriggerStartup
+	case reason == jobs.ReasonSchedule, reason == jobs.ReasonMissed && missedTriggerOf(run) == jobs.TriggerSchedule:
+		return api.TriggerSchedule
 	case reason == jobs.ReasonInterval, reason == jobs.ReasonMissed, reason == jobs.ReasonRetry:
 		return api.TriggerInterval
 	case strings.HasPrefix(reason, "event:"):

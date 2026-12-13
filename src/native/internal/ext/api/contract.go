@@ -129,6 +129,7 @@ type Context interface {
 	Account() Account
 	Indicators() Indicators
 	Scheduler() Scheduler
+	Schedules() Schedules
 	System() System
 	Updates() Updates
 	Diagnostics() Diagnostics
@@ -158,7 +159,9 @@ type Context interface {
 type Views interface {
 	// Refresh returns an action for lists or grids without Search: reload the source or run the Refresh handler. Other views report refresh unavailable.
 	Refresh() Action
-	// Invalidate drops the visible view's data source snapshot so the next open is fresh.
+	// Invalidate drops this extension's data source snapshots so the next open is fresh, and refreshes its view when the
+	// palette shows it: the view's Refresh handler runs, or a view with a Search handler searches again for the text it
+	// shows. A background run, such as a trigger or a schedule, calls it after it changes what an open view lists.
 	Invalidate()
 	// RefreshMenuBar re-renders this extension's menu bar items.
 	RefreshMenuBar()

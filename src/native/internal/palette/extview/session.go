@@ -144,9 +144,7 @@ func (s *Session) Palette() *palette.View {
 	page := s.pageOfKind()
 	page.Presentation = palettePresentation(s.view)
 	page.ExtensionID = s.extID
-	if s.view.Refresh != nil && s.view.Refresh.Ref != nil {
-		page.OnDataChanged = s.refreshAfterMutation
-	}
+	page.OnDataChanged = s.dataChangedRefresh()
 	page.Subtitle = s.view.Subtitle
 	s.followPageActivity(page)
 	s.attachViewMenu(page)

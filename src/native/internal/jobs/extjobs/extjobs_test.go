@@ -47,6 +47,17 @@ func (h *fakeHost) setCommands(results ...manager.CommandResult) {
 	h.commands = results
 }
 
+// Run records the invocation of a run-time schedule, as the manager would run the action.
+func (h *fakeHost) Run(_ context.Context, id string, invocation api.Invocation) (api.Result, *api.Failure, error) {
+	if id != extensionID {
+		return api.Result{}, nil, manager.ErrUnknownExtension
+	}
+	h.invocations <- invocation
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	return api.Result{}, h.failure, nil
+}
+
 // RunCommandFor refuses a target admit rejects, as the manager does for a replaced installation, and records the rest.
 func (h *fakeHost) RunCommandFor(_ context.Context, target manager.CommandTarget, invocation api.Invocation) (api.Result, *api.Failure, error) {
 	h.mu.Lock()
@@ -171,6 +182,26 @@ func TestIntervalTriggerRunsTheCommandWithItsLaunchContext(t *testing.T) {
 	invocation := r.nextInvocation()
 	if invocation.Ref.ID != "tick" || invocation.Launch.Reason != "interval" || invocation.Launch.Trigger == nil || invocation.Launch.Trigger.Type != api.TriggerInterval {
 		t.Fatalf("invocation = %+v", invocation)
+	}
+}
+
+func TestScheduleTriggerRunsTheCommandAtItsTimeOfDay(t *testing.T) {
+	r := newRig(t)
+	r.sync(viewCommand("brief", api.Trigger{Type: api.TriggerSchedule, At: "09:30", Days: api.Weekdays()}))
+	r.clock.AwaitTimerDueIn(30 * time.Minute)
+	r.clock.Advance(30 * time.Minute)
+
+	invocation := r.nextInvocation()
+	if invocation.Ref.ID != "brief" || invocation.Launch.Reason != "schedule" || invocation.Launch.Trigger == nil || invocation.Launch.Trigger.Type != api.TriggerSchedule {
+		t.Fatalf("invocation = %+v", invocation)
+	}
+}
+
+func TestScheduleTriggerWithAnUnreadableTimeIsSkipped(t *testing.T) {
+	r := newRig(t)
+	r.sync(viewCommand("brief", api.Trigger{Type: api.TriggerSchedule, At: "9am"}))
+	if _, ok := r.job(jobIDFor(extensionID, "brief")); ok {
+		t.Fatal("a schedule without a readable time must not become a job")
 	}
 }
 
