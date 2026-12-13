@@ -13,10 +13,10 @@ const WidgetCardHeight = 84
 const WidgetStripCards = 3
 
 const (
-	cardPadX = 12
-	cardPadY = 8
+	// cardPad is the inset on every side of a card, so art, text and the ring sit the same distance from its edge.
+	cardPad = 10
 	// widgetContentHeight is the height inside a card's padding: the side of a media card's art.
-	widgetContentHeight = WidgetCardHeight - 2*cardPadY
+	widgetContentHeight = WidgetCardHeight - 2*cardPad
 	// widgetTitleMinWidth is the width a list item's title always keeps, whatever sits beside it.
 	widgetTitleMinWidth = 72
 	// widgetBadgeMaxWidth caps a list item's badge column, so the title gets the rest of the line.
@@ -36,6 +36,23 @@ const (
 	// Label says what is wrong. An extension never draws one.
 	WidgetNotice
 )
+
+// WidgetWidestShare is the largest share of the strip a card kind asks for; see share.
+const WidgetWidestShare = 2
+
+// share is how much of the strip's width a card of kind k takes beside others: a stat says one value and needs
+// little, a list or media card reads lines of text and takes twice as much. Lists and media cards ask for the
+// widest share, so a card is narrowest when every other place holds one of them.
+func (k WidgetKind) share() float32 {
+	switch k {
+	case WidgetStat:
+		return 1
+	case WidgetGauge, WidgetTrend, WidgetNotice:
+		return 1.5
+	default:
+		return WidgetWidestShare
+	}
+}
 
 // WidgetCardData is what one card shows. Kind picks the layout and the fields it reads:
 //   - Stat: Icon and Value large, Label under it, Detail under that.
@@ -83,19 +100,19 @@ type WidgetCardItem struct {
 	OnClick            func()
 }
 
-// WidgetCard draws one card of the strip under the root search field: a lens plate that grows to share the strip's
-// width with its siblings, ringed while it has the keyboard.
+// WidgetCard draws one card of the strip under the root search field: a lens plate that takes its kind's share of
+// the strip's width, ringed while it has the keyboard.
 func WidgetCard(d WidgetCardData) {
 	k := Tokens()
-	card := ui.Row().Style(s.Grow(1), s.Basis(0), s.MinWidth(0), s.Height(WidgetCardHeight), s.Gap(10), s.Align(s.Center),
-		s.Padding(cardPadY, cardPadX), s.Radius(ControlRadius), s.Overflow(s.Clip), s.Hover(s.Background(k.Interactive)))
+	card := ui.Row().Style(s.Grow(d.Kind.share()), s.Basis(0), s.MinWidth(0), s.Height(WidgetCardHeight), s.Gap(10), s.Align(s.Center),
+		s.Padding(cardPad), s.Radius(ControlRadius), s.Overflow(s.Clip), s.Hover(s.Background(k.Interactive)))
 	if d.OnClick != nil {
 		card.OnClick(d.OnClick)
 	}
 	card = Lens(card, k)
 	if d.Focused {
 		// The ring's extra pixel comes out of the padding, so focus never takes width from the text the builder measured.
-		card = card.Style(s.Background(k.Selected), s.BorderWidth(2), s.BorderColor(k.Focus), s.Padding(cardPadY-1, cardPadX-1))
+		card = card.Style(s.Background(k.Selected), s.BorderWidth(2), s.BorderColor(k.Focus), s.Padding(cardPad-1))
 	}
 	card.Children(func() {
 		switch d.Kind {
@@ -142,6 +159,7 @@ var (
 	fontListHeader    = widgetFont{11, 600}
 	fontItemTitle     = widgetFont{12, 500}
 	fontItemBadge     = widgetFont{11, 400}
+	fontItemNumber    = widgetFont{10, 700}
 	fontListEmpty     = widgetFont{12, 400}
 	fontRingValue     = widgetFont{13, 600}
 	fontLoneRingValue = widgetFont{20, 600}

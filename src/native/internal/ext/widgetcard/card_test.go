@@ -107,7 +107,7 @@ func TestReportMeasuresACardAtItsWidthInAFullStrip(t *testing.T) {
 	if !strings.Contains(preview.Text, "title shows ") {
 		t.Fatalf("the report said a title fits that a full strip cuts:\n%s", preview.Text)
 	}
-	if !strings.Contains(preview.Text, "at most 3 cards from all extensions") || !strings.Contains(preview.Text, "measured at 1/3 of the strip") ||
+	if !strings.Contains(preview.Text, "at most 3 cards from all extensions") || !strings.Contains(preview.Text, "measured at its narrowest") ||
 		!strings.Contains(preview.Text, "the mark a failed refresh adds") {
 		t.Fatalf("the report does not say it measures each card at its width in a full strip:\n%s", preview.Text)
 	}
@@ -128,5 +128,48 @@ func TestReportMeasuresAListHeaderBesideTheMarkAFailedRenderAdds(t *testing.T) {
 	}
 	if got, want := header(fitInAFullStrip([]design.WidgetCardData{list})), header(design.FitWidgetStrip([]design.WidgetCardData{stale, list, list})); got != want {
 		t.Fatalf("the report shows %d characters of the header; a stale card in a full strip shows %d", got, want)
+	}
+}
+
+func TestReportMeasuresEachCardAsIfItsSiblingsWereNotShown(t *testing.T) {
+	title := strings.Repeat("Review the widget card layout ", 3)
+	list := api.Widget{ID: "prs", List: &api.ListCard{Header: "PRs", Items: []api.ListItem{{Title: title}}}}
+	stat := api.Widget{ID: "weather", Stat: &api.StatCard{Value: "8°", Label: "Clear"}}
+	shown := func(widgets ...api.Widget) int {
+		cards := make([]design.WidgetCardData, len(widgets))
+		for i, w := range widgets {
+			cards[i] = FirstPage(Data(w, nil))
+		}
+		for _, fit := range fitInAFullStrip(cards) {
+			if fit.Card == 0 && fit.Slot == "item 1 title" {
+				return fit.Shown
+			}
+		}
+		t.Fatal("the title was not measured")
+		return 0
+	}
+	if beside, alone := shown(list, stat, stat), shown(list); beside != alone {
+		t.Fatalf("the list's title shows %d characters beside its own stats and %d when another extension's lists take their places", beside, alone)
+	}
+}
+
+func TestReportMeasuresAListTitleWithTheNumbersCommandShows(t *testing.T) {
+	title := strings.Repeat("Review the widget card layout ", 3)
+	card := FirstPage(Data(api.Widget{ID: "prs", List: &api.ListCard{Header: "PRs", Items: []api.ListItem{{Title: title}}}}, nil))
+	held := card
+	held.Focused, held.ShowNumbers, held.Stale = true, true, true
+	held.Items = []design.WidgetCardItem{{Title: title, OnClick: func() {}}}
+	lists := design.WidgetCardData{Kind: design.WidgetList}
+	shown := func(fits []design.WidgetTextFit) int {
+		for _, fit := range fits {
+			if fit.Card == 0 && fit.Slot == "item 1 title" {
+				return fit.Shown
+			}
+		}
+		t.Fatal("the title was not measured")
+		return 0
+	}
+	if got, want := shown(fitInAFullStrip([]design.WidgetCardData{card})), shown(design.FitWidgetStrip([]design.WidgetCardData{held, lists, lists})); got != want {
+		t.Fatalf("the report shows %d characters of the title; the strip shows %d while ⌘ numbers the rows", got, want)
 	}
 }

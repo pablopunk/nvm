@@ -13,11 +13,11 @@ import (
 const staleNote = "Until a render succeeds, the strip keeps the cards it showed before, marked stale, or shows no card."
 
 // stripNote says how the report measures: the strip is shared by every extension's cards, so each is measured at the
-// width it has when the strip is full and marked stale, and what fits here fits whatever else the strip shows.
-var stripNote = fmt.Sprintf("The strip shows at most %[1]d cards from all extensions, in the user's order, sharing its width "+
-	"equally; each card below is measured at 1/%[1]d of the strip, the width it has when the strip is full, and with the "+
-	"mark a failed refresh adds beside a list's header, so a line that fits here fits whatever shares the strip and after a "+
-	"failed refresh:", design.WidgetStripCards)
+// narrowest width it can get, beside the widest kinds and marked stale, and what fits here fits whatever else shows.
+var stripNote = fmt.Sprintf("The strip shows at most %d cards from all extensions, in the user's order; a stat takes the "+
+	"narrowest share of its width, a gauge, trend or notice more, and a list or media card the most. Each card below is "+
+	"measured at its narrowest: the other places of the strip holding lists, with the mark a failed refresh adds beside a "+
+	"list's header, and with the numbers ⌘ shows before list items, so a line that fits here fits whatever shares the strip:", design.WidgetStripCards)
 
 // Preview is one render of an extension's widgets as the strip would show it: Text, a layout report any model reads,
 // and Cards, the cards to draw when the render is valid.
@@ -61,18 +61,36 @@ func Of(widgets []api.Widget) Preview {
 	return Preview{Text: strings.Join(lines, "\n"), Cards: cards}
 }
 
-// fitInAFullStrip measures cards as the strip lays them out beside other extensions' cards: at the narrowest width
-// a card gets, with every place of the strip taken, and marked stale, as a card is after a later render fails. A line
-// the report says fits then fits whatever shares the strip and whether the card's last render failed.
+// fitInAFullStrip measures each card at the narrowest width the strip can give it: alone with its extension, every
+// other place holding a list, the widest kind, and drawn atItsNarrowest. Its own
+// siblings are not kept beside it, as the strip may show only some of them. A line the report says fits then fits
+// whatever shares the strip and whether the card's last render failed.
 func fitInAFullStrip(cards []design.WidgetCardData) []design.WidgetTextFit {
-	full := slices.Clone(cards)
-	for i := range full {
-		full[i].Stale = true
+	var fits []design.WidgetTextFit
+	for i, card := range cards {
+		strip := []design.WidgetCardData{atItsNarrowest(card)}
+		for len(strip) < design.WidgetStripCards {
+			strip = append(strip, design.WidgetCardData{Kind: design.WidgetList})
+		}
+		for _, fit := range design.FitWidgetStrip(strip) {
+			if fit.Card == 0 {
+				fit.Card = i
+				fits = append(fits, fit)
+			}
+		}
 	}
-	for len(full) < design.WidgetStripCards {
-		full = append(full, design.WidgetCardData{Kind: design.WidgetStat})
+	return fits
+}
+
+// atItsNarrowest is card as it draws with the least room for its text: marked stale, as after a failed refresh, and
+// focused with ⌘ held, every list item showing the number that runs it in place of its dot.
+func atItsNarrowest(card design.WidgetCardData) design.WidgetCardData {
+	card.Stale, card.Focused, card.ShowNumbers = true, true, true
+	card.Items = slices.Clone(card.Items)
+	for i := range card.Items {
+		card.Items[i].OnClick = func() {}
 	}
-	return slices.DeleteFunc(design.FitWidgetStrip(full), func(fit design.WidgetTextFit) bool { return fit.Card >= len(cards) })
+	return card
 }
 
 // laterPageFits measures the items on each list's later pages, as the strip lays a page out when it is flipped to,

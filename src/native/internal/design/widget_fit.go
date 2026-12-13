@@ -17,7 +17,7 @@ const WidgetStripWidth = 720
 // widgetStripHeight is the height of the strip with its inset on every side.
 const widgetStripHeight = WidgetCardHeight + 2*Inset
 
-// WidgetStrip lays cards side by side, sharing the width equally, as the strip under the root search field shows them.
+// WidgetStrip lays cards side by side, each taking its kind's share of the width, as the strip under the root search field shows them.
 func WidgetStrip(cards []WidgetCardData) {
 	ui.Row().Style(s.Gap(Inset)).Children(func() {
 		for _, card := range cards {
