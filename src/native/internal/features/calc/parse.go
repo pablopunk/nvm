@@ -79,7 +79,7 @@ func (p *parser) expression(minPrecedence int) (*node, error) {
 	}
 	for {
 		tok := p.current()
-		if tok.kind != tokenOperator || precedence(tok.text[0]) < minPrecedence {
+		if tok.kind != tokenOperator || precedence(tok.text[0]) == 0 || precedence(tok.text[0]) < minPrecedence {
 			return left, nil
 		}
 		op := tok.text[0]
@@ -99,7 +99,7 @@ func (p *parser) expression(minPrecedence int) (*node, error) {
 // unary parses prefix plus and minus, then a postfix chain.
 func (p *parser) unary() (*node, error) {
 	tok := p.current()
-	if tok.kind != tokenOperator || (tok.text != "+" && tok.text != "-") {
+	if tok.kind != tokenOperator || (tok.text != "+" && tok.text != "-" && tok.text != "~") {
 		return p.postfix()
 	}
 	if err := p.enter(); err != nil {
@@ -144,7 +144,7 @@ func (p *parser) primary() (*node, error) {
 		return &node{kind: nodeNumber, number: value}, nil
 	case tokenIdentifier:
 		p.pos++
-		if value, ok := constantValue(tok.text); ok {
+		if value, ok := constantValue(tok.raw); ok {
 			return &node{kind: nodeNumber, number: value}, nil
 		}
 		if !knownFunction(tok.text) {
@@ -213,15 +213,24 @@ func (p *parser) expect(kind tokenKind) error {
 	return nil
 }
 
-// precedence orders the binary operators; zero means not an operator.
+// precedence orders the binary operators, weakest first: | then xor, &, shifts, + and -, * and /, and ^. Zero
+// means not a binary operator.
 func precedence(op byte) int {
 	switch op {
-	case '+', '-':
+	case opOr:
 		return 1
-	case '*', '/':
+	case opXor:
 		return 2
-	case '^':
+	case opAnd:
 		return 3
+	case opShiftLeft, opShiftRight:
+		return 4
+	case '+', '-':
+		return 5
+	case '*', '/':
+		return 6
+	case '^':
+		return 7
 	}
 	return 0
 }

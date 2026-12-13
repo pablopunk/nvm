@@ -42,6 +42,7 @@ func TestCalculatorCopyResultWritesTheResultToTheClipboard(t *testing.T) {
 	goldenQuery(p, calcQuery)
 	row := itemTitled(t, p, calcRowTitle)
 	row.Actions[0].Run(p)
+	p.settleExtensionCalls()
 	got, err := p.ports.Clipboard.ReadText()
 	if err != nil {
 		t.Fatal(err)
