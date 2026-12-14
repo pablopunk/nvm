@@ -20,7 +20,15 @@ func (trayHost) NewTray(opts platform.TrayOptions) (platform.Tray, error) {
 		return nil, err
 	}
 	showAgainIfDraggedOutBefore(tray)
-	return &nativeTray{tray: tray}, nil
+	item := &nativeTray{tray: tray}
+	if runtime.GOOS == "darwin" {
+		// AppKit can block in NSStatusItem.setMenu: while the menu bar
+		// scene is connecting during startup. Show the menu on click.
+		item.menuClicks = &trayMenuClicks{}
+		tray.OnClick(item.menuClicks.primaryClicked)
+		tray.OnRightClick(item.menuClicks.secondaryClicked)
+	}
+	return item, nil
 }
 
 // showAgainIfDraggedOutBefore brings back an icon macOS remembers hidden from an earlier launch, so an app with no
@@ -33,7 +41,8 @@ func showAgainIfDraggedOutBefore(tray *mygo.Tray) {
 
 // nativeTray wraps a MyGo tray item.
 type nativeTray struct {
-	tray *mygo.Tray
+	tray       *mygo.Tray
+	menuClicks *trayMenuClicks
 }
 
 // SetTitle changes the text next to the icon.
@@ -48,6 +57,10 @@ func (t *nativeTray) SetToolTip(tip string) {
 
 // SetMenu replaces the click menu. An empty list removes it.
 func (t *nativeTray) SetMenu(items []platform.MenuItem) {
+	if t.menuClicks != nil {
+		t.menuClicks.setMenu(items, t.PopUpMenu)
+		return
+	}
 	if len(items) == 0 {
 		t.tray.SetMenu(nil)
 		return
@@ -83,13 +96,21 @@ func (t *nativeTray) OnAppearanceChange(fn func()) {
 	t.tray.OnAppearanceChange(fn)
 }
 
-// OnPrimaryClick forwards MyGo's click, which fires while the icon has no menu.
+// OnPrimaryClick registers the action for a click when there is no menu.
 func (t *nativeTray) OnPrimaryClick(fn func()) {
+	if t.menuClicks != nil {
+		t.menuClicks.setPrimary(fn)
+		return
+	}
 	t.tray.OnClick(fn)
 }
 
-// OnSecondaryClick forwards MyGo's right click.
+// OnSecondaryClick registers the action for a right click when there is no menu.
 func (t *nativeTray) OnSecondaryClick(fn func()) {
+	if t.menuClicks != nil {
+		t.menuClicks.setSecondary(fn)
+		return
+	}
 	t.tray.OnRightClick(fn)
 }
 
