@@ -108,7 +108,6 @@ func renderEvalExtension(t *testing.T, dir, caseDir string) {
 			}
 			if err := command.Validate(); err != nil {
 				report.Problems = append(report.Problems, command.ID+": "+err.Error())
-				continue
 			}
 			result, failure, err := m.RunCommand(context.Background(), id, api.Invocation{Ref: api.ActionRef{ID: command.ID}})
 			switch {

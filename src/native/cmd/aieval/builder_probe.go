@@ -26,15 +26,16 @@ type extensionRuntime struct {
 
 // commandRun is one command the extension declares and, for one that opens a view, what running it returned.
 type commandRun struct {
-	ID       string        `json:"id"`
-	Title    string        `json:"title"`
-	Mode     string        `json:"mode,omitempty"`
-	Ran      bool          `json:"ran"`
-	View     string        `json:"view,omitempty"`
-	Items    int           `json:"items,omitempty"`
-	Failure  string        `json:"failure,omitempty"`
-	Millis   float64       `json:"millis"`
-	Triggers []api.Trigger `json:"triggers,omitempty"`
+	ID         string        `json:"id"`
+	Title      string        `json:"title"`
+	Mode       string        `json:"mode,omitempty"`
+	Ran        bool          `json:"ran"`
+	View       string        `json:"view,omitempty"`
+	Items      int           `json:"items,omitempty"`
+	Failure    string        `json:"failure,omitempty"`
+	Validation string        `json:"validation,omitempty"`
+	Millis     float64       `json:"millis"`
+	Triggers   []api.Trigger `json:"triggers,omitempty"`
 }
 
 // searchProbe is one search of the palette's query: the rows the extension answered within the host's search budget.
@@ -138,8 +139,7 @@ func searchFor(m *manager.Manager, id, query string) *searchProbe {
 func runCommand(m *manager.Manager, id string, command api.Command) commandRun {
 	run := commandRun{ID: command.ID, Title: command.Title, Mode: string(command.Mode), Triggers: command.Triggers}
 	if err := command.Validate(); err != nil {
-		run.Failure = err.Error()
-		return run
+		run.Validation = err.Error()
 	}
 	if command.Mode != "" && command.Mode != api.ModeView {
 		return run
