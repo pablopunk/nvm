@@ -10,15 +10,13 @@ import (
 )
 
 // stripFocus is where the keyboard is on the root's widget strip. The search field keeps the keyboard throughout: the
-// strip is a place the arrows move the choice to, as the rows are, so typing always lands in the field and no hidden
-// control can hold the keyboard. focused is set while a card is chosen, key names it; below is set once the user went
-// down from the strip into the rows, so ArrowUp on the first row goes back up to it. pages is the shown page of each
-// list card that was flipped, and pagesVersion moves with it.
+// strip is a place Control-ArrowDown moves the choice to, so typing always lands in the field and no hidden control can
+// hold the keyboard. focused is set while a card is chosen, key names it. pages is the shown page of each list card
+// that was flipped, and pagesVersion moves with it.
 type stripFocus struct {
 	focused      bool
 	key          string
 	at           int
-	below        bool
 	pages        map[string]int
 	pagesVersion uint64
 }
@@ -133,7 +131,7 @@ func (p *Palette) focusCard(cards []WidgetCard, at int) {
 		return
 	}
 	at = max(0, min(at, len(cards)-1))
-	p.strip.focused, p.strip.at, p.strip.key, p.strip.below = true, at, cards[at].Key, false
+	p.strip.focused, p.strip.at, p.strip.key = true, at, cards[at].Key
 }
 
 // openCardMenu gives the keyboard to the card of key and opens its action menu, in place of any menu already open, as
@@ -159,17 +157,17 @@ func (p *Palette) leaveStrip() {
 
 // resetStrip forgets the strip's place, as a new summon, a pushed page and an edit of the field do.
 func (p *Palette) resetStrip() {
-	p.strip.focused, p.strip.below = false, false
+	p.strip.focused = false
 }
 
-// stripArrowKey moves the choice into, along and out of the strip with the arrows, and runs the focused card's own
+// stripArrowKey moves the choice along and out of the strip with the arrows, and runs the focused card's own
 // first action with Enter. It reports whether the strip used the key.
 func (p *Palette) stripArrowKey(key ui.Key) bool {
 	if p.actionsOpen {
 		return false
 	}
 	if !p.strip.focused {
-		return p.enterStrip(key)
+		return false
 	}
 	cards := p.stripCards()
 	focus := p.stripFocusIn(cards)
@@ -187,7 +185,6 @@ func (p *Palette) stripArrowKey(key ui.Key) bool {
 		p.leaveStrip()
 	case ui.KeyDown:
 		p.leaveStrip()
-		p.strip.below = true
 		p.choose(0)
 	case ui.KeyEnter:
 		if at >= 0 {
@@ -199,28 +196,29 @@ func (p *Palette) stripArrowKey(key ui.Key) bool {
 	return true
 }
 
-// enterStrip moves the choice onto the strip: ArrowDown from the field before the keyboard went down into the rows,
-// whichever row the pointer rests on, and ArrowUp from the first row after it did. A history walk keeps its arrows.
-func (p *Palette) enterStrip(key ui.Key) bool {
-	down := key == ui.KeyDown
-	switch {
-	case !down && key != ui.KeyUp, down == p.strip.below:
-		return false
-	case !down && !p.rootSelectionIsAtTop():
+// isStripToggle reports whether a key is Control-ArrowDown, which moves the choice onto the strip and back to the rows.
+// The plain arrows never enter the strip: the first row is chosen as the palette opens, so ArrowDown moves down the
+// rows, not up to the cards above them.
+func isStripToggle(mods ui.Modifiers, key ui.Key) bool {
+	return mods == ui.Ctrl && key == ui.KeyDown
+}
+
+// toggleStrip moves the choice onto the strip's first card, or from a card back to the first row. It reports whether it
+// moved the choice: with the action menu open or no cards shown it does nothing.
+func (p *Palette) toggleStrip() bool {
+	if p.actionsOpen {
 		return false
 	}
-	if h := p.rootHistory(); h != nil && h.Navigating() {
-		return false
+	if p.strip.focused {
+		p.leaveStrip()
+		p.choose(0)
+		return true
 	}
 	cards := p.stripCards()
 	if len(cards) == 0 {
 		return false
 	}
-	at := 0
-	if !down {
-		at = p.strip.at
-	}
-	p.focusCard(cards, at)
+	p.focusCard(cards, 0)
 	return true
 }
 
