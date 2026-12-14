@@ -6,6 +6,7 @@
 * Leverage existing primitives, formatters, and OS capabilities instead of creating one-off helpers.
 * Respect manual file changes and stop the app before editing its state files to prevent overwrites.
 * Before handing off a locally started backend, follow `src/backend/README.md` setup and check that the requested pages respond, not just that Astro started.
+* For every user-visible change, put matched before/after screenshots in the PR description. Upload them as GitHub attachments. Never commit screenshots, including on separate branches.
 * Commit frequently and use history to guide changes.
 * Do not fix symptoms, fix diseases. After two successive symptom patches in the same code path, stop patching and audit the architecture.
 
