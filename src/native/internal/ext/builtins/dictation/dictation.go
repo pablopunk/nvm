@@ -67,6 +67,7 @@ type session struct {
 	toAI        bool
 	target      string
 	optIns      privacyOptIns
+	screen      <-chan []string
 	microphones microphoneList
 	// orderMu serializes the changes of the microphones setting, so a microphone learned while the user reorders them
 	// is not lost.

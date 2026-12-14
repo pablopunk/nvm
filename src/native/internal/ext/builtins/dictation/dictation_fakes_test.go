@@ -274,7 +274,7 @@ func newContext() fakeContext {
 	return fakeContext{
 		dictation:  &fakeDictation{status: api.DictationIdle, available: true, devices: []api.DictationDevice{{ID: "mic-1", Title: "USB Mic", IsDefault: true}}},
 		indicators: &fakeIndicators{},
-		ai:         &fakeAI{available: true, reply: "Cleaned."},
+		ai:         &fakeAI{available: true, reply: cleanedReply},
 		storage:    &fakeStorage{values: map[string][]byte{}},
 		logs:       &fakeLogs{},
 		system:     fakeSystem{capabilities: map[string]bool{"ocr": true}},
@@ -345,3 +345,9 @@ func mustJSON(t *testing.T, value any) []byte {
 	}
 	return raw
 }
+
+// spokenTranscript is a dictation long enough for the model, and cleanedReply is the fake model's answer to it.
+const (
+	spokenTranscript = "um open the dashboard for the cluster"
+	cleanedReply     = "Open the dashboard for the cluster."
+)

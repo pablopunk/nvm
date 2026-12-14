@@ -23,9 +23,9 @@ func TestAnOptInTurnedOnMidRecordingWaitsForTheNextDictation(t *testing.T) {
 	}
 
 	dictate(t, ext, ctx)
-	ctx.dictation.transcript = "open the dashboard"
+	ctx.dictation.transcript = spokenTranscript
 	paste = pasted(t, dictate(t, ext, ctx))
-	if paste.Text != "Cleaned." || !strings.Contains(ctx.ai.prompts[0], "Kubernetes") || paste.Paste.Concealed {
+	if paste.Text != cleanedReply || !strings.Contains(ctx.ai.prompts[0], "Kubernetes") || paste.Paste.Concealed {
 		t.Fatalf("paste %+v, prompts %v; want the next dictation cleaned with screen words and kept", paste, ctx.ai.prompts)
 	}
 }

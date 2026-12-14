@@ -63,6 +63,22 @@ func (s *session) endStart() {
 	s.starting = false
 }
 
+// setScreen keeps the read of the screen words that started with the dictation, for its stop.
+func (s *session) setScreen(screen <-chan []string) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.screen = screen
+}
+
+// takeScreen returns the read of the screen words of the dictation that stops, and forgets it.
+func (s *session) takeScreen() <-chan []string {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	screen := s.screen
+	s.screen = nil
+	return screen
+}
+
 // takeStart returns the app the dictation started in and the opt-ins it started with, and forgets them.
 func (s *session) takeStart() (string, privacyOptIns) {
 	s.mu.Lock()

@@ -28,7 +28,8 @@ type Deps struct {
 
 // Service makes the model calls. It is safe for concurrent use.
 type Service struct {
-	deps Deps
+	deps   Deps
+	routes resolvedRoutes
 }
 
 // New returns the call service over deps.
@@ -48,7 +49,8 @@ func (s *Service) client() *backend.Client {
 	return s.deps.Client()
 }
 
-// Warm resolves the route of the tier in options, so a later call skips no lookup it would not have made.
+// Warm resolves the route of the tier in options and opens the connection to the backend, so the calls of the next
+// minutes skip the route lookup and the handshake.
 func (s *Service) Warm(ctx context.Context, options api.AIOptions) error {
 	tier, err := TierOf(options.Model)
 	if err != nil {
@@ -59,7 +61,12 @@ func (s *Service) Warm(ctx context.Context, options api.AIOptions) error {
 	}
 	ctx, cancel := withDeadline(ctx, s.deps.Clock, CallTimeout)
 	defer cancel()
-	return callError(ctx, chat.NewRoute(s.client, tier).Warm(ctx))
+	route := chat.NewRoute(s.client, tier)
+	if err := route.Warm(ctx); err != nil {
+		return callError(ctx, err)
+	}
+	s.routes.remember(s.client, tier, route, s.deps.Clock.Now())
+	return nil
 }
 
 // Call is one model call. History holds the earlier turns of a session and is empty for a one-shot call.
@@ -110,10 +117,15 @@ func (s *Service) Open(ctx context.Context, call Call, timeout time.Duration) (*
 		cancel()
 		return nil, callError(ctx, err)
 	}
-	stream, err := chat.NewRoute(s.client, tier).Stream(ctx, turn.messages)
+	route, reused := s.routes.route(s.client, tier, s.deps.Clock.Now())
+	stream, err := route.Stream(ctx, turn.messages)
 	if err != nil {
+		s.routes.forget(s.client, tier)
 		cancel()
 		return nil, callError(ctx, err)
+	}
+	if !reused {
+		s.routes.remember(s.client, tier, route, s.deps.Clock.Now())
 	}
 	return &Reply{ctx: ctx, cancel: cancel, stream: stream, prompt: turn.prompt}, nil
 }

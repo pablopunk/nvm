@@ -63,6 +63,7 @@ func (e Extension) start(ctx api.Context, toAI bool) (api.Result, error) {
 		return api.Result{}, nil
 	}
 	deferred.finish()
+	e.session.setScreen(screenTermsAsync(ctx, optIns))
 	return api.Result{}, nil
 }
 
@@ -76,16 +77,18 @@ func showFailure(ctx api.Context, err error) {
 }
 
 // stop ends the recording, cleans the transcript when the settings ask, saves it to the history and pastes it into the
-// app that had focus when the dictation started. The screen words are read while the transcript is on its way. An
-// opt-in counts only when it was on at the start and is still on now: one turned on mid-recording waits for the next.
+// app that had focus when the dictation started. The screen words were read while the user spoke. An opt-in counts
+// only when it was on at the start and is still on now: one turned on mid-recording waits for the next.
 func (e Extension) stop(ctx api.Context) (api.Result, error) {
+	timing := startStopTiming(ctx)
 	settings := readSettings(ctx)
 	target, started := e.session.takeStart()
 	toAI := e.session.takeToAI()
+	screen := e.session.takeScreen()
 	optIns := started.stillOnIn(optInsOf(settings, aiAvailable(ctx)))
 	showIndicator(ctx, transcribingIndicator())
-	screen := screenTermsAsync(ctx, optIns)
 	transcript, err := ctx.Dictation().Stop()
+	timing.mark("transcribe")
 	if err != nil {
 		showFailure(ctx, err)
 		return api.Result{}, nil
@@ -97,9 +100,14 @@ func (e Extension) stop(ctx api.Context) (api.Result, error) {
 	if optIns.cleanWithAI {
 		showIndicator(ctx, cleaningIndicator())
 	}
-	text := cleanTranscript(ctx, transcript, optIns.cleanWithAI, settings.Dictionary, <-screen)
+	terms := screenTermsIn(screen, optIns)
+	timing.mark("screen")
+	cleaned := cleanTranscript(ctx, transcript, optIns.cleanWithAI, settings, terms)
+	timing.mark("clean")
+	text := cleaned.Text
 	e.saveTranscript(ctx, text)
 	hideIndicator(ctx)
+	timing.log(cleaned.Outcome, len(strings.Fields(transcript)))
 	if toAI {
 		return api.Result{Next: askAIAction(text)}, nil
 	}
@@ -163,16 +171,24 @@ func prepareCleanup(ctx api.Context) {
 	}()
 }
 
-// screenTermsAsync reads the words on screen in the background when the opt-ins let the cleanup use them. The result
-// is always sent, empty when no words are read.
+// screenTermsAsync reads the words on screen in the background when the opt-ins let the cleanup use them, so the read
+// runs while the user speaks instead of after. It returns nil when nothing is read.
 func screenTermsAsync(ctx api.Context, optIns privacyOptIns) <-chan []string {
-	terms := make(chan []string, 1)
 	if !(optIns.cleanWithAI && optIns.screenText) || !ctx.System().HasCapability("ocr") {
-		terms <- nil
-		return terms
+		return nil
 	}
+	terms := make(chan []string, 1)
 	go func() { terms <- readScreenTerms(ctx) }()
 	return terms
+}
+
+// screenTermsIn waits for the words read when the dictation started, and drops them when the screen text opt-in was
+// turned off since.
+func screenTermsIn(screen <-chan []string, optIns privacyOptIns) []string {
+	if screen == nil || !optIns.screenText {
+		return nil
+	}
+	return <-screen
 }
 
 // askAIAction opens a chat whose first message is the transcript, with what the user looks at attached: the selection and
