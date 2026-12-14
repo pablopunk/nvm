@@ -21,11 +21,10 @@ While a reply streamed, the chat flickered:
 
 The product rules behind this live in `docs/live-work-and-streaming-ux.md`.
 
-
 - A reply's row holds only what shapes it: it has text, it stopped. Its Markdown reads the text and the done state live, so neither a token nor the end of the stream makes the row again. One `markdown.Stream` view lives from the first word to the last, and words that still wait finish at the same pace.
 - Replies reveal word by word with no fade.
 - The status line above the composer has a fixed height and keeps its room while the chat shows. A turn that starts, moves between steps or ends never moves the transcript.
-- Reasoning and tool steps show only in the status line while the turn runs. The status line shows the step, its icon and what it works on: the newest line of reasoning or the tool's request. The conversation never keeps them.
+- Reasoning and tool steps show only in the status line while the turn runs. The status line shows the breathing bolt, the step's name, which shimmers and morphs into the next step's, and what it works on: the newest line of reasoning or the tool's request. The conversation never keeps them.
 - `TestAStreamedReplyKeepsItsViewWhileTokensArrive` and `status_line_test.go` cover this.
 
 ## Still open
