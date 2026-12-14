@@ -28,14 +28,31 @@ type builderHarness struct {
 	conversationHarness
 	manager *manager.Manager
 	root    string
+	release *releaseFixture
 }
 
 func newBuilderHarness(client *backend.Client) (*builderHarness, error) {
+	return newBuilderHarnessWithRelease(client, false)
+}
+
+func newBuilderHarnessWithRelease(client *backend.Client, withRelease bool) (*builderHarness, error) {
 	dir, err := os.MkdirTemp("", "aieval-builder")
 	if err != nil {
 		return nil, err
 	}
 	ports := real.NewPorts()
+	extPorts := extensionPortsOf(ports)
+	var release *releaseFixture
+	if withRelease {
+		release, err = newReleaseFixture(filepath.Join(dir, "home"))
+		if err != nil {
+			_ = os.RemoveAll(dir)
+			return nil, err
+		}
+		extPorts.Commands = release
+		extPorts.Network = release
+		extPorts.Worker = releaseWorker{Worker: extPorts.Worker, fixture: release}
+	}
 	state, err := store.Open(ports.FS, ports.Clock, filepath.Join(dir, "state"))
 	if err != nil {
 		return nil, err
@@ -45,7 +62,7 @@ func newBuilderHarness(client *backend.Client) (*builderHarness, error) {
 		return nil, err
 	}
 	root := filepath.Join(dir, "extensions")
-	m, err := manager.New(extensionPortsOf(ports), root, enablement.Open(state), manager.Options{
+	m, err := manager.New(extPorts, root, enablement.Open(state), manager.Options{
 		Executable: exe,
 		DataRoot:   filepath.Join(dir, "extension-data"),
 		Home:       filepath.Join(dir, "home"),
@@ -66,7 +83,7 @@ func newBuilderHarness(client *backend.Client) (*builderHarness, error) {
 		return nil, err
 	}
 	builderTools := map[string]bool{}
-	h := &builderHarness{conversationHarness: conversationHarness{ui: newUIQueue(), dir: dir, tier: chat.TierSmart}, manager: m, root: root}
+	h := &builderHarness{conversationHarness: conversationHarness{ui: newUIQueue(), dir: dir, tier: chat.TierSmart}, manager: m, root: root, release: release}
 	var workshop *builder.Workshop
 	h.svc = chat.New(chat.Options{
 		Store:        chat.OpenStore(chats, ports.Clock),
@@ -87,7 +104,7 @@ func newBuilderHarness(client *backend.Client) (*builderHarness, error) {
 			return chat.ConversationSystemPrompt + "\n\n" + workshop.SystemPrompt(c)
 		},
 	})
-	workshop = builder.New(h.svc, managerExtensions{m: m}, h.ui.dispatch)
+	workshop = builder.New(h.svc, managerExtensions{m: m, fixtureCapabilitiesOnly: withRelease}, h.ui.dispatch)
 	for _, tool := range workshop.Tools() {
 		builderTools[tool.Name] = true
 	}

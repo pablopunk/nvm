@@ -130,6 +130,10 @@ func scoreReadingQueue(h *builderHarness, id string, marked bool) []taskCheck {
 }
 
 func taskCommandItems(h *builderHarness, id, title string) []api.Item {
+	return taskViewItems(h, id, taskCommandView(h, id, title))
+}
+
+func taskCommandView(h *builderHarness, id, title string) *api.View {
 	if id == "" {
 		return nil
 	}
@@ -150,21 +154,29 @@ func taskCommandItems(h *builderHarness, id, title string) []api.Item {
 			if err != nil || failure != nil || reply.View == nil || reply.View.Kind != api.ViewList {
 				continue
 			}
-			view := reply.View
-			if view.Source != nil {
-				items, _, failure, err := h.manager.Load(ctx, id, view.Source.Loader)
-				if err == nil && failure == nil {
-					return items
-				}
-			}
-			items := slices.Clone(view.Items)
-			for _, section := range view.Sections {
-				items = append(items, section.Items...)
-			}
-			return items
+			return reply.View
 		}
 	}
 	return nil
+}
+
+func taskViewItems(h *builderHarness, id string, view *api.View) []api.Item {
+	if view == nil {
+		return nil
+	}
+	if view.Source != nil {
+		ctx, cancel := context.WithTimeout(context.Background(), probeTimeout)
+		defer cancel()
+		items, _, failure, err := h.manager.Load(ctx, id, view.Source.Loader)
+		if err == nil && failure == nil {
+			return items
+		}
+	}
+	items := slices.Clone(view.Items)
+	for _, section := range view.Sections {
+		items = append(items, section.Items...)
+	}
+	return items
 }
 
 // A re-enabled command can start its child on demand. Waiting for Running would

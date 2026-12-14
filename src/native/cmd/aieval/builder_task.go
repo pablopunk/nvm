@@ -17,6 +17,7 @@ type builderTask struct {
 	prompts    []string
 	score      func(*builderHarness, string, bool) []taskCheck
 	beforeEdit func(*builderHarness, string) bool
+	release    bool
 }
 
 type taskCheck struct {
@@ -61,6 +62,8 @@ func builderTaskByID(id string) (builderTask, bool) {
 			beforeEdit: markAlpineRead,
 			score:      scoreReadingQueue,
 		}, true
+	case "release-check":
+		return releaseBuilderTask(), true
 	default:
 		return builderTask{}, false
 	}
@@ -76,7 +79,7 @@ func runBuilderTask(opts options, client *backend.Client, stdout io.Writer) erro
 	if err != nil {
 		return fmt.Errorf("resolve task model: %w", err)
 	}
-	harness, err := newBuilderHarness(client)
+	harness, err := newBuilderHarnessWithRelease(client, task.release)
 	if err != nil {
 		return err
 	}
@@ -91,10 +94,14 @@ func runBuilderTask(opts options, client *backend.Client, stdout io.Writer) erro
 	chatID := record.ID
 	result := taskResult{Task: opts.task, Model: model.ID, Tier: string(tier)}
 	marked := false
+	turnLimit := 3 * time.Minute
+	if task.release {
+		turnLimit = builderTurnLimit
+	}
 	for i, prompt := range task.prompts {
 		previous := len(record.Messages)
 		started := time.Now()
-		newRecord, turnErr := harness.askWithin(chatID, prompt, 3*time.Minute)
+		newRecord, turnErr := harness.askWithin(chatID, prompt, turnLimit)
 		turn := taskTurn{Seconds: time.Since(started).Seconds()}
 		if turnErr == nil {
 			record = newRecord
