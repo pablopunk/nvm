@@ -137,13 +137,17 @@ func searchFor(m *manager.Manager, id, query string) *searchProbe {
 
 func runCommand(m *manager.Manager, id string, command api.Command) commandRun {
 	run := commandRun{ID: command.ID, Title: command.Title, Mode: string(command.Mode), Triggers: command.Triggers}
+	if err := command.Validate(); err != nil {
+		run.Failure = err.Error()
+		return run
+	}
 	if command.Mode != "" && command.Mode != api.ModeView {
 		return run
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), probeTimeout)
 	defer cancel()
 	started := time.Now()
-	result, failure, err := m.Run(ctx, id, api.Invocation{Ref: api.ActionRef{ID: command.ID}})
+	result, failure, err := m.RunCommand(ctx, id, api.Invocation{Ref: api.ActionRef{ID: command.ID}})
 	run.Millis = float64(time.Since(started).Microseconds()) / 1000
 	run.Ran = true
 	switch {

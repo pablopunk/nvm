@@ -106,7 +106,11 @@ func renderEvalExtension(t *testing.T, dir, caseDir string) {
 			if command.Mode != "" && command.Mode != api.ModeView || i >= 3 {
 				continue
 			}
-			result, failure, err := m.Run(context.Background(), id, api.Invocation{Ref: api.ActionRef{ID: command.ID}})
+			if err := command.Validate(); err != nil {
+				report.Problems = append(report.Problems, command.ID+": "+err.Error())
+				continue
+			}
+			result, failure, err := m.RunCommand(context.Background(), id, api.Invocation{Ref: api.ActionRef{ID: command.ID}})
 			switch {
 			case err != nil:
 				report.Problems = append(report.Problems, command.ID+": "+err.Error())
