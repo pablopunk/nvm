@@ -12,7 +12,7 @@ func answering(text string, err error) Completer {
 	return func(context.Context, string, string) (string, error) { return text, err }
 }
 
-const spoken = "Um, so I think we should, uh, ship it on Friday"
+const spoken = "Uh, so I think we should, uh, ship it on Friday"
 
 func TestCleanReturnsTheModelsTrimmedAnswer(t *testing.T) {
 	got := Clean(context.Background(), answering("  I think we should ship it on Friday.\n", nil), Request{Transcript: spoken}, nil)
@@ -83,9 +83,11 @@ func TestCleanAsksTheModelForShortDictationsItCanStillImprove(t *testing.T) {
 		{Transcript: "Tuesday, no, Wednesday"},
 		{Transcript: "Open graphana dashboard", Terms: NewTerms("Grafana", nil)},
 		{Transcript: "三点，不，四点"},
+		{Transcript: "New paragraph"},
+		{Transcript: "Um, yes."},
 	}
 	for _, request := range cases {
-		if !NeedsModel(request.Transcript, request.Language, request.Terms.Dictionary) {
+		if !NeedsModel(request.Transcript, request.Terms.Dictionary) {
 			t.Errorf("NeedsModel(%q) = false, want the model asked", request.Transcript)
 		}
 		if got := Clean(context.Background(), answering(request.Transcript, nil), request, nil); got.Outcome != OutcomeCleaned {
@@ -109,5 +111,25 @@ func TestCleanSendsTheSystemInstructionAndTheTidiedTranscriptWithTheTerms(t *tes
 	}
 	if !strings.HasSuffix(gotUser, "<transcript>\nSo I think we should ship it on Friday\n</transcript>") {
 		t.Fatalf("user prompt = %q, want the tidied transcript last", gotUser)
+	}
+}
+
+func TestCleanAsksConsentRightBeforeTheRequestLeaves(t *testing.T) {
+	var sent string
+	capture := func(_ context.Context, _, user string) (string, error) {
+		sent = user
+		return "So I think we should ship it on Friday.", nil
+	}
+	request := Request{Transcript: spoken, Terms: NewTerms("", []string{"Grafana"})}
+	request.Consent = func() (bool, bool) { return true, false }
+	Clean(context.Background(), capture, request, nil)
+	if strings.Contains(sent, "Grafana") {
+		t.Fatalf("prompt %q; want no screen words once Use Screen Text is off", sent)
+	}
+	sent = ""
+	request.Consent = func() (bool, bool) { return false, true }
+	got := Clean(context.Background(), capture, request, nil)
+	if sent != "" || got != (Result{Text: spoken, Outcome: OutcomeWithdrawn}) {
+		t.Fatalf("Clean = %+v, sent %q; want nothing sent once Clean with AI is off", got, sent)
 	}
 }

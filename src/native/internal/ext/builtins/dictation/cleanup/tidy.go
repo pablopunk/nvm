@@ -11,9 +11,10 @@ var (
 	// wordOrGap splits a transcript into words and the text between them. A word keeps its apostrophes and hyphens,
 	// so "uh-huh" and "umbrella" are never read as fillers.
 	wordOrGap = regexp.MustCompile(`[\p{L}\p{N}'’-]+|[^\p{L}\p{N}'’-]+`)
-	// hesitation matches the sounds speech engines write down for a pause: um, uh, uhm, erm, hmm, mmm and their
-	// stretched spellings. "mm" stays: it is millimetres.
-	hesitation = regexp.MustCompile(`^(?:u+m+|u+h+|u+h+m+|e+r+m+|e+h+m+|h+m+|m{3,})$`)
+	// hesitation matches the sounds speech engines write down for a pause that are no word in any language: uh, uhm,
+	// umm, erm, hmm, mmm and their stretched spellings. A bare "um" is German "at" and Portuguese "one", and "mm" is
+	// millimetres: those stay for the model, which reads them in context.
+	hesitation = regexp.MustCompile(`^(?:u+m{2,}|u{2,}m+|u+h+|u+h+m+|e+r+m+|e+h+m+|h+m+|m{3,})$`)
 )
 
 // gapEdge is what a removed filler takes with it from the gaps around it: its commas, ellipses and spaces.
@@ -21,11 +22,11 @@ const gapEdge = ",… \t"
 
 // Tidy removes the hesitations from transcript without a model, closing up the commas and spaces around each and
 // capitalizing the word that then starts a sentence. It is instant, so it runs before the model, and its text is the
-// one pasted when the model fails. language is the dictation's language setting; "" or "auto" is any language.
-func Tidy(transcript, language string) string {
+// one pasted when the model fails.
+func Tidy(transcript string) string {
 	parts := splitWords(transcript)
 	for i := 0; i < len(parts); i++ {
-		if !parts[i].word || !isHesitation(parts[i].text, language, gapAfter(parts, i)) {
+		if !parts[i].word || !hesitation.MatchString(strings.ToLower(parts[i].text)) {
 			continue
 		}
 		start, end := i, i+1
@@ -65,34 +66,6 @@ func splitWords(transcript string) []part {
 		parts = append(parts, part{text: piece, word: unicode.IsLetter(first) || unicode.IsDigit(first) || strings.ContainsRune("'’-", first)})
 	}
 	return parts
-}
-
-func gapAfter(parts []part, i int) string {
-	if i+1 < len(parts) && !parts[i+1].word {
-		return parts[i+1].text
-	}
-	return ""
-}
-
-// isHesitation says whether word is a pause sound in a dictation in language. "um" is also a word: German "at" (Um
-// drei Uhr) and Portuguese "one" (Só mais um). It is a hesitation in English, never in another chosen language, and
-// with the language detected only where English writes the pause, before a comma or an ellipsis ("Um, so").
-func isHesitation(word, language, gap string) bool {
-	lower := strings.ToLower(word)
-	if !hesitation.MatchString(lower) {
-		return false
-	}
-	if lower != "um" {
-		return true
-	}
-	language = strings.ToLower(language)
-	switch {
-	case strings.HasPrefix(language, "en"):
-		return true
-	case language == "" || language == "auto":
-		return strings.HasPrefix(gap, ",") || strings.HasPrefix(gap, "…") || strings.HasPrefix(gap, "...")
-	}
-	return false
 }
 
 // closeGap joins the gaps on both sides of a removed filler into one: the punctuation that ends a sentence and the

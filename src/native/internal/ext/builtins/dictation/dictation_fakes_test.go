@@ -362,6 +362,6 @@ func mustJSON(t *testing.T, value any) []byte {
 
 // spokenTranscript is a dictation long enough for the model, and cleanedReply is the fake model's answer to it.
 const (
-	spokenTranscript = "Um, open the dashboard for the cluster"
+	spokenTranscript = "Uh, open the dashboard for the cluster"
 	cleanedReply     = "Open the dashboard for the cluster."
 )

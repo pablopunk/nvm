@@ -38,25 +38,30 @@ type recording struct {
 	screen <-chan []string
 }
 
-// isBusy says whether a dictation is starting or stopping, when a key press does nothing.
-func (s *session) isBusy() bool {
+// beginToggle claims the dictation key for one press until endToggle, so the press that starts a recording and the
+// press that stops it never overlap with another: a key pressed while the microphone opens, or while a dictation
+// stops, does nothing, and a stop always ends the recording it found running. ok is false while another press runs.
+func (s *session) beginToggle() (ok bool) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	return s.starting || s.stopping
+	if s.toggling {
+		return false
+	}
+	s.toggling = true
+	return true
 }
 
-// beginStart records the dictation that starts now.
-func (s *session) beginStart(target string, optIns privacyOptIns, toAI bool) {
+func (s *session) endToggle() {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	s.starting = true
+	s.toggling = false
+}
+
+// beginRecording records the dictation that starts now.
+func (s *session) beginRecording(target string, optIns privacyOptIns, toAI bool) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
 	s.current = recording{target: target, optIns: optIns, toAI: toAI}
-}
-
-func (s *session) endStart() {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	s.starting = false
 }
 
 // setScreen keeps the read of the screen words that started with the dictation, for its stop.
@@ -66,21 +71,11 @@ func (s *session) setScreen(screen <-chan []string) {
 	s.current.screen = screen
 }
 
-// claimStop hands the recording to the one stop that claims it, and forgets it. ok is false while another stop runs,
-// so two key presses never split one recording between them.
-func (s *session) claimStop() (claimed recording, ok bool) {
+// takeRecording returns the recording that stops, and forgets it.
+func (s *session) takeRecording() recording {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	if s.stopping {
-		return recording{}, false
-	}
-	s.stopping = true
-	claimed, s.current = s.current, recording{}
-	return claimed, true
-}
-
-func (s *session) endStop() {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	s.stopping = false
+	taken := s.current
+	s.current = recording{}
+	return taken
 }

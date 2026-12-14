@@ -10,9 +10,10 @@ import (
 // toggle starts a dictation when none runs and stops the running one. A key pressed while the microphone is still
 // opening, or while the transcript is on its way, does nothing, as 1.x did.
 func (e Extension) toggle(ctx api.Context, toAI bool) (api.Result, error) {
-	if e.session.isBusy() {
+	if !e.session.beginToggle() {
 		return api.Result{}, nil
 	}
+	defer e.session.endToggle()
 	status, err := ctx.Dictation().Status()
 	if err != nil {
 		return api.Result{Toast: &api.Toast{Message: err.Error(), Tone: "error"}}, nil
@@ -35,8 +36,7 @@ func (e Extension) start(ctx api.Context, toAI bool) (api.Result, error) {
 		return api.Result{}, nil
 	}
 	optIns := optInsOf(settings, aiAvailable(ctx))
-	e.session.beginStart(frontmostAppID(ctx), optIns, toAI)
-	defer e.session.endStart()
+	e.session.beginRecording(frontmostAppID(ctx), optIns, toAI)
 	showIndicator(ctx, waitingIndicator(""))
 	if optIns.cleanWithAI {
 		prepareCleanup(ctx)
@@ -80,11 +80,7 @@ func showFailure(ctx api.Context, err error) {
 // only when it was on at the start and is still on when it is used: one turned on mid-recording waits for the next,
 // and one turned off while the transcript or the screen words are on their way applies at once.
 func (e Extension) stop(ctx api.Context) (api.Result, error) {
-	started, ok := e.session.claimStop()
-	if !ok {
-		return api.Result{}, nil
-	}
-	defer e.session.endStop()
+	started := e.session.takeRecording()
 	timing := startStopTiming(ctx)
 	showIndicator(ctx, transcribingIndicator())
 	transcript, err := ctx.Dictation().Stop()
@@ -103,11 +99,11 @@ func (e Extension) stop(ctx api.Context) (api.Result, error) {
 		showIndicator(ctx, cleaningIndicator())
 	}
 	var terms []string
-	if optIns.cleanWithAI && cleanup.NeedsModel(transcript, settings.Language, cleanup.DictionaryTerms(settings.Dictionary)) {
-		terms = screenTermsIn(ctx, started.screen, optIns)
+	if optIns.cleanWithAI && cleanup.NeedsModel(transcript, cleanup.DictionaryTerms(settings.Dictionary)) {
+		terms = screenTermsIn(started.screen, optIns)
 	}
 	timing.mark("screen")
-	cleaned := cleanTranscript(ctx, transcript, optIns.cleanWithAI, settings, terms)
+	cleaned := cleanTranscript(ctx, transcript, optIns, settings, terms)
 	timing.mark("clean")
 	text := cleaned.Text
 	e.saveTranscript(ctx, text)
@@ -192,17 +188,13 @@ func screenTermsAsync(ctx api.Context, optIns privacyOptIns) <-chan []string {
 	return terms
 }
 
-// screenTermsIn waits for the words read when the dictation started, and gives them to the cleanup only while the
-// screen text opt-in is still on once they arrive.
-func screenTermsIn(ctx api.Context, screen <-chan []string, optIns privacyOptIns) []string {
+// screenTermsIn waits for the words read when the dictation started, when the screen text opt-in still lets the
+// cleanup use them. The cleanup asks the opt-ins once more right before its request leaves.
+func screenTermsIn(screen <-chan []string, optIns privacyOptIns) []string {
 	if screen == nil || !optIns.screenText {
 		return nil
 	}
-	terms := <-screen
-	if !optInsStillOn(ctx, optIns).screenText {
-		return nil
-	}
-	return terms
+	return <-screen
 }
 
 // askAIAction opens a chat whose first message is the transcript, with what the user looks at attached: the selection and

@@ -61,10 +61,12 @@ func (r *resolvedRoutes) route(key routeKey, now time.Time) (route *chat.Route, 
 	return chat.NewRoute(client, key.tier), false
 }
 
-// remember keeps the descriptor route resolved to under key, for the calls of the next routeReuse.
-func (r *resolvedRoutes) remember(key routeKey, route *chat.Route, now time.Time) {
+// remember keeps the descriptor route resolved to under key, for the calls of the next routeReuse. current is the key
+// once the lookup is over: when the account or backend changed during it, the lookup may have run as the new one, and
+// nothing is kept.
+func (r *resolvedRoutes) remember(key, current routeKey, route *chat.Route, now time.Time) {
 	descriptor, ok := route.Resolved()
-	if !ok {
+	if !ok || key != current {
 		return
 	}
 	r.mu.Lock()

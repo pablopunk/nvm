@@ -109,7 +109,7 @@ func TestACancelledStopClosesTheIndicatorWithoutWords(t *testing.T) {
 func TestAKeyPressedWhileTheMicrophoneOpensDoesNothing(t *testing.T) {
 	ctx := newContext()
 	ext := New(Legacy{})
-	ext.session.beginStart("", privacyOptIns{}, false)
+	ext.session.beginToggle()
 	result := dictate(t, ext, ctx)
 	if result.Next != nil || ctx.dictation.stops != 0 || len(ctx.dictation.starts) != 0 {
 		t.Fatalf("result %+v; a press while starting must do nothing", result)
@@ -185,26 +185,26 @@ func TestScreenWordsAreNotReadUnlessTheSettingsAskForThem(t *testing.T) {
 	}
 }
 
-// One recording belongs to the one stop that claims it: a second key press while it stops does nothing, so a dictation
-// to AI never loses its chat to a concurrent stop.
-func TestAKeyPressedWhileStoppingDoesNothing(t *testing.T) {
+// A key pressed while a dictation stops does nothing, so the stop always ends the recording it found running, and a
+// dictation to AI keeps its chat.
+func TestAKeyPressedWhileADictationStopsDoesNothing(t *testing.T) {
 	ctx := newContext()
 	ext := New(Legacy{})
-	ext.session.beginStart("app.target", privacyOptIns{}, true)
-	ext.session.endStart()
-	claimed, ok := ext.session.claimStop()
-	if !ok || !claimed.toAI || claimed.target != "app.target" {
-		t.Fatalf("claimed %+v, %v; want the whole recording", claimed, ok)
+	run(t, ext, ctx, DictateToAICommandID, nil, nil)
+	ctx.dictation.transcript = "ask about the weather"
+	inStop, release := make(chan struct{}), make(chan struct{})
+	ctx.dictation.onStop = func() {
+		close(inStop)
+		<-release
 	}
-	ctx.dictation.status = api.DictationRecording
-	if result := dictate(t, ext, ctx); result.Next != nil || ctx.dictation.stops != 0 {
-		t.Fatalf("result %+v, stops %d; a press while stopping must do nothing", result, ctx.dictation.stops)
+	first := make(chan api.Result, 1)
+	go func() { first <- dictate(t, ext, ctx) }()
+	<-inStop
+	if result := dictate(t, ext, ctx); result.Next != nil {
+		t.Fatalf("result %+v; a press while stopping must do nothing", result)
 	}
-	if _, again := ext.session.claimStop(); again {
-		t.Fatal("a second stop claimed the recording")
-	}
-	ext.session.endStop()
-	if _, after := ext.session.claimStop(); !after {
-		t.Fatal("the next dictation's stop could not claim its recording")
+	close(release)
+	if result := <-first; result.Next == nil || result.Next.Kind != api.ActionChat {
+		t.Fatalf("result %+v; want the dictation to AI to open its chat", result)
 	}
 }

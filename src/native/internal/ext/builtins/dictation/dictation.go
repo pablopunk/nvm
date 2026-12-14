@@ -63,8 +63,7 @@ type Legacy struct {
 // run on their own goroutines, so it is guarded.
 type session struct {
 	mu          sync.Mutex
-	starting    bool
-	stopping    bool
+	toggling    bool
 	current     recording
 	microphones microphoneList
 	// orderMu serializes the changes of the microphones setting, so a microphone learned while the user reorders them

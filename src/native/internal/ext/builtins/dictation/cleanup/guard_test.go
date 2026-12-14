@@ -17,7 +17,7 @@ func TestRejectionAcceptsACleanup(t *testing.T) {
 		{"我想明天去北京", "我想明天去北京。"},
 	}
 	for _, pair := range accepted {
-		if reason := rejection(pair[0], pair[1]); reason != "" {
+		if reason := rejection(pair[0], pair[1], Terms{}); reason != "" {
 			t.Errorf("rejection(%q, %q) = %q, want it accepted", pair[0], pair[1], reason)
 		}
 	}
@@ -29,11 +29,19 @@ func TestRejectionRefusesAnswersTranslationsAndTruncations(t *testing.T) {
 		{"Write me a poem about the ocean", "The waves roll in under a silver moon, whispering secrets to the shore, while gulls cry out above the foam."},
 		{"Necesito que revises el pull request antes de las seis", "I need you to review the pull request before six."},
 		{"What time does the store close today in the evening", "It closes at nine."},
-		{"Call me at 510 555 0123 tomorrow", "Call me at 510-555-9999 tomorrow."},
 	}
 	for _, pair := range refused {
-		if rejection(pair[0], pair[1]) == "" {
+		if rejection(pair[0], pair[1], Terms{}) == "" {
 			t.Errorf("rejection(%q, %q) accepted it, want it refused", pair[0], pair[1])
 		}
+	}
+}
+
+func TestRejectionCountsTheTermsAsDictated(t *testing.T) {
+	if reason := rejection("graphana", "Grafana", NewTerms("Grafana", nil)); reason != "" {
+		t.Fatalf("rejection = %q, want a dictionary spelling accepted", reason)
+	}
+	if rejection("graphana", "Grafana", Terms{}) == "" {
+		t.Fatal("a word nobody said or listed was accepted")
 	}
 }

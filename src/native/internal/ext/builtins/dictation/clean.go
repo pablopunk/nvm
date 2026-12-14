@@ -12,12 +12,17 @@ import (
 const screenReadTimeout = 2 * time.Second
 
 // cleanTranscript returns the transcript as the fast model corrects it when cleaning is on, the tidied transcript when
-// the model fails or runs past its deadline, and the transcript itself when cleaning is off.
-func cleanTranscript(ctx api.Context, transcript string, enabled bool, settings Settings, screenTerms []string) cleanup.Result {
-	if !enabled {
+// the model fails or runs past its deadline, and the transcript itself when cleaning is off. The opt-ins are read once
+// more right before the request leaves, so one turned off while the dictation stopped still applies.
+func cleanTranscript(ctx api.Context, transcript string, optIns privacyOptIns, settings Settings, screenTerms []string) cleanup.Result {
+	if !optIns.cleanWithAI {
 		return cleanup.Result{Text: transcript}
 	}
-	request := cleanup.Request{Transcript: transcript, Language: settings.Language, Terms: cleanup.NewTerms(settings.Dictionary, screenTerms)}
+	request := cleanup.Request{Transcript: transcript, Terms: cleanup.NewTerms(settings.Dictionary, screenTerms),
+		Consent: func() (clean, screen bool) {
+			now := optInsStillOn(ctx, optIns)
+			return now.cleanWithAI, now.screenText
+		}}
 	return cleanup.Clean(ctx.Std(), fastCompleter(ctx), request, cleanupWarning(ctx))
 }
 

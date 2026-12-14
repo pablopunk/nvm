@@ -4,15 +4,15 @@ import "testing"
 
 func TestTidyRemovesHesitationsAndClosesUpAroundThem(t *testing.T) {
 	cases := map[string]string{
-		"Um, so I think we should, uh, ship it.": "So I think we should ship it.",
-		"the cache is, um, stale.":               "the cache is stale.",
+		"Uh, so I think we should, uh, ship it.": "So I think we should ship it.",
+		"the cache is, uhm, stale.":              "the cache is stale.",
 		"It is stale, uh.":                       "It is stale.",
 		"That's right. Uh, let me check.":        "That's right. Let me check.",
 		"can you uhh send me the link":           "can you send me the link",
 		"Uh, yes.":                               "Yes.",
 		"uh uhm so we go":                        "So we go",
 		"Hmm... I'm not sure.":                   "I'm not sure.",
-		"First line.\nUm, second line.":          "First line.\nSecond line.",
+		"First line.\nUh, second line.":          "First line.\nSecond line.",
 		"Erm, ehm, ok":                           "Ok",
 		"uh":                                     "",
 		"nothing to remove here":                 "nothing to remove here",
@@ -22,30 +22,25 @@ func TestTidyRemovesHesitationsAndClosesUpAroundThem(t *testing.T) {
 		"Eh, bueno, creo que sí.":                "Eh, bueno, creo que sí.",
 	}
 	for transcript, want := range cases {
-		if got := Tidy(transcript, "auto"); got != want {
+		if got := Tidy(transcript); got != want {
 			t.Errorf("Tidy(%q) = %q, want %q", transcript, got, want)
 		}
 	}
 }
 
-func TestTidyKeepsTheWordUmOutsideEnglish(t *testing.T) {
-	cases := []struct{ transcript, language, want string }{
-		{"Comprei um carro, uh, ontem.", "pt", "Comprei um carro ontem."},
-		{"Um drei Uhr, uh, treffen wir uns.", "de", "Um drei Uhr treffen wir uns."},
-		{"Só mais um.", "auto", "Só mais um."},
-		{"Um drei Uhr.", "auto", "Um drei Uhr."},
-		{"Um, so we ship.", "auto", "So we ship."},
-		{"um we ship", "en", "We ship"},
-	}
-	for _, c := range cases {
-		if got := Tidy(c.transcript, c.language); got != c.want {
-			t.Errorf("Tidy(%q, %q) = %q, want %q", c.transcript, c.language, got, c.want)
+func TestTidyLeavesTheWordUmToTheModel(t *testing.T) {
+	for _, transcript := range []string{"Um drei Uhr treffen wir uns.", "Só mais um, por favor.", "Comprei um carro."} {
+		if got := Tidy(transcript); got != transcript {
+			t.Errorf("Tidy(%q) = %q, want it unchanged", transcript, got)
 		}
+	}
+	if got := Tidy("Umm, so we ship."); got != "So we ship." {
+		t.Errorf("Tidy = %q, want the stretched hesitation gone", got)
 	}
 }
 
 func TestTidyKeepsParagraphBreaksAroundAHesitation(t *testing.T) {
-	if got := Tidy("Done. Um,\n\nNext step", "auto"); got != "Done.\n\nNext step" {
+	if got := Tidy("Done. Uh,\n\nNext step"); got != "Done.\n\nNext step" {
 		t.Fatalf("Tidy = %q, want the paragraph break kept", got)
 	}
 }

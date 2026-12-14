@@ -72,7 +72,8 @@ func (s *Service) Warm(ctx context.Context, options api.AIOptions) error {
 		return callError(ctx, err)
 	}
 	if keyed {
-		s.routes.remember(key, route, s.deps.Clock.Now())
+		current, _ := s.keyOf(tier)
+		s.routes.remember(key, current, route, s.deps.Clock.Now())
 	}
 	return nil
 }
@@ -139,7 +140,8 @@ func (s *Service) Open(ctx context.Context, call Call, timeout time.Duration) (*
 		return nil, callError(ctx, err)
 	}
 	if keyed && !reused {
-		s.routes.remember(key, route, s.deps.Clock.Now())
+		current, _ := s.keyOf(tier)
+		s.routes.remember(key, current, route, s.deps.Clock.Now())
 	}
 	return &Reply{ctx: ctx, cancel: cancel, stream: stream, prompt: turn.prompt}, nil
 }
