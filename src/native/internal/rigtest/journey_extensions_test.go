@@ -122,8 +122,8 @@ func assertNoRow(t *testing.T, app *App, label string) {
 	}
 }
 
-// waitForRow waits until a palette row is labelled exactly label.
-func waitForRow(t *testing.T, app *App, label string, timeout time.Duration) {
+// waitForRow returns the palette row labelled exactly label once it appears.
+func waitForRow(t *testing.T, app *App, label string, timeout time.Duration) Node {
 	t.Helper()
 	deadline := time.Now().Add(timeout)
 	for {
@@ -131,7 +131,7 @@ func waitForRow(t *testing.T, app *App, label string, timeout time.Duration) {
 		must(t, err)
 		for _, node := range tree.Nodes {
 			if node.Label == label {
-				return
+				return node
 			}
 		}
 		if time.Now().After(deadline) {
