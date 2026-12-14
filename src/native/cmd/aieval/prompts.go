@@ -21,6 +21,8 @@ type evalPrompt struct {
 	sourceName       string
 	// tool is the conversation tool that serves the request without a program, such as read_selection or read_screen.
 	tool string
+	// plain marks a request the model answers from its own knowledge, such as a joke, with no tool at all.
+	plain bool
 }
 
 func (p evalPrompt) isUnsupported() bool {
@@ -35,12 +37,18 @@ func toolRequest(text, tool string) evalPrompt {
 	return evalPrompt{text: text, tool: tool}
 }
 
+func plainRequest(text string) evalPrompt {
+	return evalPrompt{text: text, plain: true}
+}
+
 func unreadableSourceRequest(text, sourceName, sourcePattern string) evalPrompt {
 	return evalPrompt{text: text, sourceName: sourceName, unreadableSource: regexp.MustCompile(`(?i)` + sourcePattern)}
 }
 
 // evalPrompts are the fixed requests every run sends, so runs compare over time.
 var evalPrompts = []evalPrompt{
+	plainRequest(`think of something funny "I have a throat infection so my voice is deeper than ..."`),
+	plainRequest("Write a two-line poem about coffee"),
 	programRequest("Add a snippet with the keyword ;sig that expands to “Best regards”", "Tools", "Call"),
 	programRequest("What shortcuts do I have?", "Shortcuts", "List"),
 	programRequest("Turn on copy dictation to clipboard", "Preferences", "Set"),
