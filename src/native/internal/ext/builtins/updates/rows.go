@@ -63,6 +63,11 @@ func statusRow(state api.UpdateState, now time.Time) api.Item {
 		row.Title, row.Subtitle, row.Icon = failureTitle(state), state.ErrorMessage, "circle-alert"
 		row.Actions = []api.Action{checkAction("Try Again")}
 	}
+	if state.RolledBackVersion != "" && (state.Status == api.UpdateStatusIdle || state.Status == api.UpdateStatusCurrent) {
+		row.Title = "Update rolled back"
+		row.Subtitle = "Nevermind " + state.RolledBackVersion + " failed to open. Restored " + state.CurrentVersion + "."
+		row.Icon = "rotate-ccw"
+	}
 	return row
 }
 

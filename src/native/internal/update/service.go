@@ -21,6 +21,8 @@ type Options struct {
 	Channels ChannelStore
 	Current  string
 	OnChange func(State)
+	// RolledBackVersion is the newer version the updater suppressed after restoring the running build.
+	RolledBackVersion string
 }
 
 // Service checks for updates, downloads them in the background and keeps the state the menu and palette show. It
@@ -30,6 +32,8 @@ type Service struct {
 	clock    platform.Clock
 	channels ChannelStore
 	onChange func(State)
+
+	rolledBackVersion string
 
 	mu       sync.Mutex
 	state    State
@@ -48,14 +52,24 @@ func NewService(o Options) *Service {
 		channel = o.Channels.Channel()
 	}
 	o.Engine.SetChannel(string(channel))
-	return &Service{
-		engine:   o.Engine,
-		clock:    o.Clock,
-		channels: o.Channels,
-		onChange: o.OnChange,
-		channel:  channel,
-		state:    initialState(o.Engine, o.Current),
+	rollback := ""
+	if o.RolledBackVersion != "" && IsNewer(o.RolledBackVersion, o.Current) {
+		rollback = o.RolledBackVersion
 	}
+	return &Service{
+		engine:            o.Engine,
+		clock:             o.Clock,
+		channels:          o.Channels,
+		onChange:          o.OnChange,
+		channel:           channel,
+		state:             initialState(o.Engine, o.Current),
+		rolledBackVersion: rollback,
+	}
+}
+
+// RolledBackVersion is empty once the running build is at or beyond the version that failed to start.
+func (s *Service) RolledBackVersion() string {
+	return s.rolledBackVersion
 }
 
 // initialState is unsupported in a build that cannot update, so the page never waits for a check to say so.

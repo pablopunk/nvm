@@ -54,3 +54,14 @@ func TestUpdatesReleaseNotesGolden(t *testing.T) {
 	goldenOpen(p, notes)
 	golden.AssertMatrix(t, "updates-release-notes", p.View, paletteGoldens)
 }
+
+func TestUpdatesRollbackGolden(t *testing.T) {
+	p := goldenPalette(t)
+	status := updateStatus{
+		State:   update.State{Status: update.StatusCurrent, CurrentVersion: "2.0.0"},
+		Channel: update.ChannelDev, RolledBackVersion: "2.0.1",
+	}
+	p.exts.mgr.Store(newFixtureManagerWithUpdates(t, p, fixedUpdates{state: apiUpdateState(status)}))
+	goldenOpen(p, p.updatesPage())
+	golden.AssertMatrix(t, "updates-rolled-back", p.View, paletteGoldens)
+}

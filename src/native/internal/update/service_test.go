@@ -87,6 +87,27 @@ func offering(version string) updatefake.Check {
 	return updatefake.Check{Offer: update.Offer{Version: version}, Found: true}
 }
 
+func TestRollbackVersionStaysVisibleUntilRunningVersionCatchesUp(t *testing.T) {
+	for _, current := range []string{"2.0.0", "2.0.1", "2.0.2"} {
+		t.Run(current, func(t *testing.T) {
+			svc := update.NewService(update.Options{
+				Engine: updatefake.NewEngine(nil), Clock: fake.NewClock(),
+				Current: current, RolledBackVersion: "2.0.1",
+			})
+			want := ""
+			if current == "2.0.0" {
+				want = "2.0.1"
+			}
+			for range 2 {
+				if got := svc.RolledBackVersion(); got != want {
+					t.Fatalf("rollback version = %q, want %q", got, want)
+				}
+				svc.Check(context.Background())
+			}
+		})
+	}
+}
+
 func TestReleaseNotesFollowTheOfferedVersionUntilItIsReady(t *testing.T) {
 	notes := "- Faster search"
 	e := updatefake.NewEngine([]updatefake.Check{{Offer: update.Offer{Version: "2.0.1", Notes: notes}, Found: true}}, installed(100))

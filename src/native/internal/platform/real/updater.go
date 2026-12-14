@@ -3,6 +3,8 @@ package real
 import (
 	"context"
 	"errors"
+	"os"
+	"path/filepath"
 	"runtime"
 	"strings"
 	"sync"
@@ -23,6 +25,25 @@ type selfUpdater struct {
 // NewSelfUpdater returns the app's updater over MyGo.
 func NewSelfUpdater() platform.SelfUpdater {
 	return &selfUpdater{}
+}
+
+// UpdateRollbackVersion reads the version MyGo's startup recovery suppresses.
+// Updater.RolledBack acknowledges that record once. The Updates page needs to
+// explain the suppressed version across launches, so read the record without acknowledging it.
+func UpdateRollbackVersion() string {
+	dir, err := mygo.App.Path(mygo.PathUserData)
+	if err != nil {
+		return ""
+	}
+	data, err := os.ReadFile(filepath.Join(dir, "mygo-rolled-back"))
+	if err != nil {
+		return ""
+	}
+	versions := strings.Fields(string(data))
+	if len(versions) == 0 {
+		return ""
+	}
+	return versions[0]
 }
 
 func (u *selfUpdater) Enabled() bool {

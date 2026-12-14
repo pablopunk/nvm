@@ -12,6 +12,8 @@ type UpdateState struct {
 	Installing        bool   `json:"installing"`
 	AvailableVersion  string `json:"availableVersion,omitempty"`
 	DownloadedVersion string `json:"downloadedVersion,omitempty"`
+	// RolledBackVersion is the newer version that failed to start and was replaced by CurrentVersion.
+	RolledBackVersion string `json:"rolledBackVersion,omitempty"`
 	ErrorMessage      string `json:"errorMessage,omitempty"`
 	// FailedStage is the UpdateStage an error status failed at.
 	FailedStage string `json:"failedStage,omitempty"`

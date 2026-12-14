@@ -86,7 +86,8 @@ func TestReferenceNamesTheEntryPointsAndTheirContext(t *testing.T) {
 // Chat draft attachments and context actions added 1074 bytes.
 // Scheduled triggers, schedules and notification actions added 1720 bytes.
 // The AI call deadline added 27 bytes after shortening the Prepare description.
-const maxReferenceBytes = 63<<10 + 1536 + 1574 + 30 + 232 + 31 + 100 + 159 + 131 + 42 + 97 + 20 + 220 + 848 + 673 + 73 + 730 + 501 + 372 + 1390 + 340 + 75 + 238 + 1780 + 210 + 130 + 100 + 80 + 924 + 230 + 56 + 19 + 1074 + 1720 + 27
+// UpdateState.RolledBackVersion added 31 bytes.
+const maxReferenceBytes = 63<<10 + 1536 + 1574 + 30 + 232 + 31 + 100 + 159 + 131 + 42 + 97 + 20 + 220 + 848 + 673 + 73 + 730 + 501 + 372 + 1390 + 340 + 75 + 238 + 1780 + 210 + 130 + 100 + 80 + 924 + 230 + 56 + 19 + 1074 + 1720 + 27 + 31
 
 func TestReferenceStaysWithinItsSizeBudget(t *testing.T) {
 	if len(apiReference) > maxReferenceBytes {
@@ -114,7 +115,8 @@ func TestReferenceStaysWithinItsSizeBudget(t *testing.T) {
 // Chat draft attachments and context actions added 333 bytes.
 // Scheduled triggers, schedules and notification actions added 930 bytes.
 // The AI call deadline added 21 bytes.
-const maxCompactReferenceBytes = 39<<10 + 100 + 96 + 14 + 294 + 19 + 218 + 138 + 106 + 704 + 113 + 30 + 57 + 389 + 127 + 100 + 10 + 132 + 200 + 13 + 333 + 930 + 21
+// UpdateState.RolledBackVersion added 25 bytes.
+const maxCompactReferenceBytes = 39<<10 + 100 + 96 + 14 + 294 + 19 + 218 + 138 + 106 + 704 + 113 + 30 + 57 + 389 + 127 + 100 + 10 + 132 + 200 + 13 + 333 + 930 + 21 + 25
 
 func TestCompactReferenceStaysWithinItsSizeBudget(t *testing.T) {
 	if len(apiReferenceCompact) > maxCompactReferenceBytes {

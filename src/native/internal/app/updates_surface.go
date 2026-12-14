@@ -9,9 +9,10 @@ import (
 
 // updateStatus is what the updater reports at one moment: its state and the channel its checks follow.
 type updateStatus struct {
-	State     update.State
-	Channel   update.Channel
-	CheckedAt time.Time
+	State             update.State
+	Channel           update.Channel
+	CheckedAt         time.Time
+	RolledBackVersion string
 }
 
 // updateSnapshot is the updater's status. Without an updater it is unsupported on stable.
@@ -19,7 +20,10 @@ func (p *App) updateSnapshot() updateStatus {
 	if p.updates == nil {
 		return updateStatus{State: update.NoUpdates{}.State(), Channel: update.ChannelStable}
 	}
-	return updateStatus{State: p.updates.State(), Channel: p.updates.Channel(), CheckedAt: p.updates.CheckedAt()}
+	return updateStatus{
+		State: p.updates.State(), Channel: p.updates.Channel(),
+		CheckedAt: p.updates.CheckedAt(), RolledBackVersion: p.updates.RolledBackVersion(),
+	}
 }
 
 // updatesSurface serves the updater to the extension API: the state the Updates built-in reads.
@@ -46,6 +50,7 @@ func apiUpdateState(status updateStatus) api.UpdateState {
 		Installing:        state.Status == update.StatusInstalling,
 		AvailableVersion:  availableVersion(state),
 		DownloadedVersion: downloadedVersion(state),
+		RolledBackVersion: status.RolledBackVersion,
 		ErrorMessage:      failureMessage(state),
 		FailedStage:       failedStage(state),
 		Message:           update.Message(state),
