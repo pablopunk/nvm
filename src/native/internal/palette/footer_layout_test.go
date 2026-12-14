@@ -37,12 +37,22 @@ func TestFloatingFooterKeepsBodyControlsClear(t *testing.T) {
 }
 
 func TestSelectedListRowStaysClearOfFloatingFooter(t *testing.T) {
+	t.Run("normal", func(t *testing.T) { checkListFooterClearance(t, false) })
+	t.Run("double zoom", func(t *testing.T) { checkListFooterClearance(t, true) })
+}
+
+func checkListFooterClearance(t *testing.T, zoom bool) {
+	t.Helper()
 	names := make([]string, 24)
 	for i := range names {
 		names[i] = fmt.Sprintf("Item %02d", i)
 	}
 	var ran []string
 	h := newHarness(t, twoActionView("List", &ran, names...), true)
+	if zoom {
+		h.tt.SetZoom(2)
+		h.frame()
+	}
 	for _, name := range names[1:] {
 		h.key(0, ui.KeyDown)
 		row, ok := h.tt.Find(name)

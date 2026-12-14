@@ -68,6 +68,7 @@ func NoteConflictView(saved Note, unsaved string, args map[string]string) View {
 		Item{ID: "note-conflict-keep", Title: "Keep saved version", Subtitle: NotePreview(saved.Markdown), Icon: "check",
 			Primary: Primary(Run(NoteConflictKeepRef, "Keep saved version", keep))},
 	)
+	view.Placeholder = "Choose a version"
 	view.Subtitle = noteConflictSubtitle
 	return view
 }

@@ -13,7 +13,7 @@ func Confirm(title, detail string, run func()) *View {
 		Search: func(string) []search.Item {
 			return []search.Item{
 				{Title: title, Subtitle: detail, Icon: "check", Tone: "red", Actions: []search.Action{
-					{Title: "Confirm", Run: func(h search.Host) { h.Hide(); run() }},
+					{Title: title, Run: func(h search.Host) { h.Hide(); run() }},
 				}},
 				{Title: "Cancel", Icon: "x", Actions: []search.Action{
 					{Title: "Cancel", Dismiss: search.DismissNever, Run: func(h search.Host) { h.Pop() }},
@@ -49,7 +49,7 @@ func DecideCovering(title, detail string, covers []string, answer func(confirmed
 		Search: func(string) []search.Item {
 			return append([]search.Item{
 				{Title: title, Subtitle: detail, Icon: "check", Tone: "red", Actions: []search.Action{
-					{Title: "Confirm", Run: func(h search.Host) { resolve(true); h.Hide() }},
+					{Title: title, Run: func(h search.Host) { resolve(true); h.Hide() }},
 				}},
 				{Title: "Cancel", Icon: "x", Actions: []search.Action{
 					{Title: "Cancel", Dismiss: search.DismissNever, Run: func(h search.Host) { resolve(false); h.Pop() }},

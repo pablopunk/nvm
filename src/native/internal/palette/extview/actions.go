@@ -293,7 +293,7 @@ func (s *Session) confirmPage(r route) *palette.View {
 	consumed := false
 	confirmation := r.action.Confirm
 	title := orDefault(confirmation.Title, orDefault(r.action.Title, "Confirm"))
-	label := orDefault(confirmation.ConfirmLabel, "Confirm")
+	label := orDefault(confirmation.ConfirmLabel, orDefault(r.action.Title, "Confirm"))
 	cancel := orDefault(confirmation.CancelLabel, "Cancel")
 	tone := ""
 	if confirmation.Destructive || string(r.action.Style) == "destructive" {
@@ -306,7 +306,7 @@ func (s *Session) confirmPage(r route) *palette.View {
 		Search: func(string) []search.Item {
 			return []search.Item{
 				{Title: label, Subtitle: confirmation.Message, Icon: "check", Tone: tone, Actions: []search.Action{
-					{Title: "Confirm", Dismiss: search.DismissNever, Run: func(h search.Host) {
+					{Title: label, Dismiss: search.DismissNever, Run: func(h search.Host) {
 						if consumed || s.dismissed {
 							return
 						}
