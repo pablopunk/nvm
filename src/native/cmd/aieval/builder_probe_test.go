@@ -2,6 +2,21 @@ package main
 
 import "testing"
 
+func TestZeroBillTotalAllowsCouponDeductions(t *testing.T) {
+	for _, tt := range []struct {
+		text string
+		pass bool
+	}{
+		{"Total $0.00 · Coupon -$20.00", true},
+		{"Total: -$20.00 · Tax $0.00", false},
+		{"Total: $0.005 · Coupon -$20.00", false},
+	} {
+		if got := zeroBillTotal.MatchString(tt.text); got != tt.pass {
+			t.Errorf("zero total in %q = %t, want %t", tt.text, got, tt.pass)
+		}
+	}
+}
+
 func TestBuilderSurfaceRejectsAnInstalledExtensionWithNoRequestedResult(t *testing.T) {
 	converter, _ := builderCaseByID("unit-converter")
 	worldClock, _ := builderCaseByID("world-clock")

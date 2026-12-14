@@ -63,6 +63,7 @@ type options struct {
 	cases []string
 	// judge is a builder eval folder whose extensions the decision model judges.
 	judge string
+	task  string
 }
 
 func parseOptions(args []string, getenv func(string) string, stderr io.Writer) (options, error) {
@@ -86,12 +87,21 @@ func parseOptions(args []string, getenv func(string) string, stderr io.Writer) (
 	flags.BoolVar(&opts.builder, "builder", false, "run the builder eval: extension requests through a builder chat, checked, installed and run")
 	flags.StringVar(&opts.outDir, "out-dir", "", "folder the builder eval writes each extension and its result to")
 	flags.StringVar(&opts.judge, "judge", "", "builder eval folder whose extensions the decision model judges, from their source and pictures")
+	flags.StringVar(&opts.task, "task", "", "run a multi-turn builder task and score its observable requirements")
 	flags.StringVar(&cases, "cases", "", "comma-separated builder case ids; empty runs every case")
 	if err := flags.Parse(args); err != nil {
 		return opts, err
 	}
 	if !opts.billMyAccount || opts.tokenFile == "" {
 		return opts, errors.New("usage: aieval -bill-my-account -token-file FILE [-tiers fast,smart] [-out FILE]")
+	}
+	if opts.task != "" {
+		if _, ok := builderTaskByID(opts.task); !ok {
+			return opts, fmt.Errorf("unknown builder task %q", opts.task)
+		}
+		if opts.outDir == "" || opts.builder || opts.conversation || opts.judge != "" {
+			return opts, errors.New("-task requires -out-dir and its own eval mode")
+		}
 	}
 	for _, tier := range strings.Split(tiers, ",") {
 		opts.tiers = append(opts.tiers, chat.Tier(strings.TrimSpace(tier)))
@@ -121,6 +131,13 @@ func run(args []string, getenv func(string) string, stdout, stderr io.Writer) in
 	if err != nil {
 		fmt.Fprintln(stderr, err)
 		return 1
+	}
+	if opts.task != "" {
+		if err := runBuilderTask(opts, client, stdout); err != nil {
+			fmt.Fprintln(stderr, err)
+			return 1
+		}
+		return 0
 	}
 	if opts.judge != "" {
 		if !runJudge(client, opts.judge, stdout) {
