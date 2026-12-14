@@ -181,9 +181,9 @@ func diffTrees(before, after map[string]string) (removed, added, changed []strin
 // Not covered by the rig: a real GUI application, Force Quit Apps and Quit All Apps, the keyboard-only pass, macOS and
 // Windows discovery (those are untested), and the escalation to SIGKILL after the grace period.
 func TestJourneyJ22QuitAndUninstallFakeApp(t *testing.T) {
-	app := Launch(t, Options{})
-	home := app.Home()
+	home := t.TempDir()
 	program := seedFakeApp(t, home)
+	app := Launch(t, Options{Home: home})
 	sleeper, exited := startSleeper(t, program)
 
 	must(t, app.SummonPalette())
