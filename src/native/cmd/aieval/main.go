@@ -2,7 +2,7 @@
 // conversation's prompt and tools, on the Fast and Smart tiers of the signed-in account the token belongs to, and
 // records which tools each reply called and whether its programs pass source validation. The Pi engine is not covered.
 // Only the capability index runs; every other call is recorded and refused, so nothing changes. Replies are billed to
-// the account. It is opt-in and never runs in CI: use scripts/ai-eval.sh.
+// the account. It is opt-in: locally through scripts/ai-eval.sh, in CI through the AI eval workflow.
 //
 //	aieval -bill-my-account -token-file ~/token [-tiers fast,smart] [-out results.json]
 //	aieval -bill-my-account -token-file ~/token -conversation [-engines native,pi] [-pi-node node] [-pi-script host.mjs]
@@ -52,8 +52,6 @@ type options struct {
 	repeat       int
 }
 
-var errRefusedInCI = errors.New("aieval sends billed requests to a real account and never runs in CI")
-
 func parseOptions(args []string, getenv func(string) string, stderr io.Writer) (options, error) {
 	flags := flag.NewFlagSet("aieval", flag.ContinueOnError)
 	flags.SetOutput(stderr)
@@ -73,9 +71,6 @@ func parseOptions(args []string, getenv func(string) string, stderr io.Writer) (
 	flags.StringVar(&opts.piScript, "pi-script", "sidecar/pi-host/host.mjs", "the pi host script, with its node_modules installed")
 	if err := flags.Parse(args); err != nil {
 		return opts, err
-	}
-	if getenv("CI") != "" {
-		return opts, errRefusedInCI
 	}
 	if !opts.billMyAccount || opts.tokenFile == "" {
 		return opts, errors.New("usage: aieval -bill-my-account -token-file FILE [-tiers fast,smart] [-out FILE]")
