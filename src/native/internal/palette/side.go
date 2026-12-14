@@ -127,19 +127,22 @@ func (s *Side) bind(host *Palette) {
 	}
 }
 
-// draw draws the side's chrome and its page: the title or search row, the notices and the rows or body. It paints no
-// surface of its own, so the side shares the glass of the page beside it. Its page is made again when another page of
-// the side comes on top.
+// draw distinguishes the pane that owns keyboard input without moving its content.
 func (s *Side) draw(host *Palette) {
 	if s.root == nil {
 		return
 	}
 	s.bind(host)
-	ui.Row().Style(style.Grow(1), style.Height(style.Fill), style.MinHeight(0), style.Overflow(style.Clip)).Children(func() {
-		s.focusEdge()
-		ui.Column().Style(style.Grow(1), style.Height(style.Fill), style.MinHeight(0), style.Overflow(style.Clip)).Children(func() {
-			ui.DynamicOn(s.shell.pageKey, func(key pageKey) { s.page(key.view) })
-		})
+	wash := design.Tokens().Wash
+	background := func() style.Color {
+		host.revision()
+		if s.focused {
+			return wash
+		}
+		return style.Transparent
+	}
+	ui.Column().Style(style.Grow(1), style.Height(style.Fill), style.MinHeight(0), style.Overflow(style.Clip), style.Background(background)).Children(func() {
+		ui.DynamicOn(s.shell.pageKey, func(key pageKey) { s.page(key.view) })
 	})
 }
 
@@ -155,19 +158,6 @@ func (s *Side) page(v *View) {
 		}
 		shell.listBody(v)
 	})
-}
-
-// focusEdge marks the side that has the focus with a thin accent edge on its left, as 1.x's focused preview pane does.
-func (s *Side) focusEdge() {
-	accent := design.Tokens().AccentEmphasis
-	edge := func() style.Color {
-		s.host.revision()
-		if s.focused {
-			return accent
-		}
-		return style.Transparent
-	}
-	ui.Column().Style(style.Width(2), style.Height(style.Fill), style.Background(edge)).Children(func() {})
 }
 
 // sideWindow is the window of a side: the window of the palette that holds it. Its updates redraw that window, and its

@@ -48,7 +48,7 @@ The surfaces are told apart by light, not by heavy outlines:
 - no gradients, except the gold glossy key of a prominent control (`Glossy`, used by the prominent tile);
 - a popover floats with a larger shadow than a control (`Popover`); nothing floats without one.
 
-`SelectedFill` is the selection plate: warm, with a faint gold edge; a prominent selection takes the accent tint.
+Rows and menu actions share a flat selection fill. Prominent selections use the accent tint.
 A plain row under the pointer takes `Wash`, a weaker plate than the selection.
 
 ## Type scale
@@ -97,7 +97,7 @@ context. The doc comment of each says what it draws and when to use it.
 | `user_bubble.go` | `UserBubble` | a chat message |
 | `icons.go`, `lucide.go` | `Icon(name)` | the Lucide table, parsed once |
 | `geometry.go`, `lens.go` | `Inset`, `ControlHeight`, `Lens`, `GoldGlass`, `InnerPill` | control geometry and the glass helpers |
-| `depth.go` | `Etched`, `Glossy`, `SelectedFill` | depth helpers |
+| `depth.go` | `Etched`, `Glossy`, `selectedFillStyle` | depth helpers |
 
 `Markdown` replies are drawn by `internal/app/markdown.go`: the layer rules keep the Markdown renderer out of design.
 

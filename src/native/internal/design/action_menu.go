@@ -127,7 +127,7 @@ func menuRows(rows []MenuRow, on MenuActions, look menuLook) {
 }
 
 func menuHeader(k *TokenSet, r MenuRow) {
-	PlatePadding(ui.Row().Style(s.Align(s.Center)), false, 6, 10).Children(func() {
+	ui.Row().Style(s.Align(s.Center), s.Padding(6, 10)).Children(func() {
 		ui.Text(r.Title).Style(s.FontSize(11), s.FontWeight(600), s.TextColor(k.Muted), s.SingleLine(true))
 	})
 }
@@ -137,10 +137,10 @@ func menuRow(k *TokenSet, i int, r MenuRow, on MenuActions, look menuLook) {
 	if r.IsSelected != nil {
 		rowEl = followedMenuRow(k, r.IsSelected, look)
 	} else {
-		rowEl = PlatePadding(ui.Row().Style(s.Radius(8), s.Align(s.Center), s.Gap(8)), r.Selected, 6, 10)
+		rowEl = ui.Row().Style(s.Radius(8), s.Align(s.Center), s.Gap(8), s.Padding(6, 10))
 		switch {
 		case r.Selected:
-			SelectedFill(rowEl, k, false)
+			rowEl.Style(selectedFillStyle(k, false))
 		case look.hoverWash:
 			rowEl.Style(s.Hover(s.Background(k.Wash)))
 		}
@@ -172,8 +172,8 @@ func menuRow(k *TokenSet, i int, r MenuRow, on MenuActions, look menuLook) {
 // followedMenuRow is a menu row whose plate follows isSelected, and which scrolls into view as it becomes selected
 // when the host asks.
 func followedMenuRow(k *TokenSet, isSelected func() bool, look menuLook) ui.Element {
-	rowEl := ui.Row().Style(s.Radius(8), s.Align(s.Center), s.Gap(8), platePadding(6, 10),
-		s.When(isSelected, selectedPlatePadding(6, 10), selectedFillStyle(k, false)))
+	rowEl := ui.Row().Style(s.Radius(8), s.Align(s.Center), s.Gap(8), s.Padding(6, 10),
+		s.When(isSelected, selectedFillStyle(k, false)))
 	if look.reveal != nil {
 		ui.Watch(isSelected, func(selected, _ bool) {
 			if selected && look.reveal() {

@@ -4,7 +4,7 @@ Start by looking at a full window at its intended size. Identify what owns the f
 
 ## Read the room before choosing a component
 
-- **Choosing.** The query establishes context. A single continuous selection shape leads the eye across icon, name and action. Repeated titles and values should make stable columns. Vary emphasis within the row before adding height. When an accessory appears, keep the leading edge and text baseline still.
+- **Choosing.** The query establishes context. Use a single flat selection fill across icon, name and action. Leave off the outline and any accent stripe. Repeated titles and values should make stable columns. Vary emphasis within the row before adding height. When an accessory appears, keep the leading edge and text baseline still.
 - **Reading.** Give the content a clear margin and enough width. Let a document, image or calculation be the largest coherent shape. Use a quieter edge or a change of surface to separate it from navigation. A short detail should still feel attached to its source. Put related metadata near the content unless it needs a fixed home across rapidly changing selections.
 - **Composing.** The transcript is the reading surface. The user's bubble and the composer provide structure. Keep prose directly on the pane. Group attachments with the draft and keep live work visually subordinate to a decision awaiting input. When a preview opens, check both halves as one composition.
 - **Glancing.** A widget should read through its value, trend, artwork or list silhouette. Align neighboring cards along shared edges. A label, a badge and an icon repeating the same state compete with the value.

@@ -9,6 +9,8 @@ Use these defaults for product interfaces. Adapt the examples to the host produc
 3. **Fit more by removing repetition.** Align comparable items, group by proximity and emphasize the words that distinguish them. Try removing a repeated label, border or icon before shrinking type. A compact group of icon pills can help scan distinct options. A new icon for each passing status makes one task look like many.
 4. **Give equivalent objects equivalent behavior.** When adding a new kind of item, carry over the established shortcuts, context menu, selection, editing and dismissal behavior. A different shape alone rarely warrants different controls.
 
+**Avoid decorative left borders.** No colored side bars, inset stripes or one-sided shadows on selected rows, cards, notices or focused panes. Use one quiet fill across the selected item. Keep its padding and text position identical in every state.
+
 ## Keep the user's place
 
 5. **Show what you already know.** Keep usable content visible during refresh. Omit “Refreshing…” when nothing is required of the user. If freshness matters, use a quiet indicator. Reserve a no-results message for a search that actually finished. Surface failures that change what the user can do.
