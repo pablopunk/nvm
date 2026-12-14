@@ -21,15 +21,11 @@ var ErrTimeout = errors.New("AI cleanup exceeded 3 seconds")
 // Completer answers one system and user prompt on the fast model.
 type Completer func(ctx context.Context, system, user string) (string, error)
 
-// Request is one transcript to clean and the terms it may use. Ready, when set, makes the model route ready, so
-// that Consent, asked right after it, is the last word before the request leaves: an opt-in turned off while the
-// dictation stopped or while the route was looked up applies to it. A route that is not ready sends nothing.
-// Consent reports whether the user still allows the cleanup and the screen words.
+// Request is one transcript to clean and the terms it may use. The caller decides what it may send before it asks:
+// the opt-ins are settled once, when the transcript is ready, and the request carries only what they allow.
 type Request struct {
 	Transcript string
 	Terms      Terms
-	Ready      func() error
-	Consent    func() (clean, screen bool)
 }
 
 // Outcome says how a transcript was cleaned, for the dictation's timing log.
@@ -40,8 +36,6 @@ const (
 	OutcomeCleaned Outcome = "cleaned"
 	// OutcomeFailed is a transcript pasted as heard because the model failed, timed out or answered something else.
 	OutcomeFailed Outcome = "failed"
-	// OutcomeWithdrawn is a transcript pasted as heard because the user turned the cleanup off while it stopped.
-	OutcomeWithdrawn Outcome = "withdrawn"
 )
 
 // Result is the text to paste and how it was made.
@@ -65,59 +59,29 @@ func cleanWithin(ctx context.Context, timeout time.Duration, complete Completer,
 	ctx, cancel := context.WithTimeout(ctx, timeout)
 	defer cancel()
 	answer := make(chan completion, 1)
-	go func() { answer <- consentedCompletion(ctx, complete, request, heard) }()
+	go func() { answer <- completionWithin(ctx, complete, Prompt(heard, request.Terms)) }()
 	select {
 	case result := <-answer:
-		if result.withdrawn {
-			return Result{Text: heard, Outcome: OutcomeWithdrawn}
-		}
-		return cleanedOrHeard(result, heard, result.terms, warn)
+		return cleanedOrHeard(result, heard, request.Terms, warn)
 	case <-ctx.Done():
 		report(warn, ErrTimeout)
 		return Result{Text: heard, Outcome: OutcomeFailed}
 	}
 }
 
-// consentedCompletion readies the route, asks consent and only then sends heard with the terms consent allows. Once
-// the deadline has passed the transcript was pasted as heard, so nothing is sent.
-func consentedCompletion(ctx context.Context, complete Completer, request Request, heard string) completion {
-	if request.Ready != nil {
-		if err := request.Ready(); err != nil {
-			return completion{err: err}
-		}
-	}
+// completionWithin asks the model unless the deadline has passed, when the transcript is pasted as heard already.
+func completionWithin(ctx context.Context, complete Completer, prompt string) completion {
 	if err := ctx.Err(); err != nil {
 		return completion{err: err}
 	}
-	terms, allowed := consentedTerms(request)
-	if !allowed {
-		return completion{withdrawn: true}
-	}
-	text, err := complete(ctx, System, Prompt(heard, terms))
-	return completion{text: text, err: err, terms: terms}
+	text, err := complete(ctx, System, prompt)
+	return completion{text: text, err: err}
 }
 
-// completion is the model's answer and the terms it was sent with, the failure that ended it, or the consent that
-// was withdrawn before it was asked.
+// completion is the model's answer, or the failure that ended it.
 type completion struct {
-	text      string
-	err       error
-	terms     Terms
-	withdrawn bool
-}
-
-// consentedTerms asks the request's consent: allowed is false when the cleanup was turned off, and the screen words
-// leave the terms when Use Screen Text was.
-func consentedTerms(request Request) (terms Terms, allowed bool) {
-	terms = request.Terms
-	if request.Consent == nil {
-		return terms, true
-	}
-	clean, screen := request.Consent()
-	if !screen {
-		terms.Screen = nil
-	}
-	return terms, clean
+	text string
+	err  error
 }
 
 func cleanedOrHeard(result completion, heard string, terms Terms, warn func(error)) Result {

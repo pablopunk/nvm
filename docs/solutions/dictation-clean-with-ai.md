@@ -30,9 +30,12 @@ no wait, Wednesday").
   ("日本の首都は東京です" for "日本の首都はどこですか") still passes.
 - A route resolved for an account and tier serves that tier's calls for ten minutes; another account, even on the same
   backend, looks its own up.
-- The opt-ins are checked again right before the screen is read and right before the request leaves, after the
-  route is ready, so turning one off mid-dictation applies at once. Preparing a warm route costs nothing. A route
-  that fails to get ready, or a cleanup past its deadline, sends nothing.
+- Consent is settled once, when the transcript is ready: an opt-in applies to a dictation only when it was on both
+  when the recording started and when the transcript arrived, and the cleanup request carries only what it allowed.
+  Turning one off later applies from the next dictation, as turning one on mid-recording does. Rechecking consent
+  "right before the send" was tried and dropped: the AI call can look its route up after any such check, so it only
+  moved the window. The screen is read only while both opt-ins are on, and a cleanup past its deadline sends nothing.
+  One key press runs at a time: a press while the microphone opens or while a dictation stops does nothing.
 - Screen words are optional: a stopped dictation waits at most 300 ms for a screen read still running. One key press runs at a time: a press while the microphone opens or while a
   dictation stops does nothing.
 - Each dictation logs its stop-to-paste stages as `Dictation timing`.

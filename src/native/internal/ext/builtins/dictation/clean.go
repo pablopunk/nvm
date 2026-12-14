@@ -15,18 +15,13 @@ const screenReadTimeout = 2 * time.Second
 var fastCleanupOptions = api.AIOptions{Model: api.ModelFast, System: cleanup.System}
 
 // cleanTranscript returns the transcript as the fast model corrects it when cleaning is on, and the transcript as heard
-// when cleaning is off or the model fails or runs past its deadline. The opt-ins are read once more right before the
-// request leaves, after the route is ready, so one turned off while the dictation stopped still applies.
+// when cleaning is off or the model fails or runs past its deadline. optIns are the ones settled when the transcript
+// was ready, and screenTerms were read under them.
 func cleanTranscript(ctx api.Context, transcript string, optIns privacyOptIns, settings Settings, screenTerms []string) cleanup.Result {
 	if !optIns.cleanWithAI {
 		return cleanup.Result{Text: transcript}
 	}
-	request := cleanup.Request{Transcript: transcript, Terms: cleanup.NewTerms(settings.Dictionary, screenTerms),
-		Ready: func() error { return ctx.AI().Prepare(fastCleanupOptions) },
-		Consent: func() (clean, screen bool) {
-			now := optInsStillOn(ctx, optIns)
-			return now.cleanWithAI, now.screenText
-		}}
+	request := cleanup.Request{Transcript: transcript, Terms: cleanup.NewTerms(settings.Dictionary, screenTerms)}
 	return cleanup.Clean(ctx.Std(), fastCompleter(ctx), request, cleanupWarning(ctx))
 }
 

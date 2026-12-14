@@ -4,7 +4,6 @@ import (
 	"context"
 	"errors"
 	"strings"
-	"sync/atomic"
 	"testing"
 	"time"
 )
@@ -105,81 +104,16 @@ func TestCleanSendsTheSystemInstructionAndTheTranscriptWithTheTerms(t *testing.T
 	}
 }
 
-func TestCleanAsksConsentRightBeforeTheRequestLeaves(t *testing.T) {
-	var sent string
-	capture := func(_ context.Context, _, user string) (string, error) {
-		sent = user
-		return "So I think we should ship it on Friday.", nil
-	}
-	request := Request{Transcript: spoken, Terms: NewTerms("", []string{"Grafana"})}
-	request.Consent = func() (bool, bool) { return true, false }
-	Clean(context.Background(), capture, request, nil)
-	if strings.Contains(sent, "Grafana") {
-		t.Fatalf("prompt %q; want no screen words once Use Screen Text is off", sent)
-	}
-	sent = ""
-	request.Consent = func() (bool, bool) { return false, true }
-	got := Clean(context.Background(), capture, request, nil)
-	if sent != "" || got != (Result{Text: spoken, Outcome: OutcomeWithdrawn}) {
-		t.Fatalf("Clean = %+v, sent %q; want nothing sent once Clean with AI is off", got, sent)
-	}
-}
-
-// The route lookup takes time, and the user may turn an opt-in off during it: consent is read once the route is ready.
-func TestCleanAsksConsentOnceTheRouteIsReady(t *testing.T) {
-	cleanAllowed := true
-	sent := false
-	request := Request{Transcript: spoken,
-		Ready: func() error {
-			cleanAllowed = false
-			return nil
-		},
-		Consent: func() (bool, bool) { return cleanAllowed, true }}
-	capture := func(context.Context, string, string) (string, error) {
-		sent = true
-		return spoken, nil
-	}
-	if got := Clean(context.Background(), capture, request, nil); sent || got.Outcome != OutcomeWithdrawn {
-		t.Fatalf("Clean = %+v, sent %v; want nothing sent once the cleanup was turned off during the lookup", got, sent)
-	}
-}
-
-// A route that failed to get ready would be looked up by the send itself, after consent was read: nothing is sent.
-func TestCleanSendsNothingWhenTheRouteIsNotReady(t *testing.T) {
-	sent := false
-	request := Request{Transcript: spoken, Ready: func() error { return errors.New("lookup failed") }}
-	capture := func(context.Context, string, string) (string, error) {
-		sent = true
-		return spoken, nil
-	}
-	if got := Clean(context.Background(), capture, request, nil); sent || got != (Result{Text: spoken, Outcome: OutcomeFailed}) {
-		t.Fatalf("Clean = %+v, sent %v; want the transcript as heard and nothing sent", got, sent)
-	}
-}
-
-// A lookup that outlasts the deadline leaves the transcript pasted as heard; the cleanup must not send it afterwards.
+// A model call that starts after the deadline would send a transcript already pasted as heard: nothing is sent.
 func TestCleanSendsNothingOnceTheDeadlineHasPassed(t *testing.T) {
-	release, finished := make(chan struct{}), make(chan struct{})
-	var sent atomic.Bool
-	request := Request{Transcript: spoken, Ready: func() error {
-		<-release
-		return nil
-	}, Consent: func() (bool, bool) {
-		defer close(finished)
-		return true, true
-	}}
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+	sent := false
 	capture := func(context.Context, string, string) (string, error) {
-		sent.Store(true)
+		sent = true
 		return spoken, nil
 	}
-	got := cleanWithin(context.Background(), time.Millisecond, capture, request, nil)
-	close(release)
-	select {
-	case <-finished:
-		t.Fatal("consent was asked after the deadline")
-	case <-time.After(50 * time.Millisecond):
-	}
-	if sent.Load() || got.Outcome != OutcomeFailed {
-		t.Fatalf("Clean = %+v, sent %v; want the transcript as heard and nothing sent", got, sent.Load())
+	if got := completionWithin(ctx, capture, "prompt"); sent || got.err == nil {
+		t.Fatalf("completion = %+v, sent %v; want nothing sent past the deadline", got, sent)
 	}
 }
