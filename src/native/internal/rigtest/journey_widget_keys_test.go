@@ -24,7 +24,7 @@ func widgetStripKeyboardJourney(t *testing.T, theme string) {
 
 	must(t, app.SummonPalette())
 	must(t, app.WaitForTogether(widgetWait, "Fixture City", "Fixture Artist", "Design review"))
-	must(t, app.Key("Down"))
+	must(t, app.Key("ctrl+Down"))
 	shoot(t, app, "widget-keys-1-first-card")
 
 	must(t, app.Key("Right"))
@@ -46,7 +46,7 @@ func widgetStripKeyboardJourney(t *testing.T, theme string) {
 
 	must(t, app.SummonPalette())
 	must(t, app.WaitForTogether(widgetWait, "9,982", "S&P 500", "This week"))
-	must(t, app.Key("Down"))
+	must(t, app.Key("ctrl+Down"))
 	shoot(t, app, "widget-keys-4-ring-card")
 	must(t, app.Key("Right"))
 	must(t, app.Key("Right"))
