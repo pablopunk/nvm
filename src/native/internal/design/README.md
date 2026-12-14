@@ -123,11 +123,11 @@ Goldens live under `testdata/golden/design-gallery/`, in light and dark at 1x an
 3. If a state needs the pointer, focus or the material, set `golden.Options.Interact`; for scale or direction, use
    `Tester.SetZoom` or `SetDirection`. Add a `Test...` in `gallery_test.go` that calls `golden.AssertMatrix`.
 4. Generate the goldens in the package directory, with the test name as `-run` and `-update` after the package:
-   `go test -count=1 -run '^TestGallery' ./internal/design -update`. Review the PNGs before committing them.
+   `go test -count=1 -run '^TestGallery' ./internal/design -update`. Use `-golden-review` to inspect renders in `testdata/golden/_review/`. Commit only the updated hashes.
 5. Record the golden names and the checklist items the component meets in `REVIEW.md`.
 
-Goldens compare with the default tolerance. A test that needs an exact frame sets `Strict: true`; the palette goldens
-were confirmed exact this way, and the comparison runs in the stored PNG form so translucent pixels match exactly.
+Each group stores exact SHA-256 hashes in `sha256.json`. CI compares the normalized PNG bytes and saves failed
+frames under `_failures/`. A hash cannot reconstruct an old frame. Render both revisions on the same host for review.
 
 ## Debt
 

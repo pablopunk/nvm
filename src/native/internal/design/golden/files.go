@@ -2,6 +2,8 @@ package golden
 
 import (
 	"bytes"
+	"encoding/json"
+	"errors"
 	"flag"
 	"fmt"
 	"image"
@@ -9,10 +11,13 @@ import (
 	"image/png"
 	"os"
 	"path/filepath"
+	"sync"
 )
 
 // update rewrites goldens instead of comparing them: go test -run '^TestName$' -update .
-var update = flag.Bool("update", false, "rewrite golden PNGs under testdata/golden instead of comparing")
+var update = flag.Bool("update", false, "rewrite golden hashes under testdata/golden instead of comparing")
+
+var review = flag.Bool("golden-review", false, "save rendered PNGs in the ignored _review directory")
 
 // goldenRoot is where goldens and failure artifacts live, relative to the test's package directory.
 // Tests of this package point it at a temporary directory so that they never touch the repository goldens.
@@ -32,42 +37,12 @@ func variantOf(opts Options) string {
 	return fmt.Sprintf("%s.%gx", themeName(opts.Dark), opts.Scale)
 }
 
-func goldenPath(opts Options, name string) string {
-	return filepath.Join(goldenRoot, opts.Group, name+"."+variantOf(opts)+".png")
-}
-
-func failureBase(opts Options, name string) string {
-	return opts.Group + "." + name + "." + variantOf(opts)
-}
-
-func failurePath(opts Options, name, kind string) string {
-	return filepath.Join(goldenRoot, failuresDirectory, failureBase(opts, name)+"."+kind+".png")
-}
-
-func diffPathFor(opts Options, name string) string {
-	return failurePath(opts, name, "diff")
-}
-
 func packageDirectoryName() string {
 	wd, err := os.Getwd()
 	if err != nil {
 		return "unknown"
 	}
 	return filepath.Base(wd)
-}
-
-// readPNG decodes a golden into an RGBA image, so that pixels compare in one layout.
-func readPNG(path string) (*image.RGBA, error) {
-	file, err := os.Open(path)
-	if err != nil {
-		return nil, err
-	}
-	defer file.Close()
-	decoded, err := png.Decode(file)
-	if err != nil {
-		return nil, fmt.Errorf("decode golden %s: %w", path, err)
-	}
-	return toRGBA(decoded), nil
 }
 
 func toRGBA(img image.Image) *image.RGBA {
@@ -92,43 +67,50 @@ func storedFrame(img *image.RGBA) (*image.RGBA, error) {
 	return toRGBA(decoded), nil
 }
 
-func writePNG(path string, img *image.RGBA) error {
-	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
-		return err
+func encodeFrame(img *image.RGBA) ([]byte, error) {
+	var buf bytes.Buffer
+	if err := png.Encode(&buf, img); err != nil {
+		return nil, err
 	}
-	file, err := os.Create(path)
-	if err != nil {
-		return err
-	}
-	if err := png.Encode(file, img); err != nil {
-		file.Close()
-		return fmt.Errorf("encode %s: %w", path, err)
-	}
-	return file.Close()
+	return buf.Bytes(), nil
 }
 
-// writeFailure stores the actual frame and, when there is one, the diff image under _failures/. The
-// directory ignores its own contents, so failures never reach a commit by accident. It returns the path
-// of the actual frame.
-func writeFailure(opts Options, name string, actual, diff *image.RGBA) (string, error) {
-	dir := filepath.Join(goldenRoot, failuresDirectory)
-	if err := os.MkdirAll(dir, 0o755); err != nil {
+func writeFrame(dir, key string, frame []byte) error {
+	path := filepath.Join(goldenRoot, dir)
+	if err := os.MkdirAll(path, 0o755); err != nil {
+		return err
+	}
+	return os.WriteFile(filepath.Join(path, key+".png"), frame, 0o644)
+}
+
+// Parallel subtests can update different entries in the same manifest.
+var manifestMu sync.Mutex
+
+func baseline(path, key, digest string, refresh bool) (string, error) {
+	manifestMu.Lock()
+	defer manifestMu.Unlock()
+	entries := map[string]string{}
+	data, err := os.ReadFile(path)
+	if err == nil {
+		if err := json.Unmarshal(data, &entries); err != nil {
+			return "", fmt.Errorf("%s: %w", path, err)
+		}
+		if entries == nil {
+			return "", fmt.Errorf("%s: expected a hash map", path)
+		}
+	} else if !errors.Is(err, os.ErrNotExist) {
 		return "", err
 	}
-	ignore := filepath.Join(dir, ".gitignore")
-	if _, err := os.Stat(ignore); err != nil {
-		if err := os.WriteFile(ignore, []byte("*\n!.gitignore\n"), 0o644); err != nil {
-			return "", err
-		}
+	if !refresh {
+		return entries[key], nil
 	}
-	actualPath := failurePath(opts, name, "actual")
-	if err := writePNG(actualPath, actual); err != nil {
+	entries[key] = digest
+	data, err = json.MarshalIndent(entries, "", "\t")
+	if err != nil {
 		return "", err
 	}
-	if diff != nil {
-		if err := writePNG(diffPathFor(opts, name), diff); err != nil {
-			return "", err
-		}
+	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+		return "", err
 	}
-	return actualPath, nil
+	return digest, os.WriteFile(path, append(data, '\n'), 0o644)
 }

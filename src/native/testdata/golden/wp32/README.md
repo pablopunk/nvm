@@ -1,6 +1,6 @@
 # WP3.2 review sheet: extension manager and capability review
 
-Goldens are checked in under `src/native/internal/app/testdata/golden/extensions/`. They are rendered by the
+Golden hashes are checked in under `src/native/internal/app/testdata/golden/extensions/`. They are rendered by the
 L2 tests in `internal/app` (`extensions_golden_test.go`) from fixtures only: no clock, no child process.
 Each view has a light and a dark render at 1x and 2x.
 

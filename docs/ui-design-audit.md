@@ -8,7 +8,7 @@ The strongest pattern is the ordinary result row. The eye can find the title, th
 
 ### 1. Make sign-in recovery actionable (1, 2, 7)
 
-In [expired sign-in](../src/native/internal/app/testdata/golden/palette/account-expired.light.1x.png), the highlight surrounds “Sign-in code expired”. The footer offers no Enter action. The next row has the only useful next step. [Ended sign-in states](../src/native/internal/palette/account/signin_rows.go) repeat this pattern for denial, cancellation and failure.
+In expired sign-in (`account-expired.light.1x`), the highlight surrounds “Sign-in code expired”. The footer offers no Enter action. The next row has the only useful next step. [Ended sign-in states](../src/native/internal/palette/account/signin_rows.go) repeat this pattern for denial, cancellation and failure.
 
 Put the reason in the subtitle of “Start a new sign-in” and select that action when available. For browser failure, prioritize “Open verification page” while keeping the manual code available. Leave an ordinary pending approval quiet. Verify that one Enter starts recovery and passive updates respect a selection the user has moved.
 
@@ -20,7 +20,7 @@ Reuse the [profile copy fallback](../src/backend/src/pages/profile.astro#L155). 
 
 ### 3. Match footer shortcuts to the current selection (2, 4)
 
-[No matching characters](../src/native/internal/app/testdata/golden/palette/emoji-no-results.light.1x.png) offers Paste and Copy with no character to act on. The [picker](../src/native/internal/ext/builtins/emoji/picker.go#L52) supplies a general hint and the [footer](../src/native/internal/palette/footer_status.go#L82) falls back to it without an actionable row.
+No matching characters (`emoji-no-results.light.1x`) offers Paste and Copy with no character to act on. The [picker](../src/native/internal/ext/builtins/emoji/picker.go#L52) supplies a general hint and the [footer](../src/native/internal/palette/footer_status.go#L82) falls back to it without an actionable row.
 
 Keep Category while empty. Restore only supported actions when a character becomes selectable. Check cold loading, zero results, category changes and restored matches with paste available and unavailable. Preserve legitimate page-level commands on other empty views.
 
@@ -28,19 +28,19 @@ Keep Category while empty. Restore only supported actions when a character becom
 
 ### 4. Keep root personality out of recovery flows (2, 8)
 
-The [floating note conflict](../src/native/internal/app/testdata/golden/floating/note-conflict.light.1x.png) asks the user to reconcile drafts while saying “I cannot do that... Oh, nevermind.” The [placeholder fallback](../src/native/internal/palette/render.go#L135) reaches any view without a hint. [Conflict choices](../src/native/internal/ext/api/services_notes.go#L62) supply a title and subtitle.
+The floating note conflict (`note-conflict.light.1x`) asks the user to reconcile drafts while saying “I cannot do that... Oh, nevermind.” The [placeholder fallback](../src/native/internal/palette/render.go#L135) reaches any view without a hint. [Conflict choices](../src/native/internal/ext/api/services_notes.go#L62) supply a title and subtitle.
 
 Scope rotating prompts to root. Show “Choose a version” for this decision, or “Filter versions” only if typing filters. Check both note windows, extension companions and grids with no explicit placeholder. Preserve the two previews and the recovery actions.
 
 ### 5. Protect readable rows at large type (3, 6)
 
-The [200% palette](../src/native/internal/app/testdata/golden/palette/root-zoom-200.light.1x.png) shows the action bar across a clipboard command. Even [normal settings](../src/native/internal/app/testdata/golden/palette/settings.light.1x.png) puts a partial row behind the footer. This establishes overlap in a still, not that a selected row is unreachable.
+The 200% palette (`root-zoom-200.light.1x`) shows the action bar across a clipboard command. Even normal settings (`settings.light.1x`) puts a partial row behind the footer. This establishes overlap in a still, not that a selected row is unreachable.
 
 Keep the floating footer. Ensure the scrollable region can bring the entire selected row above it at every scale. Check the last result, long shortcut labels, RTL, and a narrow split preview before changing shared spacing.
 
 ### 6. Name the consequence where Enter is shown (1, 2, 8)
 
-The [confirmation](../src/native/internal/app/testdata/golden/views/confirmation.light.1x.png) selects Delete but labels Enter “Confirm”. [Both confirmation helpers](../src/native/internal/palette/confirm.go) use the same generic label. Use a short action verb such as “Delete” or “Log out” in the footer. Keep the target and consequence in the body. Verify Cancel and Escape preserve the original item and repeated Enter cannot accidentally accept an irreversible action.
+The confirmation (`confirmation.light.1x`) selects Delete but labels Enter “Confirm”. [Both confirmation helpers](../src/native/internal/palette/confirm.go) use the same generic label. Use a short action verb such as “Delete” or “Log out” in the footer. Keep the target and consequence in the body. Verify Cancel and Escape preserve the original item and repeated Enter cannot accidentally accept an irreversible action.
 
 ### 7. Keep the user in place after creating a token (5, 7)
 

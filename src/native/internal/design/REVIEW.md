@@ -1,7 +1,7 @@
 # Design review: WP0.8
 
 Evidence for `PLAN.md` section 2 (the UI validation checklist) on the design package and the palette views built on
-it. Every golden is a PNG under `testdata/golden/`; "all four" means light and dark at 1x and 2x. Ticks are the
+it. Every golden now has a SHA-256 entry under `testdata/golden/`; "all four" means light and dark at 1x and 2x. Ticks are the
 author's; no second reviewer has checked this yet, and the owner's sign-off on the sheet is still open.
 
 Status words: **met** (evidence below), **partial** (some of it, debt in the README), **open** (not done here),
