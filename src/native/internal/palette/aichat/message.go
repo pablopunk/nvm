@@ -1,8 +1,6 @@
 package aichat
 
 import (
-	"strings"
-
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 
@@ -11,7 +9,7 @@ import (
 )
 
 // renderMessage draws one transcript entry: the user's line as a bubble, a notice as a card, and a reply as Markdown.
-// The row is made again only when its entry changes; a reply streaming in keeps its row and follows its text.
+// The row is made again only when its row changes; a reply keeps its row and follows its text.
 func renderMessage(p *page, row transcriptRow) {
 	m := row.message
 	switch m.Author {
@@ -34,24 +32,15 @@ func renderMessage(p *page, row transcriptRow) {
 	}
 }
 
-// reply draws an assistant entry: its reasoning as a block that opens on request, then its text. A reply with no text
-// yet shows the progress of the turn, and a reply that stopped says so. A reply still arriving reads its text and
-// reasoning live, so its row stays while they stream in.
+// reply draws an assistant entry: its text, read live so the row stays while it streams in and when it ends, and a line
+// when it stopped. The model's reasoning and its tool steps show only in the live status above the composer while the
+// turn runs, never in the conversation.
 func reply(p *page, row transcriptRow) {
-	k := design.Tokens()
-	m := row.message
-	if m.Reasoning != "" || row.hasReasoning {
-		reasoningBlock(p, row.index, p.reasoningText(row))
+	if row.hasText {
+		p.deps.Reply(p.replyText(row.index), p.replyDone(row.index))
 	}
-	if strings.TrimSpace(m.Text) == "" && !row.hasText {
-		if m.Status == chat.StatusStopped {
-			ui.Text("Stopped").Style(s.FontSize(11), s.TextColor(k.Tertiary))
-		}
-		return
-	}
-	p.deps.Reply(p.replyText(row), row.arriving)
-	if m.Status == chat.StatusStopped {
-		ui.Text("Stopped").Style(s.FontSize(11), s.TextColor(k.Tertiary))
+	if row.stopped {
+		ui.Text("Stopped").Style(s.FontSize(11), s.TextColor(design.Tokens().Tertiary))
 	}
 }
 

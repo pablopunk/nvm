@@ -12,14 +12,13 @@ import (
 	"github.com/pablopunk/nvm/native/internal/palette"
 )
 
-// activityMotion moves the activity row in and out, and slides it as the composer under it grows. Where the desktop asks
-// for less motion it snaps.
+// activityMotion moves the status in and out within its line. Where the desktop asks for less motion it snaps.
 var activityMotion = s.Of(
 	ui.Animate(&ui.Transition{Animation: ui.Animation{Duration: 160 * time.Millisecond, Ease: ui.EaseOut}, Position: true, Pose: true}),
 	s.Enter(s.Y(2)), s.Exit(s.Y(-2)),
 )
 
-// labelMotion rolls the activity's label from one step of the turn to the next.
+// labelMotion rolls the status from one step of the turn to the next.
 var labelMotion = ui.ContentTransition{Animation: ui.Animation{Duration: 160 * time.Millisecond, Ease: ui.EaseOut}}
 
 // awaitingCopy sits beside the Allow button and names the key that refuses. Enter alone answers nothing.
@@ -27,28 +26,49 @@ func awaitingCopy() string {
 	return "Waiting for you. " + palette.KeyLabel("⌃D") + " refuses it."
 }
 
-// activity has one stable home above the composer. Completed tool protocol entries never become conversation rows.
+// activity has one stable home above the composer: a status line of fixed height, then the question a step waits on.
+// The line keeps its room while no turn runs, so a turn that starts, moves between steps or ends never moves the
+// transcript. Completed tool steps and reasoning never become conversation rows.
 func (x *ExtensionChat) activity() {
 	k := design.Tokens()
-	ui.Show(x.hasActivity, func() {
-		ui.Column().Key("chat-live-activity").Style(s.Gap(4), s.Padding(4, 4, 8, 4), activityMotion).Children(func() {
-			ui.Row().Style(s.Gap(8), s.Align(s.Center)).Children(func() {
-				x.activityIcon(k)
-				x.activityLabel(k)
+	ui.Column().Key("chat-live-activity").Style(s.Gap(4), s.Padding(4, 4, 8, 4)).Children(func() {
+		ui.Row().Style(s.Height(statusLineHeight), s.Align(s.Center)).Children(func() {
+			ui.Show(x.hasActivity, func() {
+				ui.Row().Style(s.Gap(6), s.Align(s.Center), s.Grow(1), s.MinWidth(0), activityMotion).Children(func() {
+					x.activityIcon(k)
+					x.activityLabel(k)
+					ui.Text(x.shownActivityDetail).Style(s.FontSize(12), s.TextColor(k.Tertiary), s.SingleLine(true), s.Shrink(1), s.MinWidth(0))
+				})
 			})
-			ui.DynamicOn(x.questionNow, func(question questionLook) {
-				if question.awaiting {
-					x.question(k, question)
-				}
-			})
+		})
+		ui.DynamicOn(x.questionNow, func(question questionLook) {
+			if question.awaiting {
+				x.question(k, question)
+			}
 		})
 	})
 }
 
-// hasActivity reports whether the turn shows a step above the composer.
+// hasActivity reports whether a turn runs, which the status line then shows; a binding reading it follows the chat.
 func (x *ExtensionChat) hasActivity() bool {
+	_, live := x.liveStatusNow()
+	return live
+}
+
+// liveStatusNow is the status of the running turn, and false while none runs; a binding reading it follows the chat.
+func (x *ExtensionChat) liveStatusNow() (liveStatus, bool) {
 	x.follow()
-	return x.presentation.activity >= 0
+	return statusOf(x.spec.Messages, x.presentation, x.spec.Answering)
+}
+
+// shownStatus is the status the line shows. A line on its way out keeps the status it had.
+func (x *ExtensionChat) shownStatus() liveStatus {
+	status, live := x.liveStatusNow()
+	if !live {
+		return x.lastStatus
+	}
+	x.lastStatus = status
+	return status
 }
 
 // activityMessage is the transcript entry the activity row shows, and false while it shows none.
@@ -59,41 +79,25 @@ func (x *ExtensionChat) activityMessage() (chat.Message, bool) {
 	return x.spec.Messages[x.presentation.activity], true
 }
 
-// activityAwaits reports whether the activity row shows a question waiting; a binding reading it follows the chat.
-func (x *ExtensionChat) activityAwaits() bool {
-	x.follow()
-	m, ok := x.activityMessage()
-	return ok && m.Status == chat.StatusAwaiting
-}
+// shownActivityLabel names the step of the turn the line shows.
+func (x *ExtensionChat) shownActivityLabel() string { return x.shownStatus().label }
 
-// shownActivityLabel names the step of the turn the row shows. A row on its way out keeps the label it had.
-func (x *ExtensionChat) shownActivityLabel() string {
-	x.follow()
-	m, ok := x.activityMessage()
-	if !ok {
-		return x.lastActivityLabel
-	}
-	label := "Thinking"
-	if m.Tool != nil {
-		label = humanToolLabel(m.Tool.Label, m.Tool.Name)
-	}
-	x.lastActivityLabel = label
-	return label
-}
+// shownActivityDetail is what the step works on: the tool's request, or the newest line of the model's reasoning.
+func (x *ExtensionChat) shownActivityDetail() string { return x.shownStatus().detail }
 
-// activityIcon spins while the turn works, and shows a shield while a question waits or the desktop asks for less
-// motion.
+// activityIcon spins while the turn works, then shows the step's own icon; a waiting question shows a shield, and
+// where the desktop asks for less motion nothing spins.
 func (x *ExtensionChat) activityIcon(k *design.TokenSet) {
 	c := ui.Current()
-	spins := func() bool { return !x.activityAwaits() && !c.Preferences().ReduceMotion }
-	ui.Show(spins, func() { ui.Spinner() }, func() {
-		ui.Icon(func() *ui.SVG {
-			if x.activityAwaits() {
-				return design.Icon("shield-check")
-			}
-			return design.Icon("sparkles")
-		}).Style(s.FontSize(12), s.TextColor(k.Muted))
-	})
+	spins := func() bool { return !x.shownStatus().awaiting && !c.Preferences().ReduceMotion }
+	ui.Show(spins, func() { ui.Spinner() })
+	ui.Icon(func() *ui.SVG {
+		status := x.shownStatus()
+		if status.awaiting {
+			return design.Icon("shield-check")
+		}
+		return design.Icon(status.icon)
+	}).Style(s.FontSize(12), s.TextColor(k.Muted))
 }
 
 // activityLabel names the step, rolling from one step to the next unless the desktop asks for less motion.

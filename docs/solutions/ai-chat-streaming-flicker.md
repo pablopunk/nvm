@@ -1,17 +1,31 @@
 # AI Chat Streaming Flicker
 
-**Status: Fixed, awaiting CI and packaged-app validation** (2026-12-11)
+**Status: Fixed, awaiting CI and packaged-app validation** (2026-12-14)
 
 ## Problem
 
-While a reply was thinking or streaming, the whole message flickered: it blanked and faded back in at every token.
+While a reply streamed, the chat flickered:
+
+- The transcript jumped a line up and down.
+- Words showed as grey "ghost" text.
+- Text showed, went away, and faded in again.
+- The finished reply popped in when the turn ended.
 
 ## Root cause
 
-The transcript is a keyed `ui.List`, which makes a row anew whenever its item changes under the same key. The row's item was the whole message, so every streamed token remade the reply's row. That made a fresh `markdown.Stream` view each time. Its reveal began at zero bytes and faded everything in again, and the row was measured again from scratch.
+- The activity row above the composer came and went at every switch between text and a tool step. That changed the transcript's height, so following the end moved every row.
+- A reply's list row held its streaming state. When the stream ended, the row was made again and swapped the streaming Markdown view for a new static one. Words still waiting showed all at once.
+- Each word faded in over 300 ms behind a 250 ms catch-up, so whole lines were half transparent.
 
 ## Contract
 
-- A streamed token must not change the arriving reply's list item. The row keeps what shapes it: whether it has text or reasoning yet, and its status. The reply's Markdown and reasoning read the live text through a binding.
-- One Markdown view lives for the whole stream, so the reveal paces new words in and never starts over. The row is made again only when its shape changes: the first text or reasoning, and the end of the turn.
-- `TestAStreamedReplyKeepsItsViewWhileTokensArrive` covers it.
+- A reply's row holds only what shapes it: it has text, it stopped. Its Markdown reads the text and the done state live, so neither a token nor the end of the stream makes the row again. One `markdown.Stream` view lives from the first word to the last, and words that still wait finish at the same pace.
+- Replies reveal word by word with no fade.
+- The status line above the composer has a fixed height and keeps its room while the chat shows. A turn that starts, moves between steps or ends never moves the transcript.
+- Reasoning and tool steps show only in the status line while the turn runs. The status line shows the step, its icon and what it works on: the newest line of reasoning or the tool's request. The conversation never keeps them.
+- `TestAStreamedReplyKeepsItsViewWhileTokensArrive` and `status_line_test.go` cover this.
+
+## Still open
+
+- Anchoring the user's turn to the top so a reply grows down without scrolling needs top-anchor support in MyGo's `ui.List`.
+- A side page that opens mid-turn still narrows the chat column.
