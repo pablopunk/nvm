@@ -10,6 +10,7 @@ func TestRejectionAcceptsACleanup(t *testing.T) {
 		{"The price is fifty dollars, sorry, sixty dollars per month", "The price is $60 per month."},
 		{"Quedamos el lunes, no, perdón, el martes a las cinco", "Quedamos el martes a las 5."},
 		{"three five two", "352"},
+		{"一二三", "123"},
 		{"Call me at five one oh five five five zero one two three", "Call me at 510-555-0123."},
 		{"Call me at 510 555 0123 tomorrow", "Call me at (510) 555-0123 tomorrow."},
 		{"See you at 2 pm then", "See you at 2:00 PM then."},
@@ -33,6 +34,7 @@ func TestRejectionRefusesAnswersTranslationsAndTruncations(t *testing.T) {
 		{"What time does the store close today in the evening", "It closes at nine."},
 		{"What is your name?", "My name is Ada."},
 		{"What time is it", "3:30"},
+		{"How many days are in one week", "7"},
 		{"Turn on the light", "Done."},
 		{"日本の首都はどこですか？", "東京です。"},
 	}

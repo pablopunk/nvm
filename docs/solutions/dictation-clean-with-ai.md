@@ -26,7 +26,8 @@ no wait, Wednesday").
   fixes a few, while an answer brings its own: the cleaned text may add at most one word in four that was not dictated
   (the prompt's dictionary and screen terms count as dictated), a dictated question must stay a question, an answer may not replace every word, and a long
   dictation keeps most of its letters unless the speaker took words back. The guard only tells a cleanup from an
-  answer; whether each fix is right is the prompt's job. An answer that repeats most of an unpunctuated question
+  answer; whether each fix is right is the prompt's job. A numeric-only reply to an English question can be rejected
+  even when the question mark is missing. An answer that repeats most of an unpunctuated question
   ("日本の首都は東京です" for "日本の首都はどこですか") still passes.
 - A route resolved for an account and tier serves that tier's calls for ten minutes; another account, even on the same
   backend, looks its own up.

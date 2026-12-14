@@ -9,6 +9,8 @@ import (
 
 var (
 	guardWord = regexp.MustCompile(`[\p{L}\p{N}]+(?:['’][\p{L}]+)?`)
+	// questionStart recognizes English question openings even when transcription omits the question mark.
+	questionStart = regexp.MustCompile(`(?i)^\s*(?:how|what|when|where|which|who|why)\s`)
 	// correctionCue matches the words a speaker uses to take words back, after which a cleanup may drop most of what
 	// came before. A bare "no" counts: "send it to John, no, to Maria" takes John back.
 	correctionCue = regexp.MustCompile(`(?i)\b(?:no|scratch that|delete that|actually|i mean|sorry|make that|or rather|digo|perdón|perdon|mejor dicho)\b`)
@@ -41,11 +43,11 @@ func rejection(original, cleaned string, terms Terms) string {
 		return "the cleaned text is much longer than the dictation"
 	}
 	// Spoken numbers come back as digits, so numbers count neither as added nor as dropped words.
-	heardWords, saidWords := withoutNumbers(heard), withoutNumbers(said)
-	if len(said) > 0 && len(saidWords) == 0 && len(heardWords) == len(heard) {
-		return "the cleaned text replaced the dictation with a number the speaker did not say"
+	saidWords := withoutNumbers(said)
+	if len(said) > 0 && len(saidWords) == 0 && questionStart.MatchString(original) {
+		return "the dictated question came back as a number"
 	}
-	heard, said = heardWords, saidWords
+	heard, said = withoutNumbers(heard), saidWords
 	kept, added := compared(append(heard, promptedWords(terms)...), said)
 	if added > max(1, len(said)/4) {
 		return "the cleaned text has words the speaker did not say"
