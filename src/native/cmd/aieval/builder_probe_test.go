@@ -17,6 +17,7 @@ func TestBuilderSurfaceRejectsAnInstalledExtensionWithNoRequestedResult(t *testi
 		{"widget missing", worldClock, extensionRuntime{Running: true}, false},
 		{"widget returned", worldClock, extensionRuntime{Running: true, Widgets: &widgetRender{Count: 1}}, true},
 		{"background command for list request", todo, extensionRuntime{Running: true, Commands: []commandRun{{Mode: "no-view"}}}, false},
+		{"form alone for list request", todo, extensionRuntime{Running: true, Commands: []commandRun{{View: "form"}}}, false},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
 			failures := checkBuilderSurface(tt.eval, &tt.run)

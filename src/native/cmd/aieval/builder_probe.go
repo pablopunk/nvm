@@ -209,9 +209,12 @@ func checkBuilderSurface(c builderCase, r *extensionRuntime) []string {
 		return []string{"the extension declared no command"}
 	default:
 		for _, command := range r.Commands {
-			if command.Failure == "" && command.View != "" {
+			if command.Failure == "" && command.View != "" && (c.kind != "list" || command.View == string(api.ViewList)) {
 				return nil
 			}
+		}
+		if c.kind == "list" {
+			return []string{"the extension returned no usable list view"}
 		}
 		return []string{"the extension returned no usable command view"}
 	}
