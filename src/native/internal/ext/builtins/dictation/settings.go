@@ -57,7 +57,7 @@ func settingDefinitions() []api.SettingDefinition {
 			Choices: engineChoices, Description: "Where speech becomes text: the cloud, or the free on-device model."},
 		languageDefinition(),
 		{ID: SettingCleanup, Title: "Clean with AI", Type: api.SettingBoolean, Value: jsonOf(false),
-			Description: "Send the transcript to Fast AI to correct punctuation, grammar, and transcription errors before pasting."},
+			Description: "Send the transcript to Fast AI to remove fillers, apply your spoken corrections and fix punctuation before pasting."},
 		{ID: SettingDictionary, Title: "Custom Dictionary", Type: api.SettingString, Value: jsonOf(""),
 			Description: "Preferred terms and spellings for AI cleanup, one per line."},
 		{ID: SettingClipboard, Title: "Copy Transcription to Clipboard", Type: api.SettingBoolean, Value: jsonOf(false),
