@@ -159,7 +159,7 @@ func evaluate(client *backend.Client, tier chat.Tier, prompt evalPrompt) promptR
 	}
 	started := time.Now()
 	history := []backend.Message{
-		{Role: backend.RoleSystem, Content: backend.TextContent(codemode.ConversationSystemPrompt(chat.ConversationSystemPrompt, evalOffers))},
+		{Role: backend.RoleSystem, Content: backend.TextContent(chat.ConversationSystemPrompt)},
 		{Role: backend.RoleUser, Content: backend.TextContent(prompt.text)},
 	}
 	route := chat.NewRoute(func() *backend.Client { return client }, tier)

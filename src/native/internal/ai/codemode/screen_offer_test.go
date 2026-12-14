@@ -7,15 +7,6 @@ import (
 	"testing"
 )
 
-func TestThePromptSaysTheScreenIsReadableOnlyWhereItIsAndNeverTheKeyboard(t *testing.T) {
-	contains(t, ConversationPrompt(Offers{ScreenRead: true}), "the clipboard and screen", "No tool reads the selected text or keyboard")
-	contains(t, ConversationPrompt(Offers{SelectionRead: true, ScreenRead: true}),
-		"the clipboard, selected text and screen", "No tool reads the keyboard:")
-	if strings.Contains(ConversationPrompt(Offers{SelectionRead: true}), "and the screen") {
-		t.Fatal("the prompt offers the screen where it cannot be read")
-	}
-}
-
 func TestTheIndexPointsAtReadScreenOnlyWhereItIsOffered(t *testing.T) {
 	for _, offers := range []Offers{{}, {ScreenRead: true}} {
 		tool := CapabilitiesTool(offers)

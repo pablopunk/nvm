@@ -94,9 +94,9 @@ func (p *App) systemPromptFor(c chat.Chat) string {
 		return commands.FixSystemPrompt
 	}
 	if c.WritesExtension() && p.builder != nil {
-		return p.conversationSystemPrompt() + "\n\n" + p.builderPromptWithLearning(c)
+		return chat.ConversationSystemPrompt + "\n\n" + p.builderPromptWithLearning(c)
 	}
-	return p.conversationSystemPrompt()
+	return chat.ConversationSystemPrompt
 }
 
 // chatSettled runs after a chat's turn ends on the UI thread. The extension builder binds a conversation to the

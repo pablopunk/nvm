@@ -14,15 +14,9 @@ const MaxHistoryMessages = 20
 // maxMessageRunes bounds the text of one history message.
 const maxMessageRunes = 12000
 
-// ConversationSystemPrompt is the instruction every conversation starts with. What a conversation can do with
-// Nevermind's own data is added by the app when it offers programs (codemode.ConversationSystemPrompt).
-//
-// What an extension can do lives in write_extension's description, where the model weighs what it can do; the prompt
-// only says to build widgets, commands and automations as extensions.
-const ConversationSystemPrompt = "You are Nevermind AI. Answer directly and concisely. " +
-	"Write jokes, text and explanations yourself: tools only read or change the user's data and computer. " +
-	"Build a widget, command or automation asked for as an extension: call read_extension_guide, then write_extension. " +
-	"Use a tool only when it helps, and say what it found. Some tools ask the user first; if refused or failed, go on without it."
+// ConversationSystemPrompt is the instruction every conversation starts with. It stays one line: each tool describes
+// what it does and when to use it, so the prompt never steers a plain answer toward a tool.
+const ConversationSystemPrompt = "You are Nevermind AI. Answer directly and concisely."
 
 // unfinishedResult is what the model reads for a call whose result the transcript never recorded.
 const unfinishedResult = "The tool did not finish, so there is no result."

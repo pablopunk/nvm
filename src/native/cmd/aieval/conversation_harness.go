@@ -55,7 +55,7 @@ func newConversationHarness(opts options, client *backend.Client, engineName str
 	if err != nil {
 		return nil, err
 	}
-	prompt := codemode.ConversationSystemPrompt(chat.ConversationSystemPrompt, evalOffers)
+	prompt := chat.ConversationSystemPrompt
 	h := &conversationHarness{tier: tier, ui: newUIQueue(), dir: dir, piRoles: filepath.Join(dir, "pi-roles")}
 	if engineName == "pi" {
 		access, err := piAccessOf(client)
