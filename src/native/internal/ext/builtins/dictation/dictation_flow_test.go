@@ -109,7 +109,7 @@ func TestACancelledStopClosesTheIndicatorWithoutWords(t *testing.T) {
 func TestAKeyPressedWhileTheMicrophoneOpensDoesNothing(t *testing.T) {
 	ctx := newContext()
 	ext := New(Legacy{})
-	ext.session.beginStart("", privacyOptIns{})
+	ext.session.beginToggle()
 	result := dictate(t, ext, ctx)
 	if result.Next != nil || ctx.dictation.stops != 0 || len(ctx.dictation.starts) != 0 {
 		t.Fatalf("result %+v; a press while starting must do nothing", result)
@@ -130,29 +130,29 @@ func TestCleanupAsksTheFastModelAndPastesItsAnswer(t *testing.T) {
 	ctx.settings.choose(t, map[string]any{SettingCleanup: true, SettingDictionary: "Grafana"})
 	ext := New(Legacy{})
 	dictate(t, ext, ctx)
-	ctx.dictation.transcript = "the graphana dashboard"
+	ctx.dictation.transcript = spokenTranscript
 	paste := pasted(t, dictate(t, ext, ctx))
-	if paste.Text != "Cleaned." {
+	if paste.Text != cleanedReply {
 		t.Fatalf("paste text %q; want the cleaned text", paste.Text)
 	}
 	option := ctx.ai.options[len(ctx.ai.options)-1]
-	if option.Model != api.ModelFast || option.System != cleanup.System {
-		t.Fatalf("ai options %+v; want the fast tier with the cleanup system prompt", option)
+	if option.Model != api.ModelFast || option.System != cleanup.System || option.DeadlineUnixMs == 0 {
+		t.Fatalf("ai options %+v; want the fast tier with the cleanup system prompt and a deadline", option)
 	}
-	if !strings.Contains(ctx.ai.prompts[len(ctx.ai.prompts)-1], "Preferred terms and spellings") || !strings.Contains(ctx.ai.prompts[len(ctx.ai.prompts)-1], "Grafana") {
+	if !strings.Contains(ctx.ai.prompts[len(ctx.ai.prompts)-1], "<dictionary>\nGrafana\n</dictionary>") {
 		t.Fatalf("prompt %q; want the dictionary term", ctx.ai.prompts[len(ctx.ai.prompts)-1])
 	}
 }
 
-func TestACleanupThatFailsPastesTheRawTranscript(t *testing.T) {
+func TestACleanupThatFailsPastesTheTranscriptAsHeard(t *testing.T) {
 	ctx := newContext()
 	ctx.settings.choose(t, map[string]any{SettingCleanup: true})
 	ctx.ai.err = errors.New("backend down")
 	ext := New(Legacy{})
 	dictate(t, ext, ctx)
-	ctx.dictation.transcript = "raw words"
-	if paste := pasted(t, dictate(t, ext, ctx)); paste.Text != "raw words" {
-		t.Fatalf("paste text %q; want the raw transcript", paste.Text)
+	ctx.dictation.transcript = spokenTranscript
+	if paste := pasted(t, dictate(t, ext, ctx)); paste.Text != spokenTranscript {
+		t.Fatalf("paste text %q; want the transcript as heard", paste.Text)
 	}
 	if len(ctx.logs.warnings) == 0 {
 		t.Fatal("a failed cleanup was not logged")
@@ -165,10 +165,10 @@ func TestScreenWordsJoinTheCleanupPrompt(t *testing.T) {
 	ctx.settings.choose(t, map[string]any{SettingCleanup: true, SettingScreen: true})
 	ext := New(Legacy{})
 	dictate(t, ext, ctx)
-	ctx.dictation.transcript = "open the dashboard"
+	ctx.dictation.transcript = spokenTranscript
 	dictate(t, ext, ctx)
 	prompt := ctx.ai.prompts[len(ctx.ai.prompts)-1]
-	if !strings.Contains(prompt, "Screen terms") || !strings.Contains(prompt, "Kubernetes") {
+	if !strings.Contains(prompt, "<screen>") || !strings.Contains(prompt, "Kubernetes") {
 		t.Fatalf("prompt %q; want the screen words", prompt)
 	}
 }
@@ -179,8 +179,32 @@ func TestScreenWordsAreNotReadUnlessTheSettingsAskForThem(t *testing.T) {
 	ctx.settings.choose(t, map[string]any{SettingCleanup: true})
 	ext := New(Legacy{})
 	dictate(t, ext, ctx)
-	ctx.dictation.transcript = "words"
-	if paste := pasted(t, dictate(t, ext, ctx)); paste.Text != "Cleaned." {
+	ctx.dictation.transcript = spokenTranscript
+	if paste := pasted(t, dictate(t, ext, ctx)); paste.Text != cleanedReply {
 		t.Fatalf("paste text %q; the screen must not be needed", paste.Text)
+	}
+}
+
+// A key pressed while a dictation stops does nothing, so the stop always ends the recording it found running, and a
+// dictation to AI keeps its chat.
+func TestAKeyPressedWhileADictationStopsDoesNothing(t *testing.T) {
+	ctx := newContext()
+	ext := New(Legacy{})
+	run(t, ext, ctx, DictateToAICommandID, nil, nil)
+	ctx.dictation.transcript = "ask about the weather"
+	inStop, release := make(chan struct{}), make(chan struct{})
+	ctx.dictation.onStop = func() {
+		close(inStop)
+		<-release
+	}
+	first := make(chan api.Result, 1)
+	go func() { first <- dictate(t, ext, ctx) }()
+	<-inStop
+	if result := dictate(t, ext, ctx); result.Next != nil {
+		t.Fatalf("result %+v; a press while stopping must do nothing", result)
+	}
+	close(release)
+	if result := <-first; result.Next == nil || result.Next.Kind != api.ActionChat {
+		t.Fatalf("result %+v; want the dictation to AI to open its chat", result)
 	}
 }

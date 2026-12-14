@@ -24,6 +24,22 @@ func NewRoute(client func() *backend.Client, tier Tier) *Route {
 	}}
 }
 
+// NewResolvedRoute returns the route of tier already resolved to descriptor, a route an earlier Route of the same client
+// resolved, so its first stream skips the lookup.
+func NewResolvedRoute(client func() *backend.Client, tier Tier, descriptor backend.ModelDescriptor) *Route {
+	route := NewRoute(client, tier)
+	route.model.route = &descriptor
+	return route
+}
+
+// Resolved returns the descriptor the route resolved to, once a Warm or a Stream resolved it.
+func (r *Route) Resolved() (backend.ModelDescriptor, bool) {
+	if r.model.route == nil {
+		return backend.ModelDescriptor{}, false
+	}
+	return *r.model.route, true
+}
+
 // Stream opens one streamed reply over messages on the route.
 func (r *Route) Stream(ctx context.Context, messages []backend.Message) (agent.ModelStream, error) {
 	return r.model.Stream(ctx, messages, nil)

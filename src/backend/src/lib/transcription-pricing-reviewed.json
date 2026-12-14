@@ -3,6 +3,16 @@
   "source": "OpenRouter model pages and short billed transcription samples",
   "models": [
     {
+      "modelId": "cohere/transcribe-2-nano",
+      "seconds": 1,
+      "observedRate": 8.33e-06
+    },
+    {
+      "modelId": "cohere/transcribe-2",
+      "seconds": 1,
+      "observedRate": 2.5e-05
+    },
+    {
       "modelId": "nvidia/nemotron-3.5-transcribe",
       "seconds": 1,
       "observedRate": 3.33e-05

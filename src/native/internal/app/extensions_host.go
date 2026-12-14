@@ -187,6 +187,7 @@ func (p *App) extensionAI(textReader *ocr.Service) *extai.Service {
 	return extai.New(extai.Deps{
 		Client:    p.backendClient,
 		Connected: p.signedIn,
+		Account:   p.accountIdentity,
 		Clock:     p.ports.Clock,
 		Clipboard: p.ports.Clipboard,
 		Files:     p.ports.FS,

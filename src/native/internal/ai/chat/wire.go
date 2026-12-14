@@ -41,6 +41,9 @@ func (m *routeModel) Stream(ctx context.Context, messages []backend.Message, too
 			return nil, err
 		}
 	}
+	if err := ctx.Err(); err != nil {
+		return nil, err
+	}
 	stream, err := client.ChatStream(ctx, backend.ChatRequest{Role: string(m.tier), Messages: messages, Tools: tools})
 	if err != nil {
 		return nil, err

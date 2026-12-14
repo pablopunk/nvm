@@ -15,10 +15,12 @@ import (
 )
 
 // Deps are the ports the calls use. Client returns the backend client of the account, or nil when it is signed out.
-// Connected reports the same state without a client. Home stands for a leading "~" in attachment paths.
+// Connected reports the same state without a client. Account names the signed-in account, "" when none; without it
+// no route is reused across calls. Home stands for a leading "~" in attachment paths.
 type Deps struct {
 	Client    func() *backend.Client
 	Connected func() bool
+	Account   func() string
 	Clock     platform.Clock
 	Clipboard platform.Clipboard
 	Files     platform.FS
@@ -28,7 +30,8 @@ type Deps struct {
 
 // Service makes the model calls. It is safe for concurrent use.
 type Service struct {
-	deps Deps
+	deps   Deps
+	routes resolvedRoutes
 }
 
 // New returns the call service over deps.
@@ -48,7 +51,8 @@ func (s *Service) client() *backend.Client {
 	return s.deps.Client()
 }
 
-// Warm resolves the route of the tier in options, so a later call skips no lookup it would not have made.
+// Warm resolves the route of the tier in options and opens the connection to the backend, so the calls of the next
+// minutes skip the route lookup and the handshake. A route resolved within routeReuse is already warm.
 func (s *Service) Warm(ctx context.Context, options api.AIOptions) error {
 	tier, err := TierOf(options.Model)
 	if err != nil {
@@ -59,7 +63,22 @@ func (s *Service) Warm(ctx context.Context, options api.AIOptions) error {
 	}
 	ctx, cancel := withDeadline(ctx, s.deps.Clock, CallTimeout)
 	defer cancel()
-	return callError(ctx, chat.NewRoute(s.client, tier).Warm(ctx))
+	key, keyed := s.keyOf(tier)
+	route := chat.NewRoute(s.client, tier)
+	if keyed {
+		var reused bool
+		if route, reused = s.routes.route(key, s.deps.Clock.Now()); reused {
+			return nil
+		}
+	}
+	if err := route.Warm(ctx); err != nil {
+		return callError(ctx, err)
+	}
+	if keyed {
+		current, _ := s.keyOf(tier)
+		s.routes.remember(key, current, route, s.deps.Clock.Now())
+	}
+	return nil
 }
 
 // Call is one model call. History holds the earlier turns of a session and is empty for a one-shot call.
@@ -104,16 +123,32 @@ func (s *Service) Open(ctx context.Context, call Call, timeout time.Duration) (*
 	if err != nil {
 		return nil, err
 	}
-	ctx, cancel := withDeadline(ctx, s.deps.Clock, timeout)
+	ctx, cancel := withCallDeadline(ctx, s.deps.Clock, timeout, call.Options.DeadlineUnixMs)
+	if err := ctx.Err(); err != nil {
+		cancel()
+		return nil, callError(ctx, err)
+	}
 	turn, err := s.compose(ctx, call)
 	if err != nil {
 		cancel()
 		return nil, callError(ctx, err)
 	}
-	stream, err := chat.NewRoute(s.client, tier).Stream(ctx, turn.messages)
+	key, keyed := s.keyOf(tier)
+	route, reused := chat.NewRoute(s.client, tier), false
+	if keyed {
+		route, reused = s.routes.route(key, s.deps.Clock.Now())
+	}
+	stream, err := route.Stream(ctx, turn.messages)
 	if err != nil {
+		if keyed {
+			s.routes.forget(key)
+		}
 		cancel()
 		return nil, callError(ctx, err)
+	}
+	if keyed && !reused {
+		current, _ := s.keyOf(tier)
+		s.routes.remember(key, current, route, s.deps.Clock.Now())
 	}
 	return &Reply{ctx: ctx, cancel: cancel, stream: stream, prompt: turn.prompt}, nil
 }

@@ -30,6 +30,9 @@ type AIOptions struct {
 	Model       ModelTier    `json:"model,omitempty"`
 	System      string       `json:"system,omitempty"`
 	Attachments []Attachment `json:"attachments,omitempty"`
+	// DeadlineUnixMs is an optional absolute Unix time in milliseconds for an Ask or Stream, including route lookup.
+	// Set it on the individual call. It can shorten the host's time limit.
+	DeadlineUnixMs int64 `json:"deadlineUnixMs,omitempty"`
 }
 
 // Stream event types. They carry the names the 1.x extension API uses, so an extension ported from 1.x
@@ -149,7 +152,7 @@ type AI interface {
 	// Fast sends a one-shot prompt through the host's fast route. System instructions stay separate from the prompt.
 	Fast(prompt, system string) (string, error)
 	Stream(prompt string, options AIOptions) (AIStream, error)
-	// Prepare warms the model route before latency-sensitive work.
+	// Prepare warms the model route before latency-sensitive work. It returns at once when the route is already warm.
 	Prepare(options AIOptions) error
 	Attachments() AttachmentBuilder
 	Session(id string, options AIOptions) (AISession, error)

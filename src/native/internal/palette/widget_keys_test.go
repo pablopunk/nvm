@@ -101,12 +101,12 @@ func (h *harness) focusedCardKey() string {
 	return ""
 }
 
-func TestArrowDownFocusesTheFirstCardAndTheArrowsMoveAlongTheStrip(t *testing.T) {
+func TestControlArrowDownFocusesTheFirstCardAndTheArrowsMoveAlongTheStrip(t *testing.T) {
 	var ran []string
 	h := newHarness(t, stripRoot(&ran), true)
-	h.key(0, ui.KeyDown)
+	h.key(ui.Ctrl, ui.KeyDown)
 	if got := h.focusedCardKey(); got != "a" {
-		t.Fatalf("ArrowDown from the field focused %q, want a", got)
+		t.Fatalf("Control-ArrowDown from the field focused %q, want a", got)
 	}
 	if h.p.chosenListKey() != "" {
 		t.Fatal("a row still draws chosen while a card has the keyboard")
@@ -127,35 +127,48 @@ func TestArrowDownFocusesTheFirstCardAndTheArrowsMoveAlongTheStrip(t *testing.T)
 	}
 }
 
-func TestArrowUpAndEscapeGiveTheFieldBackAndTheRowsStayReachable(t *testing.T) {
+// TestThePlainArrowsMoveThroughTheRowsAndNeverReachTheStrip checks the first row, chosen as the palette opens, moves
+// down with ArrowDown and up with ArrowUp, and neither arrow enters the cards above the rows.
+func TestThePlainArrowsMoveThroughTheRowsAndNeverReachTheStrip(t *testing.T) {
 	var ran []string
 	h := newHarness(t, stripRoot(&ran), true)
 	h.key(0, ui.KeyDown)
+	if h.p.strip.focused || h.chosenTitle() != "Beta" {
+		t.Fatalf("ArrowDown from the first row: focused=%v chosen=%q, want Beta", h.p.strip.focused, h.chosenTitle())
+	}
+	h.key(0, ui.KeyUp)
+	h.key(0, ui.KeyUp)
+	if h.p.strip.focused || h.chosenTitle() != "Alpha" {
+		t.Fatalf("ArrowUp past the first row: focused=%v chosen=%q, want Alpha and no card", h.p.strip.focused, h.chosenTitle())
+	}
+}
+
+func TestArrowUpEscapeAndControlArrowDownGiveTheRowsBack(t *testing.T) {
+	var ran []string
+	h := newHarness(t, stripRoot(&ran), true)
+	h.key(ui.Ctrl, ui.KeyDown)
 	h.key(0, ui.KeyUp)
 	if h.p.strip.focused {
 		t.Fatal("ArrowUp left the keyboard on the strip")
 	}
-	h.key(0, ui.KeyDown)
+	h.key(ui.Ctrl, ui.KeyDown)
 	h.key(0, ui.KeyEscape)
 	if h.p.strip.focused || !h.win.visible {
 		t.Fatalf("Escape on a card: focused=%v visible=%v, want the field back and the palette open", h.p.strip.focused, h.win.visible)
 	}
-	h.key(0, ui.KeyDown)
+	h.key(ui.Ctrl, ui.KeyDown)
 	h.key(0, ui.KeyDown)
 	if h.p.strip.focused || h.chosenTitle() != "Alpha" {
 		t.Fatalf("ArrowDown off the strip: focused=%v chosen=%q, want the first row", h.p.strip.focused, h.chosenTitle())
 	}
 	h.key(0, ui.KeyDown)
-	if h.chosenTitle() != "Beta" {
-		t.Fatalf("ArrowDown in the rows chose %q, want Beta", h.chosenTitle())
-	}
-	h.key(0, ui.KeyUp)
-	h.key(0, ui.KeyUp)
-	if got := h.focusedCardKey(); got != "a" {
-		t.Fatalf("ArrowUp from the first row focused %q, want the card it left", got)
+	h.key(ui.Ctrl, ui.KeyDown)
+	h.key(ui.Ctrl, ui.KeyDown)
+	if h.p.strip.focused || h.chosenTitle() != "Alpha" {
+		t.Fatalf("Control-ArrowDown on a card: focused=%v chosen=%q, want the first row", h.p.strip.focused, h.chosenTitle())
 	}
 	h.key(0, ui.KeyEnter)
-	if !slices.Equal(ran, []string{"open a"}) {
+	if !slices.Equal(ran, []string{"Alpha"}) {
 		t.Fatalf("ran %v", ran)
 	}
 }
@@ -177,7 +190,7 @@ func TestTypingOnACardTypesInTheFieldAndHidesTheStrip(t *testing.T) {
 func TestCommandKListsTheFocusedCardsActionsAndEscapeKeepsTheCard(t *testing.T) {
 	var ran []string
 	h := newHarness(t, stripRoot(&ran), true)
-	h.key(0, ui.KeyDown)
+	h.key(ui.Ctrl, ui.KeyDown)
 	h.key(0, ui.KeyRight)
 	h.key(0, ui.KeyRight)
 	h.key(Mod, ui.KeyK)
@@ -210,7 +223,7 @@ func TestCommandKListsTheFocusedCardsActionsAndEscapeKeepsTheCard(t *testing.T) 
 func TestCommandNumbersRunRowsAndPagesFlip(t *testing.T) {
 	var ran []string
 	h := newHarness(t, stripRoot(&ran), true)
-	h.key(0, ui.KeyDown)
+	h.key(ui.Ctrl, ui.KeyDown)
 	h.key(0, ui.KeyRight)
 	h.key(0, ui.KeyRight)
 	h.key(Mod, ui.Key2)
@@ -259,7 +272,7 @@ func TestStripFocusDoesNotSurviveANewSummonOrAPushedPage(t *testing.T) {
 func TestFooterSaysWhatEnterRunsOnTheFocusedCard(t *testing.T) {
 	var ran []string
 	h := newHarness(t, stripRoot(&ran), true)
-	h.key(0, ui.KeyDown)
+	h.key(ui.Ctrl, ui.KeyDown)
 	h.key(0, ui.KeyRight)
 	look := h.p.footerLook(h.p.Top())
 	if !look.hasPrimary || look.primary.Title != "open b" || !look.secondaryOpensActions {
@@ -267,20 +280,20 @@ func TestFooterSaysWhatEnterRunsOnTheFocusedCard(t *testing.T) {
 	}
 }
 
-func TestArrowDownReachesTheStripWhereverThePointerRests(t *testing.T) {
+func TestControlArrowDownReachesTheStripWhereverThePointerRests(t *testing.T) {
 	var ran []string
 	h := newHarness(t, stripRoot(&ran), true)
 	h.p.choosePointed(1)
-	h.key(0, ui.KeyDown)
+	h.key(ui.Ctrl, ui.KeyDown)
 	if got := h.focusedCardKey(); got != "a" {
-		t.Fatalf("ArrowDown with the pointer on a row focused %q, want the first card", got)
+		t.Fatalf("Control-ArrowDown with the pointer on a row focused %q, want the first card", got)
 	}
 }
 
 func TestACardWithoutItsOwnActionRunsNothingOnEnterOrClick(t *testing.T) {
 	var ran []string
 	h := newHarness(t, stripRootWith(&ran, &stripDeck{displayOnly: true}), true)
-	h.key(0, ui.KeyDown)
+	h.key(ui.Ctrl, ui.KeyDown)
 	for range 3 {
 		h.key(0, ui.KeyRight)
 	}

@@ -105,6 +105,7 @@ func mergeAIOptions(base, call api.AIOptions) api.AIOptions {
 		base.System = call.System
 	}
 	base.Attachments = call.Attachments
+	base.DeadlineUnixMs = call.DeadlineUnixMs
 	return base
 }
 

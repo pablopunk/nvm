@@ -126,6 +126,7 @@ func (p *Palette) gridCell(g *Grid, i int, cellHeight func() float32) {
 		return
 	}
 	p.chooseOnPointerMotion(cell, key)
+	p.openMenuOnSecondaryPress(cell, key)
 	cell.Children(func() {
 		p.opts.DragRow(src, func() { g.Cell(it) }).OnClick(func() { p.clickRow(key) })
 	})

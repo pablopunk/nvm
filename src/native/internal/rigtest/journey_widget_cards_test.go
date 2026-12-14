@@ -49,7 +49,7 @@ func widgetCardTypesJourney(t *testing.T, theme string) {
 	runFirstCardAction(t, app, "Refuse Renders")
 	must(t, app.WaitForTogether(widgetWait, "Widgets fixture", "This widget needs updating"))
 	shoot(t, app, "widget-cards-5-needs-update")
-	must(t, app.Key("Down"))
+	must(t, app.Key("ctrl+Down"))
 	must(t, app.Key("Return"))
 	_, err = app.WaitFor("The strip refused this extension's widgets", elementWait)
 	must(t, err)
@@ -59,7 +59,7 @@ func widgetCardTypesJourney(t *testing.T, theme string) {
 // runFirstCardAction runs a card action by title and summons the palette to show the updated strip.
 func runFirstCardAction(t *testing.T, app *App, title string) {
 	t.Helper()
-	must(t, app.Key("Down"))
+	must(t, app.Key("ctrl+Down"))
 	must(t, app.Key("ctrl+k"))
 	waitForRow(t, app, "Search actions", elementWait)
 	waitForRow(t, app, title, elementWait)

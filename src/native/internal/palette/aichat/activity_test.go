@@ -66,7 +66,7 @@ func TestLiveActivityTransitionsSettleAndRespectReducedMotion(t *testing.T) {
 		if reduced && tester.FrameRequested() {
 			t.Fatal("reduced-motion tool status kept animating")
 		}
-		tester.Advance(300 * time.Millisecond)
+		tester.Advance(time.Second)
 		if tester.FrameRequested() {
 			t.Fatal("status replacement did not settle")
 		}
@@ -83,7 +83,7 @@ func TestLiveActivityChatGoldens(t *testing.T) {
 	for _, state := range []string{"running", "approval", "settled"} {
 		t.Run(state, func(t *testing.T) {
 			r := newRig(t, nil)
-			x := NewExtensionChat(func(text func() string, _ bool) { ui.Text(text).Style(s.FontSize(13)) }, func() time.Time { return goldenNow })
+			x := NewExtensionChat(func(text func() string, _ func() bool) { ui.Text(text).Style(s.FontSize(13)) }, func() time.Time { return goldenNow })
 			messages := []chat.Message{user("Build a Tailscale toggle"), {Author: chat.AuthorAssistant, Text: "I’ll use the current settings for the toggle.", Status: chat.StatusComplete}, activityTool("read_extension_api", chat.StatusComplete), activityTool("write_extension", chat.StatusRunning)}
 			if state == "approval" {
 				messages[3].Status = chat.StatusAwaiting
