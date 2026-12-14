@@ -12,13 +12,12 @@ import (
 
 // The selection journey asks the built-in AI about text selected in another window on the rig's X11 desktop. X11 has
 // no check that the focused field is not a password field before a copy, so this computer omits the guarded
-// selection read: the request offers no read_selection tool and says the selected text cannot be read, and a model
-// that calls it anyway gets an unknown-tool failure, with no question and no text read.
+// selection read: the request offers no read_selection tool, and a model that calls it anyway gets an unknown-tool
+// failure without reading the selected text.
 
 const (
-	selectionInput     = "this are my selected sentence"
-	selectionAnswered  = "SELECTION-NOT-OFFERED-MARK"
-	selectionNotReadAs = "No tool reads the selected text"
+	selectionInput    = "this are my selected sentence"
+	selectionAnswered = "SELECTION-NOT-OFFERED-MARK"
 )
 
 // selectionScript calls read_selection although the request did not offer it, then answers.
@@ -45,8 +44,8 @@ func TestJourneyAIDoesNotOfferTheSelectionWhereItCannotBeRead(t *testing.T) {
 	if len(bodies) == 0 {
 		t.Fatal("the fake backend received no chat request")
 	}
-	if first := bodies[0]; !strings.Contains(first, selectionNotReadAs) || strings.Contains(first, `"name":"read_selection"`) {
-		t.Fatalf("the first request offers read_selection or does not say the selection cannot be read: %q", tailOf(first, 600))
+	if strings.Contains(bodies[0], `"name":"read_selection"`) {
+		t.Fatal("the first request offers read_selection")
 	}
 	modelReceived(t, fake, "read_selection is not a registered tool")
 	modelNeverReceived(t, fake, selectionInput)

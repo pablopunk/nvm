@@ -8,6 +8,9 @@ import (
 )
 
 func wantOf(prompt evalPrompt) string {
+	if prompt.effect != "" {
+		return string(prompt.effect)
+	}
 	if prompt.plain {
 		return "a reply from its own knowledge, call no tool"
 	}

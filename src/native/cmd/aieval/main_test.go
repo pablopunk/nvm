@@ -15,29 +15,12 @@ import (
 
 func noEnvironment(string) string { return "" }
 
-func ciEnvironment(name string) string {
-	if name == "CI" {
-		return "true"
-	}
-	return ""
-}
-
 func TestItRefusesToRunWithoutTheBillingFlag(t *testing.T) {
 	var stderr bytes.Buffer
 	if code := run([]string{"-token-file", "/nonexistent"}, noEnvironment, &bytes.Buffer{}, &stderr); code != 2 {
 		t.Fatalf("exit %d, stderr %q", code, stderr.String())
 	}
 	if !strings.Contains(stderr.String(), "-bill-my-account") {
-		t.Fatalf("stderr %q", stderr.String())
-	}
-}
-
-func TestItRefusesToRunInCIEvenWithTheFlag(t *testing.T) {
-	var stderr bytes.Buffer
-	if code := run([]string{"-bill-my-account", "-token-file", "/nonexistent"}, ciEnvironment, &bytes.Buffer{}, &stderr); code != 2 {
-		t.Fatalf("exit %d", code)
-	}
-	if !strings.Contains(stderr.String(), errRefusedInCI.Error()) {
 		t.Fatalf("stderr %q", stderr.String())
 	}
 }

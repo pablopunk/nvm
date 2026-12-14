@@ -13,6 +13,7 @@ import (
 	"github.com/pablopunk/nvm/native/internal/ai/pi"
 	"github.com/pablopunk/nvm/native/internal/ai/tools"
 	"github.com/pablopunk/nvm/native/internal/backend"
+	"github.com/pablopunk/nvm/native/internal/platform"
 	"github.com/pablopunk/nvm/native/internal/platform/fake"
 	"github.com/pablopunk/nvm/native/internal/platform/real"
 	"github.com/pablopunk/nvm/native/internal/store"
@@ -101,9 +102,13 @@ func fixtureTools(files *fake.FS) (tools.Set, error) {
 	if err := clipboard.WriteText(clipboardMarker); err != nil {
 		return tools.Set{}, err
 	}
+	return fixtureStandardTools(files, clipboard, markedSelection{}, nil)
+}
+
+func fixtureStandardTools(files *fake.FS, clipboard platform.Clipboard, selection tools.Selection, runner *codemode.Runner) (tools.Set, error) {
 	return tools.Standard(tools.Deps{Home: harnessHome, FS: files, Shell: fake.NewShell(), Clipboard: clipboard,
-		Selection: markedSelection{}, Screen: evalScreen{}, Canonicalize: func(path string) (string, error) { return path, nil },
-		Extra: []agent.Tool{codemode.Tool(nil), codemode.CapabilitiesTool(evalOffers)}})
+		Selection: selection, Screen: evalScreen{}, Canonicalize: func(path string) (string, error) { return path, nil },
+		Extra: []agent.Tool{codemode.Tool(runner), codemode.CapabilitiesTool(evalOffers)}})
 }
 
 // engineOf is the engine of the chat's tier: a pi engine of that role, or nil for the native loop. A tier change in a
@@ -158,10 +163,15 @@ func (h *conversationHarness) askAfter(earlier *earlierTurn, prompt string) (cha
 // ask sends prompt as the user and returns the chat once the turn settled. A question about a fixture tool is
 // allowed; any other is refused, though fixtureOnlyPolicy already refuses those calls before they ask.
 func (h *conversationHarness) ask(id, prompt string) (chat.Chat, error) {
+	return h.askWithin(id, prompt, conversationTurnLimit)
+}
+
+// askWithin is ask with the time the turn has to settle.
+func (h *conversationHarness) askWithin(id, prompt string, limit time.Duration) (chat.Chat, error) {
 	if err := h.svc.Send(id, prompt); err != nil {
 		return chat.Chat{}, err
 	}
-	deadline := time.After(conversationTurnLimit)
+	deadline := time.After(limit)
 	for {
 		h.ui.drain()
 		if pending, ok := h.svc.PendingApproval(id); ok {
