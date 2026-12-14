@@ -19,6 +19,9 @@ While a reply streamed, the chat flickered:
 
 ## Contract
 
+The product rules behind this live in `docs/live-work-and-streaming-ux.md`.
+
+
 - A reply's row holds only what shapes it: it has text, it stopped. Its Markdown reads the text and the done state live, so neither a token nor the end of the stream makes the row again. One `markdown.Stream` view lives from the first word to the last, and words that still wait finish at the same pace.
 - Replies reveal word by word with no fade.
 - The status line above the composer has a fixed height and keeps its room while the chat shows. A turn that starts, moves between steps or ends never moves the transcript.
