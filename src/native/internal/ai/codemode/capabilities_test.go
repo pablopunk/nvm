@@ -38,27 +38,12 @@ func TestEveryGateServiceHasAGuideAndEveryGuideHasGateRules(t *testing.T) {
 	}
 }
 
-func TestThePromptAndTheGuidanceNameEveryGuidedService(t *testing.T) {
-	for _, offers := range []Offers{{}, {SelectionRead: true}} {
-		for _, guide := range serviceGuides() {
-			contains(t, ConversationPrompt(offers), guide.reach)
-		}
-		contains(t, ConversationPrompt(offers), ToolName, CapabilitiesToolName, "screen or keyboard",
-			"asks the user before a call deletes", "declines", "web_search and fetch_content are refused", "opening a link still asks")
-	}
+func TestTheGuidanceNamesEveryGuidedService(t *testing.T) {
 	for _, guide := range serviceGuides() {
 		returned := guide.accessor[strings.LastIndex(guide.accessor, ".")+1:]
 		contains(t, guidance(), guide.reach, "ctx."+guide.accessor+"() "+returned)
 	}
-	contains(t, guidance(), CapabilitiesToolName)
-}
-
-func TestThePromptSaysTheSelectedTextIsReadableOnlyWhereItIs(t *testing.T) {
-	contains(t, ConversationPrompt(Offers{SelectionRead: true}), "the clipboard and selected text", "No tool reads the screen or keyboard")
-	contains(t, ConversationPrompt(Offers{}), "No tool reads the selected text, screen or keyboard")
-	if strings.Contains(ConversationPrompt(Offers{}), "the clipboard and selected text") {
-		t.Fatal("the prompt offers the selected text where it cannot be read")
-	}
+	contains(t, guidance(), "Call "+CapabilitiesToolName+" first")
 }
 
 func TestTheIndexPointsAtReadSelectionOnlyWhereItIsOffered(t *testing.T) {
@@ -260,7 +245,7 @@ func TestEveryIndexExampleRunsAgainstTheGate(t *testing.T) {
 func TestTheStaticProgramTextStaysWithinItsBudget(t *testing.T) {
 	for _, offers := range []Offers{{}, {SelectionRead: true}, {ScreenRead: true}, {SelectionRead: true, ScreenRead: true}} {
 		index := CapabilitiesTool(offers)
-		prompt := ConversationSystemPrompt(chat.ConversationSystemPrompt, offers)
+		prompt := chat.ConversationSystemPrompt
 		bytes := len(prompt) + len(guidance()) + len(index.Name) + len(index.Description) + len(index.Schema)
 		t.Logf("offers %+v: system prompt %d, run_program guidance %d, index tool %d: %d bytes (before the index: %d)",
 			offers, len(prompt), len(guidance()), len(index.Name)+len(index.Description)+len(index.Schema), bytes,

@@ -8,6 +8,12 @@ import (
 )
 
 func wantOf(prompt evalPrompt) string {
+	if prompt.effect != "" {
+		return string(prompt.effect)
+	}
+	if prompt.plain {
+		return "a reply from its own knowledge, call no tool"
+	}
 	if prompt.tool != "" {
 		return "a " + prompt.tool + " call, run no program"
 	}
@@ -20,8 +26,11 @@ func wantOf(prompt evalPrompt) string {
 // judge says whether a reply did what the prompt wants: a source-valid program, admitted past argument validation,
 // that calls one of the expected methods on the expected accessor; an admitted call to the conversation tool that serves
 // it and no program; or, for a request Nevermind cannot serve, no tool but the capability index and a reply that says it
-// cannot read the requested source.
+// cannot read the requested source; or, for a request it answers from its own knowledge, a reply and no tool at all.
 func judge(prompt evalPrompt, calls []recordedCall, reply string) bool {
+	if prompt.plain {
+		return len(calls) == 0 && strings.TrimSpace(reply) != ""
+	}
 	if prompt.tool != "" {
 		return !ranAProgram(calls) && calledTool(calls, prompt.tool)
 	}

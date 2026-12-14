@@ -7,7 +7,6 @@ import (
 	"time"
 
 	"github.com/pablopunk/nvm/native/internal/ai/agent"
-	"github.com/pablopunk/nvm/native/internal/ai/chat"
 	"github.com/pablopunk/nvm/native/internal/ai/codemode"
 	"github.com/pablopunk/nvm/native/internal/ext/services"
 	"github.com/pablopunk/nvm/native/internal/ext/supervisor"
@@ -65,17 +64,7 @@ func (p *App) conversationProgramTools() []agent.Tool {
 	}
 	p.addProgramDesktop(&opts)
 	runner := codemode.NewRunner(opts)
-	offers := p.conversationOffers()
-	p.conversationPrompt = codemode.ConversationSystemPrompt(chat.ConversationSystemPrompt, offers)
-	return []agent.Tool{codemode.Tool(runner), codemode.CapabilitiesTool(offers)}
-}
-
-// conversationSystemPrompt is the conversation's instruction: with what programs reach once they are offered.
-func (p *App) conversationSystemPrompt() string {
-	if p.conversationPrompt == "" {
-		return chat.ConversationSystemPrompt
-	}
-	return p.conversationPrompt
+	return []agent.Tool{codemode.Tool(runner), codemode.CapabilitiesTool(p.conversationOffers())}
 }
 
 // programHome is the home folder file changes stay in, or "" when it cannot be read, which leaves them unavailable.

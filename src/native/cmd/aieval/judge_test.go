@@ -112,3 +112,16 @@ func TestAChainedAccessorMustLeadBackToTheContext(t *testing.T) {
 		}
 	}
 }
+
+func TestJudgeAcceptsAPlainReplyOnlyWithoutTools(t *testing.T) {
+	joke := plainRequest("Tell me a joke")
+	if !judge(joke, nil, "Why did the scarecrow win an award? He was outstanding in his field.") {
+		t.Fatal("judge refused a plain reply with no tool")
+	}
+	if judge(joke, []recordedCall{admittedProgram("return nil, nil")}, "Here is a joke.") {
+		t.Fatal("judge accepted a joke that ran a program")
+	}
+	if judge(joke, nil, "  ") {
+		t.Fatal("judge accepted an empty reply")
+	}
+}

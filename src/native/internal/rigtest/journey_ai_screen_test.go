@@ -12,12 +12,10 @@ import (
 
 // The screen journey asks the built-in AI what another window on the rig's X11 desktop shows. An X11 capture of one
 // window holds whatever overlaps it on a server without compositing, so Linux omits the screen read: the request
-// offers no read_screen tool and says the screen cannot be read, and a model that calls it anyway gets an unknown-tool
-// failure, with no question and no capture.
+// offers no read_screen tool, and a model that calls it anyway gets an unknown-tool failure without capturing a window.
 
 const (
 	screenAnswered   = "SCREEN-NOT-OFFERED-MARK"
-	screenNotReadAs  = "No tool reads the selected text, screen or keyboard"
 	screenUnregister = "read_screen is not a registered tool"
 )
 
@@ -43,8 +41,8 @@ func TestJourneyAIDoesNotOfferTheScreenWhereItCannotBeRead(t *testing.T) {
 	if len(bodies) == 0 {
 		t.Fatal("the fake backend received no chat request")
 	}
-	if first := bodies[0]; !strings.Contains(first, screenNotReadAs) || strings.Contains(first, `"name":"read_screen"`) {
-		t.Fatalf("the first request offers read_screen or does not say the screen cannot be read: %q", tailOf(first, 600))
+	if strings.Contains(bodies[0], `"name":"read_screen"`) {
+		t.Fatal("the first request offers read_screen")
 	}
 	modelReceived(t, fake, screenUnregister)
 }

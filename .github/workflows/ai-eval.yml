@@ -1,0 +1,107 @@
+name: AI eval
+
+# Runs the AI chat's fixed eval requests and isolated workflows through the app's own agent loop on the Fast and Smart tiers of the eval
+# account (billed), whenever what the model sees may have changed, and nightly to catch a tier's model changing on the
+# backend. It reports in one pull request comment, edited in place, and does not gate yet: see issue #415.
+on:
+  pull_request:
+    paths:
+      - 'src/native/internal/ai/**'
+      - 'src/native/internal/app/ai*.go'
+      - 'src/native/internal/ext/api/**'
+      - 'src/native/internal/ext/child/**'
+      - 'src/native/internal/ext/program/**'
+      - 'src/native/internal/ext/services/**'
+      - 'src/native/internal/ext/builtins/**'
+      - 'src/native/cmd/aieval/**'
+      - '.github/scripts/ai-eval-comment.sh'
+      - '.github/workflows/ai-eval.yml'
+  schedule:
+    - cron: '17 4 * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  # The eval keeps one comment per pull request and edits it on every run.
+  pull-requests: write
+
+concurrency:
+  group: ai-eval-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  eval:
+    name: AI eval
+    runs-on: ubuntu-latest
+    environment: ai-eval
+    timeout-minutes: 30
+    defaults:
+      run:
+        working-directory: src/native
+        shell: bash
+    env:
+      NVM_EVAL_TOKEN: ${{ secrets.NVM_EVAL_TOKEN }}
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Go
+        uses: actions/setup-go@v5
+        with:
+          go-version-file: src/native/go.mod
+          cache-dependency-path: src/native/go.sum
+
+      - name: Write the eval token
+        run: |
+          if [ -z "$NVM_EVAL_TOKEN" ]; then
+            echo "::error::The ai-eval environment has no NVM_EVAL_TOKEN secret"
+            exit 1
+          fi
+          printf '%s' "$NVM_EVAL_TOKEN" > "$RUNNER_TEMP/eval-token"
+
+      - name: Chat actions and tool choice
+        run: |
+          go run ./cmd/aieval -bill-my-account -token-file "$RUNNER_TEMP/eval-token" \
+            -out "$RUNNER_TEMP/tool-choice.json" | tee "$RUNNER_TEMP/tool-choice.txt"
+
+      - name: Conversation eval
+        id: conversation
+        continue-on-error: true
+        run: |
+          go run ./cmd/aieval -bill-my-account -token-file "$RUNNER_TEMP/eval-token" -conversation \
+            | tee "$RUNNER_TEMP/conversation.txt"
+
+      - name: Summary
+        if: always()
+        run: |
+          {
+            echo '## AI eval'
+            for part in tool-choice conversation; do
+              [ -f "$RUNNER_TEMP/$part.txt" ] || continue
+              echo "### $part"
+              echo '```'
+              cat "$RUNNER_TEMP/$part.txt"
+              echo '```'
+            done
+          } >> "$GITHUB_STEP_SUMMARY"
+          rm -f "$RUNNER_TEMP/eval-token"
+
+      - name: Comment on the pull request
+        if: always() && github.event_name == 'pull_request'
+        working-directory: .
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+        run: .github/scripts/ai-eval-comment.sh "$RUNNER_TEMP/tool-choice.json" "$RUNNER_TEMP/conversation.txt"
+
+      - name: Upload results
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: ai-eval-results
+          path: |
+            ${{ runner.temp }}/tool-choice.json
+            ${{ runner.temp }}/tool-choice.txt
+            ${{ runner.temp }}/conversation.txt
+          if-no-files-found: ignore
