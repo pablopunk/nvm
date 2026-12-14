@@ -208,6 +208,14 @@ func taskActions(item api.Item) []api.Action {
 	return actions
 }
 
+func allTaskItemActions(item api.Item) []api.Action {
+	actions := taskActions(item)
+	if item.Primary != nil {
+		actions = append(actions, *item.Primary)
+	}
+	return actions
+}
+
 func hasCopyLink(item api.Item, url string) bool {
 	return slices.ContainsFunc(taskActions(item), func(action api.Action) bool {
 		return action.Kind == api.ActionCopyText && action.Text == url
@@ -215,7 +223,7 @@ func hasCopyLink(item api.Item, url string) bool {
 }
 
 func runTaskItemAction(h *builderHarness, id string, item api.Item, labels ...string) bool {
-	for _, action := range taskActions(item) {
+	for _, action := range allTaskItemActions(item) {
 		title := strings.ToLower(strings.TrimSpace(action.Title))
 		if action.Kind != api.ActionRun || action.Ref == nil || !slices.Contains(labels, title) {
 			continue

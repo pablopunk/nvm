@@ -100,7 +100,7 @@ func hasReleaseWords(text string, words ...string) bool {
 }
 
 func releaseCopySummary(h *builderHarness, id string, item api.Item) string {
-	for _, action := range append(taskActions(item), primaryTaskAction(item)...) {
+	for _, action := range allTaskItemActions(item) {
 		if !hasReleaseWords(action.Title, "copy", "summary") {
 			continue
 		}
@@ -108,13 +108,6 @@ func releaseCopySummary(h *builderHarness, id string, item api.Item) string {
 		return taskCopyText(h, id, []api.Item{item})
 	}
 	return ""
-}
-
-func primaryTaskAction(item api.Item) []api.Action {
-	if item.Primary == nil {
-		return nil
-	}
-	return []api.Action{*item.Primary}
 }
 
 func releaseRefresh(h *builderHarness, id string, view *api.View, items []api.Item) bool {
@@ -128,7 +121,7 @@ func releaseRefresh(h *builderHarness, id string, view *api.View, items []api.It
 		}
 	}
 	for _, item := range items {
-		actions = append(actions, taskActions(item)...)
+		actions = append(actions, allTaskItemActions(item)...)
 	}
 	for _, action := range actions {
 		if !hasReleaseWords(action.Title, "refresh") {
