@@ -7,17 +7,50 @@ package cleanup
 import (
 	"context"
 	"errors"
+	"regexp"
 	"strings"
 	"time"
+	"unicode"
 )
 
 // Timeout is how long the model may take before the tidied transcript is pasted instead. A healthy fast route answers
 // a dictation in about a second end to end; past three, waiting costs more than the cleanup is worth.
 const Timeout = 3 * time.Second
 
-// shortTranscriptWords is the length up to which a tidied transcript skips the model: so few words have nothing for
+// shortTranscriptWords is the length up to which a tidied transcript may skip the model: so few words have nothing for
 // it to correct that the speech engine did not, and they paste at once.
 const shortTranscriptWords = 3
+
+// shortCorrectionCue finds a correction in a few words, where even a bare "no" takes words back ("Tuesday, no,
+// Wednesday").
+var shortCorrectionCue = regexp.MustCompile(`(?i)\b(?:no|not)\b`)
+
+// NeedsModel says whether the transcript goes to the model, which the caller learns before it waits for the screen
+// words. A short dictation skips it unless it takes words back, may name a dictionary term, or is written in a script
+// without spaces between words, where a word count says nothing.
+func NeedsModel(transcript, language string, dictionary []string) bool {
+	return needsModel(strings.TrimSpace(Tidy(transcript, language)), dictionary)
+}
+
+func needsModel(tidied string, dictionary []string) bool {
+	switch {
+	case tidied == "":
+		return false
+	case len(strings.Fields(tidied)) > shortTranscriptWords, len(dictionary) > 0, writtenWithoutSpaces(tidied):
+		return true
+	}
+	return correctionCue.MatchString(tidied) || shortCorrectionCue.MatchString(tidied)
+}
+
+// writtenWithoutSpaces says whether text uses a script that does not separate its words with spaces.
+func writtenWithoutSpaces(text string) bool {
+	for _, r := range text {
+		if unicode.In(r, unicode.Han, unicode.Hiragana, unicode.Katakana, unicode.Thai, unicode.Lao, unicode.Khmer, unicode.Myanmar) {
+			return true
+		}
+	}
+	return false
+}
 
 // ErrTimeout is the failure reported when the model does not answer within Timeout.
 var ErrTimeout = errors.New("AI cleanup exceeded 3 seconds")
@@ -62,7 +95,7 @@ func cleanWithin(ctx context.Context, timeout time.Duration, complete Completer,
 	if tidied == "" {
 		return Result{Text: strings.TrimSpace(request.Transcript), Outcome: OutcomeShort}
 	}
-	if len(strings.Fields(tidied)) <= shortTranscriptWords && !correctionCue.MatchString(tidied) {
+	if !needsModel(tidied, request.Terms.Dictionary) {
 		return Result{Text: tidied, Outcome: OutcomeShort}
 	}
 	ctx, cancel := context.WithTimeout(ctx, timeout)

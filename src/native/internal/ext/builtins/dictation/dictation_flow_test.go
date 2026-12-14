@@ -109,7 +109,7 @@ func TestACancelledStopClosesTheIndicatorWithoutWords(t *testing.T) {
 func TestAKeyPressedWhileTheMicrophoneOpensDoesNothing(t *testing.T) {
 	ctx := newContext()
 	ext := New(Legacy{})
-	ext.session.beginStart("", privacyOptIns{})
+	ext.session.beginStart("", privacyOptIns{}, false)
 	result := dictate(t, ext, ctx)
 	if result.Next != nil || ctx.dictation.stops != 0 || len(ctx.dictation.starts) != 0 {
 		t.Fatalf("result %+v; a press while starting must do nothing", result)
@@ -182,5 +182,29 @@ func TestScreenWordsAreNotReadUnlessTheSettingsAskForThem(t *testing.T) {
 	ctx.dictation.transcript = spokenTranscript
 	if paste := pasted(t, dictate(t, ext, ctx)); paste.Text != cleanedReply {
 		t.Fatalf("paste text %q; the screen must not be needed", paste.Text)
+	}
+}
+
+// One recording belongs to the one stop that claims it: a second key press while it stops does nothing, so a dictation
+// to AI never loses its chat to a concurrent stop.
+func TestAKeyPressedWhileStoppingDoesNothing(t *testing.T) {
+	ctx := newContext()
+	ext := New(Legacy{})
+	ext.session.beginStart("app.target", privacyOptIns{}, true)
+	ext.session.endStart()
+	claimed, ok := ext.session.claimStop()
+	if !ok || !claimed.toAI || claimed.target != "app.target" {
+		t.Fatalf("claimed %+v, %v; want the whole recording", claimed, ok)
+	}
+	ctx.dictation.status = api.DictationRecording
+	if result := dictate(t, ext, ctx); result.Next != nil || ctx.dictation.stops != 0 {
+		t.Fatalf("result %+v, stops %d; a press while stopping must do nothing", result, ctx.dictation.stops)
+	}
+	if _, again := ext.session.claimStop(); again {
+		t.Fatal("a second stop claimed the recording")
+	}
+	ext.session.endStop()
+	if _, after := ext.session.claimStop(); !after {
+		t.Fatal("the next dictation's stop could not claim its recording")
 	}
 }

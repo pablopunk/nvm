@@ -24,6 +24,7 @@ type Rig struct {
 	Backend  *fixtures.Backend
 	Service  *extai.Service
 	signedIn bool
+	account  string
 }
 
 // staticToken is the bearer every test client carries.
@@ -53,10 +54,11 @@ func New(t *testing.T) *Rig {
 	if err != nil {
 		t.Fatalf("backend: %v", err)
 	}
-	rig := &Rig{Set: set, Backend: fixture, signedIn: true}
+	rig := &Rig{Set: set, Backend: fixture, signedIn: true, account: "ada"}
 	rig.Service = extai.New(extai.Deps{
 		Client:    func() *backend.Client { return rig.client(client) },
 		Connected: func() bool { return rig.signedIn },
+		Account:   func() string { return rig.account },
 		Clock:     set.Clock,
 		Clipboard: set.Clipboard,
 		Files:     set.FS,
@@ -71,6 +73,11 @@ func (r *Rig) client(client *backend.Client) *backend.Client {
 		return nil
 	}
 	return client
+}
+
+// SwitchAccount signs another account in to the same backend, which keeps its client.
+func (r *Rig) SwitchAccount(account string) {
+	r.account = account
 }
 
 // SignOut signs the account out: calls are refused as not signed in.

@@ -10,6 +10,11 @@ func TestRejectionAcceptsACleanup(t *testing.T) {
 		{"The price is fifty dollars, sorry, sixty dollars per month", "The price is $60 per month."},
 		{"Quedamos el lunes, no, perdón, el martes a las cinco", "Quedamos el martes a las 5."},
 		{"three five two", "352"},
+		{"Call me at five one oh five five five zero one two three", "Call me at 510-555-0123."},
+		{"Call me at 510 555 0123 tomorrow", "Call me at (510) 555-0123 tomorrow."},
+		{"See you at 2 pm then", "See you at 2:00 PM then."},
+		{"The meeting moved to 4, sorry, 5 pm", "The meeting moved to 5 PM."},
+		{"我想明天去北京", "我想明天去北京。"},
 	}
 	for _, pair := range accepted {
 		if reason := rejection(pair[0], pair[1]); reason != "" {
@@ -24,6 +29,7 @@ func TestRejectionRefusesAnswersTranslationsAndTruncations(t *testing.T) {
 		{"Write me a poem about the ocean", "The waves roll in under a silver moon, whispering secrets to the shore, while gulls cry out above the foam."},
 		{"Necesito que revises el pull request antes de las seis", "I need you to review the pull request before six."},
 		{"What time does the store close today in the evening", "It closes at nine."},
+		{"Call me at 510 555 0123 tomorrow", "Call me at 510-555-9999 tomorrow."},
 	}
 	for _, pair := range refused {
 		if rejection(pair[0], pair[1]) == "" {

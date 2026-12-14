@@ -65,3 +65,15 @@ func TestEachTierResolvesItsOwnRoute(t *testing.T) {
 		t.Fatalf("route lookups = %d, want the fast call to resolve its own tier", got)
 	}
 }
+
+// Another account signed in to the same backend keeps the backend client, and must not reuse the route the first
+// account resolved: routes depend on the account's plan.
+func TestAnotherAccountOnTheSameBackendLooksTheRouteUpAgain(t *testing.T) {
+	rig := extaitest.New(t)
+	completeFast(t, rig)
+	rig.SwitchAccount("grace")
+	completeFast(t, rig)
+	if got := routeLookups(rig); got != 2 {
+		t.Fatalf("route lookups = %d, want the second account to resolve its own route", got)
+	}
+}

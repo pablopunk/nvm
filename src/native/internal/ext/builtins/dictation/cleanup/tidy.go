@@ -12,8 +12,7 @@ var (
 	// so "uh-huh" and "umbrella" are never read as fillers.
 	wordOrGap = regexp.MustCompile(`[\p{L}\p{N}'’-]+|[^\p{L}\p{N}'’-]+`)
 	// hesitation matches the sounds speech engines write down for a pause: um, uh, uhm, erm, hmm, mmm and their
-	// stretched spellings. None of them is a word in a language the engines transcribe, except "um", which is
-	// Portuguese for "one" and is kept for Portuguese. "mm" stays: it is millimetres.
+	// stretched spellings. "mm" stays: it is millimetres.
 	hesitation = regexp.MustCompile(`^(?:u+m+|u+h+|u+h+m+|e+r+m+|e+h+m+|h+m+|m{3,})$`)
 )
 
@@ -26,7 +25,7 @@ const gapEdge = ",… \t"
 func Tidy(transcript, language string) string {
 	parts := splitWords(transcript)
 	for i := 0; i < len(parts); i++ {
-		if !parts[i].word || !isHesitation(parts[i].text, language) {
+		if !parts[i].word || !isHesitation(parts[i].text, language, gapAfter(parts, i)) {
 			continue
 		}
 		start, end := i, i+1
@@ -68,32 +67,55 @@ func splitWords(transcript string) []part {
 	return parts
 }
 
-func isHesitation(word, language string) bool {
-	lower := strings.ToLower(word)
-	if lower == "um" && strings.HasPrefix(strings.ToLower(language), "pt") {
-		return false
+func gapAfter(parts []part, i int) string {
+	if i+1 < len(parts) && !parts[i+1].word {
+		return parts[i+1].text
 	}
-	return hesitation.MatchString(lower)
+	return ""
 }
 
-// closeGap joins the gaps on both sides of a removed filler into one. The punctuation that ends a sentence survives;
-// the filler's own commas do not. capitalize says whether the next word now starts a sentence.
-func closeGap(before, after string, wordBefore, wordAfter bool) (gap string, capitalize bool) {
-	kept := strings.TrimRight(before, gapEdge)
-	if kept == "" {
-		kept = strings.TrimLeft(strings.TrimPrefix(strings.TrimLeft(after, gapEdge), "..."), gapEdge)
+// isHesitation says whether word is a pause sound in a dictation in language. "um" is also a word: German "at" (Um
+// drei Uhr) and Portuguese "one" (Só mais um). It is a hesitation in English, never in another chosen language, and
+// with the language detected only where English writes the pause, before a comma or an ellipsis ("Um, so").
+func isHesitation(word, language, gap string) bool {
+	lower := strings.ToLower(word)
+	if !hesitation.MatchString(lower) {
+		return false
 	}
+	if lower != "um" {
+		return true
+	}
+	language = strings.ToLower(language)
 	switch {
-	case !wordBefore:
+	case strings.HasPrefix(language, "en"):
+		return true
+	case language == "" || language == "auto":
+		return strings.HasPrefix(gap, ",") || strings.HasPrefix(gap, "…") || strings.HasPrefix(gap, "...")
+	}
+	return false
+}
+
+// closeGap joins the gaps on both sides of a removed filler into one: the punctuation that ends a sentence and the
+// longest run of line breaks survive, the filler's own commas and spaces do not. capitalize says whether the next word
+// now starts a sentence.
+func closeGap(before, after string, wordBefore, wordAfter bool) (gap string, capitalize bool) {
+	if !wordBefore {
 		return "", wordAfter
-	case !wordAfter:
-		return strings.TrimRight(kept, " \t"), false
 	}
-	if !strings.HasSuffix(kept, " ") && !strings.HasSuffix(kept, "\n") {
-		kept += " "
+	punctuation := strings.TrimRight(before, gapEdge+"\n")
+	if punctuation == "" {
+		rest := strings.TrimLeft(strings.TrimPrefix(strings.TrimLeft(after, gapEdge+"\n"), "..."), gapEdge+"\n")
+		punctuation = strings.TrimSpace(rest)
 	}
-	trimmed := strings.TrimSpace(kept)
-	return kept, strings.Contains(kept, "\n") || strings.HasSuffix(trimmed, ".") || strings.HasSuffix(trimmed, "?") || strings.HasSuffix(trimmed, "!")
+	if !wordAfter {
+		return punctuation, false
+	}
+	breaks := strings.Repeat("\n", max(strings.Count(before, "\n"), strings.Count(after, "\n")))
+	ends := strings.HasSuffix(punctuation, ".") || strings.HasSuffix(punctuation, "?") || strings.HasSuffix(punctuation, "!")
+	if breaks != "" {
+		return punctuation + breaks, true
+	}
+	return punctuation + " ", ends
 }
 
 func capitalized(word string) string {

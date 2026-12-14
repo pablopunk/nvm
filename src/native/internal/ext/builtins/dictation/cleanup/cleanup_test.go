@@ -12,7 +12,7 @@ func answering(text string, err error) Completer {
 	return func(context.Context, string, string) (string, error) { return text, err }
 }
 
-const spoken = "um so I think we should uh ship it on Friday"
+const spoken = "Um, so I think we should, uh, ship it on Friday"
 
 func TestCleanReturnsTheModelsTrimmedAnswer(t *testing.T) {
 	got := Clean(context.Background(), answering("  I think we should ship it on Friday.\n", nil), Request{Transcript: spoken}, nil)
@@ -78,10 +78,19 @@ func TestCleanSkipsTheModelForAFewWords(t *testing.T) {
 	}
 }
 
-func TestCleanAsksTheModelForAShortCorrection(t *testing.T) {
-	got := Clean(context.Background(), answering("Wednesday.", nil), Request{Transcript: "Tuesday, no wait, Wednesday"}, nil)
-	if got != (Result{Text: "Wednesday.", Outcome: OutcomeCleaned}) {
-		t.Fatalf("Clean = %+v, want the model to apply the correction", got)
+func TestCleanAsksTheModelForShortDictationsItCanStillImprove(t *testing.T) {
+	cases := []Request{
+		{Transcript: "Tuesday, no, Wednesday"},
+		{Transcript: "Open graphana dashboard", Terms: NewTerms("Grafana", nil)},
+		{Transcript: "三点，不，四点"},
+	}
+	for _, request := range cases {
+		if !NeedsModel(request.Transcript, request.Language, request.Terms.Dictionary) {
+			t.Errorf("NeedsModel(%q) = false, want the model asked", request.Transcript)
+		}
+		if got := Clean(context.Background(), answering(request.Transcript, nil), request, nil); got.Outcome != OutcomeCleaned {
+			t.Errorf("Clean(%q) = %+v, want the model's answer", request.Transcript, got)
+		}
 	}
 }
 

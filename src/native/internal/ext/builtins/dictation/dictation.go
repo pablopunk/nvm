@@ -64,10 +64,8 @@ type Legacy struct {
 type session struct {
 	mu          sync.Mutex
 	starting    bool
-	toAI        bool
-	target      string
-	optIns      privacyOptIns
-	screen      <-chan []string
+	stopping    bool
+	current     recording
 	microphones microphoneList
 	// orderMu serializes the changes of the microphones setting, so a microphone learned while the user reorders them
 	// is not lost.

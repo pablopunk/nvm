@@ -2,6 +2,7 @@ package dictation
 
 import (
 	"strings"
+	"sync/atomic"
 	"testing"
 )
 
@@ -45,5 +46,38 @@ func TestAnOptInTurnedOffMidRecordingAppliesAtOnce(t *testing.T) {
 	}
 	if !paste.Paste.Concealed || !paste.Paste.RestoreClipboard {
 		t.Fatalf("paste options %+v; want the clipboard restored", paste.Paste)
+	}
+}
+
+// Use Screen Text turned off while the microphone opens stops the screen read before it begins.
+func TestScreenTextTurnedOffWhileTheMicrophoneOpensIsNeverRead(t *testing.T) {
+	ctx := newContext()
+	reads := &atomic.Int32{}
+	ctx.ocr = fakeOCR{text: "Kubernetes dashboard", reads: reads}
+	ctx.settings.choose(t, map[string]any{SettingCleanup: true, SettingScreen: true})
+	ctx.dictation.onStart = func() { ctx.settings.choose(t, map[string]any{SettingScreen: false}) }
+	ext := New(Legacy{})
+	dictate(t, ext, ctx)
+	ctx.dictation.transcript = spokenTranscript
+	pasted(t, dictate(t, ext, ctx))
+	if reads.Load() != 0 || strings.Contains(ctx.ai.prompts[0], "<screen>") {
+		t.Fatalf("reads %d, prompt %q; want the screen never read", reads.Load(), ctx.ai.prompts[0])
+	}
+}
+
+// Use Screen Text turned off while the transcript is on its way keeps the words already read out of the prompt.
+func TestScreenTextTurnedOffWhileTranscribingLeavesThePrompt(t *testing.T) {
+	ctx := newContext()
+	ctx.ocr = fakeOCR{text: "Kubernetes dashboard"}
+	ctx.settings.choose(t, map[string]any{SettingCleanup: true, SettingScreen: true})
+	ext := New(Legacy{})
+	dictate(t, ext, ctx)
+	ctx.dictation.transcript = spokenTranscript
+	ctx.dictation.onStop = func() { ctx.settings.choose(t, map[string]any{SettingScreen: false}) }
+	if paste := pasted(t, dictate(t, ext, ctx)); paste.Text != cleanedReply {
+		t.Fatalf("paste %q; want the dictation still cleaned", paste.Text)
+	}
+	if strings.Contains(ctx.ai.prompts[0], "Kubernetes") {
+		t.Fatalf("prompt %q; want no screen words after the opt-in was turned off", ctx.ai.prompts[0])
 	}
 }

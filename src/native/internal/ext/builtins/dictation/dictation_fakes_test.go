@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -36,6 +37,9 @@ type fakeDictation struct {
 	installErr   error
 	installFails string
 	retryEngines []api.DictationEngine
+	// onStart and onStop run while the microphone opens and while the transcript is on its way.
+	onStart func()
+	onStop  func()
 }
 
 func (d *fakeDictation) Status() (api.DictationStatus, error) { return d.status, nil }
@@ -46,6 +50,9 @@ func (d *fakeDictation) Devices() ([]api.DictationDevice, error) {
 
 func (d *fakeDictation) Start(options api.DictationStartOptions) error {
 	d.starts = append(d.starts, options)
+	if d.onStart != nil {
+		d.onStart()
+	}
 	if d.startErr == nil {
 		d.status = api.DictationRecording
 	}
@@ -55,6 +62,9 @@ func (d *fakeDictation) Start(options api.DictationStartOptions) error {
 func (d *fakeDictation) Stop() (string, error) {
 	d.stops++
 	d.status = api.DictationIdle
+	if d.onStop != nil {
+		d.onStop()
+	}
 	return d.transcript, d.stopErr
 }
 
@@ -160,11 +170,15 @@ func (a *fakeAI) Prepare(api.AIOptions) error { return nil }
 // fakeOCR reads a fixed screen text.
 type fakeOCR struct {
 	api.OCR
-	text string
-	err  error
+	text  string
+	err   error
+	reads *atomic.Int32
 }
 
 func (o fakeOCR) Screen(api.OCROptions) (api.OCRResult, error) {
+	if o.reads != nil {
+		o.reads.Add(1)
+	}
 	return api.OCRResult{Text: o.text}, o.err
 }
 
@@ -348,6 +362,6 @@ func mustJSON(t *testing.T, value any) []byte {
 
 // spokenTranscript is a dictation long enough for the model, and cleanedReply is the fake model's answer to it.
 const (
-	spokenTranscript = "um open the dashboard for the cluster"
+	spokenTranscript = "Um, open the dashboard for the cluster"
 	cleanedReply     = "Open the dashboard for the cluster."
 )

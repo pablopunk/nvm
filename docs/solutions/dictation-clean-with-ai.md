@@ -18,12 +18,17 @@ no wait, Wednesday").
 
 ## Contract
 
-- Hesitations leave without a model, so the fallback text is never worse than the transcript. A dictation of three
-  words or fewer skips the model.
+- Hesitations leave without a model, so the fallback text is never worse than the transcript. "um" is also a German
+  and Portuguese word: it goes only in English, or before a comma with the language detected. A dictation of three
+  words or fewer skips the model unless it takes words back, may use a dictionary term or is written without spaces.
 - The model gets a fixed system prompt with rules and examples for fillers, self-corrections, spoken line breaks and
   never answering the dictation; the terms and transcript travel in tags.
 - An answer that adds, translates or drops most of the dictation is refused, and the tidied text is pasted.
-- A route resolved for an account and tier serves that tier's calls for ten minutes.
+- An answer that changes a dictated number without a spoken correction is refused.
+- A route resolved for an account and tier serves that tier's calls for ten minutes; another account, even on the same
+  backend, looks its own up.
+- Use Screen Text is checked again right before the screen is read and right before its words join the prompt, so
+  turning it off mid-dictation applies at once. One stop owns a recording; a key press while it stops does nothing.
 - Each dictation logs its stop-to-paste stages as `Dictation timing`.
 
 ## Validation

@@ -141,6 +141,16 @@ func (p *App) signedIn() bool {
 	return p.accountSource().Connected
 }
 
+// accountIdentity names the signed-in account and its backend, "" when signed out, so caches per account tell two
+// accounts of one backend apart.
+func (p *App) accountIdentity() string {
+	s := p.accountSource()
+	if !s.Connected || s.UserID == "" {
+		return ""
+	}
+	return s.BaseURL + "#" + s.UserID
+}
+
 // accountSummary is the settings row's accessory: who is signed in, or that nobody is.
 func (p *App) accountSummary() string {
 	s := p.accountSource()

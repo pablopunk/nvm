@@ -29,32 +29,28 @@ func (started privacyOptIns) stillOnIn(now privacyOptIns) privacyOptIns {
 	}
 }
 
-func (s *session) isStarting() bool {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	return s.starting
+// recording is what a dictation carries from its start to its stop: the app it started in, the opt-ins it started
+// with, whether it ends in a chat with AI, and the read of the screen words that started with it.
+type recording struct {
+	target string
+	optIns privacyOptIns
+	toAI   bool
+	screen <-chan []string
 }
 
-func (s *session) beginStart(target string, optIns privacyOptIns) {
+// isBusy says whether a dictation is starting or stopping, when a key press does nothing.
+func (s *session) isBusy() bool {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	s.starting, s.target, s.optIns = true, target, optIns
+	return s.starting || s.stopping
 }
 
-// setToAI says whether the dictation that starts now ends in a chat with AI instead of a paste.
-func (s *session) setToAI(toAI bool) {
+// beginStart records the dictation that starts now.
+func (s *session) beginStart(target string, optIns privacyOptIns, toAI bool) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	s.toAI = toAI
-}
-
-// takeToAI returns whether the dictation ends in a chat with AI, and forgets it.
-func (s *session) takeToAI() bool {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	toAI := s.toAI
-	s.toAI = false
-	return toAI
+	s.starting = true
+	s.current = recording{target: target, optIns: optIns, toAI: toAI}
 }
 
 func (s *session) endStart() {
@@ -67,23 +63,24 @@ func (s *session) endStart() {
 func (s *session) setScreen(screen <-chan []string) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	s.screen = screen
+	s.current.screen = screen
 }
 
-// takeScreen returns the read of the screen words of the dictation that stops, and forgets it.
-func (s *session) takeScreen() <-chan []string {
+// claimStop hands the recording to the one stop that claims it, and forgets it. ok is false while another stop runs,
+// so two key presses never split one recording between them.
+func (s *session) claimStop() (claimed recording, ok bool) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	screen := s.screen
-	s.screen = nil
-	return screen
+	if s.stopping {
+		return recording{}, false
+	}
+	s.stopping = true
+	claimed, s.current = s.current, recording{}
+	return claimed, true
 }
 
-// takeStart returns the app the dictation started in and the opt-ins it started with, and forgets them.
-func (s *session) takeStart() (string, privacyOptIns) {
+func (s *session) endStop() {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	target, optIns := s.target, s.optIns
-	s.target, s.optIns = "", privacyOptIns{}
-	return target, optIns
+	s.stopping = false
 }

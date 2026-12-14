@@ -10,7 +10,7 @@ import (
 // toggle starts a dictation when none runs and stops the running one. A key pressed while the microphone is still
 // opening, or while the transcript is on its way, does nothing, as 1.x did.
 func (e Extension) toggle(ctx api.Context, toAI bool) (api.Result, error) {
-	if e.session.isStarting() {
+	if e.session.isBusy() {
 		return api.Result{}, nil
 	}
 	status, err := ctx.Dictation().Status()
@@ -35,8 +35,7 @@ func (e Extension) start(ctx api.Context, toAI bool) (api.Result, error) {
 		return api.Result{}, nil
 	}
 	optIns := optInsOf(settings, aiAvailable(ctx))
-	e.session.beginStart(frontmostAppID(ctx), optIns)
-	e.session.setToAI(toAI)
+	e.session.beginStart(frontmostAppID(ctx), optIns, toAI)
 	defer e.session.endStart()
 	showIndicator(ctx, waitingIndicator(""))
 	if optIns.cleanWithAI {
@@ -63,7 +62,7 @@ func (e Extension) start(ctx api.Context, toAI bool) (api.Result, error) {
 		return api.Result{}, nil
 	}
 	deferred.finish()
-	e.session.setScreen(screenTermsAsync(ctx, optIns))
+	e.session.setScreen(screenTermsAsync(ctx, optInsStillOn(ctx, optIns)))
 	return api.Result{}, nil
 }
 
@@ -78,14 +77,15 @@ func showFailure(ctx api.Context, err error) {
 
 // stop ends the recording, cleans the transcript when the settings ask, saves it to the history and pastes it into the
 // app that had focus when the dictation started. The screen words were read while the user spoke. An opt-in counts
-// only when it was on at the start and is still on now: one turned on mid-recording waits for the next.
+// only when it was on at the start and is still on when it is used: one turned on mid-recording waits for the next,
+// and one turned off while the transcript or the screen words are on their way applies at once.
 func (e Extension) stop(ctx api.Context) (api.Result, error) {
+	started, ok := e.session.claimStop()
+	if !ok {
+		return api.Result{}, nil
+	}
+	defer e.session.endStop()
 	timing := startStopTiming(ctx)
-	settings := readSettings(ctx)
-	target, started := e.session.takeStart()
-	toAI := e.session.takeToAI()
-	screen := e.session.takeScreen()
-	optIns := started.stillOnIn(optInsOf(settings, aiAvailable(ctx)))
 	showIndicator(ctx, transcribingIndicator())
 	transcript, err := ctx.Dictation().Stop()
 	timing.mark("transcribe")
@@ -97,10 +97,15 @@ func (e Extension) stop(ctx api.Context) (api.Result, error) {
 		showIndicator(ctx, noSpeechIndicator())
 		return api.Result{}, nil
 	}
+	settings := readSettings(ctx)
+	optIns := started.optIns.stillOnIn(optInsOf(settings, aiAvailable(ctx)))
 	if optIns.cleanWithAI {
 		showIndicator(ctx, cleaningIndicator())
 	}
-	terms := screenTermsIn(screen, optIns)
+	var terms []string
+	if optIns.cleanWithAI && cleanup.NeedsModel(transcript, settings.Language, cleanup.DictionaryTerms(settings.Dictionary)) {
+		terms = screenTermsIn(ctx, started.screen, optIns)
+	}
 	timing.mark("screen")
 	cleaned := cleanTranscript(ctx, transcript, optIns.cleanWithAI, settings, terms)
 	timing.mark("clean")
@@ -108,10 +113,15 @@ func (e Extension) stop(ctx api.Context) (api.Result, error) {
 	e.saveTranscript(ctx, text)
 	hideIndicator(ctx)
 	timing.log(cleaned.Outcome, len(strings.Fields(transcript)))
-	if toAI {
+	if started.toAI {
 		return api.Result{Next: askAIAction(text)}, nil
 	}
-	return api.Result{Next: pasteAction(text, optIns.keepOnClipboard, target)}, nil
+	return api.Result{Next: pasteAction(text, optIns.keepOnClipboard, started.target)}, nil
+}
+
+// optInsStillOn keeps the opt-ins of optIns that the settings still allow now, read just before they are used.
+func optInsStillOn(ctx api.Context, optIns privacyOptIns) privacyOptIns {
+	return optIns.stillOnIn(optInsOf(readSettings(ctx), aiAvailable(ctx)))
 }
 
 // pasteAction pastes the transcript into the app the dictation started in, concealed from clipboard history. Unless keep
@@ -182,13 +192,17 @@ func screenTermsAsync(ctx api.Context, optIns privacyOptIns) <-chan []string {
 	return terms
 }
 
-// screenTermsIn waits for the words read when the dictation started, and drops them when the screen text opt-in was
-// turned off since.
-func screenTermsIn(screen <-chan []string, optIns privacyOptIns) []string {
+// screenTermsIn waits for the words read when the dictation started, and gives them to the cleanup only while the
+// screen text opt-in is still on once they arrive.
+func screenTermsIn(ctx api.Context, screen <-chan []string, optIns privacyOptIns) []string {
 	if screen == nil || !optIns.screenText {
 		return nil
 	}
-	return <-screen
+	terms := <-screen
+	if !optInsStillOn(ctx, optIns).screenText {
+		return nil
+	}
+	return terms
 }
 
 // askAIAction opens a chat whose first message is the transcript, with what the user looks at attached: the selection and

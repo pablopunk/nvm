@@ -15,10 +15,12 @@ import (
 )
 
 // Deps are the ports the calls use. Client returns the backend client of the account, or nil when it is signed out.
-// Connected reports the same state without a client. Home stands for a leading "~" in attachment paths.
+// Connected reports the same state without a client. Account names the signed-in account, "" when none; without it
+// no route is reused across calls. Home stands for a leading "~" in attachment paths.
 type Deps struct {
 	Client    func() *backend.Client
 	Connected func() bool
+	Account   func() string
 	Clock     platform.Clock
 	Clipboard platform.Clipboard
 	Files     platform.FS
@@ -61,11 +63,17 @@ func (s *Service) Warm(ctx context.Context, options api.AIOptions) error {
 	}
 	ctx, cancel := withDeadline(ctx, s.deps.Clock, CallTimeout)
 	defer cancel()
+	key, keyed := s.keyOf(tier)
 	route := chat.NewRoute(s.client, tier)
+	if keyed {
+		route = chat.NewRoute(func() *backend.Client { return key.client }, tier)
+	}
 	if err := route.Warm(ctx); err != nil {
 		return callError(ctx, err)
 	}
-	s.routes.remember(s.client, tier, route, s.deps.Clock.Now())
+	if keyed {
+		s.routes.remember(key, route, s.deps.Clock.Now())
+	}
 	return nil
 }
 
@@ -117,15 +125,21 @@ func (s *Service) Open(ctx context.Context, call Call, timeout time.Duration) (*
 		cancel()
 		return nil, callError(ctx, err)
 	}
-	route, reused := s.routes.route(s.client, tier, s.deps.Clock.Now())
+	key, keyed := s.keyOf(tier)
+	route, reused := chat.NewRoute(s.client, tier), false
+	if keyed {
+		route, reused = s.routes.route(key, s.deps.Clock.Now())
+	}
 	stream, err := route.Stream(ctx, turn.messages)
 	if err != nil {
-		s.routes.forget(s.client, tier)
+		if keyed {
+			s.routes.forget(key)
+		}
 		cancel()
 		return nil, callError(ctx, err)
 	}
-	if !reused {
-		s.routes.remember(s.client, tier, route, s.deps.Clock.Now())
+	if keyed && !reused {
+		s.routes.remember(key, route, s.deps.Clock.Now())
 	}
 	return &Reply{ctx: ctx, cancel: cancel, stream: stream, prompt: turn.prompt}, nil
 }
