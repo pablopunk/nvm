@@ -40,14 +40,20 @@ Examples:
 // model never reads them as instructions.
 func Prompt(transcript string, terms Terms) string {
 	var prompt strings.Builder
-	if dictionary := budgeted(terms.Dictionary, dictionaryPromptChars); len(dictionary) > 0 {
+	dictionary, screen := terms.inPrompt()
+	if len(dictionary) > 0 {
 		prompt.WriteString("<dictionary>\n" + strings.Join(dictionary, "\n") + "\n</dictionary>\n")
 	}
-	if screen := budgeted(distinctiveFirst(terms.Screen), screenPromptChars); len(screen) > 0 {
+	if len(screen) > 0 {
 		prompt.WriteString("<screen>\n" + strings.Join(screen, " ") + "\n</screen>\n")
 	}
 	prompt.WriteString("<transcript>\n" + transcript + "\n</transcript>")
 	return prompt.String()
+}
+
+// inPrompt is the part of the terms that fits in the prompt, in the order the prompt lists them.
+func (terms Terms) inPrompt() (dictionary, screen []string) {
+	return budgeted(terms.Dictionary, dictionaryPromptChars), budgeted(distinctiveFirst(terms.Screen), screenPromptChars)
 }
 
 // budgeted keeps the leading terms that fit in limit characters, one separator each. A single term longer than the

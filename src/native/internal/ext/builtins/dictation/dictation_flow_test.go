@@ -144,15 +144,15 @@ func TestCleanupAsksTheFastModelAndPastesItsAnswer(t *testing.T) {
 	}
 }
 
-func TestACleanupThatFailsPastesTheTranscriptWithoutItsHesitations(t *testing.T) {
+func TestACleanupThatFailsPastesTheTranscriptAsHeard(t *testing.T) {
 	ctx := newContext()
 	ctx.settings.choose(t, map[string]any{SettingCleanup: true})
 	ctx.ai.err = errors.New("backend down")
 	ext := New(Legacy{})
 	dictate(t, ext, ctx)
 	ctx.dictation.transcript = spokenTranscript
-	if paste := pasted(t, dictate(t, ext, ctx)); paste.Text != "Open the dashboard for the cluster" {
-		t.Fatalf("paste text %q; want the tidied transcript", paste.Text)
+	if paste := pasted(t, dictate(t, ext, ctx)); paste.Text != spokenTranscript {
+		t.Fatalf("paste text %q; want the transcript as heard", paste.Text)
 	}
 	if len(ctx.logs.warnings) == 0 {
 		t.Fatal("a failed cleanup was not logged")

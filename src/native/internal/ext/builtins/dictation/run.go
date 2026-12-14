@@ -99,7 +99,7 @@ func (e Extension) stop(ctx api.Context) (api.Result, error) {
 		showIndicator(ctx, cleaningIndicator())
 	}
 	var terms []string
-	if optIns.cleanWithAI && cleanup.NeedsModel(transcript, cleanup.DictionaryTerms(settings.Dictionary)) {
+	if optIns.cleanWithAI {
 		terms = screenTermsIn(started.screen, optIns)
 	}
 	timing.mark("screen")
@@ -184,8 +184,17 @@ func screenTermsAsync(ctx api.Context, optIns privacyOptIns) <-chan []string {
 		return nil
 	}
 	terms := make(chan []string, 1)
-	go func() { terms <- readScreenTerms(ctx) }()
+	go func() { terms <- readScreenTermsIfStillAllowed(ctx, optIns) }()
 	return terms
+}
+
+// readScreenTermsIfStillAllowed asks the opt-ins again right before the screen is read, since the capability lookup
+// gave the user time to turn them off.
+func readScreenTermsIfStillAllowed(ctx api.Context, optIns privacyOptIns) []string {
+	if now := optInsStillOn(ctx, optIns); !(now.cleanWithAI && now.screenText) {
+		return nil
+	}
+	return readScreenTerms(ctx)
 }
 
 // screenTermsIn waits for the words read when the dictation started, when the screen text opt-in still lets the

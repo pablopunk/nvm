@@ -28,15 +28,15 @@ func TestCleanDropsQuotesAroundTheWholeAnswer(t *testing.T) {
 	}
 }
 
-func TestCleanPastesTheTidiedTranscriptWhenTheModelFailsOrAnswersNothing(t *testing.T) {
+func TestCleanPastesTheTranscriptAsHeardWhenTheModelFailsOrAnswersNothing(t *testing.T) {
 	var warned []error
 	warn := func(err error) { warned = append(warned, err) }
-	tidied := Result{Text: "So I think we should ship it on Friday", Outcome: OutcomeFailed}
-	if got := Clean(context.Background(), answering("", errors.New("route paused")), Request{Transcript: spoken}, warn); got != tidied {
-		t.Fatalf("Clean on failure = %+v, want the tidied transcript", got)
+	heard := Result{Text: spoken, Outcome: OutcomeFailed}
+	if got := Clean(context.Background(), answering("", errors.New("route paused")), Request{Transcript: spoken}, warn); got != heard {
+		t.Fatalf("Clean on failure = %+v, want the transcript as heard", got)
 	}
-	if got := Clean(context.Background(), answering("   ", nil), Request{Transcript: spoken}, warn); got != tidied {
-		t.Fatalf("Clean on an empty answer = %+v, want the tidied transcript", got)
+	if got := Clean(context.Background(), answering("   ", nil), Request{Transcript: spoken}, warn); got != heard {
+		t.Fatalf("Clean on an empty answer = %+v, want the transcript as heard", got)
 	}
 	if len(warned) != 1 {
 		t.Fatalf("warnings = %v, want the failure reported once", warned)
@@ -62,41 +62,31 @@ func TestCleanStopsWaitingForAModelThatRunsPastTheDeadline(t *testing.T) {
 	var warned error
 	got := cleanWithin(context.Background(), time.Millisecond, slow, Request{Transcript: spoken}, func(err error) { warned = err })
 	if got.Outcome != OutcomeFailed || !errors.Is(warned, ErrTimeout) {
-		t.Fatalf("Clean past the deadline = %+v, warned %v; want the tidied transcript and the timeout", got, warned)
+		t.Fatalf("Clean past the deadline = %+v, warned %v; want the transcript as heard and the timeout", got, warned)
 	}
 }
 
-func TestCleanSkipsTheModelForAFewWords(t *testing.T) {
-	asked := false
-	ask := func(context.Context, string, string) (string, error) {
-		asked = true
-		return "", nil
-	}
-	got := Clean(context.Background(), ask, Request{Transcript: "Uh, yes."}, nil)
-	if asked || got != (Result{Text: "Yes.", Outcome: OutcomeShort}) {
-		t.Fatalf("Clean = %+v, asked %v; want the tidied words without a model", got, asked)
-	}
-}
-
-func TestCleanAsksTheModelForShortDictationsItCanStillImprove(t *testing.T) {
+func TestCleanLetsTheModelDecideAboutEveryWord(t *testing.T) {
 	cases := []Request{
+		{Transcript: "Umm Kulthum"},
+		{Transcript: "Uh, yes."},
 		{Transcript: "Tuesday, no, Wednesday"},
-		{Transcript: "Open graphana dashboard", Terms: NewTerms("Grafana", nil)},
 		{Transcript: "三点，不，四点"},
-		{Transcript: "New paragraph"},
-		{Transcript: "Um, yes."},
 	}
 	for _, request := range cases {
-		if !NeedsModel(request.Transcript, request.Terms.Dictionary) {
-			t.Errorf("NeedsModel(%q) = false, want the model asked", request.Transcript)
+		var sent string
+		capture := func(_ context.Context, _, user string) (string, error) {
+			sent = user
+			return request.Transcript, nil
 		}
-		if got := Clean(context.Background(), answering(request.Transcript, nil), request, nil); got.Outcome != OutcomeCleaned {
-			t.Errorf("Clean(%q) = %+v, want the model's answer", request.Transcript, got)
+		got := Clean(context.Background(), capture, request, nil)
+		if got.Outcome != OutcomeCleaned || !strings.HasSuffix(sent, "<transcript>\n"+request.Transcript+"\n</transcript>") {
+			t.Errorf("Clean(%q) = %+v, sent %q; want the model asked with every word", request.Transcript, got, sent)
 		}
 	}
 }
 
-func TestCleanSendsTheSystemInstructionAndTheTidiedTranscriptWithTheTerms(t *testing.T) {
+func TestCleanSendsTheSystemInstructionAndTheTranscriptWithTheTerms(t *testing.T) {
 	var gotSystem, gotUser string
 	capture := func(_ context.Context, system, user string) (string, error) {
 		gotSystem, gotUser = system, user
@@ -109,8 +99,8 @@ func TestCleanSendsTheSystemInstructionAndTheTidiedTranscriptWithTheTerms(t *tes
 	if !strings.Contains(gotUser, "<dictionary>\nKubernetes\n</dictionary>") || !strings.Contains(gotUser, "<screen>\nGrafana\n</screen>") {
 		t.Fatalf("user prompt = %q, want the dictionary and screen terms", gotUser)
 	}
-	if !strings.HasSuffix(gotUser, "<transcript>\nSo I think we should ship it on Friday\n</transcript>") {
-		t.Fatalf("user prompt = %q, want the tidied transcript last", gotUser)
+	if !strings.HasSuffix(gotUser, "<transcript>\n"+spoken+"\n</transcript>") {
+		t.Fatalf("user prompt = %q, want the transcript last", gotUser)
 	}
 }
 

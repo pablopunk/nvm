@@ -18,14 +18,13 @@ no wait, Wednesday").
 
 ## Contract
 
-- Hesitations that are no word in any language (uh, umm, erm, hmm) leave without a model, so the fallback text is
-  never worse than the transcript. A bare "um" is German and Portuguese too, so only the model, reading context,
-  removes it. A dictation of three words or fewer skips the model unless it takes words back, breaks a line, holds an
-  "um", may use a dictionary term or is written without spaces.
+- Nothing is deleted without the model. Every filler list turned out to delete real words ("um" in German, "Umm
+  Kulthum"), so the model sees the whole transcript and a failure pastes it as heard.
 - The model gets a fixed system prompt with rules and examples for fillers, self-corrections, spoken line breaks and
   never answering the dictation; the terms and transcript travel in tags.
-- An answer that adds, translates or drops most of the dictation is refused, and the tidied text is pasted. The guard
-  only tells a cleanup from an answer; whether each fix (a number, a spelling) is right is the prompt's job.
+- An answer that adds, translates or drops most of the dictation is refused, and the transcript is pasted as heard. The
+  words of the dictionary and screen terms the prompt showed count as dictated. The guard only tells a cleanup from an
+  answer; whether each fix (a number, a spelling) is right is the prompt's job.
 - A route resolved for an account and tier serves that tier's calls for ten minutes; another account, even on the same
   backend, looks its own up.
 - The opt-ins are checked again right before the screen is read and right before the request leaves, so turning
