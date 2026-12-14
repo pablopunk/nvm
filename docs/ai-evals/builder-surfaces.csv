@@ -1,0 +1,57 @@
+run,model,case,running,pass,seconds,credits,writes,rejected,judge_scores
+resume-deepseek,DeepSeek V4 Flash 0731,reading-list,True,False,111.4,18,2,1,"{""code"":3.46,""does_what_asked"":0.9299999999999999,""fast"":0.69,""looks"":2.51,""palette_native"":0.63,""robust"":0.85,""ux"":2.41}"
+resume-deepseek,DeepSeek V4 Flash 0731,todo-list,True,False,31.67,6,2,1,"{""code"":3.4,""does_what_asked"":0.91,""fast"":0.67,""palette_native"":0.64,""robust"":0.77,""ux"":2.35}"
+resume-deepseek,DeepSeek V4 Flash 0731,unit-converter,True,True,90.84,9,3,2,"{""code"":4.02,""does_what_asked"":0.66,""fast"":0.95,""looks"":4.41,""palette_native"":0.87,""robust"":0.84,""ux"":4.23}"
+resume-deepseek,DeepSeek V4 Flash 0731,world-clock,True,True,34.9,6,3,2,"{""code"":4.62,""does_what_asked"":0.96,""fast"":0.94,""looks"":3.7,""palette_native"":0.93,""robust"":0.81,""ux"":4.109999999999999}"
+resume-deepseek2,DeepSeek V4 Flash 0731,contrast-search,True,True,162.02,9,4,3,
+resume-deepseek2,DeepSeek V4 Flash 0731,reading-list,True,False,116.04,7,2,1,
+resume-deepseek2,DeepSeek V4 Flash 0731,snippets,True,False,93.4,7,5,4,
+resume-deepseek2,DeepSeek V4 Flash 0731,timestamp-search,True,True,29.75,2,1,0,
+resume-deepseek2,DeepSeek V4 Flash 0731,todo-list,True,False,65.78,10,4,3,
+resume-deepseek3,DeepSeek V4 Flash 0731,reading-list,True,False,97.13,7,3,2,
+resume-deepseek3,DeepSeek V4 Flash 0731,snippets,True,False,48.39,3,1,0,
+resume-deepseek3,DeepSeek V4 Flash 0731,todo-list,True,False,61.58,8,3,2,
+resume-gemini,Gemini 3.8 Flash,reading-list,True,False,28.2,16,1,0,"{""code"":3.27,""does_what_asked"":0.91,""fast"":0.62,""palette_native"":0.69,""robust"":0.73,""ux"":2.6799999999999997}"
+resume-gemini,Gemini 3.8 Flash,todo-list,True,False,27.25,15,1,0,"{""code"":3.38,""does_what_asked"":0.83,""fast"":0.74,""looks"":2.9299999999999997,""palette_native"":0.84,""robust"":0.87,""ux"":2.65}"
+resume-gemini,Gemini 3.8 Flash,unit-converter,True,True,53.41,22,2,1,"{""code"":4.32,""does_what_asked"":0.77,""fast"":0.96,""looks"":4.390000000000001,""palette_native"":0.82,""robust"":0.87,""ux"":4.390000000000001}"
+resume-gemini,Gemini 3.8 Flash,world-clock,True,True,53.57,36,2,1,"{""code"":4.6899999999999995,""does_what_asked"":0.94,""fast"":0.94,""looks"":3.77,""palette_native"":0.9,""robust"":0.53,""ux"":3.81}"
+resume-muse,Muse Spark 1.3 Contributor,reading-list,True,True,202.33,12,2,1,"{""code"":4.3100000000000005,""does_what_asked"":0.83,""fast"":0.61,""looks"":4.45,""palette_native"":0.84,""robust"":0.5800000000000001,""ux"":3.87}"
+resume-muse,Muse Spark 1.3 Contributor,todo-list,True,True,119.51,10,2,1,"{""code"":4.38,""does_what_asked"":0.64,""fast"":0.81,""looks"":4.7,""palette_native"":0.56,""robust"":0.61,""ux"":4.0600000000000005}"
+resume-muse,Muse Spark 1.3 Contributor,unit-converter,True,True,269.85,8,2,1,"{""code"":4.0600000000000005,""does_what_asked"":0.73,""fast"":0.95,""looks"":4.4,""palette_native"":0.91,""robust"":0.81,""ux"":4.48}"
+resume-muse,Muse Spark 1.3 Contributor,world-clock,True,True,109.63,9,1,0,"{""code"":3.73,""does_what_asked"":0.87,""fast"":0.94,""looks"":3.75,""palette_native"":0.86,""robust"":0.83,""ux"":3.89}"
+resume-sonnet,Claude Sonnet 5.5,reading-list,True,True,27.61,119,1,0,"{""code"":3.31,""does_what_asked"":0.9299999999999999,""fast"":0.65,""looks"":4.15,""palette_native"":0.8,""robust"":0.64,""ux"":3.11}"
+resume-sonnet,Claude Sonnet 5.5,todo-list,True,True,21.11,69,1,0,"{""code"":3.9,""does_what_asked"":0.62,""fast"":0.8,""looks"":3.27,""palette_native"":0.6599999999999999,""robust"":0.88,""ux"":3.49}"
+resume-sonnet,Claude Sonnet 5.5,unit-converter,True,True,16.45,36,1,0,"{""code"":3.86,""does_what_asked"":0.68,""fast"":0.96,""looks"":4.25,""palette_native"":0.9,""robust"":0.85,""ux"":4.279999999999999}"
+resume-sonnet,Claude Sonnet 5.5,world-clock,True,True,9.53,61,1,0,"{""code"":4.609999999999999,""does_what_asked"":0.95,""fast"":0.94,""looks"":3.85,""palette_native"":0.93,""robust"":0.52,""ux"":4.15}"
+resume-sonnet2,Claude Sonnet 5.5,contrast-search,True,True,12.17,63,1,0,
+resume-sonnet2,Claude Sonnet 5.5,reading-list,True,False,33.91,107,2,1,
+resume-sonnet2,Claude Sonnet 5.5,snippets,True,True,25.09,120,1,0,
+resume-sonnet2,Claude Sonnet 5.5,timestamp-search,True,True,15.3,62,2,1,
+resume-sonnet2,Claude Sonnet 5.5,todo-list,True,True,19.52,90,1,0,
+resume-sonnet3,Claude Sonnet 5.5,reading-list,True,True,23.49,95,1,0,"{""code"":4.12,""does_what_asked"":0.81,""fast"":0.7,""looks"":4.51,""palette_native"":0.88,""robust"":0.62,""ux"":4.02}"
+resume-sonnet3,Claude Sonnet 5.5,snippets,True,True,28.44,43,1,0,"{""code"":4.23,""does_what_asked"":0.5900000000000001,""fast"":0.78,""looks"":4.18,""palette_native"":0.5700000000000001,""robust"":0.6599999999999999,""ux"":4.109999999999999}"
+resume-sonnet3,Claude Sonnet 5.5,todo-list,True,True,30.87,178,2,1,"{""code"":3.76,""does_what_asked"":0.7,""fast"":0.87,""looks"":4.27,""palette_native"":0.61,""robust"":0.85,""ux"":3.33}"
+prod-fast,google/gemini-2.5-flash-lite,clipboard-base64,False,,9.763983988,11,2,2,
+prod-fast,google/gemini-2.5-flash-lite,emoji-search,False,,21.209516746,5,0,0,
+prod-fast,google/gemini-2.5-flash-lite,focus-menubar,False,,8.420432595,4,1,1,
+prod-fast,google/gemini-2.5-flash-lite,github-reviews,False,,7.223388294,2,0,0,
+prod-fast,google/gemini-2.5-flash-lite,hacker-news,True,,29.379456703,9,6,5,
+prod-fast,google/gemini-2.5-flash-lite,morning-weather,False,,7.300001854,4,1,1,
+prod-fast,google/gemini-2.5-flash-lite,password-generator,False,,5.335028212,3,0,0,
+prod-fast,google/gemini-2.5-flash-lite,pomodoro,False,,4.131541623,2,1,1,
+prod-fast,google/gemini-2.5-flash-lite,system-stats,False,,22.301246635,5,1,1,
+prod-fast,google/gemini-2.5-flash-lite,todo-list,False,,1.268741081,1,0,0,
+prod-fast,google/gemini-2.5-flash-lite,unit-converter,False,,6.24591796,2,1,1,
+prod-fast,google/gemini-2.5-flash-lite,world-clock,True,,25.68286,14,8,7,
+prod-smart,meta/muse-spark-1.3-contributor,clipboard-base64,True,,72.017706866,7,1,0,
+prod-smart,meta/muse-spark-1.3-contributor,emoji-search,True,,152.964465345,4,1,0,
+prod-smart,meta/muse-spark-1.3-contributor,focus-menubar,True,,136.182812203,12,1,0,
+prod-smart,meta/muse-spark-1.3-contributor,github-reviews,True,,148.883725534,7,1,0,
+prod-smart,meta/muse-spark-1.3-contributor,hacker-news,True,,111.265690095,9,2,0,
+prod-smart,meta/muse-spark-1.3-contributor,morning-weather,True,,79.396595367,9,1,0,
+prod-smart,meta/muse-spark-1.3-contributor,password-generator,True,,100.013810697,7,1,0,
+prod-smart,meta/muse-spark-1.3-contributor,pomodoro,True,,161.089555476,12,3,1,
+prod-smart,meta/muse-spark-1.3-contributor,system-stats,True,,171.969826286,8,2,1,
+prod-smart,meta/muse-spark-1.3-contributor,todo-list,True,,168.411694511,11,2,1,
+prod-smart,meta/muse-spark-1.3-contributor,unit-converter,False,,600.000991047,76,0,0,
+prod-smart,meta/muse-spark-1.3-contributor,world-clock,True,,73.160039819,8,1,0,
