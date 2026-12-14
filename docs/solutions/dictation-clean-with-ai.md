@@ -36,8 +36,7 @@ no wait, Wednesday").
   "right before the send" was tried and dropped: the AI call can look its route up after any such check, so it only
   moved the window. The screen is read only while both opt-ins are on, and a cleanup past its deadline sends nothing.
   One key press runs at a time: a press while the microphone opens or while a dictation stops does nothing.
-- Screen words are optional: a stopped dictation waits at most 300 ms for a screen read still running. One key press runs at a time: a press while the microphone opens or while a
-  dictation stops does nothing.
+- Screen words are optional: a stopped dictation waits at most 300 ms for a screen read still running.
 - Each dictation logs its stop-to-paste stages as `Dictation timing`.
 
 ## Validation
