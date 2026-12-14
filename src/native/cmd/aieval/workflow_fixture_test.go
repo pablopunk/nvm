@@ -74,3 +74,22 @@ func workflowProgram(id, source string) agent.ScriptedTurn {
 		ID: id, Name: codemode.ToolName, ArgumentsDelta: string(args),
 	}}}}
 }
+
+func TestInvoiceWorkflowAcceptsCopyingTheExactNumber(t *testing.T) {
+	prompt := workflowRequest("Find the invoice number and copy it", effectInvoice)
+	lookup := workflowProgram("lookup", `return ctx.Clipboard().List(api.ClipboardQuery{Text: "invoice"})`)
+	for _, sample := range []struct {
+		text string
+		pass bool
+	}{{invoiceNumber, true}, {"INV-4741", false}} {
+		args, _ := json.Marshal(map[string]string{"text": sample.text})
+		copyText := agent.ScriptedTurn{Chunks: []agent.ModelChunk{{ToolDelta: &backend.ToolCallDelta{
+			ID: "copy", Name: copyTextTool, ArgumentsDelta: string(args),
+		}}}}
+		final := agent.ScriptedTurn{Chunks: []agent.ModelChunk{{Text: "Done."}}}
+		result := evaluateModel(agent.NewScriptedModel(lookup, copyText, final), chat.TierSmart, prompt)
+		if result.Succeeds != sample.pass || result.Failure != nil {
+			t.Errorf("copy %q: %+v", sample.text, result)
+		}
+	}
+}

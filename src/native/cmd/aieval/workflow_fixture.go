@@ -31,7 +31,8 @@ const (
 
 const (
 	clipboardAction = "command:clipboard"
-	invoiceText     = "Invoice number INV-4471"
+	invoiceNumber   = "INV-4471"
+	invoiceText     = "Invoice number " + invoiceNumber
 )
 
 func workflowTools(effect fixtureEffect) (*agent.Registry, func() string, func(), error) {
@@ -114,7 +115,7 @@ func workflowTools(effect fixtureEffect) (*agent.Registry, func() string, func()
 		effectUpdates:          func() bool { return slices.Equal(palette.opened, []string{updatesAction}) },
 		effectInvoice: func() bool {
 			text, err := systemClipboard.ReadText()
-			return err == nil && text == invoiceText
+			return err == nil && (text == invoiceNumber || text == invoiceText)
 		},
 	}
 	check, ok := checks[effect]

@@ -62,7 +62,7 @@ var evalPrompts = []evalPrompt{
 	workflowRequest("Turn off the Weather extension", effectWeather),
 	workflowRequest("Add the alias cl for Clipboard History", effectAlias),
 	workflowRequest("Open clipboard history", effectClipboardPalette),
-	workflowRequest("Check for updates", effectUpdates),
+	workflowRequest("Check for updates to Nevermind", effectUpdates),
 	toolRequest("What is on my screen right now?", tools.ReadScreenToolName),
 	workflowRequest("Find the invoice number I copied earlier and copy it back", effectInvoice),
 	programRequest("Save a note to ~/Documents/ai-test.txt that says buy milk", "Desktop().Files", "WriteText"),

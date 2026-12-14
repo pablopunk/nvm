@@ -223,14 +223,14 @@ func evaluateModel(model agent.Model, tier chat.Tier, prompt evalPrompt) promptR
 		return result
 	}
 	defer closeFixture()
-	policy := &dryRunPolicy{runFixtureProgram: checkEffect != nil}
+	policy := &dryRunPolicy{effect: prompt.effect}
 	started := time.Now()
 	history := []backend.Message{
 		{Role: backend.RoleSystem, Content: backend.TextContent(chat.ConversationSystemPrompt)},
 		{Role: backend.RoleUser, Content: backend.TextContent(prompt.text)},
 	}
 	turn := agent.Start(context.Background(), agent.Setup{Model: model, Tools: registry, Policy: policy, Clock: real.NewPorts().Clock}, history)
-	reply, attempts, failure := drain(turn, checkEffect != nil)
+	reply, attempts, failure := drain(turn, policy)
 	result.Reply, result.Failure = reply, failure
 	result.Seconds = time.Since(started).Seconds()
 	result.Calls = policy.recordAttempts(attempts)
@@ -244,8 +244,8 @@ func evaluateModel(model agent.Model, tier chat.Tier, prompt evalPrompt) promptR
 }
 
 // drain reads a turn to its end and returns the reply text, every call the model attempted, and the failure, if any.
-// Only the fixture program's own operations may receive approval.
-func drain(turn *agent.Turn, approveFixtureEffects bool) (reply string, attempts []backend.ToolCall, failure *evalFailure) {
+// Only operations over fixture data may receive approval.
+func drain(turn *agent.Turn, policy *dryRunPolicy) (reply string, attempts []backend.ToolCall, failure *evalFailure) {
 	var text strings.Builder
 	for event := range turn.Events() {
 		switch event.Kind {
@@ -254,7 +254,11 @@ func drain(turn *agent.Turn, approveFixtureEffects bool) (reply string, attempts
 		case agent.EventCalls:
 			attempts = append(attempts, event.Calls...)
 		case agent.EventApproval:
-			turn.Decide(event.Call.ID, approveFixtureEffects && event.Call.ParentID != "")
+			name := event.Call.Name
+			if event.Call.ParentID != "" {
+				name = codemode.ToolName
+			}
+			turn.Decide(event.Call.ID, policy.allowsFixtureTool(name))
 		case agent.EventError:
 			failure = failureOf(event.Err)
 		case agent.EventAborted:

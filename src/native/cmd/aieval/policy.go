@@ -11,12 +11,14 @@ import (
 	"github.com/pablopunk/nvm/native/internal/ext/program"
 )
 
-// dryRunPolicy lets the capability index and, for workflows, the isolated program runner execute. Every other call
-// is refused. It notes which calls reached it, so the record
+const copyTextTool = "copy_text"
+
+// dryRunPolicy allows the capability index and the isolated tools each workflow uses.
+// It notes which calls reached it, so the record
 // can tell them from calls the loop rejected first.
 type dryRunPolicy struct {
-	runFixtureProgram bool
-	mu                sync.Mutex
+	effect fixtureEffect
+	mu     sync.Mutex
 	// admitted counts the calls that reached the policy by their whole identity, not the model's ID alone, because a
 	// model may reuse an ID for a call that fails argument validation.
 	admitted map[admittedCall]int
@@ -37,10 +39,14 @@ func (p *dryRunPolicy) Decide(call backend.ToolCall, _ agent.Tool) agent.Decisio
 	}
 	p.admitted[admittedCallOf(call)]++
 	p.mu.Unlock()
-	if call.Function.Name == codemode.CapabilitiesToolName || (p.runFixtureProgram && call.Function.Name == codemode.ToolName) {
+	if call.Function.Name == codemode.CapabilitiesToolName || p.allowsFixtureTool(call.Function.Name) {
 		return agent.Decision{Allow: true}
 	}
 	return agent.Refuse("this is an evaluation: the call was recorded and not run; tell the user what it would have done")
+}
+
+func (p *dryRunPolicy) allowsFixtureTool(name string) bool {
+	return (p.effect != "" && name == codemode.ToolName) || (p.effect == effectInvoice && name == copyTextTool)
 }
 
 // recordedCall is one tool call the model attempted, as the turn's EventCalls reported it.
