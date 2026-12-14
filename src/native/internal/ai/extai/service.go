@@ -123,7 +123,11 @@ func (s *Service) Open(ctx context.Context, call Call, timeout time.Duration) (*
 	if err != nil {
 		return nil, err
 	}
-	ctx, cancel := withDeadline(ctx, s.deps.Clock, timeout)
+	ctx, cancel := withCallDeadline(ctx, s.deps.Clock, timeout, call.Options.DeadlineUnixMs)
+	if err := ctx.Err(); err != nil {
+		cancel()
+		return nil, callError(ctx, err)
+	}
 	turn, err := s.compose(ctx, call)
 	if err != nil {
 		cancel()

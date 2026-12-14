@@ -41,7 +41,11 @@ func rejection(original, cleaned string, terms Terms) string {
 		return "the cleaned text is much longer than the dictation"
 	}
 	// Spoken numbers come back as digits, so numbers count neither as added nor as dropped words.
-	heard, said = withoutNumbers(heard), withoutNumbers(said)
+	heardWords, saidWords := withoutNumbers(heard), withoutNumbers(said)
+	if len(said) > 0 && len(saidWords) == 0 && len(heardWords) == len(heard) {
+		return "the cleaned text replaced the dictation with a number the speaker did not say"
+	}
+	heard, said = heardWords, saidWords
 	kept, added := compared(append(heard, promptedWords(terms)...), said)
 	if added > max(1, len(said)/4) {
 		return "the cleaned text has words the speaker did not say"

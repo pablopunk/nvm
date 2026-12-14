@@ -202,8 +202,7 @@ func readScreenTermsIfStillAllowed(ctx api.Context, optIns privacyOptIns) []stri
 const screenWaitAtStop = 300 * time.Millisecond
 
 // screenTermsIn waits for the words read when the dictation started, when the screen text opt-in still lets the
-// cleanup use them, for at most screenWaitAtStop. The cleanup asks the opt-ins once more right before its request
-// leaves.
+// cleanup use them at the end of transcription, for at most screenWaitAtStop.
 func screenTermsIn(screen <-chan []string, optIns privacyOptIns) []string {
 	if screen == nil || !optIns.screenText {
 		return nil

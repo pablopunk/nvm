@@ -136,8 +136,8 @@ func TestCleanupAsksTheFastModelAndPastesItsAnswer(t *testing.T) {
 		t.Fatalf("paste text %q; want the cleaned text", paste.Text)
 	}
 	option := ctx.ai.options[len(ctx.ai.options)-1]
-	if option.Model != api.ModelFast || option.System != cleanup.System {
-		t.Fatalf("ai options %+v; want the fast tier with the cleanup system prompt", option)
+	if option.Model != api.ModelFast || option.System != cleanup.System || option.DeadlineUnixMs == 0 {
+		t.Fatalf("ai options %+v; want the fast tier with the cleanup system prompt and a deadline", option)
 	}
 	if !strings.Contains(ctx.ai.prompts[len(ctx.ai.prompts)-1], "<dictionary>\nGrafana\n</dictionary>") {
 		t.Fatalf("prompt %q; want the dictionary term", ctx.ai.prompts[len(ctx.ai.prompts)-1])

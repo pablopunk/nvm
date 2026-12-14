@@ -27,9 +27,12 @@ func cleanTranscript(ctx api.Context, transcript string, optIns privacyOptIns, s
 
 // fastCompleter answers one prompt on the fast tier, with the cleanup's system instruction.
 func fastCompleter(ctx api.Context) cleanup.Completer {
-	return func(_ context.Context, system, user string) (string, error) {
+	return func(callCtx context.Context, system, user string) (string, error) {
 		options := fastCleanupOptions
 		options.System = system
+		if deadline, ok := callCtx.Deadline(); ok {
+			options.DeadlineUnixMs = deadline.UnixMilli()
+		}
 		return ctx.AI().Ask(user, options)
 	}
 }

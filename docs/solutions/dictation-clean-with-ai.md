@@ -34,15 +34,17 @@ no wait, Wednesday").
   when the recording started and when the transcript arrived, and the cleanup request carries only what it allowed.
   Turning one off later applies from the next dictation, as turning one on mid-recording does. Rechecking consent
   "right before the send" was tried and dropped: the AI call can look its route up after any such check, so it only
-  moved the window. The screen is read only while both opt-ins are on, and a cleanup past its deadline sends nothing.
+  moved the window. The screen is read only while both opt-ins are on. The three-second deadline travels with the AI
+  request and covers route lookup and streaming, so a late route lookup cannot trigger a transcript upload.
   One key press runs at a time: a press while the microphone opens or while a dictation stops does nothing.
 - Screen words are optional: a stopped dictation waits at most 300 ms for a screen read still running.
 - Each dictation logs its stop-to-paste stages as `Dictation timing`.
 
 ## Validation
 
-- Corpus benchmark on the production fast model: 155 of 160 runs passed after, 80 before. The one failing case asks
-  for a screen identifier spelled from speech ("clean transcript" → `cleanTranscript`).
+- Corpus benchmark on the production fast model: 80 of 160 runs passed before and 155 passed on an intermediate
+  implementation that removed some fillers locally. The final implementation leaves filler removal to the model,
+  so the after score needs a fresh run.
 - Not yet validated: the end-to-end wait on the Mac. Read the `Dictation timing` log lines after a few dictations.
 
 ## Next lever

@@ -78,7 +78,6 @@ func TestAnotherAccountOnTheSameBackendLooksTheRouteUpAgain(t *testing.T) {
 	}
 }
 
-// A cleanup prepares again right before it asks, to read consent after the lookup: a warm route makes that free.
 func TestPreparingAWarmRouteLooksNothingUp(t *testing.T) {
 	rig := extaitest.New(t)
 	for range 2 {

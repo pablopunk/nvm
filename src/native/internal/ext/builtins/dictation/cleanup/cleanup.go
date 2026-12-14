@@ -62,11 +62,13 @@ func cleanWithin(ctx context.Context, timeout time.Duration, complete Completer,
 	go func() { answer <- completionWithin(ctx, complete, Prompt(heard, request.Terms)) }()
 	select {
 	case result := <-answer:
-		return cleanedOrHeard(result, heard, request.Terms, warn)
+		if ctx.Err() == nil {
+			return cleanedOrHeard(result, heard, request.Terms, warn)
+		}
 	case <-ctx.Done():
-		report(warn, ErrTimeout)
-		return Result{Text: heard, Outcome: OutcomeFailed}
 	}
+	report(warn, ErrTimeout)
+	return Result{Text: heard, Outcome: OutcomeFailed}
 }
 
 // completionWithin asks the model unless the deadline has passed, when the transcript is pasted as heard already.
