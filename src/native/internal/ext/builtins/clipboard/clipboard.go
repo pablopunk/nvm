@@ -117,7 +117,9 @@ func (e Extension) RootItems(ctx api.Context) ([]api.Item, error) {
 	}
 	rows := make([]api.Item, 0, len(entries))
 	for _, entry := range entries {
-		rows = append(rows, copyRow(entry, scoreRootCopy, lookOf(ctx, options)))
+		row := copyRow(entry, scoreRootCopy, lookOf(ctx, options))
+		row.TintTitle = true
+		rows = append(rows, row)
 	}
 	return rows, nil
 }
@@ -135,6 +137,7 @@ func (e Extension) SearchItems(ctx api.Context, query string) ([]api.Item, error
 	rows := make([]api.Item, 0, len(entries))
 	for i, entry := range entries {
 		row := copyRow(entry, float64(scoreSearchCopy-i), lookOf(ctx, options))
+		row.TintTitle = true
 		if excerpt := matchExcerpt(entry.Text, row.Title, query); excerpt != "" {
 			row.Subtitle = excerpt
 		}

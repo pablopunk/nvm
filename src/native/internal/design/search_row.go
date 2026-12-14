@@ -42,7 +42,7 @@ type SearchData struct {
 // what the user does reaches it through the handlers of d.
 func SearchRow(d SearchData) {
 	k := Tokens()
-	ui.Row().Style(s.Padding(14, 18), s.Gap(12), s.Align(s.Center)).Children(func() {
+	ui.Row().Style(s.Padding(14, 18), s.Gap(12), s.Align(s.Center), s.Shadow(s.BoxShadow{Y: -1, Inset: true, Color: k.Hairline})).Children(func() {
 		bolt := ui.Icon(BrandBolt(21)).Style(s.FontSize(21), s.TextColor(k.Accent))
 		if d.OnBack != nil {
 			bolt.Role(ui.RoleButton).Label("Back").OnClick(d.OnBack)

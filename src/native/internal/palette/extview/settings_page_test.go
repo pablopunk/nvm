@@ -86,7 +86,11 @@ func TestSettingsRowsShowTheStoredValueAtTheEdge(t *testing.T) {
 	page := settingsSession(t, st).Palette()
 	cases := map[string]string{"Compact": "On", "Units": "Imperial", "Shortcut": "Not active", "Label": "Work", "Site": ""}
 	for title, want := range cases {
-		if got := settingsRow(t, page, "", title).Accessory; got != want {
+		row := settingsRow(t, page, "", title)
+		if row.Toggle != (title == "Compact") || row.ToggleOn != (title == "Compact") {
+			t.Fatalf("unexpected switch presentation for %s", title)
+		}
+		if got := row.Accessory; got != want {
 			t.Fatalf("%s accessory = %q; want %q", title, got, want)
 		}
 	}
@@ -107,7 +111,14 @@ func TestToggleAndChoiceSaveThroughTheHostAndRefresh(t *testing.T) {
 	page := settingsSession(t, st).Palette()
 
 	host := &fakeHost{}
-	settingsRow(t, page, "", "Compact").Actions[0].Run(host)
+	compact := settingsRow(t, page, "", "Compact")
+	if !compact.Toggle || compact.ToggleOn {
+		t.Fatal("expected the stored off state before toggling")
+	}
+	compact.Actions[0].Run(host)
+	if !settingsRow(t, page, "", "Compact").ToggleOn {
+		t.Fatal("switch did not follow the updated setting")
+	}
 	if string(st.values["compact"]) != "true" || host.refresh != 1 {
 		t.Fatalf("toggle stored %s with %d refreshes; want true and one refresh", st.values["compact"], host.refresh)
 	}

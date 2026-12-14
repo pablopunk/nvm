@@ -102,7 +102,7 @@ type WidgetCardItem struct {
 	OnClick            func()
 }
 
-// WidgetCard draws one card of the strip under the root search field: a lens plate that takes its kind's share of
+// WidgetCard draws one card of the strip under the root search field: a quiet surface that takes its kind's share of
 // the strip's width, ringed while it has the keyboard.
 func WidgetCard(d WidgetCardData) {
 	k := Tokens()
@@ -114,7 +114,7 @@ func WidgetCard(d WidgetCardData) {
 	if d.OnSecondaryClick != nil {
 		card = OnSecondaryPress(card, d.OnSecondaryClick)
 	}
-	card = Lens(card, k)
+	card = card.Style(s.Background(k.Raised), edge(k.Hairline))
 	if d.Focused {
 		// The ring's extra pixel comes out of the padding, so focus never takes width from the text the builder measured.
 		card = card.Style(s.Background(k.Selected), s.BorderWidth(2), s.BorderColor(k.Focus), s.Padding(cardPad-1))

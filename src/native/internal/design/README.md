@@ -25,13 +25,12 @@ Colors are spelled only here. The hex-literal lint (`hexlint_test.go`) fails on 
 `ui.RGB` or `ui.RGBA` call in any package outside `design`, and `internal/app` has no exemption.
 
 `contrast.go` and `tokens_contrast_test.go` check WCAG 2.1 AA for every text color on every surface it is drawn
-on, in both appearances. The known failures are listed there with their measured ratios; a waiver whose pair starts
-passing fails the test, so the list only shrinks.
+on, in both appearances. Every listed pair must pass, including muted text over selection.
 
 ## Glass
 
 The pane is the one material. Everything on it is a lens (`Lens`): a lighter glass with an edge, a lit top and a small
-drop, used by the composer, the user bubble, chips and the footer groups. A control nested in a group, such as a select,
+drop, used by the composer, chips and the footer groups. A control nested in a group, such as a select,
 is an `InnerPill` of ink at alpha. Gold is reserved for the one action Enter runs, as `GoldGlass`. A key cap has no
 surface of its own: it is raised out of its control in that control's ink (`keycapFace`).
 
@@ -54,15 +53,17 @@ A plain row under the pointer takes `Wash`, a weaker plate than the selection.
 
 ## Type scale
 
-Three sizes carry the palette. Everything else is set against them.
+Give results more weight than the compact actions menu.
 
 | Role | Size | Weight | Used by |
 | --- | --- | --- | --- |
 | Search field | 21 | regular | `SearchRow` |
-| Row title | 13 | semibold (600) | `Row`, `ActionMenu` titles |
-| Subtitle, section header | 11 | regular, section headers semibold | `Row`, `Section`, `Keycap` |
+| Row title | 14 | semibold (600) | `Row` |
+| Action | 13 | regular | `ActionMenu` |
+| Subtitle | 12 | regular | `Row` |
+| Section header | 11 | semibold | `Section` |
 
-Body text in a detail pane (13), footer text (12), and the empty-state title (15) sit beside them. Titles and
+Body text in a detail pane (13), footer text (12), and the empty-state title (16) sit beside them. Titles and
 subtitles are single lines with an ellipsis (`SingleLine`); a glyph is never cut in half.
 
 ## Spacing and sizes
@@ -136,7 +137,6 @@ Documented, not hidden. Each item is a place where the code does not yet meet th
   window theme's accent, which changes the form goldens; it is deliberately left for its own change.
 - Spacing and radii literals in the palette views, listed by file and line below. Each moves to a token or a
   component constant when its view is next changed.
-- Contrast: the known failures in `tokens_contrast_test.go` (11 pairs) carry over unchanged.
 - Disabled state: no component has one yet (the palette has no disabled control); the gallery does not show it.
 - Hover is implemented for rows only; other controls show none.
 - Material: the tester's backdrop is opaque, so `states-material` shows the difference in the pane's fill, not the

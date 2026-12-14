@@ -8,10 +8,11 @@ import (
 // RowData is one list row. Every provider's row has this shape, so row height and rhythm stay the same.
 type RowData struct {
 	// Section, when set, is the header drawn above this row; callers set it only on the first row of a run.
-	Section   string
-	Title     string
-	Subtitle  string
-	Accessory string
+	Section          string
+	Title            string
+	Subtitle         string
+	Accessory        string
+	Toggle, ToggleOn bool
 	// Key, when set, draws its key cap at the end of the row, in place of Accessory.
 	Key  string
 	Tile TileData
@@ -57,9 +58,9 @@ func Row(d RowData) {
 		ui.Row().Style(s.Gap(10), s.Align(s.Center), rowPlate(k, d)).Children(func() {
 			Tile(tile)
 			ui.Column().Style(s.Grow(1)).Children(func() {
-				ui.Text(d.Title).Style(s.FontSize(13), s.FontWeight(600), s.TextColor(title), s.SingleLine(true))
+				ui.Text(d.Title).Style(s.FontSize(14), s.FontWeight(600), s.TextColor(title), s.SingleLine(true))
 				if d.Subtitle != "" {
-					ui.Text(d.Subtitle).Style(s.FontSize(11), s.TextColor(subtitle), s.SingleLine(true))
+					ui.Text(d.Subtitle).Style(s.FontSize(12), s.TextColor(subtitle), s.SingleLine(true))
 				}
 			})
 			if d.Accessory != "" {
@@ -68,13 +69,26 @@ func Row(d RowData) {
 			if d.Key != "" {
 				Keycap(d.Key)
 			}
-			if d.ShowEnter {
+			if d.Toggle {
+				toggleIndicator(k, d.ToggleOn)
+			} else if d.ShowEnter {
 				rowEnterGlyph(k, d)
 			}
 			if d.Grip {
 				ui.Icon(Icon("grip-vertical")).Style(s.FontSize(13), s.TextColor(k.Faint))
 			}
 		})
+	})
+}
+
+// toggleIndicator follows the row action without introducing another focus target.
+func toggleIndicator(k *TokenSet, on bool) {
+	track, thumb := k.EdgeStrong, k.Secondary
+	if on {
+		track, thumb = k.AccentFill, k.AccentContrast
+	}
+	ui.Row().Style(s.Width(ControlHeight), s.Height(KeyHeight), s.Radius(KeyRadius), s.Padding(2), s.Background(track), s.When(on, s.Justify(s.End))).Children(func() {
+		ui.Box().Style(s.Width(InnerRadius), s.Height(InnerRadius), s.Radius(InnerRadius/2), s.Background(thumb))
 	})
 }
 

@@ -103,11 +103,12 @@ type Item struct {
 	// ImageDark is drawn instead of Image when the palette is dark, for a picture with a variant per appearance.
 	ImageDark *ui.Bitmap
 	// ImageShape is the corners of Image: square, rounded (the default) or circle.
-	ImageShape string
-	Accessory  string
-	Actions    []Action
-	Detail     func(h Host) // preview pane
-	ID         string
+	ImageShape       string
+	Accessory        string
+	Toggle, ToggleOn bool
+	Actions          []Action
+	Detail           func(h Host) // preview pane
+	ID               string
 	// Provider and Source identify the host provider and its extension, respectively. Publication is a
 	// host-issued identity for one emitted row, never an extension-supplied action handle.
 	Provider    string

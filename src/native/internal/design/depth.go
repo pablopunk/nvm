@@ -55,7 +55,7 @@ func selectedPlatePadding(vertical, horizontal float32) s.Attr {
 	return s.Padding(vertical-selectionEdgeWidth, horizontal-selectionEdgeWidth)
 }
 
-// SelectedFill is the highlighted row: a lit warm plate with a faint gold edge, stronger when prominent. Its row is
+// SelectedFill is the highlighted row: a flat plate with a gold edge, stronger when prominent. Its row is
 // padded by PlatePadding.
 func SelectedFill(e ui.Element, k *TokenSet, prominent bool) ui.Element {
 	return e.Style(selectedFillStyle(k, prominent))
@@ -63,12 +63,12 @@ func SelectedFill(e ui.Element, k *TokenSet, prominent bool) ui.Element {
 
 // selectedFillStyle is SelectedFill as attributes, for a row whose selection is switched on by s.When.
 func selectedFillStyle(k *TokenSet, prominent bool) s.Attr {
-	fill, edge := k.Selected, k.EdgeSubtle
+	fill, edge := k.Selected, k.AccentMuted
 	if prominent {
 		fill, edge = k.AccentMuted, k.AccentEmphasis
 	}
 	return s.Of(
 		s.Background(fill), s.BorderWidth(selectionEdgeWidth), s.BorderColor(edge),
-		litDrop(k.Hi, 3, k.Lo),
+		s.Shadow(s.BoxShadow{X: 3, Color: k.Accent, Inset: true}),
 	)
 }

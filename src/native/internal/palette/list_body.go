@@ -175,7 +175,7 @@ func (p *Palette) detail(v *View) {
 		}
 		k := design.Tokens()
 		detailColumn(v).Style(s.Height(s.Fill), s.Padding(p.detailPadding)).Children(func() {
-			ui.Column().Style(s.Grow(1), s.Padding(14), s.Radius(12), s.Background(k.Wash), s.BorderWidth(1), s.BorderColor(k.Lo.Alpha(0.5)), s.Shadow(s.BoxShadow{X: 0, Y: 1, Blur: 4, Spread: 0, Color: k.Lo, Inset: true})).Children(func() {
+			ui.Column().Style(s.Grow(1), s.Padding(design.ControlRadius), s.Radius(design.ControlRadius), s.Background(k.Raised), s.BorderWidth(1), s.BorderColor(k.Hairline)).Children(func() {
 				it.Detail(p)
 			})
 		})

@@ -41,7 +41,7 @@ type rowLook struct {
 func copyRow(entry api.ClipboardEntry, score float64, look rowLook) api.Item {
 	row := api.Item{
 		ID: "clipboard:" + entry.ID, Title: titleOf(entry), Subtitle: subtitleOf(entry), Icon: iconOf(entry.Type),
-		Appearance: &api.Appearance{Foreground: api.ColorBlue}, Section: search.KindClipboard, TintTitle: true,
+		Appearance: &api.Appearance{Foreground: api.ColorBlue}, Section: search.KindClipboard,
 		LearnKey: "clipboard:" + entry.ID, Score: score, LastUsedMs: entry.CreatedAtMs,
 		Detail: detailOf(entry, look),
 	}
