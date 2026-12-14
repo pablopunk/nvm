@@ -35,11 +35,11 @@ const state = !code
         <p>Approve <strong>{row?.deviceLabel}</strong> to sign it into your Nevermind account.</p>
         <form id="approve-form" class="stack">
           <label class="field">Device label
-            <input class="input" name="label" value={row?.deviceLabel} />
+            <input class="input" name="label" maxlength="120" value={row?.deviceLabel} />
           </label>
           <div class="row">
-            <button class="button button--primary" type="submit">Approve device</button>
-            <span id="approve-status" class="status"></span>
+            <button id="approve-button" class="button button--primary" type="submit">Approve device</button>
+            <span id="approve-status" class="status" role="status" aria-live="polite"></span>
           </div>
         </form>
         <div class="section" style="margin-top:16px">
@@ -50,13 +50,15 @@ const state = !code
           <p id="deep-link-fallback" style="display:none" class="muted">
             The app didn't open automatically. Copy this code and paste it in Nevermind via ⌘K → "Log in":<br/>
             <code>{code}</code>
-            <button class="button" id="copy-code-btn" style="margin-top:8px">Copy code</button>
+            <button class="button" id="copy-code-btn" type="button" style="margin-top:8px">Copy code</button>
+            <span id="copy-status" class="status" role="status" aria-live="polite"></span>
           </p>
         </div>
         <script is:inline define:vars={{ code }}>
           var deepLinkEl = document.getElementById('deep-link');
           var fallbackEl = document.getElementById('deep-link-fallback');
           var copyBtn = document.getElementById('copy-code-btn');
+          var copyStatus = document.getElementById('copy-status');
 
           if (deepLinkEl) {
             deepLinkEl.addEventListener('click', function (e) {
@@ -72,29 +74,52 @@ const state = !code
             });
           }
           if (copyBtn) {
-            copyBtn.addEventListener('click', function () {
-              navigator.clipboard.writeText(code);
-              copyBtn.textContent = 'Copied!';
+            copyBtn.addEventListener('click', async function () {
+              copyStatus.textContent = '';
+              try {
+                if (!navigator.clipboard || !navigator.clipboard.writeText) throw new Error('Clipboard unavailable');
+                await navigator.clipboard.writeText(code);
+                copyStatus.className = 'status status--ok';
+                copyStatus.textContent = 'Copied to clipboard.';
+              } catch {
+                copyStatus.className = 'status status--err';
+                copyStatus.textContent = 'Could not copy automatically. Select and copy the code above.';
+              }
             });
           }
 
-          document.getElementById('approve-form').addEventListener('submit', async (e) => {
+          document.getElementById('approve-form').addEventListener('submit', async function (e) {
             e.preventDefault();
-            var label = e.target.elements.label.value;
+            var form = e.currentTarget;
+            var button = document.getElementById('approve-button');
+            var label = form.elements.label.value;
             var status = document.getElementById('approve-status');
+            if (button.disabled) return;
+            button.disabled = true;
             status.className = 'status';
             status.textContent = 'Approving…';
-            var res = await fetch('/api/auth/device/approve', {
-              method: 'POST',
-              headers: { 'Content-Type': 'application/json' },
-              body: JSON.stringify({ code, label }),
-            });
-            if (res.ok) {
-              status.className = 'status status--ok';
-              status.textContent = 'Approved — return to the app.';
-            } else {
+            try {
+              var res = await fetch('/api/auth/device/approve', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ code, label }),
+              });
+              if (!res.ok) {
+                status.className = 'status status--err';
+                status.textContent = res.status === 400
+                  ? 'This code is invalid or expired. Start a new sign-in in Nevermind.'
+                  : res.status === 401
+                    ? 'Your session expired. Reload this page to sign in again.'
+                    : 'Could not approve this device. Try again.';
+                button.disabled = false;
+                return;
+              }
+              form.innerHTML = '<p id="approval-complete" class="status status--ok" tabindex="-1">This device is approved. Return to the Nevermind app to continue.</p>';
+              document.getElementById('approval-complete').focus();
+            } catch {
               status.className = 'status status--err';
-              status.textContent = await res.text();
+              status.textContent = 'Unable to approve this device. Check your connection and try again.';
+              button.disabled = false;
             }
           });
         </script>
