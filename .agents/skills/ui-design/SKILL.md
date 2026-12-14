@@ -5,7 +5,7 @@ description: Apply Pablo's design preferences when adding a user-facing feature,
 
 # Design for Nevermind
 
-Before coding, read [Pablo's design preferences](preferences.md). Identify the closest shipped interaction, what the user came to do, and what pressing Enter should accomplish. Start from that interaction's components, density, vocabulary and behavior. If several surfaces share a flaw, fix the shared primitive. Keep unrelated surfaces intact.
+Before coding, read [Pablo's design preferences](preferences.md). For new surfaces, visual reviews and redesigns, also read [the visual language](visual-language.md) and inspect the nearest full-window example. Identify the closest shipped interaction, what the user came to do, and what pressing Enter should accomplish. Start from that interaction’s components and behavior. Evaluate its composition, density, contrast and depth before inheriting its appearance. If several surfaces share a flaw, fix the shared primitive. Keep unrelated surfaces intact.
 
 ## Apply the preferences here
 

@@ -2,6 +2,7 @@
 
 Apply the relevant questions to the proposed design and diff. Follow repository verification rules. For Nevermind, leave runtime checks to CI and use permitted rig or CI artifacts for visual evidence. Identify any unobserved behavior explicitly.
 
+- **Visual change.** With identical copy and data, what changed in the shapes, alignment, hierarchy or materials? Does it improve the whole window in both themes?
 - **First glance.** What will the user notice, and what will they do next? Does the new surface match its closest shipped sibling in type, spacing, alignment, corners and contrast? Can a redundant element disappear?
 - **Real content.** Try a long label, a large value, missing metadata and a constrained window in the design. Can you still distinguish the primary value, secondary detail and action in both themes? Aim for AA contrast, with a cue beyond color.
 - **First action.** Where does typing go? What is initially selected? Do arrow keys follow the layout? Can a keyboard user reach every pointer action and see focus? Are shortcuts accurate and accessible names meaningful?
