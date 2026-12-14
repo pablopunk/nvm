@@ -1,7 +1,9 @@
 package aichat
 
 import (
+	"fmt"
 	"strings"
+	"time"
 	"unicode/utf8"
 
 	"github.com/pablopunk/nvm/native/internal/ai/chat"
@@ -14,55 +16,52 @@ const statusLineHeight = 20
 // statusDetailRunes bounds the detail the status line shows after its label.
 const statusDetailRunes = 160
 
-// liveStatus is what the status line says while a turn runs: a step, and what the step works on. The model's reasoning
-// and its tool calls show here only while they run; the conversation never keeps them.
+// liveStatus is what the status line says while a turn runs: a step, what the step works on, and when the turn began.
+// The model's reasoning and its tool calls show here only while they run; the conversation never keeps them.
 type liveStatus struct {
 	label, detail string
-	icon          string
 	awaiting      bool
-}
-
-// toolStepIcons are the Lucide icons of the tool steps, by the kind of work they do.
-var toolStepIcons = map[string]string{
-	"web_search": "globe", "fetch_content": "globe", "get_search_content": "globe", "open_url": "link",
-	"code_search": "code", "read_extension_api": "book-open", "describe_capabilities": "book-open", "list_capabilities": "book-open",
-	"read_file": "file-text", "search_files": "search", "list_folder": "folder-open",
-	"list_extensions": "puzzle", "read_extension": "puzzle", "read_current_extension": "puzzle",
-	"write_extension": "pencil", "validate_extension": "list-checks", "install_extension": "package-check",
-	"remove_extension": "trash-2", "read_preview_run": "eye", "read_app_logs": "scroll-text",
-	"list_apps": "app-window", "open_app": "app-window", "read_clipboard": "clipboard", "copy_text": "clipboard",
-	"run_program": "terminal", "read_selection": "text-select", "read_screen": "monitor", "list_shortcuts": "keyboard",
-}
-
-// toolStepIcon is the icon of the tool step called name, or a wrench for a tool it does not know.
-func toolStepIcon(name string) string {
-	if icon, ok := toolStepIcons[name]; ok {
-		return icon
-	}
-	return "wrench"
+	since         time.Time
 }
 
 // statusOf is the live status of the turn presentation describes in messages, and false when no turn runs.
 func statusOf(messages []chat.Message, presentation chatPresentation, answering bool) (liveStatus, bool) {
+	status, live := currentStep(messages, presentation, answering)
+	status.since = turnStart(messages)
+	return status, live
+}
+
+// currentStep is the step the running turn is on, and false when no turn runs.
+func currentStep(messages []chat.Message, presentation chatPresentation, answering bool) (liveStatus, bool) {
 	if presentation.activity >= 0 {
 		return stepStatus(messages[presentation.activity]), true
 	}
 	if presentation.busy {
-		return liveStatus{label: "Writing", icon: "sparkles"}, true
+		return liveStatus{label: "Writing"}, true
 	}
 	if answering && !presentation.awaiting {
-		return liveStatus{label: "Working", icon: "sparkles"}, true
+		return liveStatus{label: "Working"}, true
 	}
 	return liveStatus{}, false
+}
+
+// turnStart is when the user sent the message the newest turn answers, or the zero time.
+func turnStart(messages []chat.Message) time.Time {
+	for i := len(messages) - 1; i >= 0; i-- {
+		if messages[i].Author == chat.AuthorUser {
+			return messages[i].At
+		}
+	}
+	return time.Time{}
 }
 
 // stepStatus is the status of the step m stands for: a tool call, with what it works on, or a reply still thinking,
 // with the newest line of its reasoning. A call waiting for an answer leaves its request to the question under the line.
 func stepStatus(m chat.Message) liveStatus {
 	if m.Tool == nil {
-		return liveStatus{label: "Thinking", icon: "brain", detail: newestLine(m.Reasoning)}
+		return liveStatus{label: "Thinking", detail: newestLine(m.Reasoning)}
 	}
-	status := liveStatus{label: humanToolLabel(m.Tool.Label, m.Tool.Name), icon: toolStepIcon(m.Tool.Name)}
+	status := liveStatus{label: humanToolLabel(m.Tool.Label, m.Tool.Name)}
 	if m.Status == chat.StatusAwaiting {
 		status.awaiting = true
 		return status
@@ -101,4 +100,20 @@ func newestRunes(text string, n int) string {
 		return text
 	}
 	return "…" + string(runes[len(runes)-n:])
+}
+
+// elapsedAfter is how long a turn must run before the status line shows how long it has run.
+const elapsedAfter = 3 * time.Second
+
+// elapsedLabel is how long a turn that began at since has run at now, as 12s or 1m 04s, or nothing in its first
+// seconds or when its start is unknown.
+func elapsedLabel(since, now time.Time) string {
+	if since.IsZero() || now.Sub(since) < elapsedAfter {
+		return ""
+	}
+	secs := int(now.Sub(since) / time.Second)
+	if secs < 60 {
+		return fmt.Sprintf("%ds", secs)
+	}
+	return fmt.Sprintf("%dm %02ds", secs/60, secs%60)
 }
