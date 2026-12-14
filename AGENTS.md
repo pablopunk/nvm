@@ -25,6 +25,8 @@
 
 ## Product and UX
 
+* Use [.agents/skills/ui-design/SKILL.md](.agents/skills/ui-design/SKILL.md) before designing, implementing, or reviewing user-facing changes, including new features.
+
 * Use the Command-K palette for all interactions. Avoid `window.confirm`, `alert`, or dedicated settings windows.
 * Treat the palette input and result rows as the canonical UI for short input and choices; avoid stacked form controls. Use an editor for long-form content and native pickers for OS resources. See `docs/palette-first-extension-ui.md`.
 * Show cached snapshots immediately and refresh in place. Do not disrupt navigation history with passive loading states.
