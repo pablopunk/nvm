@@ -28,12 +28,17 @@ import (
 	"github.com/pablopunk/nvm/native/internal/ai/codemode"
 	"github.com/pablopunk/nvm/native/internal/ai/tools"
 	"github.com/pablopunk/nvm/native/internal/backend"
+	"github.com/pablopunk/nvm/native/internal/ext/child"
 	"github.com/pablopunk/nvm/native/internal/logx"
 	"github.com/pablopunk/nvm/native/internal/platform"
 	"github.com/pablopunk/nvm/native/internal/platform/real"
 )
 
 func main() {
+	// The builder eval's extension manager runs extensions in child processes of this binary.
+	if code, handled := child.Main(os.Args); handled {
+		os.Exit(code)
+	}
 	os.Exit(run(os.Args[1:], os.Getenv, os.Stdout, os.Stderr))
 }
 
@@ -50,6 +55,14 @@ type options struct {
 	piNode       string
 	piScript     string
 	repeat       int
+	// builder runs the builder eval: extension requests through a builder chat, the real checker and install.
+	builder bool
+	// outDir is where the builder eval writes each extension and its result.
+	outDir string
+	// cases limits the builder eval to these case ids.
+	cases []string
+	// judge is a builder eval folder whose extensions the decision model judges.
+	judge string
 }
 
 func parseOptions(args []string, getenv func(string) string, stderr io.Writer) (options, error) {
@@ -69,6 +82,11 @@ func parseOptions(args []string, getenv func(string) string, stderr io.Writer) (
 	flags.StringVar(&opts.piNode, "pi-node", "node", "Node binary the pi engine runs on")
 	flags.IntVar(&opts.repeat, "repeat", 1, "how many times the conversation eval sends each case, as a provider can fail now and then")
 	flags.StringVar(&opts.piScript, "pi-script", "sidecar/pi-host/host.mjs", "the pi host script, with its node_modules installed")
+	var cases string
+	flags.BoolVar(&opts.builder, "builder", false, "run the builder eval: extension requests through a builder chat, checked, installed and run")
+	flags.StringVar(&opts.outDir, "out-dir", "", "folder the builder eval writes each extension and its result to")
+	flags.StringVar(&opts.judge, "judge", "", "builder eval folder whose extensions the decision model judges, from their source and pictures")
+	flags.StringVar(&cases, "cases", "", "comma-separated builder case ids; empty runs every case")
 	if err := flags.Parse(args); err != nil {
 		return opts, err
 	}
@@ -77,6 +95,11 @@ func parseOptions(args []string, getenv func(string) string, stderr io.Writer) (
 	}
 	for _, tier := range strings.Split(tiers, ",") {
 		opts.tiers = append(opts.tiers, chat.Tier(strings.TrimSpace(tier)))
+	}
+	for _, id := range strings.Split(cases, ",") {
+		if id = strings.TrimSpace(id); id != "" {
+			opts.cases = append(opts.cases, id)
+		}
 	}
 	for _, engine := range strings.Split(engines, ",") {
 		opts.engines = append(opts.engines, strings.TrimSpace(engine))
@@ -95,6 +118,18 @@ func run(args []string, getenv func(string) string, stdout, stderr io.Writer) in
 	if err != nil {
 		fmt.Fprintln(stderr, err)
 		return 1
+	}
+	if opts.judge != "" {
+		if !runJudge(client, opts.judge, stdout) {
+			return 1
+		}
+		return 0
+	}
+	if opts.builder {
+		if !runBuilder(opts, client, stdout) {
+			return 1
+		}
+		return 0
 	}
 	if opts.conversation {
 		if !runConversations(opts, client, roles, stdout) {
