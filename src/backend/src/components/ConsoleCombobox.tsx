@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { Check, ChevronsUpDown } from 'lucide-react';
 import { Button } from './ui/button';
 import {
@@ -23,6 +23,11 @@ type Props = {
 
 export function ConsoleCombobox({ options, value, onValueChange, label, disabled = false }: Props) {
   const [open, setOpen] = useState(false);
+  const listRef = useRef<HTMLDivElement>(null);
+
+  function showFirstMatches() {
+    listRef.current?.scrollTo({ top: 0 });
+  }
 
   function choose(next: string) {
     setOpen(false);
@@ -56,8 +61,9 @@ export function ConsoleCombobox({ options, value, onValueChange, label, disabled
               <CommandInput
                 placeholder="Search models…"
                 aria-label={`Search ${label}`}
+                onValueChange={showFirstMatches}
               />
-              <CommandList>
+              <CommandList ref={listRef}>
                 <CommandEmpty>No matching models.</CommandEmpty>
                 <CommandGroup>
                   {options.map(function renderOption(option) {
