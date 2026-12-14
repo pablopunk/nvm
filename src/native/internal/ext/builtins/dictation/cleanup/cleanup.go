@@ -21,12 +21,14 @@ var ErrTimeout = errors.New("AI cleanup exceeded 3 seconds")
 // Completer answers one system and user prompt on the fast model.
 type Completer func(ctx context.Context, system, user string) (string, error)
 
-// Request is one transcript to clean and the terms it may use. Consent, when set, reports whether the user still
-// allows the cleanup and the screen words; it is asked right before the request leaves, so an opt-in turned off
-// while the dictation stopped applies to it.
+// Request is one transcript to clean and the terms it may use. Ready, when set, makes the model route ready, so
+// that Consent, asked right after it, is the last word before the request leaves: an opt-in turned off while the
+// dictation stopped or while the route was looked up applies to it. Consent reports whether the user still allows
+// the cleanup and the screen words.
 type Request struct {
 	Transcript string
 	Terms      Terms
+	Ready      func()
 	Consent    func() (clean, screen bool)
 }
 
@@ -60,31 +62,42 @@ func cleanWithin(ctx context.Context, timeout time.Duration, complete Completer,
 	if heard == "" {
 		return Result{Text: heard, Outcome: OutcomeCleaned}
 	}
-	terms, allowed := consentedTerms(request)
-	if !allowed {
-		return Result{Text: heard, Outcome: OutcomeWithdrawn}
-	}
-	prompt := Prompt(heard, terms)
 	ctx, cancel := context.WithTimeout(ctx, timeout)
 	defer cancel()
 	answer := make(chan completion, 1)
-	go func() {
-		text, err := complete(ctx, System, prompt)
-		answer <- completion{text: text, err: err}
-	}()
+	go func() { answer <- consentedCompletion(ctx, complete, request, heard) }()
 	select {
 	case result := <-answer:
-		return cleanedOrHeard(result, heard, terms, warn)
+		if result.withdrawn {
+			return Result{Text: heard, Outcome: OutcomeWithdrawn}
+		}
+		return cleanedOrHeard(result, heard, result.terms, warn)
 	case <-ctx.Done():
 		report(warn, ErrTimeout)
 		return Result{Text: heard, Outcome: OutcomeFailed}
 	}
 }
 
-// completion is the model's answer, or the failure that ended it.
+// consentedCompletion readies the route, asks consent and only then sends heard with the terms consent allows.
+func consentedCompletion(ctx context.Context, complete Completer, request Request, heard string) completion {
+	if request.Ready != nil {
+		request.Ready()
+	}
+	terms, allowed := consentedTerms(request)
+	if !allowed {
+		return completion{withdrawn: true}
+	}
+	text, err := complete(ctx, System, Prompt(heard, terms))
+	return completion{text: text, err: err, terms: terms}
+}
+
+// completion is the model's answer and the terms it was sent with, the failure that ended it, or the consent that
+// was withdrawn before it was asked.
 type completion struct {
-	text string
-	err  error
+	text      string
+	err       error
+	terms     Terms
+	withdrawn bool
 }
 
 // consentedTerms asks the request's consent: allowed is false when the cleanup was turned off, and the screen words

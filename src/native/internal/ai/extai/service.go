@@ -52,7 +52,7 @@ func (s *Service) client() *backend.Client {
 }
 
 // Warm resolves the route of the tier in options and opens the connection to the backend, so the calls of the next
-// minutes skip the route lookup and the handshake.
+// minutes skip the route lookup and the handshake. A route resolved within routeReuse is already warm.
 func (s *Service) Warm(ctx context.Context, options api.AIOptions) error {
 	tier, err := TierOf(options.Model)
 	if err != nil {
@@ -66,7 +66,10 @@ func (s *Service) Warm(ctx context.Context, options api.AIOptions) error {
 	key, keyed := s.keyOf(tier)
 	route := chat.NewRoute(s.client, tier)
 	if keyed {
-		route = chat.NewRoute(func() *backend.Client { return key.client }, tier)
+		var reused bool
+		if route, reused = s.routes.route(key, s.deps.Clock.Now()); reused {
+			return nil
+		}
 	}
 	if err := route.Warm(ctx); err != nil {
 		return callError(ctx, err)

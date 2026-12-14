@@ -4,7 +4,6 @@ import (
 	"strings"
 
 	"github.com/pablopunk/nvm/native/internal/ext/api"
-	"github.com/pablopunk/nvm/native/internal/ext/builtins/dictation/cleanup"
 )
 
 // toggle starts a dictation when none runs and stops the running one. A key pressed while the microphone is still
@@ -173,7 +172,7 @@ func isDefaultDevice(deviceID string) bool {
 // prepareCleanup warms the fast model while the user speaks, so the cleanup at the end waits less.
 func prepareCleanup(ctx api.Context) {
 	go func() {
-		_ = ctx.AI().Prepare(api.AIOptions{Model: api.ModelFast, System: cleanup.System})
+		_ = ctx.AI().Prepare(fastCleanupOptions)
 	}()
 }
 

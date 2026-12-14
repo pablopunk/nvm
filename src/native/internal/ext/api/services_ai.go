@@ -149,7 +149,8 @@ type AI interface {
 	// Fast sends a one-shot prompt through the host's fast route. System instructions stay separate from the prompt.
 	Fast(prompt, system string) (string, error)
 	Stream(prompt string, options AIOptions) (AIStream, error)
-	// Prepare warms the model route before latency-sensitive work.
+	// Prepare warms the model route before latency-sensitive work. It returns at once when the route is already warm,
+	// so calling it again right before the call costs nothing and leaves only the request itself to wait for.
 	Prepare(options AIOptions) error
 	Attachments() AttachmentBuilder
 	Session(id string, options AIOptions) (AISession, error)

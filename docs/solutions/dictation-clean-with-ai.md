@@ -22,13 +22,16 @@ no wait, Wednesday").
   Kulthum"), so the model sees the whole transcript and a failure pastes it as heard.
 - The model gets a fixed system prompt with rules and examples for fillers, self-corrections, spoken line breaks and
   never answering the dictation; the terms and transcript travel in tags.
-- An answer that adds, translates or drops most of the dictation is refused, and the transcript is pasted as heard. The
-  words of the dictionary and screen terms the prompt showed count as dictated. The guard only tells a cleanup from an
-  answer; whether each fix (a number, a spelling) is right is the prompt's job.
+- An answer in place of the dictation is refused, and the transcript is pasted as heard. A cleanup removes words and
+  fixes a few, while an answer brings its own: the cleaned text may add at most one word in four that was not dictated
+  (the prompt's dictionary and screen terms count as dictated), a dictated question must stay a question, and a long
+  dictation keeps most of its letters unless the speaker took words back. The guard only tells a cleanup from an
+  answer; whether each fix is right is the prompt's job. An answer that repeats most of an unpunctuated question
+  ("日本の首都は東京です" for "日本の首都はどこですか") still passes.
 - A route resolved for an account and tier serves that tier's calls for ten minutes; another account, even on the same
   backend, looks its own up.
-- The opt-ins are checked again right before the screen is read and right before the request leaves, so turning
-  one off mid-dictation applies at once. One key press runs at a time: a press while the microphone opens or while a
+- The opt-ins are checked again right before the screen is read and right before the request leaves, after the
+  route is ready, so turning one off mid-dictation applies at once. Preparing a warm route costs nothing. One key press runs at a time: a press while the microphone opens or while a
   dictation stops does nothing.
 - Each dictation logs its stop-to-paste stages as `Dictation timing`.
 

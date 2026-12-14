@@ -123,3 +123,19 @@ func TestCleanAsksConsentRightBeforeTheRequestLeaves(t *testing.T) {
 		t.Fatalf("Clean = %+v, sent %q; want nothing sent once Clean with AI is off", got, sent)
 	}
 }
+
+// The route lookup takes time, and the user may turn an opt-in off during it: consent is read once the route is ready.
+func TestCleanAsksConsentOnceTheRouteIsReady(t *testing.T) {
+	cleanAllowed := true
+	sent := false
+	request := Request{Transcript: spoken,
+		Ready:   func() { cleanAllowed = false },
+		Consent: func() (bool, bool) { return cleanAllowed, true }}
+	capture := func(context.Context, string, string) (string, error) {
+		sent = true
+		return spoken, nil
+	}
+	if got := Clean(context.Background(), capture, request, nil); sent || got.Outcome != OutcomeWithdrawn {
+		t.Fatalf("Clean = %+v, sent %v; want nothing sent once the cleanup was turned off during the lookup", got, sent)
+	}
+}

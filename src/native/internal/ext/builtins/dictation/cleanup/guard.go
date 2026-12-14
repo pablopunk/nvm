@@ -27,16 +27,14 @@ var (
 const longShortTranscript = 6
 
 // rejection says why cleaned cannot replace original, or "" when it can. It catches a model that answers the
-// dictation, obeys it, translates it or cuts it down, by the words it adds or drops. The terms the prompt showed count
-// as dictated, since the cleanup writes them for the words the engine misheard; they cannot hide an answer, which
-// still drops most of what was said or runs much longer. It does not check that a fix is right: that is the prompt's
-// job.
+// dictation, obeys it, translates it or cuts it down. A cleanup removes words and fixes a few; an answer brings its
+// own. So the cleaned text may add only a few words the speaker did not say, a dictated question stays a question,
+// and a long dictation keeps most of its text unless the speaker took words back. The terms the prompt showed count
+// as dictated, since the cleanup writes them for the words the engine misheard. Scripts without spaces are compared
+// character by character. It does not check that a fix is right: that is the prompt's job.
 func rejection(original, cleaned string, terms Terms) string {
-	if writtenWithoutSpaces(original) {
-		if utf8.RuneCountInString(cleaned) > utf8.RuneCountInString(original)*3/2+8 {
-			return "the cleaned text is much longer than the dictation"
-		}
-		return ""
+	if isQuestion(original) && !isQuestion(cleaned) {
+		return "the dictated question came back as something else"
 	}
 	heard, said := guardWords(original), guardWords(cleaned)
 	if len(said) > len(heard)*3/2+4 {
@@ -44,14 +42,47 @@ func rejection(original, cleaned string, terms Terms) string {
 	}
 	// Spoken numbers come back as digits, so numbers count neither as added nor as dropped words.
 	heard, said = withoutNumbers(heard), withoutNumbers(said)
-	shared := sharedWords(append(heard, promptedWords(terms)...), said)
-	if len(said) > 0 && shared*2 < len(said) {
-		return "the cleaned text is mostly words the speaker did not say"
+	kept, added := compared(append(heard, promptedWords(terms)...), said)
+	if added > max(1, len(said)/4) {
+		return "the cleaned text has words the speaker did not say"
 	}
-	if len(heard) > longShortTranscript && sharedWords(heard, said)*2 < len(heard) && !correctionCue.MatchString(original) {
+	if len(heard) > longShortTranscript && letters(kept)*2 < letters(heard) && !correctionCue.MatchString(original) {
 		return "the cleaned text dropped most of the dictation"
 	}
 	return ""
+}
+
+// compared splits said into the words dictated holds, each dictated word matching once, and the count of the rest.
+func compared(dictated, said []string) (kept []string, added int) {
+	left := map[string]int{}
+	for _, word := range dictated {
+		left[word]++
+	}
+	for _, word := range said {
+		if left[word] > 0 {
+			left[word]--
+			kept = append(kept, word)
+		} else {
+			added++
+		}
+	}
+	return kept, added
+}
+
+func letters(words []string) int {
+	count := 0
+	for _, word := range words {
+		count += utf8.RuneCountInString(word)
+	}
+	return count
+}
+
+// isQuestion says whether text ends with a question mark, past closing quotes and brackets.
+func isQuestion(text string) bool {
+	trimmed := strings.TrimRightFunc(text, func(r rune) bool {
+		return unicode.IsSpace(r) || unicode.In(r, unicode.Pe, unicode.Pf) || r == '"' || r == '\''
+	})
+	return strings.HasSuffix(trimmed, "?") || strings.HasSuffix(trimmed, "？")
 }
 
 // promptedWords are the words of the terms the prompt showed the model.
@@ -64,10 +95,18 @@ func promptedWords(terms Terms) []string {
 	return words
 }
 
+// guardWords are the words of text the guard compares, lower case. A run of a script without spaces counts each
+// character as a word.
 func guardWords(text string) []string {
-	words := guardWord.FindAllString(strings.ToLower(text), -1)
-	for i, word := range words {
-		words[i] = strings.ReplaceAll(word, "’", "'")
+	var words []string
+	for _, word := range guardWord.FindAllString(strings.ToLower(text), -1) {
+		if !writtenWithoutSpaces(word) {
+			words = append(words, strings.ReplaceAll(word, "’", "'"))
+			continue
+		}
+		for _, r := range word {
+			words = append(words, string(r))
+		}
 	}
 	return words
 }
@@ -84,22 +123,6 @@ func withoutNumbers(words []string) []string {
 		}
 	}
 	return kept
-}
-
-// sharedWords counts the words of said that heard has, each heard word matching once.
-func sharedWords(heard, said []string) int {
-	left := map[string]int{}
-	for _, word := range heard {
-		left[word]++
-	}
-	shared := 0
-	for _, word := range said {
-		if left[word] > 0 {
-			left[word]--
-			shared++
-		}
-	}
-	return shared
 }
 
 // writtenWithoutSpaces says whether text uses a script that does not separate its words with spaces.

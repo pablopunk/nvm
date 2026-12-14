@@ -11,14 +11,18 @@ import (
 // screenReadTimeout bounds the reading of the screen words, so the cleanup never waits long for them.
 const screenReadTimeout = 2 * time.Second
 
-// cleanTranscript returns the transcript as the fast model corrects it when cleaning is on, the tidied transcript when
-// the model fails or runs past its deadline, and the transcript itself when cleaning is off. The opt-ins are read once
-// more right before the request leaves, so one turned off while the dictation stopped still applies.
+// fastCleanupOptions are the model options of the cleanup, which the recording warms when it starts.
+var fastCleanupOptions = api.AIOptions{Model: api.ModelFast, System: cleanup.System}
+
+// cleanTranscript returns the transcript as the fast model corrects it when cleaning is on, and the transcript as heard
+// when cleaning is off or the model fails or runs past its deadline. The opt-ins are read once more right before the
+// request leaves, after the route is ready, so one turned off while the dictation stopped still applies.
 func cleanTranscript(ctx api.Context, transcript string, optIns privacyOptIns, settings Settings, screenTerms []string) cleanup.Result {
 	if !optIns.cleanWithAI {
 		return cleanup.Result{Text: transcript}
 	}
 	request := cleanup.Request{Transcript: transcript, Terms: cleanup.NewTerms(settings.Dictionary, screenTerms),
+		Ready: func() { _ = ctx.AI().Prepare(fastCleanupOptions) },
 		Consent: func() (clean, screen bool) {
 			now := optInsStillOn(ctx, optIns)
 			return now.cleanWithAI, now.screenText
@@ -29,11 +33,13 @@ func cleanTranscript(ctx api.Context, transcript string, optIns privacyOptIns, s
 // fastCompleter answers one prompt on the fast tier, with the cleanup's system instruction.
 func fastCompleter(ctx api.Context) cleanup.Completer {
 	return func(_ context.Context, system, user string) (string, error) {
-		return ctx.AI().Ask(user, api.AIOptions{Model: api.ModelFast, System: system})
+		options := fastCleanupOptions
+		options.System = system
+		return ctx.AI().Ask(user, options)
 	}
 }
 
-// cleanupWarning logs why a transcript was pasted only tidied.
+// cleanupWarning logs why a transcript was pasted as heard.
 func cleanupWarning(ctx api.Context) func(error) {
 	return func(err error) {
 		ctx.Logs().Log(api.LogWarn, "Dictation AI cleanup failed", map[string]string{"message": err.Error()})

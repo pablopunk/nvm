@@ -77,3 +77,16 @@ func TestAnotherAccountOnTheSameBackendLooksTheRouteUpAgain(t *testing.T) {
 		t.Fatalf("route lookups = %d, want the second account to resolve its own route", got)
 	}
 }
+
+// A cleanup prepares again right before it asks, to read consent after the lookup: a warm route makes that free.
+func TestPreparingAWarmRouteLooksNothingUp(t *testing.T) {
+	rig := extaitest.New(t)
+	for range 2 {
+		if err := rig.Service.Warm(context.Background(), api.AIOptions{Model: api.ModelFast}); err != nil {
+			t.Fatalf("warm: %v", err)
+		}
+	}
+	if got := routeLookups(rig); got != 1 {
+		t.Fatalf("route lookups = %d, want the second prepare to reuse the first", got)
+	}
+}
