@@ -106,7 +106,7 @@ func (e *Extension) Commands(api.Context) ([]api.Command, error) {
 func (e *Extension) RunAction(ctx api.Context, in api.Invocation) (api.Result, error) {
 	switch in.Ref.ID {
 	case openAction:
-		view := e.pickerView(ctx)
+		view := pickerView()
 		return api.Result{View: &view}, nil
 	case rowsAction:
 		return api.Result{Patch: &api.ViewPatch{Items: e.rows(ctx, in.Value, in.Ref.Args[categoryArgName])}}, nil
