@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 )
@@ -129,7 +130,10 @@ func TestCleanAsksConsentOnceTheRouteIsReady(t *testing.T) {
 	cleanAllowed := true
 	sent := false
 	request := Request{Transcript: spoken,
-		Ready:   func() { cleanAllowed = false },
+		Ready: func() error {
+			cleanAllowed = false
+			return nil
+		},
 		Consent: func() (bool, bool) { return cleanAllowed, true }}
 	capture := func(context.Context, string, string) (string, error) {
 		sent = true
@@ -137,5 +141,45 @@ func TestCleanAsksConsentOnceTheRouteIsReady(t *testing.T) {
 	}
 	if got := Clean(context.Background(), capture, request, nil); sent || got.Outcome != OutcomeWithdrawn {
 		t.Fatalf("Clean = %+v, sent %v; want nothing sent once the cleanup was turned off during the lookup", got, sent)
+	}
+}
+
+// A route that failed to get ready would be looked up by the send itself, after consent was read: nothing is sent.
+func TestCleanSendsNothingWhenTheRouteIsNotReady(t *testing.T) {
+	sent := false
+	request := Request{Transcript: spoken, Ready: func() error { return errors.New("lookup failed") }}
+	capture := func(context.Context, string, string) (string, error) {
+		sent = true
+		return spoken, nil
+	}
+	if got := Clean(context.Background(), capture, request, nil); sent || got != (Result{Text: spoken, Outcome: OutcomeFailed}) {
+		t.Fatalf("Clean = %+v, sent %v; want the transcript as heard and nothing sent", got, sent)
+	}
+}
+
+// A lookup that outlasts the deadline leaves the transcript pasted as heard; the cleanup must not send it afterwards.
+func TestCleanSendsNothingOnceTheDeadlineHasPassed(t *testing.T) {
+	release, finished := make(chan struct{}), make(chan struct{})
+	var sent atomic.Bool
+	request := Request{Transcript: spoken, Ready: func() error {
+		<-release
+		return nil
+	}, Consent: func() (bool, bool) {
+		defer close(finished)
+		return true, true
+	}}
+	capture := func(context.Context, string, string) (string, error) {
+		sent.Store(true)
+		return spoken, nil
+	}
+	got := cleanWithin(context.Background(), time.Millisecond, capture, request, nil)
+	close(release)
+	select {
+	case <-finished:
+		t.Fatal("consent was asked after the deadline")
+	case <-time.After(50 * time.Millisecond):
+	}
+	if sent.Load() || got.Outcome != OutcomeFailed {
+		t.Fatalf("Clean = %+v, sent %v; want the transcript as heard and nothing sent", got, sent.Load())
 	}
 }

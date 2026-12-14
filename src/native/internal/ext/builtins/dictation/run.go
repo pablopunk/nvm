@@ -2,6 +2,7 @@ package dictation
 
 import (
 	"strings"
+	"time"
 
 	"github.com/pablopunk/nvm/native/internal/ext/api"
 )
@@ -196,13 +197,23 @@ func readScreenTermsIfStillAllowed(ctx api.Context, optIns privacyOptIns) []stri
 	return readScreenTerms(ctx)
 }
 
+// screenWaitAtStop is how long a stopped dictation waits for a screen read still running. The words are optional, and
+// a read started with the recording is done by the time most dictations stop.
+const screenWaitAtStop = 300 * time.Millisecond
+
 // screenTermsIn waits for the words read when the dictation started, when the screen text opt-in still lets the
-// cleanup use them. The cleanup asks the opt-ins once more right before its request leaves.
+// cleanup use them, for at most screenWaitAtStop. The cleanup asks the opt-ins once more right before its request
+// leaves.
 func screenTermsIn(screen <-chan []string, optIns privacyOptIns) []string {
 	if screen == nil || !optIns.screenText {
 		return nil
 	}
-	return <-screen
+	select {
+	case terms := <-screen:
+		return terms
+	case <-time.After(screenWaitAtStop):
+		return nil
+	}
 }
 
 // askAIAction opens a chat whose first message is the transcript, with what the user looks at attached: the selection and

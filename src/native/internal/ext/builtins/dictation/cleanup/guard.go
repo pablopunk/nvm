@@ -46,6 +46,9 @@ func rejection(original, cleaned string, terms Terms) string {
 	if added > max(1, len(said)/4) {
 		return "the cleaned text has words the speaker did not say"
 	}
+	if len(heard) > 1 && len(kept) == 0 && added > 0 {
+		return "the cleaned text replaced every word of the dictation"
+	}
 	if len(heard) > longShortTranscript && letters(kept)*2 < letters(heard) && !correctionCue.MatchString(original) {
 		return "the cleaned text dropped most of the dictation"
 	}

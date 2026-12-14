@@ -23,12 +23,12 @@ type Completer func(ctx context.Context, system, user string) (string, error)
 
 // Request is one transcript to clean and the terms it may use. Ready, when set, makes the model route ready, so
 // that Consent, asked right after it, is the last word before the request leaves: an opt-in turned off while the
-// dictation stopped or while the route was looked up applies to it. Consent reports whether the user still allows
-// the cleanup and the screen words.
+// dictation stopped or while the route was looked up applies to it. A route that is not ready sends nothing.
+// Consent reports whether the user still allows the cleanup and the screen words.
 type Request struct {
 	Transcript string
 	Terms      Terms
-	Ready      func()
+	Ready      func() error
 	Consent    func() (clean, screen bool)
 }
 
@@ -78,10 +78,16 @@ func cleanWithin(ctx context.Context, timeout time.Duration, complete Completer,
 	}
 }
 
-// consentedCompletion readies the route, asks consent and only then sends heard with the terms consent allows.
+// consentedCompletion readies the route, asks consent and only then sends heard with the terms consent allows. Once
+// the deadline has passed the transcript was pasted as heard, so nothing is sent.
 func consentedCompletion(ctx context.Context, complete Completer, request Request, heard string) completion {
 	if request.Ready != nil {
-		request.Ready()
+		if err := request.Ready(); err != nil {
+			return completion{err: err}
+		}
+	}
+	if err := ctx.Err(); err != nil {
+		return completion{err: err}
 	}
 	terms, allowed := consentedTerms(request)
 	if !allowed {

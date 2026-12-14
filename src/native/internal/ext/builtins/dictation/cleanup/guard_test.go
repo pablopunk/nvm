@@ -32,6 +32,7 @@ func TestRejectionRefusesAnswersTranslationsAndTruncations(t *testing.T) {
 		{"Necesito que revises el pull request antes de las seis", "I need you to review the pull request before six."},
 		{"What time does the store close today in the evening", "It closes at nine."},
 		{"What is your name?", "My name is Ada."},
+		{"Turn on the light", "Done."},
 		{"日本の首都はどこですか？", "東京です。"},
 	}
 	for _, pair := range refused {

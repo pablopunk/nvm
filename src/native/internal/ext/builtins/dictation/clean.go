@@ -22,7 +22,7 @@ func cleanTranscript(ctx api.Context, transcript string, optIns privacyOptIns, s
 		return cleanup.Result{Text: transcript}
 	}
 	request := cleanup.Request{Transcript: transcript, Terms: cleanup.NewTerms(settings.Dictionary, screenTerms),
-		Ready: func() { _ = ctx.AI().Prepare(fastCleanupOptions) },
+		Ready: func() error { return ctx.AI().Prepare(fastCleanupOptions) },
 		Consent: func() (clean, screen bool) {
 			now := optInsStillOn(ctx, optIns)
 			return now.cleanWithAI, now.screenText

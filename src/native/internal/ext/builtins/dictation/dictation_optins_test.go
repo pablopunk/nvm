@@ -4,6 +4,7 @@ import (
 	"strings"
 	"sync/atomic"
 	"testing"
+	"time"
 )
 
 // An opt-in turned on while the microphone records waits for the next dictation: nothing the user did not agree to at
@@ -79,5 +80,15 @@ func TestScreenTextTurnedOffWhileTranscribingLeavesThePrompt(t *testing.T) {
 	}
 	if strings.Contains(ctx.ai.prompts[0], "Kubernetes") {
 		t.Fatalf("prompt %q; want no screen words after the opt-in was turned off", ctx.ai.prompts[0])
+	}
+}
+
+func TestAStoppedDictationWaitsOnlyBrieflyForAScreenReadStillRunning(t *testing.T) {
+	started := time.Now()
+	if terms := screenTermsIn(make(chan []string), privacyOptIns{cleanWithAI: true, screenText: true}); terms != nil {
+		t.Fatalf("terms = %v, want none from a read still running", terms)
+	}
+	if waited := time.Since(started); waited > 2*screenWaitAtStop {
+		t.Fatalf("waited %v, want at most about %v", waited, screenWaitAtStop)
 	}
 }
