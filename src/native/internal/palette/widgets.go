@@ -87,6 +87,7 @@ func (p *Palette) drawnCard(card WidgetCard, focus string, numbers bool) design.
 	if primary, ok := card.primary(); ok {
 		d.OnClick = func() { p.RunAction(primary) }
 	}
+	d.OnSecondaryClick = func() { p.openCardMenu(card.Key) }
 	page, pages := p.cardPage(card)
 	d.Page, d.Pages = page+1, pages
 	from, to := pageBounds(len(card.Card.Items), page)

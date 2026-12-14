@@ -11,6 +11,9 @@ import (
 // list, inside the query the field moves the caret, as in 1.x; at the start ArrowLeft closes an open menu or goes back
 // a page, and at the end ArrowRight opens the menu of the chosen row.
 func (p *Palette) onSearchKey(k ui.TextKey) bool {
+	if isStripToggle(k.Mods, k.Key) {
+		return p.toggleStrip()
+	}
 	if k.Mods != 0 {
 		return false
 	}

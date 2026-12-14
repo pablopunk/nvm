@@ -77,7 +77,7 @@ func (h *Host) cardLocked(extID string, i int, widget api.Widget) palette.Widget
 	card.Stale = h.stale[extID]
 	mapped := h.actionsLocked(extID, i, widget)
 	return palette.WidgetCard{Key: cardKey(extID, widget.ID), Card: card, Actions: mapped.card,
-		HostActions: h.layoutActionsLocked(extID), ItemActions: mapped.items}
+		HostActions: h.hostActionsLocked(extID), ItemActions: mapped.items}
 }
 
 // mappedActions are a card's actions as the palette runs them: the card's own, and each list item's, nil where it has
@@ -127,9 +127,14 @@ func (h *Host) settle(action search.Action) search.Action {
 	return action
 }
 
-// layoutActionsLocked are the host's own actions on a card, which its action menu lists after the card's: move its
-// extension's cards along the strip where there is room, and hide them. They have no default shortcut; the user binds
-// their own.
+// hostActionsLocked are the host's own actions on a card, which its action menu lists after the card's: its
+// extension's row actions, such as Tweak with AI, then the layout actions.
+func (h *Host) hostActionsLocked(extID string) []search.Action {
+	return append(slices.Clone(h.extActions[extID]), h.layoutActionsLocked(extID)...)
+}
+
+// layoutActionsLocked move an extension's cards along the strip where there is room, and hide them. They have no
+// default shortcut; the user binds their own.
 func (h *Host) layoutActionsLocked(extID string) []search.Action {
 	var actions []search.Action
 	place := slices.Index(h.order, extID)

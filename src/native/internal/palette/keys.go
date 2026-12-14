@@ -40,6 +40,7 @@ func (p *Palette) routeKey(v *View, k ui.KeyEvent) bool {
 		p.escape(v)
 	case is(k, 0, ui.KeyBackspace) && p.backspaceLeaves(v):
 		p.Pop()
+	case isStripToggle(k.Mods, k.Key) && p.toggleStrip():
 	case k.Mods == 0 && p.stripArrowKey(k.Key):
 	case v.Body == nil && p.navigateRows(v, k):
 	default:

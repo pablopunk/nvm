@@ -41,7 +41,8 @@ type Source interface {
 // Deps are the host's ports. Source is nil while extensions load. OnUI runs a function on the UI thread, Redraw
 // draws the palette again, Action maps a card's action to one the palette runs for its extension, as a root row's
 // action is, LoadImage decodes a card's picture, and Tweak opens the extension's own AI chat with draft in its composer,
-// as its Tweak with AI does.
+// as its Tweak with AI does. ExtensionActions are what an extension's row adds to its menu, such as Tweak with AI, which
+// its cards' menus list too.
 type Deps struct {
 	Source    func() Source
 	Layout    *Layout
@@ -51,6 +52,8 @@ type Deps struct {
 	LoadImage func(ctx context.Context, ref string) *ui.Bitmap
 	Tweak     func(extID, draft string) search.Action
 	Clock     platform.Clock
+
+	ExtensionActions func(extID string) []search.Action
 }
 
 // Host keeps the last good cards of each shown extension and draws them in the root's strip. A render that fails keeps
@@ -71,7 +74,9 @@ type Host struct {
 	refused map[string]widgetRefusal
 	// extIcons is each extension's own icon, read before the lock so drawing a card never calls into the manager while
 	// it holds the host's lock.
-	extIcons      map[string]string
+	extIcons map[string]string
+	// extActions are each extension's row actions, read once before the lock for the same reason.
+	extActions    map[string][]search.Action
 	images        map[string]*ui.Bitmap
 	loading       map[string]bool
 	imageFailures map[string]imageFailure
@@ -87,7 +92,7 @@ type Host struct {
 // New is a host with no cards yet.
 func New(deps Deps) *Host {
 	return &Host{deps: deps, byExt: map[string][]api.Widget{}, mapped: map[string][]mappedActions{}, stale: map[string]bool{},
-		refused: map[string]widgetRefusal{}, extIcons: map[string]string{}, images: map[string]*ui.Bitmap{}, loading: map[string]bool{}, imageFailures: map[string]imageFailure{}}
+		refused: map[string]widgetRefusal{}, extIcons: map[string]string{}, extActions: map[string][]search.Action{}, images: map[string]*ui.Bitmap{}, loading: map[string]bool{}, imageFailures: map[string]imageFailure{}}
 }
 
 // Strip is the root view's widget strip over these cards.
@@ -263,6 +268,11 @@ func (h *Host) list(ids []string) bool {
 			delete(h.stale, id)
 		}
 	}
+	for id := range h.extActions {
+		if !slices.Contains(ids, id) {
+			delete(h.extActions, id)
+		}
+	}
 	h.order, h.byExt = ids, kept
 	h.mu.Unlock()
 	return changed
@@ -275,10 +285,14 @@ func (h *Host) apply(id string, widgets []api.Widget) bool {
 	if source := h.deps.Source(); source != nil {
 		icon = source.Icon(id)
 	}
+	extActions := h.extensionActionsOnce(id)
 	h.mu.Lock()
 	defer h.mu.Unlock()
 	if !slices.Contains(h.order, id) {
 		return false
+	}
+	if _, known := h.extActions[id]; !known {
+		h.extActions[id] = extActions
 	}
 	iconChanged := h.extIcons[id] != icon
 	h.extIcons[id] = icon
@@ -302,6 +316,17 @@ func (h *Host) apply(id string, widgets []api.Widget) bool {
 	h.byExt[id] = widgets
 	delete(h.mapped, id)
 	return true
+}
+
+// extensionActionsOnce reads an extension's row actions the first time its cards render; later renders reuse them.
+func (h *Host) extensionActionsOnce(id string) []search.Action {
+	h.mu.Lock()
+	_, known := h.extActions[id]
+	h.mu.Unlock()
+	if known || h.deps.ExtensionActions == nil {
+		return nil
+	}
+	return h.deps.ExtensionActions(id)
 }
 
 // markStale marks the cards of an extension whose render failed, and reports whether that changed what the strip

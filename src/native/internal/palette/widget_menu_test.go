@@ -12,7 +12,7 @@ import (
 func TestRowShortcutsWaitWhileTheCardsMenuIsOpen(t *testing.T) {
 	var ran []string
 	h := newHarness(t, stripRoot(&ran), true)
-	h.key(0, ui.KeyDown)
+	h.key(ui.Ctrl, ui.KeyDown)
 	h.key(0, ui.KeyRight)
 	h.key(0, ui.KeyRight)
 	h.key(Mod, ui.KeyK)
@@ -60,7 +60,7 @@ func TestEnterInAMenuWhoseFilterIsNotDrawnYetRunsNothing(t *testing.T) {
 func TestAFilterTypedBeforeTheMenuRedrawsRunsItsFirstMatch(t *testing.T) {
 	var ran []string
 	h := newHarness(t, stripRoot(&ran), true)
-	h.key(0, ui.KeyDown)
+	h.key(ui.Ctrl, ui.KeyDown)
 	h.key(Mod, ui.KeyK)
 	h.p.menuQuery, h.p.actChosen = "hide", 0
 	h.p.runMenuAction(h.p.actChosen)
@@ -72,7 +72,7 @@ func TestAFilterTypedBeforeTheMenuRedrawsRunsItsFirstMatch(t *testing.T) {
 func TestKeysRightAfterOpeningACardsMenuActOnItsActions(t *testing.T) {
 	var ran []string
 	h := newHarness(t, stripRoot(&ran), true)
-	h.key(0, ui.KeyDown)
+	h.key(ui.Ctrl, ui.KeyDown)
 	h.key(0, ui.KeyRight)
 	h.key(0, ui.KeyRight)
 	h.p.openActionMenu(0)
@@ -89,7 +89,7 @@ func TestKeysRightAfterOpeningACardsMenuActOnItsActions(t *testing.T) {
 func TestAShortcutInAFilteredCardMenuRunsAnActionItOpenedWith(t *testing.T) {
 	var ran []string
 	h := newHarness(t, stripRoot(&ran), true)
-	h.key(0, ui.KeyDown)
+	h.key(ui.Ctrl, ui.KeyDown)
 	h.key(0, ui.KeyRight)
 	h.key(0, ui.KeyRight)
 	h.key(Mod, ui.KeyK)
@@ -101,14 +101,14 @@ func TestAShortcutInAFilteredCardMenuRunsAnActionItOpenedWith(t *testing.T) {
 	}
 }
 
-func TestArrowDownRightAfterClearingTheFieldReachesTheStrip(t *testing.T) {
+func TestControlArrowDownRightAfterClearingTheFieldReachesTheStrip(t *testing.T) {
 	var ran []string
 	h := newHarness(t, stripRoot(&ran), true)
 	h.typeText("a")
 	h.frame()
 	h.p.query.setByHost("")
-	if !h.p.stripArrowKey(ui.KeyDown) || h.focusedCardKey() != "a" {
-		t.Fatalf("↓ right after clearing the field focused %q, want the first card", h.focusedCardKey())
+	if !h.p.toggleStrip() || h.focusedCardKey() != "a" {
+		t.Fatalf("Control-ArrowDown right after clearing the field focused %q, want the first card", h.focusedCardKey())
 	}
 }
 
@@ -171,7 +171,7 @@ func TestAQueryTheHostSetsLeavesTheStrip(t *testing.T) {
 func TestAMenuOnlyActionIsNeverACardsPrimary(t *testing.T) {
 	var ran []string
 	h := newHarness(t, stripRootWith(&ran, &stripDeck{preview: true}), true)
-	h.key(0, ui.KeyDown)
+	h.key(ui.Ctrl, ui.KeyDown)
 	card, _ := h.p.focusedCard()
 	if look := h.p.footerLook(h.p.Top()); look.primary.Title != "open a" {
 		t.Fatalf("footer says Enter runs %q, want open a", look.primary.Title)
@@ -210,7 +210,7 @@ func TestCommandDigitsReachThePageWhenTheRowHasNoAction(t *testing.T) {
 func TestRootRowReloadKeepsTheCardMenuOpen(t *testing.T) {
 	var ran []string
 	h := newHarness(t, stripRoot(&ran), true)
-	h.key(0, ui.KeyDown)
+	h.key(ui.Ctrl, ui.KeyDown)
 	h.key(Mod, ui.KeyK)
 	h.p.ReloadRows()
 	h.frame()
@@ -227,7 +227,7 @@ func TestEnterInTheMenuRunsNothingTheCardNoLongerOffers(t *testing.T) {
 	var ran []string
 	deck := &stripDeck{}
 	h := newHarness(t, stripRootWith(&ran, deck), true)
-	h.key(0, ui.KeyDown)
+	h.key(ui.Ctrl, ui.KeyDown)
 	h.key(0, ui.KeyRight)
 	h.key(Mod, ui.KeyK)
 	h.drawRefresh(deck, func() { deck.renamed = true })
@@ -241,7 +241,7 @@ func TestEnterInTheMenuRunsNothingTheCardRetargeted(t *testing.T) {
 	var ran []string
 	deck := &stripDeck{}
 	h := newHarness(t, stripRootWith(&ran, deck), true)
-	h.key(0, ui.KeyDown)
+	h.key(ui.Ctrl, ui.KeyDown)
 	h.key(0, ui.KeyRight)
 	h.key(Mod, ui.KeyK)
 	h.drawRefresh(deck, func() { deck.retargeted = true })
@@ -255,7 +255,7 @@ func TestARefreshDrawnBetweenArrowAndEnterKeepsTheChosenAction(t *testing.T) {
 	var ran []string
 	deck := &stripDeck{short: true}
 	h := newHarness(t, stripRootWith(&ran, deck), true)
-	h.key(0, ui.KeyDown)
+	h.key(ui.Ctrl, ui.KeyDown)
 	h.key(0, ui.KeyRight)
 	h.key(0, ui.KeyRight)
 	h.key(Mod, ui.KeyK)

@@ -19,7 +19,7 @@ func TestACardsMenuClosesWithTheCardAndTheKeyboardMovesOn(t *testing.T) {
 	var ran []string
 	deck := &stripDeck{gone: map[string]bool{}}
 	h := newHarness(t, stripRootWith(&ran, deck), true)
-	h.key(0, ui.KeyDown)
+	h.key(ui.Ctrl, ui.KeyDown)
 	h.key(0, ui.KeyRight)
 	h.key(Mod, ui.KeyK)
 	deck.refresh(func() { deck.gone["b"] = true })
@@ -39,7 +39,7 @@ func TestKeysBeforeARefreshIsDrawnActOnTheCardsTheStripShows(t *testing.T) {
 	var ran []string
 	deck := &stripDeck{gone: map[string]bool{}}
 	h := newHarness(t, stripRootWith(&ran, deck), true)
-	h.key(0, ui.KeyDown)
+	h.key(ui.Ctrl, ui.KeyDown)
 	h.key(0, ui.KeyRight)
 	deck.refresh(func() { deck.gone["b"] = true })
 	h.p.WidgetsChanged()
@@ -59,7 +59,7 @@ func TestEnterRunsTheCardTheStripRingsInPlaceOfOneThatWentAway(t *testing.T) {
 	var ran []string
 	deck := &stripDeck{gone: map[string]bool{}}
 	h := newHarness(t, stripRootWith(&ran, deck), true)
-	h.key(0, ui.KeyDown)
+	h.key(ui.Ctrl, ui.KeyDown)
 	h.key(0, ui.KeyRight)
 	h.drawRefresh(deck, func() { deck.gone["b"] = true })
 	if focus := h.p.stripFocusIn(h.p.stripCards()); focus != "c" {
@@ -75,7 +75,7 @@ func TestEnterAfterTheLastCardWentAwayRunsNoRow(t *testing.T) {
 	var ran []string
 	deck := &stripDeck{}
 	h := newHarness(t, stripRootWith(&ran, deck), true)
-	h.key(0, ui.KeyDown)
+	h.key(ui.Ctrl, ui.KeyDown)
 	h.drawRefresh(deck, func() { deck.emptyFrom = deck.reads + 1 })
 	h.key(0, ui.KeyEnter)
 	if len(ran) != 0 || h.p.strip.focused {
@@ -87,7 +87,7 @@ func TestCommandKOpensTheMenuOfTheCardTheStripRings(t *testing.T) {
 	var ran []string
 	deck := &stripDeck{gone: map[string]bool{}}
 	h := newHarness(t, stripRootWith(&ran, deck), true)
-	h.key(0, ui.KeyDown)
+	h.key(ui.Ctrl, ui.KeyDown)
 	h.key(0, ui.KeyRight)
 	h.drawRefresh(deck, func() { deck.gone["b"] = true })
 	h.key(Mod, ui.KeyK)
@@ -100,7 +100,7 @@ func TestAMenuOpenedOnTheRingedCardStaysOpenWhenTheLastCardWentAway(t *testing.T
 	var ran []string
 	deck := &stripDeck{gone: map[string]bool{}}
 	h := newHarness(t, stripRootWith(&ran, deck), true)
-	h.key(0, ui.KeyDown)
+	h.key(ui.Ctrl, ui.KeyDown)
 	h.key(0, ui.KeyRight)
 	h.key(0, ui.KeyRight)
 	h.drawRefresh(deck, func() { deck.gone["c"] = true })
@@ -115,7 +115,7 @@ func TestArrowsInAMenuBeforeItsRedrawMoveOverWhatItShows(t *testing.T) {
 	var ran []string
 	deck := &stripDeck{}
 	h := newHarness(t, stripRootWith(&ran, deck), true)
-	h.key(0, ui.KeyDown)
+	h.key(ui.Ctrl, ui.KeyDown)
 	h.key(0, ui.KeyRight)
 	h.key(0, ui.KeyRight)
 	h.key(Mod, ui.KeyK)
@@ -134,7 +134,7 @@ func TestARowsRefreshKeepsAMenuOpenedOnTheRingedCard(t *testing.T) {
 	var ran []string
 	deck := &stripDeck{gone: map[string]bool{}}
 	h := newHarness(t, stripRootWith(&ran, deck), true)
-	h.key(0, ui.KeyDown)
+	h.key(ui.Ctrl, ui.KeyDown)
 	h.key(0, ui.KeyRight)
 	h.key(0, ui.KeyRight)
 	h.drawRefresh(deck, func() { deck.gone["c"] = true })
@@ -150,7 +150,7 @@ func TestArrowsInAMenuWhoseCardRefreshedMoveOverTheRowsShown(t *testing.T) {
 	var ran []string
 	deck := &stripDeck{short: true}
 	h := newHarness(t, stripRootWith(&ran, deck), true)
-	h.key(0, ui.KeyDown)
+	h.key(ui.Ctrl, ui.KeyDown)
 	h.key(0, ui.KeyRight)
 	h.key(0, ui.KeyRight)
 	h.key(Mod, ui.KeyK)
@@ -167,7 +167,7 @@ func TestAShortcutARefreshAddedRunsOnceTheMenuShowedIt(t *testing.T) {
 	var ran []string
 	deck := &stripDeck{short: true}
 	h := newHarness(t, stripRootWith(&ran, deck), true)
-	h.key(0, ui.KeyDown)
+	h.key(ui.Ctrl, ui.KeyDown)
 	h.key(0, ui.KeyRight)
 	h.key(0, ui.KeyRight)
 	h.key(Mod, ui.KeyK)
@@ -239,7 +239,7 @@ func TestEnterInAMenuBeforeItsRedrawRunsWhatItShows(t *testing.T) {
 	var ran []string
 	deck := &stripDeck{gone: map[string]bool{}}
 	h := newHarness(t, stripRootWith(&ran, deck), true)
-	h.key(0, ui.KeyDown)
+	h.key(ui.Ctrl, ui.KeyDown)
 	h.key(0, ui.KeyRight)
 	h.key(Mod, ui.KeyK)
 	deck.refresh(func() { deck.gone["b"] = true })
@@ -254,7 +254,7 @@ func TestAShortcutBeforeAReplacedCardsMenuClosesRunsNothing(t *testing.T) {
 	var ran []string
 	deck := &stripDeck{gone: map[string]bool{}}
 	h := newHarness(t, stripRootWith(&ran, deck), true)
-	h.key(0, ui.KeyDown)
+	h.key(ui.Ctrl, ui.KeyDown)
 	h.key(0, ui.KeyRight)
 	h.key(Mod, ui.KeyK)
 	h.drawRefresh(deck, func() { deck.gone["b"] = true })
@@ -277,7 +277,7 @@ func TestAMenuThatShrankUnderItsChoiceChoosesItsLastRowOnceDrawn(t *testing.T) {
 	var ran []string
 	deck := &stripDeck{}
 	h := newHarness(t, stripRootWith(&ran, deck), true)
-	h.key(0, ui.KeyDown)
+	h.key(ui.Ctrl, ui.KeyDown)
 	h.key(0, ui.KeyRight)
 	h.key(0, ui.KeyRight)
 	h.key(Mod, ui.KeyK)
@@ -295,7 +295,7 @@ func TestOpeningCardMenuUsesTheCardsTheStripShows(t *testing.T) {
 	var ran []string
 	deck := &stripDeck{gone: map[string]bool{}}
 	h := newHarness(t, stripRootWith(&ran, deck), true)
-	h.key(0, ui.KeyDown)
+	h.key(ui.Ctrl, ui.KeyDown)
 	h.key(0, ui.KeyRight)
 	deck.refresh(func() { deck.gone["b"] = true })
 	h.p.WidgetsChanged()
@@ -315,7 +315,7 @@ func TestOpeningCardMenuSkipsAStripThatEmptied(t *testing.T) {
 	var ran []string
 	deck := &stripDeck{}
 	h := newHarness(t, stripRootWith(&ran, deck), true)
-	h.key(0, ui.KeyDown)
+	h.key(ui.Ctrl, ui.KeyDown)
 	h.drawRefresh(deck, func() { deck.emptyFrom = deck.reads + 1 })
 	h.tt.Key(Mod, ui.KeyK)
 	if h.p.actionsOpen {
@@ -327,7 +327,7 @@ func TestKeysInAnAutomaticallyClosedMenuDoNotReachThePage(t *testing.T) {
 	var ran []string
 	deck := &stripDeck{}
 	h := newHarness(t, stripRootWith(&ran, deck), true)
-	h.key(0, ui.KeyDown)
+	h.key(ui.Ctrl, ui.KeyDown)
 	h.key(Mod, ui.KeyK)
 	h.drawRefresh(deck, func() { deck.emptyFrom = deck.reads + 1 })
 	h.p.reconcileStrip()
@@ -352,7 +352,7 @@ func TestCommandDigitsReachThePageWhileNoCardHasTheKeyboard(t *testing.T) {
 	}
 	h := newHarness(t, root, true)
 	h.key(Mod, ui.Key1)
-	h.key(0, ui.KeyDown)
+	h.key(ui.Ctrl, ui.KeyDown)
 	deck.refresh(func() {})
 	h.p.WidgetsChanged()
 	h.p.routeKey(h.p.Top(), ui.KeyEvent{Key: ui.Key1, Mods: Mod})
@@ -365,7 +365,7 @@ func TestEnterInTheMenuOfACardThatWentAwayRunsNothing(t *testing.T) {
 	var ran []string
 	deck := &stripDeck{gone: map[string]bool{}}
 	h := newHarness(t, stripRootWith(&ran, deck), true)
-	h.key(0, ui.KeyDown)
+	h.key(ui.Ctrl, ui.KeyDown)
 	h.key(0, ui.KeyRight)
 	h.key(Mod, ui.KeyK)
 	h.drawRefresh(deck, func() { deck.gone["b"] = true })
