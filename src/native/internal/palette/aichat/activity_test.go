@@ -66,7 +66,7 @@ func TestLiveActivityTransitionsSettleAndRespectReducedMotion(t *testing.T) {
 		if reduced && tester.FrameRequested() {
 			t.Fatal("reduced-motion tool status kept animating")
 		}
-		tester.Advance(300 * time.Millisecond)
+		tester.Advance(time.Second)
 		if tester.FrameRequested() {
 			t.Fatal("status replacement did not settle")
 		}

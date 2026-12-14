@@ -32,7 +32,8 @@ func (x *ExtensionChat) activity() {
 		ui.Row().Style(s.Height(statusLineHeight), s.Align(s.Center)).Children(func() {
 			ui.Show(x.hasActivity, func() {
 				ui.Row().Style(s.Gap(8), s.Align(s.Center), s.Grow(1), s.MinWidth(0), activityMotion).Children(func() {
-					ui.DynamicOn(x.activityAwaits, func(awaiting bool) { x.statusLine(k, awaiting) })
+					c := ui.Current()
+					ui.DynamicOn(func() statusMotion { return x.statusMotionOf(c) }, func(m statusMotion) { x.statusLine(k, m) })
 				})
 			})
 		})
@@ -44,28 +45,36 @@ func (x *ExtensionChat) activity() {
 	})
 }
 
-// statusLine is the Nevermind bolt breathing beside the step's name, which a band of light crosses now and then, what
-// the step works on, and how long the turn has run. While a question waits, nothing moves: the turn waits for the user.
-func (x *ExtensionChat) statusLine(k *design.TokenSet, awaiting bool) {
-	if awaiting {
+// statusLine is the Nevermind bolt breathing beside the step's name, which a band of light crosses now and then and
+// which morphs into the next step's, what the step works on, and how long the turn has run. While a question waits,
+// nothing moves: the turn waits for the user.
+func (x *ExtensionChat) statusLine(k *design.TokenSet, m statusMotion) {
+	var label, detail ui.Element
+	if m.awaiting {
 		ui.Icon(design.BrandBolt(statusMarkSize)).Style(s.FontSize(statusMarkSize), s.TextColor(k.Accent))
+		label = ui.Text(x.shownActivityLabel).Style(statusLabelStyle(), s.TextColor(k.Muted))
 	} else {
 		design.BreathingBolt(statusMarkSize, k.Accent)
+		label = design.ShimmerText(x.shownActivityLabel, k.Muted, k.Strong).Style(statusLabelStyle())
 	}
-	ui.DynamicOn(x.shownActivityLabel, func(label string) {
-		ui.Column().Style(stepMotion).Children(func() {
-			if awaiting {
-				ui.Text(label).Style(statusLabelStyle(), s.TextColor(k.Muted))
-				return
-			}
-			design.ShimmerText(func() string { return label }, k.Muted, k.Strong).Style(statusLabelStyle())
-		})
-	})
-	ui.Text(x.shownActivityDetail).Style(s.FontSize(12), s.TextColor(k.Tertiary), s.SingleLine(true), s.Shrink(1), s.MinWidth(0))
+	detail = ui.Text(x.shownActivityDetail).Style(s.FontSize(12), s.TextColor(k.Tertiary), s.SingleLine(true), s.Shrink(1), s.MinWidth(0))
+	if !m.reduced {
+		label.ContentTransition(stepMorph)
+		detail.Style(detailGlide).ContentTransition(ui.ContentTransition{Animation: detailChange})
+	}
 	ui.Box().Style(s.Grow(1))
-	if !awaiting {
+	if !m.awaiting {
 		x.elapsed(k)
 	}
+}
+
+// statusMotion is what decides how the status line moves: a question waiting holds it still, as the desktop asking
+// for less motion does its transitions.
+type statusMotion struct{ awaiting, reduced bool }
+
+// statusMotionOf is how the status line moves now in c; a binding reading it follows the chat and the desktop.
+func (x *ExtensionChat) statusMotionOf(c *ui.Context) statusMotion {
+	return statusMotion{awaiting: x.activityAwaits(), reduced: c.Preferences().ReduceMotion}
 }
 
 // statusMarkSize is the size of the bolt that leads the status line.
@@ -76,11 +85,18 @@ func statusLabelStyle() s.Attr {
 	return s.Of(s.FontSize(12), s.FontWeight(500), s.SingleLine(true))
 }
 
-// stepMotion brings each step's name in as the turn moves on. Where the desktop asks for less motion it snaps.
-var stepMotion = s.Of(
-	ui.Animate(&ui.Transition{Animation: ui.Animation{Duration: 220 * time.Millisecond, Ease: ui.EaseOut}, Position: true, Pose: true}),
-	s.Enter(s.Y(3)), s.Exit(s.Y(-3)),
-)
+// stepMorph morphs one step's name into the next: the letters both share slide to their new places, the others fade,
+// as Magic Move does by characters. Where the desktop asks for less motion it fades.
+var stepMorph = ui.ContentTransition{Morph: true, Animation: stepChange}
+
+// stepChange is how long one step takes to become the next.
+var stepChange = ui.Animation{Duration: 420 * time.Millisecond, Ease: ui.EaseInOut}
+
+// detailChange brings the next step's detail in once its name has mostly morphed, so the two never overlap.
+var detailChange = ui.Animation{Duration: 220 * time.Millisecond, Delay: 300 * time.Millisecond, Ease: ui.EaseOut}
+
+// detailGlide slides the detail along as the step's name before it morphs to another width.
+var detailGlide = ui.Animate(&ui.Transition{Animation: stepChange, Position: true})
 
 // elapsed shows how long the turn has run, once it runs a while, counting each second.
 func (x *ExtensionChat) elapsed(k *design.TokenSet) {
