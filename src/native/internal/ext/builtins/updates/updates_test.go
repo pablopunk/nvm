@@ -75,6 +75,24 @@ func TestStatusRowChecksAndSaysWhenItLastChecked(t *testing.T) {
 	assertCheck(t, idle, "Check")
 }
 
+func TestRollbackReplacesTheUpToDateMessageAndAllowsAnotherCheck(t *testing.T) {
+	state := api.UpdateState{
+		Status: api.UpdateStatusCurrent, Message: "Nevermind is up to date",
+		CurrentVersion: "2.0.0", RolledBackVersion: "2.0.1",
+	}
+	reply := openPage(t, state)
+	row := reply.Items[0]
+	if row.Title != "Update rolled back" || row.Subtitle != "Nevermind 2.0.1 failed to open. Restored 2.0.0." {
+		t.Fatalf("rollback row = %+v", row)
+	}
+	assertCheck(t, row, "Check Again")
+
+	state.Status, state.DownloadedVersion = api.UpdateStatusDownloaded, "2.0.2"
+	if row := statusRow(state, now); row.Title != "Restart to Update" {
+		t.Fatalf("a newer update must remain available, got %+v", row)
+	}
+}
+
 func TestStatusRowSpinsWithoutAnActionWhileWorkRuns(t *testing.T) {
 	for _, state := range []api.UpdateState{
 		{Status: api.UpdateStatusChecking, Message: "Checking for updates"},

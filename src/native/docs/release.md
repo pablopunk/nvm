@@ -46,5 +46,6 @@ installed apps, and anyone who has it can ship code to them, so keep a copy in a
 
 ## Rollback
 
-There is no automatic rollback. Promote an earlier retained dev build, or reinstall a previous package by hand. The
-updater never installs an older version.
+If an update fails to start, MyGo restores the previous build on the next launch and skips the failed version. The
+Updates page identifies the failed version and the version that was restored. To return to an older build manually,
+reinstall its package. Normal update checks only offer upgrades.

@@ -23,10 +23,11 @@ import (
 func (p *App) attachUpdater() {
 	p.updatesCtx, p.stopUpdates = context.WithCancel(context.Background())
 	p.updates = update.NewService(update.Options{
-		Engine:   real.NewSelfUpdater(),
-		Clock:    p.ports.Clock,
-		Channels: newUpdateChannels(p),
-		Current:  mygo.App.Version(),
+		Engine:            real.NewSelfUpdater(),
+		Clock:             p.ports.Clock,
+		Channels:          newUpdateChannels(p),
+		Current:           mygo.App.Version(),
+		RolledBackVersion: real.UpdateRollbackVersion(),
 		OnChange: func(state update.State) {
 			log.Printf("update state: %s %q", state.Status, update.Message(state))
 			p.onUI(p.refreshUpdateSurfaces)
