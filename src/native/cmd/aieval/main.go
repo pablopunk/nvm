@@ -72,7 +72,7 @@ func parseOptions(args []string, getenv func(string) string, stderr io.Writer) (
 	var tiers string
 	flags.BoolVar(&opts.billMyAccount, "bill-my-account", false, "required: the replies are billed to the token's account")
 	flags.StringVar(&opts.tokenFile, "token-file", "", "file holding a Nevermind API token of the signed-in account (required)")
-	flags.StringVar(&opts.baseURL, "base-url", "", "backend origin; empty is production")
+	flags.StringVar(&opts.baseURL, "base-url", "", "backend origin; empty is production, http://127.0.0.1:<port> a local development backend")
 	flags.StringVar(&opts.version, "client-version", "2026.1121.1", "desktop version the backend sees; it refuses versions it no longer supports")
 	flags.StringVar(&tiers, "tiers", string(chat.TierFast)+","+string(chat.TierSmart), "comma-separated tiers to evaluate")
 	flags.StringVar(&opts.out, "out", "", "file to write the JSON results to; empty writes none")
@@ -98,6 +98,9 @@ func parseOptions(args []string, getenv func(string) string, stderr io.Writer) (
 	}
 	for _, id := range strings.Split(cases, ",") {
 		if id = strings.TrimSpace(id); id != "" {
+			if _, ok := builderCaseByID(id); !ok {
+				return opts, fmt.Errorf("unknown builder case %q", id)
+			}
 			opts.cases = append(opts.cases, id)
 		}
 	}
@@ -251,8 +254,19 @@ func newClient(opts options, transport platform.HTTP) (*backend.Client, error) {
 	if err != nil {
 		return nil, err
 	}
-	env := backend.Environment{Kind: backend.EnvironmentProduction, BaseURL: opts.baseURL}
+	env, err := evalEnvironment(opts.baseURL)
+	if err != nil {
+		return nil, err
+	}
 	return backend.New(transport, logger, env, staticToken(strings.TrimSpace(string(raw))), backend.WithClock(ports.Clock), backend.WithClientVersion(opts.version))
+}
+
+// evalEnvironment is production unless the origin is a loopback development backend, which a model sweep runs against.
+func evalEnvironment(baseURL string) (backend.Environment, error) {
+	if strings.HasPrefix(baseURL, "http://") {
+		return backend.NewEnvironment(backend.EnvironmentDevelopment, baseURL, false)
+	}
+	return backend.Environment{Kind: backend.EnvironmentProduction, BaseURL: baseURL}, nil
 }
 
 type staticToken string

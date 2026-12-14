@@ -13,9 +13,7 @@ import (
 
 	"github.com/pablopunk/nvm/native/internal/ai/chat"
 	"github.com/pablopunk/nvm/native/internal/backend"
-	"github.com/pablopunk/nvm/native/internal/ext/api"
 	"github.com/pablopunk/nvm/native/internal/ext/manager"
-	"github.com/pablopunk/nvm/native/internal/ext/supervisor"
 )
 
 // builderWriteTool is the builder's write tool as the transcript names it.
@@ -44,49 +42,10 @@ type builderResult struct {
 	TurnSeconds float64 `json:"turnSeconds"`
 	Credits     int     `json:"credits"`
 	// Runtime is how the installed extension behaved.
-	Runtime *extensionRuntime `json:"runtime,omitempty"`
+	Runtime       *extensionRuntime `json:"runtime,omitempty"`
+	ProbeFailures []string          `json:"probeFailures,omitempty"`
 	// SourceBytes is the size of the extension's Go files.
 	SourceBytes int `json:"sourceBytes"`
-}
-
-// extensionRuntime is what the host saw when it started the extension and ran it as the palette would.
-type extensionRuntime struct {
-	Running  bool          `json:"running"`
-	Problems []string      `json:"problems,omitempty"`
-	Commands []commandRun  `json:"commands"`
-	Widgets  *widgetRender `json:"widgets,omitempty"`
-	// Search is the extension's answer to the case's query, typed into the palette.
-	Search  *searchProbe `json:"search,omitempty"`
-	Failure string       `json:"failure,omitempty"`
-}
-
-// commandRun is one command the extension declares and, for one that opens a view, what running it returned.
-type commandRun struct {
-	ID      string  `json:"id"`
-	Title   string  `json:"title"`
-	Mode    string  `json:"mode,omitempty"`
-	Ran     bool    `json:"ran"`
-	View    string  `json:"view,omitempty"`
-	Items   int     `json:"items,omitempty"`
-	Failure string  `json:"failure,omitempty"`
-	Millis  float64 `json:"millis"`
-}
-
-// searchProbe is one search of the palette's query: the rows the extension answered within the host's search budget.
-type searchProbe struct {
-	Query   string   `json:"query"`
-	Items   int      `json:"items"`
-	Titles  []string `json:"titles,omitempty"`
-	Failure string   `json:"failure,omitempty"`
-	Millis  float64  `json:"millis"`
-}
-
-// widgetRender is one render of the extension's widgets, as the strip under the search field does it.
-type widgetRender struct {
-	Count   int      `json:"count"`
-	Kinds   []string `json:"kinds"`
-	Failure string   `json:"failure,omitempty"`
-	Millis  float64  `json:"millis"`
 }
 
 // runBuilder sends each extension request to a fresh builder chat on each tier and writes, under opts.outDir, one
@@ -107,7 +66,7 @@ func runBuilder(opts options, client *backend.Client, stdout io.Writer) bool {
 		for _, c := range cases {
 			for attempt := range max(opts.repeat, 1) {
 				result := buildOne(opts, client, tier, c, attempt)
-				all = all && result.Extension != "" && result.Runtime != nil && result.Runtime.Running
+				all = all && builderPassed(result)
 				printBuilder(stdout, result)
 			}
 		}
@@ -155,8 +114,11 @@ func buildOne(opts options, client *backend.Client, tier chat.Tier, c builderCas
 	result.Extension = record.Extension
 	dir := filepath.Join(opts.outDir, runFolder(result.Tier, result.Model), fmt.Sprintf("%s-%d", c.id, attempt+1))
 	if result.Extension != "" {
-		result.Runtime = probeExtension(harness.manager, result.Extension, c.query)
-		result.SourceBytes = copyExtension(harness.manager, result.Extension, filepath.Join(dir, "extension"))
+		result.Runtime = probeExtension(harness.manager, result.Extension, c)
+		result.ProbeFailures = checkBuilderSurface(c, result.Runtime)
+		if opts.outDir != "" {
+			result.SourceBytes = copyExtension(harness.manager, result.Extension, filepath.Join(dir, "extension"))
+		}
 	}
 	if opts.outDir != "" {
 		writeJSON(filepath.Join(dir, "result.json"), result)
@@ -181,148 +143,6 @@ func runFolder(tier, model string) string {
 		model = "unknown"
 	}
 	return tier + "-" + strings.Trim(unsafeFolderRunes.ReplaceAllString(model, "_"), "_")
-}
-
-// probeTimeout bounds each thing the probe asks of the extension, as the palette bounds what it waits for.
-const probeTimeout = 20 * time.Second
-
-// probeExtension starts the extension the turn installed and uses it as the palette would: it lists its commands, runs
-// each one that opens a view, and renders its widgets once. A command that runs in the background or opens nothing is
-// listed but not run, so the probe changes nothing outside the extension.
-func probeExtension(m *manager.Manager, id, query string) *extensionRuntime {
-	runtime := &extensionRuntime{}
-	ctx, cancel := context.WithTimeout(context.Background(), probeTimeout)
-	defer cancel()
-	err := m.WaitFor(ctx, id, func(s supervisor.Status) bool {
-		return s.State == supervisor.StateRunning || s.State == supervisor.StateFailed
-	})
-	for _, listing := range m.List() {
-		if listing.ID == id {
-			runtime.Problems = listing.Problems
-			runtime.Running = listing.Runtime.State == supervisor.StateRunning
-		}
-	}
-	if err != nil {
-		runtime.Failure = err.Error()
-	}
-	for _, declared := range m.Commands(context.Background()) {
-		if declared.ExtensionID != id {
-			continue
-		}
-		if declared.Failure != nil {
-			runtime.Failure = string(declared.Failure.Code) + ": " + declared.Failure.Message
-		}
-		for _, command := range declared.Commands {
-			runtime.Commands = append(runtime.Commands, runCommand(m, id, command))
-		}
-	}
-	runtime.Widgets = renderWidgets(m, id)
-	if query != "" {
-		runtime.Search = searchFor(m, id, query)
-	}
-	return runtime
-}
-
-// searchFor types query into the palette, as the user would, and keeps the extension's answer.
-func searchFor(m *manager.Manager, id, query string) *searchProbe {
-	probe := &searchProbe{Query: query}
-	started := time.Now()
-	for _, result := range m.Search(context.Background(), query) {
-		if result.ExtensionID != id {
-			continue
-		}
-		probe.Millis = float64(time.Since(started).Microseconds()) / 1000
-		probe.Items = len(result.Items)
-		for _, item := range result.Items {
-			if len(probe.Titles) < 5 {
-				probe.Titles = append(probe.Titles, item.Title)
-			}
-		}
-		if result.Failure != nil {
-			probe.Failure = string(result.Failure.Code) + ": " + result.Failure.Message
-		}
-		return probe
-	}
-	probe.Failure = "the extension answered no search"
-	return probe
-}
-
-func runCommand(m *manager.Manager, id string, command api.Command) commandRun {
-	run := commandRun{ID: command.ID, Title: command.Title, Mode: string(command.Mode)}
-	if command.Mode != "" && command.Mode != api.ModeView {
-		return run
-	}
-	ctx, cancel := context.WithTimeout(context.Background(), probeTimeout)
-	defer cancel()
-	started := time.Now()
-	result, failure, err := m.Run(ctx, id, api.Invocation{Ref: api.ActionRef{ID: command.ID}})
-	run.Millis = float64(time.Since(started).Microseconds()) / 1000
-	run.Ran = true
-	switch {
-	case err != nil:
-		run.Failure = err.Error()
-	case failure != nil:
-		run.Failure = string(failure.Code) + ": " + failure.Message
-	case result.View != nil:
-		run.View = string(result.View.Kind)
-		run.Items = viewItems(*result.View)
-	}
-	return run
-}
-
-func renderWidgets(m *manager.Manager, id string) *widgetRender {
-	ctx, cancel := context.WithTimeout(context.Background(), probeTimeout)
-	defer cancel()
-	started := time.Now()
-	widgets, failure, err := m.Widgets(ctx, id)
-	render := &widgetRender{Millis: float64(time.Since(started).Microseconds()) / 1000, Count: len(widgets)}
-	switch {
-	case err != nil:
-		render.Failure = err.Error()
-	case failure != nil:
-		if (failure.Code == api.CodeUnsupported || failure.Code == api.CodeUnavailable) && len(widgets) == 0 {
-			return nil
-		}
-		render.Failure = string(failure.Code) + ": " + failure.Message
-	}
-	for _, widget := range widgets {
-		render.Kinds = append(render.Kinds, widgetKind(widget))
-	}
-	if render.Count == 0 && render.Failure == "" {
-		return nil
-	}
-	return render
-}
-
-// widgetKind names the card type a widget fills.
-func widgetKind(widget api.Widget) string {
-	switch {
-	case widget.Stat != nil:
-		return "stat"
-	case widget.List != nil:
-		return "list"
-	case widget.Gauge != nil:
-		return "gauge"
-	case widget.Trend != nil:
-		return "trend"
-	case widget.Media != nil:
-		return "media"
-	}
-	return "none"
-}
-
-// viewItems counts the rows, tiles or fields a view opened with.
-func viewItems(view api.View) int {
-	data, _ := json.Marshal(view)
-	var fields map[string]json.RawMessage
-	_ = json.Unmarshal(data, &fields)
-	for _, name := range []string{"items", "fields", "sections"} {
-		var list []json.RawMessage
-		if json.Unmarshal(fields[name], &list) == nil && len(list) > 0 {
-			return len(list)
-		}
-	}
-	return 0
 }
 
 // copyExtension copies the installed extension's folder to dir and returns the size of its Go source.
@@ -384,7 +204,7 @@ func writeTranscript(path string, record chat.Chat) {
 
 func printBuilder(w io.Writer, r builderResult) {
 	verdict := "FAIL"
-	if r.Extension != "" && r.Runtime != nil && r.Runtime.Running {
+	if builderPassed(r) {
 		verdict = "ok  "
 	}
 	views, failures := 0, 0
@@ -401,4 +221,11 @@ func printBuilder(w io.Writer, r builderResult) {
 	fmt.Fprintf(w, "%s %-5s %-28s %-18s %6.1fs %4dcr writes %d/%d views %d failures %d %s %s\n", verdict, r.Tier,
 		truncate(r.Model, 28), r.Case, r.TurnSeconds, r.Credits, r.Writes-r.FailedWrites, r.Writes, views, failures,
 		r.Notice, r.Failure.String())
+	for _, failure := range r.ProbeFailures {
+		fmt.Fprintln(w, "  "+failure)
+	}
+}
+
+func builderPassed(r builderResult) bool {
+	return r.Failure == nil && r.Extension != "" && r.Runtime != nil && r.Runtime.Running && len(r.ProbeFailures) == 0
 }

@@ -122,8 +122,7 @@ func renderEvalExtension(t *testing.T, dir, caseDir string) {
 	}
 }
 
-// evalManager is an extension manager over the real file system, network, shell and commands, so the extension shows
-// the data it would show the user, with a clipboard of its own.
+// evalManager renders generated code with scoped storage and a private clipboard.
 func evalManager(t *testing.T) *manager.Manager {
 	t.Helper()
 	dir := t.TempDir()
@@ -139,8 +138,7 @@ func evalManager(t *testing.T) *manager.Manager {
 	}
 	m, err := manager.New(manager.Ports{
 		Files: ports.FS, Clock: ports.Clock, Worker: real.NewWorker(), Processes: ports.Processes,
-		Network: ports.PublicHTTP, Clipboard: fake.NewClipboard(), Shell: ports.Shell, Commands: ports.Commands,
-		Capabilities: ports.Capabilities, OS: runtime.GOOS,
+		Clipboard: fake.NewClipboard(), OS: runtime.GOOS,
 	}, filepath.Join(dir, "extensions"), enablement.Open(state), manager.Options{
 		Executable: exe,
 		DataRoot:   filepath.Join(dir, "extension-data"),

@@ -107,20 +107,15 @@ func (p builderPolicy) Decide(call backend.ToolCall, tool agent.Tool) agent.Deci
 	return p.inner.Decide(call, tool)
 }
 
-// extensionPortsOf are the ports an extension the builder wrote reaches in the eval: the real file system, network,
-// shell and commands, so it can show real data, and a clipboard of its own, so it never touches the machine's.
+// Only the extension child, scoped storage, and a private clipboard are needed to probe generated code.
 func extensionPortsOf(ports platform.Ports) manager.Ports {
 	return manager.Ports{
-		Files:        ports.FS,
-		Clock:        ports.Clock,
-		Worker:       real.NewWorker(),
-		Processes:    ports.Processes,
-		Network:      ports.PublicHTTP,
-		Clipboard:    fake.NewClipboard(),
-		Shell:        ports.Shell,
-		Commands:     ports.Commands,
-		Capabilities: ports.Capabilities,
-		OS:           runtime.GOOS,
+		Files:     ports.FS,
+		Clock:     ports.Clock,
+		Worker:    real.NewWorker(),
+		Processes: ports.Processes,
+		Clipboard: fake.NewClipboard(),
+		OS:        runtime.GOOS,
 	}
 }
 
