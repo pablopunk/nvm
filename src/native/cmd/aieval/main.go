@@ -1,7 +1,7 @@
 // Command aieval is a native-loop eval: it sends a fixed set of requests through the app's own agent loop with the
 // conversation's prompt and tools, on the Fast and Smart tiers of the signed-in account the token belongs to, and
 // records which tools each reply called and whether its programs pass source validation. The Pi engine is not covered.
-// Only the capability index runs; every other call is recorded and refused, so nothing changes. Replies are billed to
+// Programs for stateful workflows run over isolated fixtures, and the other cases record tool choices. Replies are billed to
 // the account. It is opt-in: locally through scripts/ai-eval.sh, in CI through the AI eval workflow.
 //
 //	aieval -bill-my-account -token-file ~/token [-tiers fast,smart] [-out results.json]
@@ -19,14 +19,12 @@ import (
 	"fmt"
 	"io"
 	"os"
-	"path/filepath"
 	"strings"
 	"time"
 
 	"github.com/pablopunk/nvm/native/internal/ai/agent"
 	"github.com/pablopunk/nvm/native/internal/ai/chat"
 	"github.com/pablopunk/nvm/native/internal/ai/codemode"
-	"github.com/pablopunk/nvm/native/internal/ai/tools"
 	"github.com/pablopunk/nvm/native/internal/backend"
 	"github.com/pablopunk/nvm/native/internal/ext/child"
 	"github.com/pablopunk/nvm/native/internal/logx"
@@ -159,7 +157,12 @@ func run(args []string, getenv func(string) string, stdout, stderr io.Writer) in
 	}
 	fmt.Fprintln(stdout, nativeLoopLabel)
 	var results []promptResult
+	routes := make(map[chat.Tier]evalRoute, len(opts.tiers))
 	for _, tier := range opts.tiers {
+		if descriptor, err := client.ActiveModel(context.Background(), backend.ActiveModelQuery{Role: string(tier)}); err == nil {
+			routes[tier] = evalRoute{Model: descriptor.ID, Thinking: descriptor.ThinkingLevel}
+			fmt.Fprintf(stdout, "%s route: %s (%s)\n", tier, descriptor.ID, descriptor.ThinkingLevel)
+		}
 		for _, prompt := range evalPrompts {
 			result := evaluate(client, tier, prompt)
 			results = append(results, result)
@@ -168,7 +171,7 @@ func run(args []string, getenv func(string) string, stdout, stderr io.Writer) in
 	}
 	printSummary(stdout, results)
 	if opts.out != "" {
-		if err := writeResults(opts.out, results); err != nil {
+		if err := writeResults(opts.out, report{Evaluation: nativeLoopLabel, Results: results, Routes: routes}); err != nil {
 			fmt.Fprintln(stderr, err)
 			return 1
 		}
@@ -181,8 +184,14 @@ const nativeLoopLabel = "native-loop eval: the app's own agent loop and conversa
 
 // report is the JSON the eval writes.
 type report struct {
-	Evaluation string         `json:"evaluation"`
-	Results    []promptResult `json:"results"`
+	Evaluation string                  `json:"evaluation"`
+	Results    []promptResult          `json:"results"`
+	Routes     map[chat.Tier]evalRoute `json:"routes,omitempty"`
+}
+
+type evalRoute struct {
+	Model    string `json:"model"`
+	Thinking string `json:"thinking,omitempty"`
 }
 
 // promptResult is what one request did on one tier.
@@ -193,6 +202,7 @@ type promptResult struct {
 	Calls    []recordedCall `json:"calls"`
 	Reply    string         `json:"reply"`
 	Failure  *evalFailure   `json:"failure,omitempty"`
+	Unmet    string         `json:"unmet,omitempty"`
 	Seconds  float64        `json:"seconds"`
 	Succeeds bool           `json:"succeeds"`
 }
@@ -200,45 +210,42 @@ type promptResult struct {
 // evaluate sends one request through the agent loop with the conversation's real prompt and tools under the dry-run
 // policy, records every call the model attempted, and judges the reply.
 func evaluate(client *backend.Client, tier chat.Tier, prompt evalPrompt) promptResult {
+	route := chat.NewRoute(func() *backend.Client { return client }, tier)
+	return evaluateModel(route.Model(), tier, prompt)
+}
+
+func evaluateModel(model agent.Model, tier chat.Tier, prompt evalPrompt) promptResult {
 	result := promptResult{Tier: string(tier), Prompt: prompt.text, Want: wantOf(prompt)}
-	policy := &dryRunPolicy{}
-	registry, err := conversationTools()
+	registry, checkEffect, closeFixture, err := workflowTools(prompt.effect)
 	if err != nil {
 		result.Failure = &evalFailure{Kind: "setup"}
+		result.Unmet = err.Error()
 		return result
 	}
+	defer closeFixture()
+	policy := &dryRunPolicy{runFixtureProgram: checkEffect != nil}
 	started := time.Now()
 	history := []backend.Message{
 		{Role: backend.RoleSystem, Content: backend.TextContent(chat.ConversationSystemPrompt)},
 		{Role: backend.RoleUser, Content: backend.TextContent(prompt.text)},
 	}
-	route := chat.NewRoute(func() *backend.Client { return client }, tier)
-	turn := agent.Start(context.Background(), agent.Setup{Model: route.Model(), Tools: registry, Policy: policy, Clock: real.NewPorts().Clock}, history)
-	reply, attempts, failure := drain(turn)
+	turn := agent.Start(context.Background(), agent.Setup{Model: model, Tools: registry, Policy: policy, Clock: real.NewPorts().Clock}, history)
+	reply, attempts, failure := drain(turn, checkEffect != nil)
 	result.Reply, result.Failure = reply, failure
 	result.Seconds = time.Since(started).Seconds()
 	result.Calls = policy.recordAttempts(attempts)
-	result.Succeeds = failure == nil && judge(prompt, result.Calls, result.Reply)
+	if checkEffect != nil {
+		result.Unmet = checkEffect()
+		result.Succeeds = failure == nil && result.Unmet == ""
+	} else {
+		result.Succeeds = failure == nil && judge(prompt, result.Calls, result.Reply)
+	}
 	return result
 }
 
-// conversationTools are the conversation's tools as the app registers them. Their runs never start: the dry-run
-// policy refuses every call but the index, so run_program needs no runner and the home folder is an empty one.
-func conversationTools() (*agent.Registry, error) {
-	ports := real.NewPorts()
-	home, err := os.MkdirTemp("", "aieval-home")
-	if err != nil {
-		return nil, err
-	}
-	set, err := tools.Standard(tools.Deps{Home: home, FS: ports.FS, Shell: ports.Shell, Clipboard: ports.Clipboard,
-		Selection: evalSelection{}, Screen: evalScreen{}, Canonicalize: filepath.EvalSymlinks,
-		Extra: []agent.Tool{codemode.Tool(nil), codemode.CapabilitiesTool(evalOffers)}})
-	return set.Tools, err
-}
-
 // drain reads a turn to its end and returns the reply text, every call the model attempted, and the failure, if any.
-// Nothing should ask, so any question is declined.
-func drain(turn *agent.Turn) (reply string, attempts []backend.ToolCall, failure *evalFailure) {
+// Only the fixture program's own operations may receive approval.
+func drain(turn *agent.Turn, approveFixtureEffects bool) (reply string, attempts []backend.ToolCall, failure *evalFailure) {
 	var text strings.Builder
 	for event := range turn.Events() {
 		switch event.Kind {
@@ -247,7 +254,7 @@ func drain(turn *agent.Turn) (reply string, attempts []backend.ToolCall, failure
 		case agent.EventCalls:
 			attempts = append(attempts, event.Calls...)
 		case agent.EventApproval:
-			turn.Decide(event.Call.ID, false)
+			turn.Decide(event.Call.ID, approveFixtureEffects && event.Call.ParentID != "")
 		case agent.EventError:
 			failure = failureOf(event.Err)
 		case agent.EventAborted:
@@ -306,8 +313,8 @@ func printResult(w io.Writer, result promptResult) {
 		}
 		names = append(names, name)
 	}
-	fmt.Fprintf(w, "%s %-5s %5.1fs %-60.60s calls: %s %s\n", verdict, result.Tier, result.Seconds, result.Prompt,
-		strings.Join(names, ", "), result.Failure.String())
+	fmt.Fprintf(w, "%s %-5s %5.1fs %-60.60s calls: %s %s %s\n", verdict, result.Tier, result.Seconds, result.Prompt,
+		strings.Join(names, ", "), result.Failure.String(), result.Unmet)
 }
 
 func printSummary(w io.Writer, results []promptResult) {
@@ -324,8 +331,8 @@ func printSummary(w io.Writer, results []promptResult) {
 	}
 }
 
-func writeResults(path string, results []promptResult) error {
-	data, err := json.MarshalIndent(report{Evaluation: nativeLoopLabel, Results: results}, "", "  ")
+func writeResults(path string, results report) error {
+	data, err := json.MarshalIndent(results, "", "  ")
 	if err != nil {
 		return err
 	}

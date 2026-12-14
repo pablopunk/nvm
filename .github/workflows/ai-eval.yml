@@ -1,14 +1,20 @@
 name: AI eval
 
-# Sends the AI chat's fixed eval requests through the app's own agent loop on the Fast and Smart tiers of the eval
+# Runs the AI chat's fixed eval requests and isolated workflows through the app's own agent loop on the Fast and Smart tiers of the eval
 # account (billed), whenever what the model sees may have changed, and nightly to catch a tier's model changing on the
 # backend. It reports in one pull request comment, edited in place, and does not gate yet: see issue #415.
 on:
   pull_request:
     paths:
       - 'src/native/internal/ai/**'
+      - 'src/native/internal/app/ai*.go'
       - 'src/native/internal/ext/api/**'
+      - 'src/native/internal/ext/child/**'
+      - 'src/native/internal/ext/program/**'
+      - 'src/native/internal/ext/services/**'
+      - 'src/native/internal/ext/builtins/**'
       - 'src/native/cmd/aieval/**'
+      - '.github/scripts/ai-eval-comment.sh'
       - '.github/workflows/ai-eval.yml'
   schedule:
     - cron: '17 4 * * *'
@@ -32,6 +38,7 @@ jobs:
     defaults:
       run:
         working-directory: src/native
+        shell: bash
     env:
       NVM_EVAL_TOKEN: ${{ secrets.NVM_EVAL_TOKEN }}
 
@@ -53,7 +60,7 @@ jobs:
           fi
           printf '%s' "$NVM_EVAL_TOKEN" > "$RUNNER_TEMP/eval-token"
 
-      - name: Tool choice eval
+      - name: Chat actions and tool choice
         run: |
           go run ./cmd/aieval -bill-my-account -token-file "$RUNNER_TEMP/eval-token" \
             -out "$RUNNER_TEMP/tool-choice.json" | tee "$RUNNER_TEMP/tool-choice.txt"

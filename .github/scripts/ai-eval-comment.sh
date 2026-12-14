@@ -15,20 +15,23 @@ body="$(mktemp)"
     jq -r '
       def bar($ok; $all): ($ok * 10 / $all | floor) as $n | ("🟩" * $n) + ("⬜" * (10 - $n));
       def cell: if .succeeds then "✅" else
-        "❌ " + ([(.calls // [])[] | .tool + (if .tool == "run_program" and (.sourceValid | not) then " (invalid)" else "" end)]
-          | if length == 0 then "no tool" else join(", ") end | "<sub>" + . + "</sub>")
+        "❌ " + (.unmet // ([(.calls // [])[] | .tool + (if .tool == "run_program" and (.sourceValid | not) then " (invalid)" else "" end)]
+          | if length == 0 then "no tool" else join(", ") end) | "<sub>" + (gsub("[<>|\r\n]"; " ") | .[:160]) + "</sub>")
         + (if .failure then " <sub>⚠️ " + (.failure.code // .failure.kind // "error") + "</sub>" else "" end) end;
-      .results as $r
+      (.routes // {}) as $routes
+      | .results as $r
       | ($r | map(.tier) | unique) as $tiers
-      | ($tiers | map(. as $t | $r | map(select(.tier == $t))
-          | "**\($t)** \(bar(map(select(.succeeds)) | length; length)) \(map(select(.succeeds)) | length)/\(length)")
+      | ($tiers | map(. as $t | $routes[$t] as $route | $r | map(select(.tier == $t))
+          | "**\($t)** \(bar(map(select(.succeeds)) | length; length)) \(map(select(.succeeds)) | length)/\(length)"
+            + (if $route.model then " · \($route.model)\(if $route.thinking then " (\($route.thinking))" else "" end)" else "" end))
           | join("<br>")),
         "",
         "| Request | " + ($tiers | join(" | ")) + " |",
         "| --- | " + ($tiers | map(":-:") | join(" | ")) + " |",
         ($r | map(.prompt) | reduce .[] as $p ([]; if index([$p]) then . else . + [$p] end) | .[] as $p
           | "| " + ($p | gsub("\\|"; "\\|") | if length > 70 then .[:70] + "…" else . end) + " | "
-            + ($tiers | map(. as $t | ($r | map(select(.prompt == $p and .tier == $t)) | first | cell) // "—") | join(" | "))
+            + ($tiers | map(. as $t | $r | map(select(.prompt == $p and .tier == $t))
+                | if length == 0 then "—" else .[0] | cell end) | join(" | "))
             + " |")
     ' "$results"
   else

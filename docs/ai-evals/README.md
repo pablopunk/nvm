@@ -1,6 +1,6 @@
 # AI builder evals
 
-The CI workflow runs the tool-choice and conversation evals on relevant pull requests, nightly, and on demand. It saves logs and updates one PR comment. The builder benchmarks below are opt-in Linux rig runs because they make billed model calls and execute generated extensions.
+The CI workflow runs the chat evals on relevant pull requests, nightly, and on demand. It saves logs and updates one PR comment. Workflows such as disabling an extension or copying an invoice from history run against disposable fixtures and pass when the requested action takes effect. Other cases check tool choice or the reply. The builder benchmarks below are opt-in Linux rig runs because they make billed model calls and execute generated extensions.
 
 ## What the builder evals cover
 
