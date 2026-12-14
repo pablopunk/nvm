@@ -4,6 +4,8 @@ import (
 	"strings"
 
 	"github.com/egoist/mygo/ui"
+
+	"github.com/pablopunk/nvm/native/internal/design"
 )
 
 // interactiveRow draws a row inside the element that takes its pointer and click: the host's drag element when the row
@@ -24,6 +26,29 @@ func (p *Palette) interactiveRow(it listItem, draw func()) {
 func (p *Palette) chooseOnPointer(el ui.Element, key string) {
 	p.chooseOnPointerMotion(el, key)
 	el.OnClick(func() { p.clickRow(key) })
+	p.openMenuOnSecondaryPress(el, key)
+}
+
+// openMenuOnSecondaryPress has a right-click on el choose the result of key and open its action menu, as Command-K does.
+func (p *Palette) openMenuOnSecondaryPress(el ui.Element, key string) {
+	design.OnSecondaryPress(el, func() { p.openRowMenu(key) })
+}
+
+// openRowMenu chooses the result of key and opens its action menu in place of any menu already open.
+func (p *Palette) openRowMenu(key string) {
+	i := p.rowIndex(key)
+	if i < 0 {
+		return
+	}
+	if p.actionsOpen {
+		p.resetActionMenu()
+	}
+	p.leaveStrip()
+	p.choose(i)
+	if len(p.menuActions()) > 0 {
+		p.openActionMenu(0)
+	}
+	p.touch()
 }
 
 // chooseOnPointerMotion has the pointer moving over el choose the result of key. MyGo also reports a move to the

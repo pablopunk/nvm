@@ -136,6 +136,22 @@ func (p *Palette) focusCard(cards []WidgetCard, at int) {
 	p.strip.focused, p.strip.at, p.strip.key, p.strip.below = true, at, cards[at].Key, false
 }
 
+// openCardMenu gives the keyboard to the card of key and opens its action menu, in place of any menu already open, as
+// a right-click on it asks.
+func (p *Palette) openCardMenu(key string) {
+	cards := p.stripCards()
+	at := slices.IndexFunc(cards, func(card WidgetCard) bool { return card.Key == key })
+	if at < 0 {
+		return
+	}
+	if p.actionsOpen {
+		p.resetActionMenu()
+	}
+	p.focusCard(cards, at)
+	p.openActionMenu(0)
+	p.touch()
+}
+
 // leaveStrip gives the choice back to the field and the rows.
 func (p *Palette) leaveStrip() {
 	p.strip.focused = false

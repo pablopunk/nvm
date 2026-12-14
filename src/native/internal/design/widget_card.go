@@ -89,8 +89,10 @@ type WidgetCardData struct {
 	Stale         bool
 	Page, Pages   int
 	OnClick       func()
-	textWidths    map[string]float32
-	measureText   func(slot, text string, font widgetFont, elem ui.Element)
+	// OnSecondaryClick opens the card's action menu, as a right-click on a row does.
+	OnSecondaryClick func()
+	textWidths       map[string]float32
+	measureText      func(slot, text string, font widgetFont, elem ui.Element)
 }
 
 // WidgetCardItem is one line of a list card: a dot in the named tone, a title, and a short badge such as "#375".
@@ -108,6 +110,9 @@ func WidgetCard(d WidgetCardData) {
 		s.Padding(cardPad), s.Radius(ControlRadius), s.Overflow(s.Clip), s.Hover(s.Background(k.Interactive)))
 	if d.OnClick != nil {
 		card.OnClick(d.OnClick)
+	}
+	if d.OnSecondaryClick != nil {
+		card = OnSecondaryPress(card, d.OnSecondaryClick)
 	}
 	card = Lens(card, k)
 	if d.Focused {

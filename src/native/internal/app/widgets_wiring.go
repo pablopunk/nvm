@@ -22,6 +22,7 @@ func (p *App) widgetHost() *widgetstrip.Host {
 		p.widgets = widgetstrip.New(widgetstrip.Deps{
 			Source: p.widgetSource, Layout: layout, OnUI: p.onUI, Redraw: p.redrawWidgets, Action: p.widgetAction,
 			LoadImage: p.loadWidgetImage, Tweak: p.tweakWidgetExtension, Clock: p.ports.Clock,
+			ExtensionActions: p.widgetExtensionActions,
 		})
 	})
 	return p.widgets
@@ -60,4 +61,14 @@ func (p *App) tweakWidgetExtension(extID, draft string) search.Action {
 
 func (p *App) loadWidgetImage(ctx context.Context, ref string) *ui.Bitmap {
 	return loadExtensionBitmapContext(ctx, p.ports.FS, ref, p.ports.PublicHTTP)
+}
+
+// widgetExtensionActions are what an installed extension's row adds to its menu, such as Tweak with AI, for its cards'
+// menus. Built-in extensions have no source to tweak, as their rows have none.
+func (p *App) widgetExtensionActions(extID string) []search.Action {
+	m := p.extensionManager()
+	if m == nil || m.IsBuiltIn(extID) {
+		return nil
+	}
+	return p.builtInRowActions(extID, "", m.Title(extID))
 }
