@@ -106,6 +106,10 @@ export default function LandingPalette() {
     stopTyping();
     setQuery('');
     if (!text) return;
+    if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+      setQuery(text);
+      return;
+    }
     let length = 0;
     typingTimer.current = setInterval(function typeNextCharacter() {
       length += 1;
