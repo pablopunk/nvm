@@ -50,7 +50,7 @@ func presentChatInto(messages []chat.Message, visible []int) chatPresentation {
 			} else if m.Status == chat.StatusStopped || (m.Status == chat.StatusComplete && len(m.Calls) == 0) {
 				out.activity, out.busy, out.awaiting = -1, false, false
 			}
-			if strings.TrimSpace(m.Text) == "" && m.Reasoning == "" && m.Status != chat.StatusStopped {
+			if strings.TrimSpace(m.Text) == "" && m.Status != chat.StatusStopped {
 				continue
 			}
 		}
@@ -65,16 +65,15 @@ func presentChatInto(messages []chat.Message, visible []int) chatPresentation {
 	return out
 }
 
-// transcriptRow is one entry the transcript shows: its place in the transcript, the entry, and whether it is the reply
-// still arriving. A row is made again only when its entry changes. The arriving reply's row leaves out its text and
-// reasoning, which its Markdown and reasoning block read live: a streamed token then changes no row, so the reply's
-// view, and how much of it shows, lives as long as the reply instead of starting over, blank, at every token.
+// transcriptRow is one entry the transcript shows: its place in the transcript and what shapes its row. A row is made
+// again only when its row changes. A reply's row leaves out its text and status, which its Markdown reads live: a
+// streamed token, and the end of the stream, then change no row, so the reply keeps one view, and how much of it shows,
+// from its first word to its last instead of starting over or popping in.
 type transcriptRow struct {
-	index    int
-	message  chat.Message
-	arriving bool
-	// hasText and hasReasoning tell what the arriving reply shows so far, whose text and reasoning the row leaves out.
-	hasText, hasReasoning bool
+	index   int
+	message chat.Message
+	// hasText and stopped are what a reply's row shows besides its live text.
+	hasText, stopped bool
 }
 
 // transcriptRowKey keys a row by its place in the transcript.
@@ -91,15 +90,14 @@ func (x *ExtensionChat) transcriptRows() []transcriptRow {
 	return rows
 }
 
-// rowOf is the row of entry index of messages, the arriving reply's without what still streams into it.
+// rowOf is the row of entry index of messages, a reply's without what streams into it.
 func rowOf(messages []chat.Message, index int) transcriptRow {
 	m := messages[index]
-	if m.Status != chat.StatusStreaming || index != len(messages)-1 {
+	if m.Author != chat.AuthorAssistant {
 		return transcriptRow{index: index, message: m}
 	}
-	row := transcriptRow{index: index, message: m, arriving: true, hasText: strings.TrimSpace(m.Text) != "", hasReasoning: m.Reasoning != ""}
-	row.message.Text, row.message.Reasoning = "", ""
-	return row
+	return transcriptRow{index: index, message: chat.Message{Author: chat.AuthorAssistant},
+		hasText: strings.TrimSpace(m.Text) != "", stopped: m.Status == chat.StatusStopped}
 }
 
 // liveMessage is entry index of the transcript now, for a binding that follows what streams into it.

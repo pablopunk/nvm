@@ -89,14 +89,14 @@ type ExtensionChat struct {
 	readRequestToken string
 	// answersHadKeyboard marks that one of the waiting question's answer buttons has the keyboard.
 	answersHadKeyboard bool
-	// lastActivityLabel is the label the activity row showed last, which it keeps while it leaves.
-	lastActivityLabel string
+	// lastStatus is the status the status line showed last, which it keeps while it leaves.
+	lastStatus liveStatus
 	// footerRun is the footer's primary action as primaryKey last described it, bound to what the footer showed.
 	footerRun func()
 }
 
 // NewExtensionChat returns the renderer. reply draws a reply's Markdown and now reads the clock for the progress rows.
-func NewExtensionChat(reply func(src func() string, streaming bool), now func() time.Time) *ExtensionChat {
+func NewExtensionChat(reply func(src func() string, done func() bool), now func() time.Time) *ExtensionChat {
 	x := &ExtensionChat{
 		presentation: presentChat(nil),
 		rev:          ui.NewSignal[uint64](0),
@@ -238,7 +238,7 @@ func (x *ExtensionChat) chooseTier(option int) {
 	}
 }
 
-// actions are the view's action rows, the reasoning toggle before the tier row, then the preview toggle and focus rows
+// actions are the view's action rows, then the preview toggle and focus rows
 // when the view has a side page.
 func (x *ExtensionChat) actions() []search.Action {
 	x.follow()
@@ -250,7 +250,6 @@ func (x *ExtensionChat) actions() []search.Action {
 		out = append(out, *request)
 	}
 	out = append(out, x.messageCopyActions()...)
-	out = withThinkingRow(out, x.thinkingAction())
 	if x.spec.Side == nil || x.spec.Side() == nil {
 		return out
 	}
