@@ -67,3 +67,12 @@ func TestSkinToneFallsBackToTheLegacySettingUntilATone(t *testing.T) {
 		})
 	}
 }
+
+// TestPickerKeepsOnlyTheCategoryHintWithoutASelection checks the grid's static footer never advertises actions until
+// a character row supplies them.
+func TestPickerKeepsOnlyTheCategoryHintWithoutASelection(t *testing.T) {
+	view := pickerView()
+	if view.Hint != "⇥ Category" {
+		t.Fatalf("empty hint = %q; want Category only", view.Hint)
+	}
+}

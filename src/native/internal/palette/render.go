@@ -43,7 +43,7 @@ func (p *Palette) pageKey() pageKey {
 	p.revision()
 	v := p.cur()
 	key := pageKey{view: v, back: len(p.stack) > 1}
-	if v.Placeholder == "" {
+	if v.Presentation == Root && v.Placeholder == "" {
 		key.placeholder = p.phIndex
 	}
 	return key
@@ -136,7 +136,10 @@ func (p *Palette) placeholderOf(v *View) string {
 	if v.Placeholder != "" {
 		return v.Placeholder
 	}
-	return rootPlaceholders[p.phIndex%len(rootPlaceholders)]
+	if v.Presentation == Root {
+		return rootPlaceholders[p.phIndex%len(rootPlaceholders)]
+	}
+	return viewTitle(v)
 }
 
 // showsAIHint reports whether the root shows the "Tab to ask AI" chip: its field holds text.

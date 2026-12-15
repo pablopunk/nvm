@@ -91,7 +91,7 @@ func TestDestructiveSystemOpAsksBeforeItRuns(t *testing.T) {
 		t.Fatalf("ran %v, pushed %d views; want the confirmation first", ran, len(host.pushed))
 	}
 	confirm := host.pushed[0].Search("")[0]
-	if confirm.Title != "Empty Trash" || confirm.Subtitle != "This cannot be undone." || confirm.Actions[0].Title != "Confirm" {
+	if confirm.Title != "Empty Trash" || confirm.Subtitle != "This cannot be undone." || confirm.Actions[0].Title != "Empty Trash" {
 		t.Fatalf("confirm row = %+v", confirm)
 	}
 }

@@ -8,10 +8,11 @@ import (
 // RowData is one list row. Every provider's row has this shape, so row height and rhythm stay the same.
 type RowData struct {
 	// Section, when set, is the header drawn above this row; callers set it only on the first row of a run.
-	Section   string
-	Title     string
-	Subtitle  string
-	Accessory string
+	Section          string
+	Title            string
+	Subtitle         string
+	Accessory        string
+	Toggle, ToggleOn bool
 	// Key, when set, draws its key cap at the end of the row, in place of Accessory.
 	Key  string
 	Tile TileData
@@ -68,13 +69,28 @@ func Row(d RowData) {
 			if d.Key != "" {
 				Keycap(d.Key)
 			}
-			if d.ShowEnter {
+			if d.Toggle {
+				toggleIndicator(k, d.ToggleOn)
+			} else if d.ShowEnter {
 				rowEnterGlyph(k, d)
 			}
 			if d.Grip {
 				ui.Icon(Icon("grip-vertical")).Style(s.FontSize(13), s.TextColor(k.Faint))
 			}
 		})
+	})
+}
+
+// toggleIndicator follows the row action without introducing another focus target.
+func toggleIndicator(k *TokenSet, on bool) {
+	track, thumb := k.EdgeStrong, k.Secondary
+	if on {
+		track, thumb = k.AccentFill, k.AccentContrast
+	}
+	rail := ui.Row().Style(s.Width(ControlHeight), s.Height(KeyHeight), s.Radius(KeyRadius), s.Align(s.Center), s.Padding(0, 1), s.When(on, s.Justify(s.End)))
+	Well(rail, k, track).Children(func() {
+		knob := ui.Box().Style(s.Width(InnerRadius), s.Height(InnerRadius))
+		Glossy(knob, thumb, InnerRadius/2, 0)
 	})
 }
 

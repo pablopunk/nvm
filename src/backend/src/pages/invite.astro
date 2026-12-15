@@ -1,8 +1,78 @@
-<html lang="en"><head><meta charset="utf-8" /><meta name="referrer" content="no-referrer" /><meta name="robots" content="noindex" /><title>Nevermind invite</title></head>
-<body><main><h1>Nevermind early access</h1><p id="message">Checking your invitation…</p></main>
-<script is:inline>
-  const token = location.hash.slice(1); history.replaceState(null, '', '/invite');
-  const message = document.getElementById('message');
-  if (!token) message.textContent = 'This invitation link is incomplete. Request a new invite.';
-  else fetch('/api/invite/intents', {method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify({token})}).then((response) => { if (response.redirected) location.assign(response.url); else message.textContent = 'This invitation is expired or unavailable.'; }).catch(() => { message.textContent = 'Unable to verify this invitation right now.'; });
-</script></body></html>
+---
+import '../styles/app.css';
+---
+
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="referrer" content="no-referrer" />
+    <meta name="robots" content="noindex" />
+    <title>Nevermind invitation</title>
+  </head>
+  <body>
+    <main class="container container--narrow" style="padding-top:24px;padding-bottom:48px">
+      <h1>Nevermind early access</h1>
+      <div class="section card stack">
+        <p id="message" class="status" role="status" aria-live="polite">Checking your invitation…</p>
+        <div id="actions" class="row" hidden>
+          <button id="retry" class="button button--primary" type="button" style="display:none">Try again</button>
+          <p id="request-invite" class="muted" style="display:none">Contact the person who invited you to request a new invitation link.</p>
+        </div>
+      </div>
+    </main>
+
+    <script is:inline>
+      const token = location.hash.slice(1);
+      history.replaceState(null, '', '/invite');
+      const message = document.getElementById('message');
+      const actions = document.getElementById('actions');
+      const retryButton = document.getElementById('retry');
+      const requestInvite = document.getElementById('request-invite');
+
+      function showFailure(kind) {
+        actions.hidden = false;
+        if (kind === 'network') {
+          message.textContent = 'Unable to verify this invitation right now. Check your connection and try again.';
+          retryButton.style.display = '';
+          requestInvite.style.display = 'none';
+        } else {
+          message.textContent = token ? 'This invitation is expired or unavailable.' : 'This invitation link is incomplete.';
+          retryButton.style.display = 'none';
+          requestInvite.style.display = '';
+        }
+      }
+
+      async function verifyInvitation() {
+        if (!token) {
+          showFailure('invalid');
+          return;
+        }
+        retryButton.style.display = 'none';
+        actions.hidden = true;
+        message.textContent = 'Checking your invitation…';
+        try {
+          const response = await fetch('/api/invite/intents?response=status', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ token }),
+          });
+          if (response.status === 204) {
+            location.assign(response.headers.get('Location'));
+            return;
+          }
+          if (response.status === 429 || response.status >= 500) {
+            showFailure('network');
+            return;
+          }
+          showFailure('invalid');
+        } catch {
+          showFailure('network');
+        }
+      }
+
+      retryButton.addEventListener('click', verifyInvitation);
+      verifyInvitation();
+    </script>
+  </body>
+</html>

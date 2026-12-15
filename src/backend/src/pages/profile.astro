@@ -149,7 +149,9 @@ const billingState = Astro.url.searchParams.get('billing');
       undisclosedToken = null;
       newTokenValue.textContent = '';
       setPanelVisible(false);
-      location.reload();
+      createTokenForm.reset();
+      document.getElementById('tokens-heading').focus();
+      window.dispatchEvent(new CustomEvent('token-panel-dismissed'));
     }
 
     function copyTokenToClipboard() {

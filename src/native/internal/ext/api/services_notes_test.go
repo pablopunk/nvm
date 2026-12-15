@@ -12,8 +12,8 @@ func TestNoteConflictViewOffersRestoreAndKeep(t *testing.T) {
 	if view.Kind != ViewList || len(view.Items) != 2 {
 		t.Fatalf("view = %+v; want a list of two rows", view)
 	}
-	if view.Title != "Unsaved changes found" || view.Subtitle != noteConflictSubtitle || view.Placeholder != "" {
-		t.Fatalf("title %q, subtitle %q, placeholder %q; want the 1.x title and sentence and no placeholder", view.Title, view.Subtitle, view.Placeholder)
+	if view.Title != "Unsaved changes found" || view.Subtitle != noteConflictSubtitle || view.Placeholder != "Choose a version" {
+		t.Fatalf("title %q, subtitle %q, placeholder %q; want the conflict reason and version choice", view.Title, view.Subtitle, view.Placeholder)
 	}
 	titles := []string{view.Items[0].Title, view.Items[1].Title}
 	want := []string{"Restore unsaved changes", "Keep saved version"}

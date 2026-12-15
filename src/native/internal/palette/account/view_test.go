@@ -71,11 +71,11 @@ func TestSignedOutRowsFollowTheSignInPhase(t *testing.T) {
 		{"pending shows the code", auth.SignInState{Phase: auth.PhasePending, Code: "CODE-1", VerificationURL: "https://x.test"},
 			[]string{"Waiting for approval", "Verification URL", "One-time user code", "Open verification page", "Cancel sign-in"}},
 		{"browser failed", auth.SignInState{Phase: auth.PhasePending, BrowserOpenFailed: true},
-			[]string{"Browser could not be opened", "Verification URL", "One-time user code", "Open verification page", "Cancel sign-in"}},
-		{"denied offers a new one", auth.SignInState{Phase: auth.PhaseDenied}, []string{"Sign-in was denied", "Start a new sign-in"}},
-		{"expired offers a new one", auth.SignInState{Phase: auth.PhaseExpired}, []string{"Sign-in code expired", "Start a new sign-in"}},
-		{"cancelled offers a new one", auth.SignInState{Phase: auth.PhaseCancelled}, []string{"Sign-in cancelled", "Start a new sign-in"}},
-		{"failed shows the message", auth.SignInState{Phase: auth.PhaseFailed, Message: "try again"}, []string{"Sign-in could not be started", "Start a new sign-in"}},
+			[]string{"Browser could not be opened", "Verification URL", "One-time user code", "Cancel sign-in"}},
+		{"denied offers a new one", auth.SignInState{Phase: auth.PhaseDenied}, []string{"Sign-in was denied"}},
+		{"expired offers a new one", auth.SignInState{Phase: auth.PhaseExpired}, []string{"Sign-in code expired"}},
+		{"cancelled offers a new one", auth.SignInState{Phase: auth.PhaseCancelled}, []string{"Sign-in cancelled"}},
+		{"failed shows the message", auth.SignInState{Phase: auth.PhaseFailed, Message: "try again"}, []string{"Sign-in could not be started"}},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -89,6 +89,38 @@ func TestSignedOutRowsFollowTheSignInPhase(t *testing.T) {
 				t.Fatalf("rows = %v, want %v", got, tc.wants)
 			}
 		})
+	}
+}
+
+func TestRecoveryActionIsFirstAndCarriesTheReason(t *testing.T) {
+	actions := Actions{StartSignIn: func(search.Host) {}}
+	for _, phase := range []auth.Phase{auth.PhaseDenied, auth.PhaseExpired, auth.PhaseCancelled, auth.PhaseFailed} {
+		t.Run(string(phase), func(t *testing.T) {
+			items := signedOutRows(auth.Snapshot{SignIn: auth.SignInState{Phase: phase, Message: "network unavailable"}}, actions)
+			if items[0].Title != "Start a new sign-in" || len(items[0].Actions) == 0 {
+				t.Fatalf("first row = %+v; want actionable recovery", items[0])
+			}
+			if len(items) != 1 || items[0].Subtitle == "" {
+				t.Fatalf("recovery subtitle omits the reason: %q", items[0].Subtitle)
+			}
+		})
+	}
+}
+
+func TestRecoveryReasonRemainsFirstWhenActionIsUnavailable(t *testing.T) {
+	items := signedOutRows(auth.Snapshot{SignIn: auth.SignInState{Phase: auth.PhaseExpired}}, Actions{})
+	if items[0].Title != "Sign-in code expired" || len(items[0].Actions) != 0 {
+		t.Fatalf("rows without recovery action = %+v; want the reason first and no action", items)
+	}
+}
+
+func TestBrowserFailurePrioritizesRetryAndKeepsManualCode(t *testing.T) {
+	items := signedOutRows(auth.Snapshot{SignIn: auth.SignInState{Phase: auth.PhasePending, BrowserOpenFailed: true, Code: "CODE-1", VerificationURL: "https://x.test"}}, Actions{OpenVerification: func(search.Host) {}})
+	if items[0].Title != "Open verification page" || len(items[0].Actions) == 0 {
+		t.Fatalf("first row = %+v; want actionable retry", items[0])
+	}
+	if got := rowTitled(t, items, "One-time user code").Subtitle; got != "CODE-1" {
+		t.Fatalf("manual code = %q; want it retained", got)
 	}
 }
 

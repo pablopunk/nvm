@@ -76,7 +76,9 @@ func (s *Session) settingItem(row api.SettingRow) search.Item {
 	if text, ok := s.hostRowSubtitle(row.ID); ok {
 		subtitle = text
 	}
-	return search.Item{ID: row.ID, Title: row.Title, Subtitle: subtitle, Icon: row.Icon, Accessory: s.settingAccessory(row), Actions: actions}
+	item := search.Item{ID: row.ID, Title: row.Title, Subtitle: subtitle, Icon: row.Icon, Actions: actions}
+	item.Accessory = s.settingAccessory(row, &item)
+	return item
 }
 
 func (s *Session) hostRowSubtitle(rowID string) (string, bool) {
@@ -89,7 +91,7 @@ func (s *Session) hostRowSubtitle(rowID string) (string, bool) {
 
 // settingAccessory is the host's text for a row: the host's own text for the row when it has one, else the stored value
 // in the form its kind shows, else the row's fixed accessory.
-func (s *Session) settingAccessory(row api.SettingRow) string {
+func (s *Session) settingAccessory(row api.SettingRow, item *search.Item) string {
 	if text, ok := s.hostRowAccessory(row.ID); ok {
 		return text
 	}
@@ -105,7 +107,8 @@ func (s *Session) settingAccessory(row api.SettingRow) string {
 	}
 	switch row.Kind {
 	case api.SettingRowToggle:
-		return onOff(decodeBool(value))
+		item.Toggle, item.ToggleOn = true, decodeBool(value)
+		return onOff(item.ToggleOn)
 	case api.SettingRowChoice:
 		return settingChoiceTitle(row.Choices, decodeString(value))
 	case api.SettingRowText:

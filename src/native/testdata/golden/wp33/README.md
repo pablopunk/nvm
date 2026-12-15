@@ -1,6 +1,6 @@
 # WP3.3 review sheet: declarative views drawn with palette widgets
 
-Goldens are checked in under `src/native/internal/app/testdata/golden/views/` (56 PNGs: 14 views, each light and dark
+Golden hashes are checked in under `src/native/internal/app/testdata/golden/views/` (56 original hashes for 14 views, each light and dark
 at 1x and 2x). They are rendered by the L2 tests in `internal/app` (`extension_views_test.go` and
 `extension_views_states_test.go`) through the real child process: each view comes from the dev fixture extension
 `acme.views` (`internal/ext/testdata/extensions/acme.views`), runs through the manager, and is drawn by

@@ -1,44 +1,18 @@
 ---
 name: ui-design
-description: Use when designing, building, or reviewing UI in Nevermind — the command palette, extension UIs, settings, onboarding, or any visual surface. Covers visual fundamentals (Refactoring UI), command-palette UX patterns, desktop/macOS conventions, motion, dark mode, and accessibility. Trigger on requests like "design X", "make this look better", "review the UI", "polish this screen", or any change to a `.tsx`/`.css` file under `src/renderer` or `src/ui`.
+description: Apply Pablo's design preferences when adding a user-facing feature, changing an interaction, writing interface copy, or reviewing visuals. Covers Nevermind's native Go app, extensions, dashboard, and website, including requests that never mention design.
 ---
 
-# UI Design
+# Design for Nevermind
 
-Nevermind is an AI-native desktop command palette built in Go (`src/native`). Its UI must feel keyboard-first, fast, native on macOS, and polished at the level of Raycast, Linear, and Arc. This skill is the curated knowledge base for designing and reviewing that UI.
+Before coding, read [Pablo's design preferences](preferences.md). For new surfaces, visual reviews and redesigns, also read [the visual language](visual-language.md) and inspect the nearest full-window example. Identify the closest shipped interaction, what the user came to do, and what pressing Enter should accomplish. Start from that interaction’s components and behavior. Evaluate its composition, density, contrast and depth before inheriting its appearance. If several surfaces share a flaw, fix the shared primitive. Keep unrelated surfaces intact.
 
-## How to use this skill
+## Apply the preferences here
 
-When the task is to design or review UI:
+- **Native app.** Preserve the tactile, layered glass surfaces, raised icon tiles and compact selection treatment. Light comes from above. Use the system font and existing tokens in `src/native/internal/design`. Match neighboring rows, insets, nested corners and selection tint. Keep chrome compact, with a default cursor on buttons and selectable content where useful. Preserve visible focus, native shortcuts and contrast in both themes.
+- **Palette and extensions.** Follow [list-first UI](../../../docs/list-first-extension-ui.md) and [palette-first input](../../../docs/palette-first-extension-ui.md). Searchable choices are rows. For a single edit, Enter saves and returns to the originating selection. For a genuine multi-field task, make the active field and remaining values legible within the host's supported flow. Never present typing as search when it edits a value. Use editors for documents and native pickers for OS resources.
+- **Actions.** Put secondary actions in Command-K. Right-click on an equivalent target, including a widget, should offer the same applicable actions. Render shortcuts via `shortcutLabel`. Keep arrows spatially predictable, preserve window shortcuts, and restore focus on dismissal. Hide scrollbars throughout palette subviews while retaining scrolling.
+- **Live work.** Follow [streaming UX](../../../docs/live-work-and-streaming-ux.md). One breathing bolt anchors a single morphing step name with quieter detail. Stop motion while waiting for input. Keep tool history out of the transcript. On send, return the composer to its resting height.
+- **Dashboard and site.** Refresh cached values in place. Keep account boundaries intact. For feature pages, show the capability in the actual product, such as a builder conversation beside its resulting preview. Give pricing benefits and conditions enough weight to scan.
 
-1. Start with `checklist.md` — run it as a review pass on the change.
-2. Pull deeper guidance from supporting docs on demand:
-   - `fundamentals.md` — typography, spacing, color, hierarchy, dark mode (Refactoring UI distilled).
-   - `command-palette.md` — keyboard-first palette UX, search, results, shortcuts, empty/loading states.
-   - `laws-of-ux.md` — heuristics (Fitts, Hick, Jakob, Miller, Tesler, etc.) with concrete applications.
-   - `motion.md` — durations, easing, when to animate, when not to.
-3. Never invent design tokens. If Nevermind already defines spacing, color, or type scales, reuse them. If it doesn't, propose adding them once and use them everywhere.
-
-## Core rules (always apply)
-
-- **Keyboard-first.** Every action reachable by mouse must be reachable by keyboard, and the keyboard path must be at least as fast. Show shortcuts inline next to actions.
-- **One primary action per surface.** Demote everything else with weight, size, or color — not by hiding it.
-- **Design in grayscale first.** Hierarchy comes from size, weight, and contrast; color is the last layer, not the first.
-- **Constrained scales.** Use a fixed spacing scale (4/8/12/16/24/32/48/64). Type scale is **compact**: `11/12/13/14/16/18` — not the generic 12/14/16/20/24 ramp. Nevermind is a dense palette, not a marketing page.
-- **Concentric radii.** Inner radius = outer radius − padding. A card at 24px with 8px inner padding → child elements at 16px. Never nest radii that fight each other.
-- **Compact over airy.** Tight, information-dense layouts beat marketing-grade whitespace. Match Raycast/Linear density, not Stripe landing pages.
-- **Native cursors and selection.** Default cursor on buttons (not `pointer`). Disable text selection on UI chrome. `pointer` only for true links.
-- **System fonts.** `-apple-system, BlinkMacSystemFont, "SF Pro", ui-sans-serif, system-ui` — never ship a webfont for chrome.
-- **No focus ring on text inputs.** The search input, chat textarea, and form fields are always-focused or single-focus surfaces — the caret is the focus indicator. Keep `:focus-visible` rings on **buttons and links only**.
-- **Motion is feedback, not decoration.** 100–200ms for micro-interactions, 200–400ms for transitions. Ease-out for entering, ease-in for leaving. Respect `prefers-reduced-motion`.
-- **WCAG AA minimum.** 4.5:1 contrast for normal text, 3:1 for large text and UI components — in both light and dark mode.
-- **No pure black, no pure white.** Use `#0a0a0a`–`#111827` for darkest, off-white for lightest. Pure `#000` on `#fff` causes halation.
-
-## Non-goals
-
-- This skill is not a brand guide. It does not pick logos, illustration style, or marketing voice.
-- It is not for marketing pages or onboarding microcopy (other than UI labels).
-
-## When in doubt
-
-Compare against Raycast, Linear, and Arc — those are the bar. If a screen would feel out of place next to them, it's not done.
+Use the [review checklist](checklist.md) before handoff. For background, consult [visual fundamentals](fundamentals.md), [palette patterns](command-palette.md), [motion](motion.md) or [UX heuristics](laws-of-ux.md) as needed. Treat legacy CSS, Electron examples and numeric scales as illustrations. Current host contracts, tokens and project guidance take precedence.

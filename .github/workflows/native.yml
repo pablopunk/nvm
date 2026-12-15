@@ -84,7 +84,7 @@ jobs:
         if: github.event_name == 'workflow_dispatch' && inputs.refresh_indicator_assets
         run: |
           (cd internal/ai/builder && go generate)
-          (cd internal/palette/aicommands && go test -run '^(TestIndicatorGoldens|TestRecordingReducedMotionGoldens)$' -update .)
+          (cd internal/palette/aicommands && go test -run '^(TestIndicatorGoldens|TestRecordingReducedMotionGoldens)$' -update -golden-review .)
 
       - name: Upload indicator review assets
         if: github.event_name == 'workflow_dispatch' && inputs.refresh_indicator_assets
@@ -93,7 +93,8 @@ jobs:
           name: indicator-review-assets
           path: |
             src/native/internal/ai/builder/reference_gen.go
-            src/native/internal/palette/aicommands/testdata/golden/aicommands/indicator-dictation-*.png
+            src/native/internal/palette/aicommands/testdata/golden/aicommands/sha256.json
+            src/native/internal/palette/aicommands/testdata/golden/_review/aicommands.indicator-dictation-*.png
           if-no-files-found: error
 
       - name: Generate extension API artifacts
@@ -145,7 +146,7 @@ jobs:
       - name: Test with race detector
         run: go test -race -count=1 -timeout 25m ./...
 
-      # A golden that differs leaves the actual and diff PNGs under testdata/golden/_failures; keep them for review.
+      # A golden that differs leaves the actual PNG under testdata/golden/_failures for review.
       - name: Upload golden failures
         if: failure()
         uses: actions/upload-artifact@v4

@@ -1,10 +1,10 @@
 package golden
 
 import (
-	"errors"
+	"crypto/sha256"
 	"fmt"
 	"image"
-	"io/fs"
+	"path/filepath"
 	"runtime"
 	"strings"
 	"testing"
@@ -14,13 +14,11 @@ import (
 )
 
 const (
-	defaultWidth     = 320
-	defaultHeight    = 240
-	defaultTolerance = 0.001
-	defaultThreshold = 4
+	defaultWidth  = 320
+	defaultHeight = 240
 )
 
-// Options selects the window a view is rendered in and how strictly its frame is compared.
+// Options selects the window a view is rendered in.
 type Options struct {
 	// Group names the directory under testdata/golden/ that holds the goldens. Empty means the name of
 	// the test's package directory.
@@ -31,13 +29,6 @@ type Options struct {
 	Scale float32
 	// Dark renders the dark appearance instead of the light one.
 	Dark bool
-	// Tolerance is the largest fraction of differing pixels that still passes. Zero means 0.001.
-	Tolerance float64
-	// Threshold is the largest per-channel difference, out of 255, that does not make a pixel differ.
-	// Zero means 4.
-	Threshold uint8
-	// Strict demands an exact match: zero tolerance and zero threshold. A one-pixel change fails.
-	Strict bool
 	// Advance moves the fake clock forward after the first frame, then renders again, so that a view that
 	// animates (a reply still fading in, a list scrolling to its end) is compared in its settled state.
 	Advance time.Duration
@@ -54,7 +45,7 @@ type outcome struct {
 
 // Assert renders view in the window opts describes and compares the frame with the golden for name.
 // With -update it writes the golden instead of comparing. It fails the test on a mismatch, a missing
-// golden or a size mismatch, and writes the actual frame and a diff image under testdata/golden/_failures/.
+// golden or a size mismatch. Failed renders are saved under testdata/golden/_failures/.
 func Assert(t *testing.T, name string, view func(), opts Options) {
 	t.Helper()
 	requireGoldenHost(t)
@@ -114,17 +105,6 @@ func withDefaults(opts Options) Options {
 	if opts.Scale == 0 {
 		opts.Scale = 1
 	}
-	if opts.Strict {
-		opts.Tolerance = 0
-		opts.Threshold = 0
-		return opts
-	}
-	if opts.Tolerance == 0 {
-		opts.Tolerance = defaultTolerance
-	}
-	if opts.Threshold == 0 {
-		opts.Threshold = defaultThreshold
-	}
 	return opts
 }
 
@@ -138,37 +118,35 @@ func check(name string, view func(), opts Options, testName string) (outcome, er
 	if err != nil {
 		return outcome{}, err
 	}
-	path := goldenPath(opts, name)
-	if *update {
-		if err := writePNG(path, actual); err != nil {
-			return outcome{}, err
-		}
-		return outcome{path: path, updated: true}, nil
-	}
-	golden, err := readPNG(path)
-	if errors.Is(err, fs.ErrNotExist) {
-		return outcome{path: path}, fmt.Errorf("golden %s does not exist; create it by running go test -run '^%s$' -update in the package directory", path, rootTestName(testName))
-	}
+
+	frame, err := encodeFrame(actual)
 	if err != nil {
-		return outcome{path: path}, err
+		return outcome{}, err
 	}
-	if golden.Bounds().Size() != actual.Bounds().Size() {
-		written, werr := writeFailure(opts, name, actual, nil)
-		return outcome{path: path}, joinErrors(
-			fmt.Errorf("%s: frame is %v, golden is %v; actual written to %s", variantLabel(name, opts), actual.Bounds().Size(), golden.Bounds().Size(), written),
-			werr)
+	path := filepath.Join(goldenRoot, opts.Group, "sha256.json")
+	key := name + "." + variantOf(opts)
+	result := outcome{path: path}
+	if *review {
+		if err := writeFrame("_review", opts.Group+"."+key, frame); err != nil {
+			return result, err
+		}
 	}
-	diff, differing := diffPixels(golden, actual, opts.Threshold)
-	total := actual.Bounds().Dx() * actual.Bounds().Dy()
-	fraction := float64(differing) / float64(total)
-	if fraction <= opts.Tolerance {
-		return outcome{path: path}, nil
+	digest := fmt.Sprintf("%x", sha256.Sum256(frame))
+	want, err := baseline(path, key, digest, *update)
+	if err != nil {
+		return result, err
 	}
-	actualPath, werr := writeFailure(opts, name, actual, diff)
-	return outcome{path: path}, joinErrors(
-		fmt.Errorf("%s: %d of %d pixels differ (%.4f%%), above the %.4f%% tolerance; golden %s, actual %s, diff %s",
-			variantLabel(name, opts), differing, total, fraction*100, opts.Tolerance*100, path, actualPath, diffPathFor(opts, name)),
-		werr)
+	if *update || want == digest {
+		result.updated = *update
+		return result, nil
+	}
+	if err := writeFrame(failuresDirectory, opts.Group+"."+key+".actual", frame); err != nil {
+		return result, err
+	}
+	if want == "" {
+		return result, fmt.Errorf("golden %s does not exist in %s, create it with go test -run '^%s$' -update in the package directory", key, path, rootTestName(testName))
+	}
+	return result, fmt.Errorf("%s in %s: expected SHA-256 %s, got %s", key, path, want, digest)
 }
 
 func render(view func(), opts Options) *image.RGBA {
@@ -186,19 +164,8 @@ func render(view func(), opts Options) *image.RGBA {
 	return tt.Image()
 }
 
-func variantLabel(name string, opts Options) string {
-	return fmt.Sprintf("%s/%s %s", opts.Group, name, variantOf(opts))
-}
-
 // rootTestName returns the top-level test a subtest name belongs to, so that -run matches it.
 func rootTestName(testName string) string {
 	root, _, _ := strings.Cut(testName, "/")
 	return root
-}
-
-func joinErrors(primary, secondary error) error {
-	if secondary == nil {
-		return primary
-	}
-	return errors.Join(primary, secondary)
 }

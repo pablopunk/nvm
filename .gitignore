@@ -12,3 +12,6 @@ dist
 .multica
 /backend/
 logs/
+
+# Native visual tests store only checksums.
+src/native/**/testdata/golden/**/*.png

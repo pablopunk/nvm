@@ -1,6 +1,14 @@
 ## Summary
 
 
+## Before and after
+
+<!-- For UI changes, embed matching GitHub attachments for the base and head. Never commit screenshots. Remove this section for changes with no visible effect. -->
+
+| Before | After |
+| --- | --- |
+| | |
+
 ## Verification
 
 - [ ] `mise exec -- pnpm test`

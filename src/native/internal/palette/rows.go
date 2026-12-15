@@ -22,7 +22,7 @@ type listItem struct {
 	filePicture                   bool
 	tintTitle, prominent, busy    bool
 	disabled, contextual, enters  bool
-	grip                          bool
+	grip, toggle, toggleOn        bool
 }
 
 // listItems are the rows of the results as the list shows them. A query fallback is prominent while it is chosen or no
@@ -34,7 +34,7 @@ func (p *Palette) listItems(dark bool) []listItem {
 	items := make([]listItem, len(p.results))
 	for i, it := range p.results {
 		items[i] = listItem{
-			key: keys[i], title: it.Title, subtitle: it.Subtitle, accessory: it.Accessory,
+			key: keys[i], title: it.Title, subtitle: it.Subtitle, accessory: it.Accessory, toggle: it.Toggle, toggleOn: it.ToggleOn,
 			icon: it.Icon, iconFallback: it.IconFallback, glyph: it.Glyph, tone: it.Tone, iconPath: it.IconPath,
 			imageShape: it.ImageShape, drag: strings.Join(it.DragPaths, "\x00"), dragImage: it.DragImage,
 			image: imageForAppearance(it, dark), tintTitle: it.TintTitle, busy: it.Busy, disabled: it.Disabled,
@@ -136,7 +136,7 @@ func (p *Palette) rowIndex(key string) int {
 // chooses and runs it (interact.go).
 func (p *Palette) drawRow(it listItem) {
 	data := design.RowData{
-		Section: it.section, Title: it.title, Subtitle: it.subtitle, Accessory: it.accessory,
+		Section: it.section, Title: it.title, Subtitle: it.subtitle, Accessory: it.accessory, Toggle: it.toggle, ToggleOn: it.toggleOn,
 		Tile: p.tileData(it), Tone: it.tone, TintTitle: it.tintTitle, Prominent: it.prominent,
 		IsSelected: func() bool { return p.isChosen(it.key) }, NoHoverWash: true,
 		Disabled: it.disabled, Contextual: it.contextual, ShowEnter: it.enters, Grip: it.grip,

@@ -39,7 +39,10 @@ func (x *ExtensionChat) activity() {
 		})
 		ui.DynamicOn(x.questionNow, func(question questionLook) {
 			if question.awaiting {
-				x.question(k, question)
+				prompt := ui.Column().Style(s.Gap(design.InnerInset), s.Padding(design.Inset, design.ControlPad), s.Radius(design.ControlRadius))
+				design.Lens(prompt, k).Children(func() {
+					x.question(k, question)
+				})
 			}
 		})
 	})
@@ -190,7 +193,7 @@ func (x *ExtensionChat) questionNow() questionLook {
 // question shows what the waiting call asks, the request it carries, and its answers.
 func (x *ExtensionChat) question(k *design.TokenSet, question questionLook) {
 	if question.outcome != "" {
-		ui.Text(question.outcome).Style(s.FontSize(12), s.TextColor(k.Strong), s.MaxLines(3))
+		ui.Text(question.outcome).Style(s.FontSize(13), s.FontWeight(600), s.TextColor(k.Strong), s.MaxLines(3))
 	}
 	if question.request != "" {
 		request, cut := compactRequest(question.request)

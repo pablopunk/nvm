@@ -1,7 +1,7 @@
 # Design review: WP0.8
 
 Evidence for `PLAN.md` section 2 (the UI validation checklist) on the design package and the palette views built on
-it. Every golden is a PNG under `testdata/golden/`; "all four" means light and dark at 1x and 2x. Ticks are the
+it. Every golden now has a SHA-256 entry under `testdata/golden/`; "all four" means light and dark at 1x and 2x. Ticks are the
 author's; no second reviewer has checked this yet, and the owner's sign-off on the sheet is still open.
 
 Status words: **met** (evidence below), **partial** (some of it, debt in the README), **open** (not done here),
@@ -45,13 +45,13 @@ Not run: the rig (L4), macOS and Windows runs (L5, L6). Nothing was run on a des
 | Row height constant across providers | **partial** | one `Row` shape; height varies with subtitle presence, not measured |
 | Icon tile 32 | **met** | `TileSize = 32`; `gallery.rows` tile row |
 | Keycap and chip heights consistent | **met** | one `Keycap` and one `Chip` padding each; `gallery.controls` |
-| Selection: warm plate, faint gold edge | **met** | `SelectedFill`; `root-empty`, `gallery.rows` |
+| Selection with a softly raised fill | **met** | `SelectedFill`; `root-empty`, `gallery.rows` |
 | Prominent rows use the accent tint | **met** | `Row` prominent; `gallery.rows` |
 | Hover differs from selection | **met** | `Wash` plate, weaker than the selection plate; `gallery.rows-hover` |
 | Focus ring for keyboard focus only | **partial** | MyGo draws the input ring on focus only; color is the default accent |
 | Contrast: WCAG AA on every surface, both themes | **partial** | computed in `tokens_contrast_test.go`; 11 known failures carried over (below) |
 | Depth: lit top edge, soft shadow, grooves | **met** | `Hi` inset on raised things, `Popover` shadow, `Etched` dividers; `gallery.controls` |
-| Depth: gradients only the gold key | **met** | the only `Gradient` is in `Glossy`, used by the prominent tile |
+| Depth: sheen on raised keys and switch knobs | **met** | `Glossy` is shared by the prominent tile and switch knob |
 | Corners agree: cut, border, clip | **met** | one `PaneRadius`; dark corners in `gallery.states` and `root-*` goldens |
 | Material: no opaque fill with VibrancyGlass | **partial** | `gallery.states-material` differs from `states`; the tester's backdrop is opaque, so the glass itself is not seen (L5) |
 | Motion: respects reduced motion | **open** | no animation in the components; the chat reveal is in the app and not checked |

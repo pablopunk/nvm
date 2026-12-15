@@ -46,11 +46,11 @@ func signedOutRows(s auth.Snapshot, a Actions) []search.Item {
 	case auth.PhasePending:
 		return pendingRows(s.SignIn, a)
 	case auth.PhaseDenied:
-		return endedRows(a, "Sign-in was denied", "The approval was refused. Start a new sign-in to try again.")
+		return endedRows(a, "Sign-in was denied", "")
 	case auth.PhaseExpired:
-		return endedRows(a, "Sign-in code expired", "This one-time code expired. Start a new sign-in to try again.")
+		return endedRows(a, "Sign-in code expired", "")
 	case auth.PhaseCancelled:
-		return endedRows(a, "Sign-in cancelled", "The sign-in request was cancelled. Start a new sign-in to try again.")
+		return endedRows(a, "Sign-in cancelled", "")
 	case auth.PhaseFailed:
 		return endedRows(a, "Sign-in could not be started", s.SignIn.Message)
 	default:
@@ -65,23 +65,32 @@ func signedOutRows(s auth.Snapshot, a Actions) []search.Item {
 
 // pendingRows shows the code and the page while the user approves in the browser.
 func pendingRows(sign auth.SignInState, a Actions) []search.Item {
-	title, subtitle := "Waiting for approval", "Approve this device in your browser. This view updates automatically."
-	if sign.BrowserOpenFailed {
-		title, subtitle = "Browser could not be opened", "Open the verification URL manually, or retry opening it below."
-	}
-	return []search.Item{
-		{Title: title, Subtitle: subtitle, Icon: "user"},
+	open := search.Item{ID: "open-verification", Title: "Open verification page", Subtitle: "Retry opening the sign-in page in your browser", Icon: "link", Actions: actionIf(a.OpenVerification)}
+	status := search.Item{Title: "Waiting for approval", Subtitle: "Approve this device in your browser. This view updates automatically.", Icon: "user"}
+	manual := []search.Item{
 		{Title: "Verification URL", Subtitle: sign.VerificationURL, Icon: "link"},
 		{Title: "One-time user code", Subtitle: sign.Code, Icon: "lock"},
-		{Title: "Open verification page", Subtitle: "Retry opening the sign-in page in your browser", Icon: "link", Actions: actionIf(a.OpenVerification)},
-		{Title: "Cancel sign-in", Subtitle: "Stop waiting for device approval", Icon: "x", Actions: actionIf(a.CancelSignIn)},
 	}
+	if sign.BrowserOpenFailed {
+		status = search.Item{Title: "Browser could not be opened", Subtitle: "Open the verification URL manually.", Icon: "user"}
+		if a.OpenVerification != nil {
+			open.Subtitle = status.Title
+			status = open
+		}
+	} else {
+		manual = append(manual, open)
+	}
+	rows := append([]search.Item{status}, manual...)
+	return append(rows, search.Item{Title: "Cancel sign-in", Subtitle: "Stop waiting for device approval", Icon: "x", Actions: actionIf(a.CancelSignIn)})
 }
 
-// endedRows explains a sign-in that will not complete, and offers a new one.
-func endedRows(a Actions, title, subtitle string) []search.Item {
-	return []search.Item{
-		{Title: title, Subtitle: subtitle, Icon: "user"},
-		{Title: "Start a new sign-in", Subtitle: "Request a new one-time code", Icon: "user", Actions: actionIf(a.StartSignIn)},
+func endedRows(a Actions, title, detail string) []search.Item {
+	if a.StartSignIn == nil {
+		return []search.Item{{Title: title, Subtitle: detail, Icon: "user"}}
 	}
+	reason := title
+	if detail != "" {
+		reason += ". " + detail
+	}
+	return []search.Item{{ID: "start-sign-in", Title: "Start a new sign-in", Subtitle: reason, Icon: "user", Actions: actionIf(a.StartSignIn)}}
 }

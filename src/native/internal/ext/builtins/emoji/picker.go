@@ -19,10 +19,10 @@ const toneKey = "skinTone"
 
 // pickerView is the Emoji & Symbols grid: a compact grid of the catalog for the typed text, its categories on Tab, and
 // the meaning batch below the catalog's matches.
-func (e *Extension) pickerView(ctx api.Context) api.View {
+func pickerView() api.View {
 	return api.View{
 		Kind: api.ViewGrid, Title: Title, Placeholder: "Search emoji, symbols, or Unicode values",
-		Hint: hint(ctx), Subtitle: allCharacters,
+		Hint: "⇥ Category", Subtitle: allCharacters,
 		EmptyView:       &api.EmptyState{Title: "No matching characters", Subtitle: "Try a name, keyword, character, or Unicode value."},
 		Grid:            &api.GridSpec{Columns: 8, Layout: "compact", CategoryKeys: true, SelectionFooter: true},
 		MaxVisibleItems: RowLimit,
@@ -44,14 +44,6 @@ func categoryOptions() []api.ViewFilterOption {
 		options = append(options, api.ViewFilterOption{Title: name, Value: name})
 	}
 	return options
-}
-
-// hint names the keys of the picker: Enter pastes where the platform can, and copies otherwise.
-func hint(ctx api.Context) string {
-	if ctx.System().HasCapability(pasteCapability) {
-		return "↵ Paste   ⌃↵ Copy   ⇥ Category"
-	}
-	return "↵ Copy   ⇥ Category"
 }
 
 // categoryOf is the category a request names, or All Characters when it names none.

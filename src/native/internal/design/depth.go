@@ -5,9 +5,8 @@ import (
 	"github.com/egoist/mygo/ui"
 )
 
-// Depth rules: flat fills, a lit top edge, a soft shadow below raised things, a groove for dividers. The
-// only gradient is the gold glossy key of a prominent control. Surfaces are told apart by light, not by
-// heavy outlines.
+// Light comes from above. A raised control catches it on top and shades the surface below.
+// A recess catches light at the lower lip and shades its own interior.
 
 // mix blends a toward b by t in sRGB. A color of the theme (a pair Tokens holds) mixes on each side, so the result
 // follows the theme too.
@@ -38,6 +37,14 @@ func Glossy(e ui.Element, col s.Color, radius float32, shadow float32) ui.Elemen
 			s.BoxShadow{Y: 1, Color: s.RGBA(255, 255, 255, 0.22), Inset: true},
 		),
 	)
+}
+
+// Well recesses content below the pane. The top casts a shadow inside and the lower lip catches light.
+func Well(e ui.Element, k *TokenSet, fill s.Color) ui.Element {
+	return e.Style(s.Background(fill), edge(k.EdgeSubtle), s.Shadow(
+		s.BoxShadow{Y: 1, Blur: InnerInset, Color: k.Lo, Inset: true},
+		s.BoxShadow{Y: 1, Color: k.Hi},
+	))
 }
 
 // selectionEdgeWidth is the width of a selection plate's edge.

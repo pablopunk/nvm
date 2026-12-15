@@ -42,6 +42,14 @@ export function ConsoleTokenList() {
   const remaining = query.data?.tokens ?? [];
   const refreshFailed = Boolean(query.data && query.isError);
 
+  useEffect(function refreshTokensAfterCreation() {
+    function handleTokenPanelDismissed() {
+      void dashboardQueryClient().invalidateQueries({ queryKey: [TOKENS_URL] });
+    }
+    window.addEventListener('token-panel-dismissed', handleTokenPanelDismissed);
+    return () => window.removeEventListener('token-panel-dismissed', handleTokenPanelDismissed);
+  }, []);
+
   useEffect(
     function restoreFocusAfterRevocation() {
       if (removed.length > 0)
