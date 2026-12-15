@@ -87,8 +87,10 @@ func toggleIndicator(k *TokenSet, on bool) {
 	if on {
 		track, thumb = k.AccentFill, k.AccentContrast
 	}
-	ui.Row().Style(s.Width(ControlHeight), s.Height(KeyHeight), s.Radius(KeyRadius), s.Padding(2), s.Background(track), s.When(on, s.Justify(s.End))).Children(func() {
-		ui.Box().Style(s.Width(InnerRadius), s.Height(InnerRadius), s.Radius(InnerRadius/2), s.Background(thumb))
+	rail := ui.Row().Style(s.Width(ControlHeight), s.Height(KeyHeight), s.Radius(KeyRadius), s.Align(s.Center), s.Padding(0, 1), s.When(on, s.Justify(s.End)))
+	Well(rail, k, track).Children(func() {
+		knob := ui.Box().Style(s.Width(InnerRadius), s.Height(InnerRadius))
+		Glossy(knob, thumb, InnerRadius/2, 0)
 	})
 }
 

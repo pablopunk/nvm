@@ -30,7 +30,7 @@ on, in both appearances. Every listed pair must pass, including muted text over 
 ## Glass
 
 The pane is the one material. Everything on it is a lens (`Lens`): a lighter glass with an edge, a lit top and a small
-drop, used by the composer, chips and the footer groups. A control nested in a group, such as a select,
+drop, used by the composer, user bubbles, approvals, chips and the footer groups. A control nested in a group, such as a select,
 is an `InnerPill` of ink at alpha. Gold is reserved for the one action Enter runs, as `GoldGlass`. A key cap has no
 surface of its own: it is raised out of its control in that control's ink (`keycapFace`).
 
@@ -40,13 +40,12 @@ shows no Send.
 
 ## Depth
 
-The surfaces are told apart by light, not by heavy outlines:
+Light comes from above. The search field shares the pane with the list, with space below the query.
 
-- flat fills for every surface and control;
-- a lit top edge (`Hi`, an inset highlight) on raised things, and a soft shadow below anything that floats;
-- grooves for dividers (`Etched`): a dark hairline with a light one under it;
-- no gradients, except the gold glossy key of a prominent control (`Glossy`, used by the prominent tile);
-- a popover floats with a larger shadow than a control (`Popover`); nothing floats without one.
+- Raised icon keys, selections and lenses catch light at the top and cast soft contact shadows.
+- Recessed previews and switch tracks (`Well`) catch light along the lower lip and shade their upper interior.
+- Prominent icon keys and switch knobs (`Glossy`) have a vertical sheen.
+- A popover floats higher than a control and casts a larger shadow.
 
 Rows and menu actions share a softly raised selection with a continuous edge. Prominent selections use the accent tint.
 A plain row under the pointer takes `Wash`, a weaker plate than the selection.

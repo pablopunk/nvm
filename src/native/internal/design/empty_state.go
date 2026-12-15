@@ -16,7 +16,8 @@ type EmptyData struct {
 func EmptyState(d EmptyData) {
 	k := Tokens()
 	ui.Column().Style(s.Grow(1), s.Align(s.Center), s.Justify(s.Center), s.Gap(4)).Children(func() {
-		ui.Row().Style(s.Width(48), s.Height(48), s.Radius(PaneRadius), s.Background(k.AccentSoft), s.Align(s.Center), s.Justify(s.Center)).Children(func() {
+		tile := ui.Row().Style(s.Width(2*PaneRadius), s.Height(2*PaneRadius), s.Radius(ControlRadius), s.Align(s.Center), s.Justify(s.Center))
+		Lens(tile, k).Children(func() {
 			ui.Icon(Icon("search")).Style(s.FontSize(22), s.TextColor(k.Accent))
 		})
 		ui.Box().Style(s.Height(InnerInset))

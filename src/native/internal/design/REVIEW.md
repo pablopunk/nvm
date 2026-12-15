@@ -51,7 +51,7 @@ Not run: the rig (L4), macOS and Windows runs (L5, L6). Nothing was run on a des
 | Focus ring for keyboard focus only | **partial** | MyGo draws the input ring on focus only; color is the default accent |
 | Contrast: WCAG AA on every surface, both themes | **partial** | computed in `tokens_contrast_test.go`; 11 known failures carried over (below) |
 | Depth: lit top edge, soft shadow, grooves | **met** | `Hi` inset on raised things, `Popover` shadow, `Etched` dividers; `gallery.controls` |
-| Depth: gradients only the gold key | **met** | the only `Gradient` is in `Glossy`, used by the prominent tile |
+| Depth: sheen on raised keys and switch knobs | **met** | `Glossy` is shared by the prominent tile and switch knob |
 | Corners agree: cut, border, clip | **met** | one `PaneRadius`; dark corners in `gallery.states` and `root-*` goldens |
 | Material: no opaque fill with VibrancyGlass | **partial** | `gallery.states-material` differs from `states`; the tester's backdrop is opaque, so the glass itself is not seen (L5) |
 | Motion: respects reduced motion | **open** | no animation in the components; the chat reveal is in the app and not checked |

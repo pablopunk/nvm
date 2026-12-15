@@ -13,7 +13,12 @@ Start by looking at a full window at its intended size. Identify what owns the f
 
 The light pane is warm paper and the dark pane is blue-grey ink. The gold bolt is a small, recognizable landmark. Spend stronger gold on a consequential action or a deliberate point of emphasis. Check which wins when selection, a prominent suggestion and an emphasized footer coexist.
 
-The [geometry](../../../src/native/internal/design/geometry.go) ties the window, controls and inset keycaps together. The window radius follows the control radius plus the surrounding inset. Reading text starts where text inside an inset control starts. Preserve these relationships when changing density. [Lens](../../../src/native/internal/design/lens.go) supplies the lit edge and drop that distinguish controls from the pane. Each repeated highlight adds visual weight. Judge the stack of surfaces together.
+The [geometry](../../../src/native/internal/design/geometry.go) ties the window, controls and inset keycaps together. The window radius follows the control radius plus the surrounding inset. Reading text starts where text inside an inset control starts. Preserve these relationships when changing density. [Lens](../../../src/native/internal/design/lens.go) supplies the lit edge and drop that distinguish controls from the pane. A light source above the pane gives each object a consistent shape.
+
+- Keep text and unselected rows on the base pane. The raised icon keys and the selected row should catch the same light.
+- Use `Lens` for messages, approval groups and glass controls. A menu floats higher and casts a wider shadow.
+- Use `Well` for inset content. The upper rim shades the inside and the lower lip reflects light. A switch combines a recessed track with a glossy knob that casts its own small shadow.
+- Check the result at actual size. The knob should appear above the track, the preview below the pane, and the footer above scrolling content. If they all read at the same depth, revisit the lighting.
 
 The [search field](../../../src/native/internal/design/search_row.go) uses 21-unit type. A [result](../../../src/native/internal/design/row.go) pairs a 13-unit semibold title with an 11-unit subtitle and a 12-unit accessory. A 32-unit [tile](../../../src/native/internal/design/tile.go) plus two 5-unit insets sets a typical 42-unit row rhythm. Keep each 17-unit line icon in its raised, rounded box. This gives it the same visual weight as neighboring app icons. Preserve the native shape of app icons and thumbnails.
 

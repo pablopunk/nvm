@@ -39,7 +39,8 @@ func (x *ExtensionChat) activity() {
 		})
 		ui.DynamicOn(x.questionNow, func(question questionLook) {
 			if question.awaiting {
-				ui.Column().Style(s.Gap(design.InnerInset), s.Padding(design.Inset, design.ControlPad), s.Radius(design.InnerRadius), s.Background(k.AccentSoft), s.BorderWidth(1), s.BorderColor(k.AccentMuted)).Children(func() {
+				prompt := ui.Column().Style(s.Gap(design.InnerInset), s.Padding(design.Inset, design.ControlPad), s.Radius(design.ControlRadius))
+				design.Lens(prompt, k).Children(func() {
 					x.question(k, question)
 				})
 			}

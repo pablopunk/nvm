@@ -175,7 +175,8 @@ func (p *Palette) detail(v *View) {
 		}
 		k := design.Tokens()
 		detailColumn(v).Style(s.Height(s.Fill), s.Padding(p.detailPadding)).Children(func() {
-			ui.Column().Style(s.Grow(1), s.Padding(design.ControlRadius), s.Radius(design.ControlRadius), s.Background(k.Raised), s.BorderWidth(1), s.BorderColor(k.Hairline)).Children(func() {
+			preview := ui.Column().Style(s.Grow(1), s.Padding(design.ControlPad), s.Radius(design.InnerRadius))
+			design.Well(preview, k, k.Wash).Children(func() {
 				it.Detail(p)
 			})
 		})
