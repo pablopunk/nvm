@@ -1,10 +1,10 @@
 {
-	"capability-review.dark.1x": "776c2102132ebd925129abc652f7f56701adf2ed136a846406d46615a5eef1a1",
-	"capability-review.dark.2x": "deefe694d390b70157ced12d45d6e5f7d184c7ae96cf4633b518223d0a668452",
-	"capability-review.light.1x": "463a2ce42de744f6eb78a2476d7338594c7bfbf54523898e3af8d3267554667c",
-	"capability-review.light.2x": "8a74c09b4406bf104c9bb9ab2bb3a08b6f17643be81144095818e1a79c21d17f",
-	"manager-list.dark.1x": "ab5cfbce2002794970eba72710a674cfb3a18889758bfe4961b12e806e15120b",
-	"manager-list.dark.2x": "6e0bdea31255a90713b214cb7f1bf4764cb1dffe99d16200169d8197bd3e8a28",
-	"manager-list.light.1x": "322b440c86354c18aeb601fcadce9b3d7a9b16a9f9c9653c1a61d7843a88ce3e",
-	"manager-list.light.2x": "8e06f97a08348c9f4673570b5fe9e91af5e208dd8a64b9c307bee768d939d401"
+	"capability-review.dark.1x": "a980b8e7caf0e5eab3f17ed9166d08906c5beded4ffe8346e6a02ce29d3a4fba",
+	"capability-review.dark.2x": "65d693f7fb006d1accbefc34f293720175be4c76ee004a053424ed66ad319111",
+	"capability-review.light.1x": "64a58de15e3a43e5b35c34d0310199d009b84e0763b3f68f68cd02d29f74c1dc",
+	"capability-review.light.2x": "034edcdf281c0bfbe2b38df9ae221bc5361f15a61d0e3ab3ed816a0aa8302e40",
+	"manager-list.dark.1x": "e0d74686a817b80dbb0a5e999924772cf78740967416eb418ffd6fc424403e70",
+	"manager-list.dark.2x": "8c46346113ca631aaef29834d60fa74681858aa98623f7bb844a156f7988c826",
+	"manager-list.light.1x": "2029dcd229c1cca3e2ee094ccd9f1ce8cd7db2eedc114ebd9a33cfceac2abca7",
+	"manager-list.light.2x": "06add94c18ace77c7e09a5645864abf9ecaa7e08b517d60dd760aff05411a97e"
 }
