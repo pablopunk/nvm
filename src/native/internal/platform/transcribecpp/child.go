@@ -8,15 +8,14 @@ import (
 	"errors"
 	"fmt"
 	"io"
+
+	"github.com/pablopunk/nvm/native/internal/platform"
 )
 
 // ChildFlag is the first argument that makes the binary load the model and transcribe what its parent sends until
 // its input closes. The parent starts it when a dictation starts and ends it once dictation no longer needs it, so
 // the model's memory lives only as long as the child. The transcribe.cpp library and the model file follow it.
 const ChildFlag = "--nvm-speech-child"
-
-// maxRequestSamples bounds one request: two minutes of 16 kHz audio, beyond the longest segment a dictation sends.
-const maxRequestSamples = 2 * 60 * 16000
 
 // Reply is one line the child writes: Ready once the model is loaded, then Text or Error for each request in order.
 // An Error before Ready means the model could not be loaded, and the child exits.
@@ -108,7 +107,7 @@ func readRequest(in io.Reader) (string, []float32, error) {
 	}
 	language := string(header[:languageLength[0]])
 	count := binary.LittleEndian.Uint32(header[languageLength[0]:])
-	if count > maxRequestSamples {
+	if count > platform.MaxSpeechSamples {
 		return "", nil, fmt.Errorf("a speech request of %d samples is too long", count)
 	}
 	raw := make([]byte, 2*count)

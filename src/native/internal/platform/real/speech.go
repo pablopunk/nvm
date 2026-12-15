@@ -2,7 +2,6 @@ package real
 
 import (
 	"bufio"
-	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
@@ -54,7 +53,7 @@ type speechChild struct {
 	cmd     *exec.Cmd
 	stdin   io.WriteCloser
 	replies *bufio.Reader
-	stderr  *boundedBuffer
+	stderr  *tailBuffer
 	ready   chan struct{}
 	// loadErr is set before ready closes when the model could not be loaded.
 	loadErr error
@@ -72,7 +71,7 @@ func startSpeechChild(cmd *exec.Cmd) (*speechChild, error) {
 	if err != nil {
 		return nil, err
 	}
-	child := &speechChild{cmd: cmd, stdin: stdin, replies: bufio.NewReader(stdout), stderr: &boundedBuffer{limit: 4096}, ready: make(chan struct{})}
+	child := &speechChild{cmd: cmd, stdin: stdin, replies: bufio.NewReader(stdout), stderr: &tailBuffer{limit: 4096}, ready: make(chan struct{})}
 	cmd.Stderr = child.stderr
 	if err := cmd.Start(); err != nil {
 		return nil, fmt.Errorf("start the speech model: %w", err)
@@ -108,6 +107,9 @@ func (c *speechChild) Transcribe(ctx context.Context, pcm []int16, language stri
 	}
 	if c.loadErr != nil {
 		return "", c.loadErr
+	}
+	if len(pcm) > platform.MaxSpeechSamples {
+		return "", fmt.Errorf("%w: %d samples is more than the %d one request takes", platform.ErrUnsupported, len(pcm), platform.MaxSpeechSamples)
 	}
 	c.mu.Lock()
 	defer c.mu.Unlock()
@@ -170,28 +172,6 @@ func (c *speechChild) Close() error {
 		go func() { _ = c.cmd.Wait() }()
 	})
 	return nil
-}
-
-// boundedBuffer keeps the first limit bytes written to it, for an error message.
-type boundedBuffer struct {
-	mu    sync.Mutex
-	limit int
-	buf   bytes.Buffer
-}
-
-func (b *boundedBuffer) Write(p []byte) (int, error) {
-	b.mu.Lock()
-	defer b.mu.Unlock()
-	if room := b.limit - b.buf.Len(); room > 0 {
-		b.buf.Write(p[:min(len(p), room)])
-	}
-	return len(p), nil
-}
-
-func (b *boundedBuffer) String() string {
-	b.mu.Lock()
-	defer b.mu.Unlock()
-	return b.buf.String()
 }
 
 // transcribeLibraryName is the file name of the transcribe.cpp library scripts/natives/build-transcribe.sh ships.
