@@ -3,6 +3,8 @@ package dictation
 import (
 	"context"
 	"testing"
+
+	"github.com/pablopunk/nvm/native/internal/platform"
 )
 
 // scriptedReader answers the whole reading and the end check with scripted texts, by the length it is asked to read.
@@ -79,5 +81,49 @@ func TestTheEndCheckStartsInAPause(t *testing.T) {
 	}
 	if start := quietestStart(pcm, 10*SampleRate, 15*SampleRate); start < quiet || start >= quiet+SampleRate/2 {
 		t.Fatalf("end check starts at %.2f s; want inside the pause at 12 s", float64(start)/SampleRate)
+	}
+}
+
+// lengthCheckingReader fails, as the on-device model does, for a reading longer than it takes.
+type lengthCheckingReader struct{ readings *[]int }
+
+func (r lengthCheckingReader) TranscribePCM(_ context.Context, pcm []int16) (string, error) {
+	if len(pcm) > platform.MaxSpeechSamples {
+		return "", ErrDeviceFailed
+	}
+	*r.readings = append(*r.readings, len(pcm))
+	return "words", nil
+}
+
+func TestADictationLongerThanTheModelTakesIsReadInPieces(t *testing.T) {
+	var readings []int
+	pcm := make([]int16, 5*60*SampleRate)
+	text, err := readWhole(context.Background(), lengthCheckingReader{readings: &readings}, RetryPolicy{Sleep: noWait}, pcm, nil)
+	if err != nil {
+		t.Fatalf("readWhole failed for a five-minute dictation: %v", err)
+	}
+	if text == "" || len(readings) < 3 {
+		t.Fatalf("readWhole = %q after %d readings; want text from at least three pieces", text, len(readings))
+	}
+}
+
+func TestPiecesAreCutInAPauseAndCoverTheWholeRecording(t *testing.T) {
+	pcm := make([]int16, 3*60*SampleRate)
+	for i := range pcm {
+		pcm[i] = 9000
+	}
+	pause := 110 * SampleRate
+	for i := pause; i < pause+SampleRate/2; i++ {
+		pcm[i] = 0
+	}
+	pieces := piecesCutInPauses(pcm, platform.MaxSpeechSamples)
+	if len(pieces) != 2 {
+		t.Fatalf("got %d pieces; want 2", len(pieces))
+	}
+	if cut := len(pieces[0]); cut < pause || cut >= pause+SampleRate/2 {
+		t.Fatalf("cut at %d; want inside the pause at %d", cut, pause)
+	}
+	if len(pieces[0])+len(pieces[1]) != len(pcm) {
+		t.Fatal("the pieces leave out part of the recording")
 	}
 }

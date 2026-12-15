@@ -6,11 +6,12 @@ import (
 	"strings"
 
 	"github.com/pablopunk/nvm/native/internal/dictation/webm"
+	"github.com/pablopunk/nvm/native/internal/platform"
 )
 
 // pcmReader is a transcriber that reads a dictation whole from its raw samples when it stops, as Hex hands its model
-// the microphone's audio: the on-device model reads any length at once with long-audio attention, so no pause or cut
-// ends a sentence, and it hears the audio before compression.
+// the microphone's audio: the on-device model reads up to platform.MaxSpeechSamples at once with long-audio attention,
+// so only pauses cut a dictation, and it hears the audio before compression.
 type pcmReader interface {
 	TranscribePCM(ctx context.Context, pcm []int16) (string, error)
 }
@@ -30,8 +31,38 @@ const (
 	tailQuietMillis  = 300
 )
 
-// readWhole transcribes pcm in one reading and checks its end, retrying passing failures under policy.
+// pieceCutSearchMillis is how far before the longest reading the model takes a long recording looks for a pause to cut.
+const pieceCutSearchMillis = 20_000
+
+// readWhole transcribes pcm in as few readings as the model takes, each cut in a pause and checked at its end,
+// retrying passing failures under policy.
 func readWhole(ctx context.Context, reader pcmReader, policy RetryPolicy, pcm []int16, onRetry func(int, error)) (string, error) {
+	var texts []string
+	for _, piece := range piecesCutInPauses(pcm, platform.MaxSpeechSamples) {
+		text, err := readPieceAndCheckItsEnd(ctx, reader, policy, piece, onRetry)
+		if err != nil {
+			return "", err
+		}
+		if text != "" {
+			texts = append(texts, text)
+		}
+	}
+	return strings.Join(texts, " "), nil
+}
+
+// piecesCutInPauses splits pcm into pieces of at most maxSamples, each cut in the quietest moment of the last
+// pieceCutSearchMillis before that length.
+func piecesCutInPauses(pcm []int16, maxSamples int) [][]int16 {
+	var pieces [][]int16
+	for len(pcm) > maxSamples {
+		cut := quietestStart(pcm, maxSamples-pieceCutSearchMillis*SampleRate/1000, maxSamples)
+		pieces = append(pieces, pcm[:cut])
+		pcm = pcm[cut:]
+	}
+	return append(pieces, pcm)
+}
+
+func readPieceAndCheckItsEnd(ctx context.Context, reader pcmReader, policy RetryPolicy, pcm []int16, onRetry func(int, error)) (string, error) {
 	text, err := readPCM(ctx, reader, policy, pcm, onRetry)
 	if err != nil || len(pcm) <= (tailCheckMillis+tailSearchMillis)*SampleRate/1000 {
 		return text, err

@@ -50,6 +50,8 @@ jobs:
 
   macos-rig:
     name: macOS rig scaffold (L5)
+    # Nightly and on demand only: hosted macOS runners are often unavailable, and a cancelled job shows as a PR failure.
+    if: github.event_name != 'pull_request'
     runs-on: macos-15
     timeout-minutes: 30
     # Scaffold: the app launches and the desktop is captured, but the palette is not shown yet.

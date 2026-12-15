@@ -82,10 +82,15 @@ type SpeechRecognizer interface {
 	Open(model string) (SpeechSession, error)
 }
 
+// MaxSpeechSamples is the most 16 kHz PCM one SpeechSession.Transcribe call takes: two minutes. Longer audio is split
+// by the caller, which knows where the pauses are.
+const MaxSpeechSamples = 2 * 60 * 16000
+
 // SpeechSession is one loaded model. It is safe for concurrent use; requests are answered one at a time.
 type SpeechSession interface {
 	// Transcribe returns the text of 16 kHz mono PCM spoken in language, a short code the model lists such as "en";
-	// an empty language lets the model detect it. The first call waits for the model to finish loading.
+	// an empty language lets the model detect it. The first call waits for the model to finish loading. pcm holds at most
+	// MaxSpeechSamples.
 	Transcribe(ctx context.Context, pcm []int16, language string) (string, error)
 	// Close gives the model's memory back. A request in flight fails.
 	Close() error
