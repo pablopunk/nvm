@@ -109,7 +109,7 @@ var (
 		Lens: s.RGBA(255, 255, 255, 0.10), LensEdge: rgba("#f0f3f7", 0.16), LensHi: s.RGBA(255, 255, 255, 0.14), LensLo: s.RGBA(0, 0, 0, 0.35),
 		FloatingTint: s.RGBA(255, 255, 255, 0.10),
 		Fill:         rgba("#f0f3f7", 0.10), PaneTint: rgba("#10131a", 0.5),
-		GoldGlass: rgba("#f1cf54", 0.34), GoldGlassEdge: rgba("#f1cf54", 0.55), GoldGlassText: s.Hex("#fff3c4"),
+		GoldGlass: rgba("#f1cf54", 0.86), GoldGlassEdge: rgba("#f1cf54", 0.55), GoldGlassText: s.Hex("#242015"),
 		KeyHi: s.RGBA(255, 255, 255, 0.14), Focus: rgba("#f0f3f7", 0.6),
 		Tones: map[string]s.Color{"yellow": s.Hex("#dfce84"), "blue": s.Hex("#a9c9df"), "purple": s.Hex("#c8b6df"), "green": s.Hex("#acd1b2"),
 			"red": s.Hex("#e0aaaa"), "orange": s.Hex("#dfbd96"), "pink": s.Hex("#dfb2cc"), "teal": s.Hex("#a9c9df"), "indigo": s.Hex("#c8b6df"), "gray": s.Hex("#b8c0cc")},

@@ -120,3 +120,20 @@ func sortedToneNames(k *TokenSet) []string {
 func toDesignColor(c s.Color) Color {
 	return Color{R: c.R, G: c.G, B: c.B, A: c.A}
 }
+
+func TestPrimaryFooterContrast(t *testing.T) {
+	for _, dark := range []bool{false, true} {
+		k := TokensFor(dark)
+		ink := toDesignColor(k.GoldGlassText)
+		for _, backdrop := range []s.Color{k.Panel, k.Selected, k.Sunken} {
+			lens := Over(toDesignColor(k.FloatingTint), toDesignColor(backdrop))
+			button := Over(toDesignColor(k.GoldGlass), lens)
+			key := Over(toDesignColor(k.Fill), button)
+			for _, surface := range []Color{button, key} {
+				if !AA(ink, surface, false) {
+					t.Errorf("dark=%v: footer ink on %+v measures %.2f:1, want at least 4.5:1", dark, surface, Contrast(ink, surface))
+				}
+			}
+		}
+	}
+}
