@@ -26,6 +26,8 @@ type TokenSet struct {
 	Lens, LensEdge, LensHi, LensLo s.Color
 	// Fill is the ink-at-alpha plate of a control nested in a lens, such as a select.
 	Fill s.Color
+	// PaneTint lies over the glass behind every pane, so its text keeps its contrast over a bright desktop.
+	PaneTint s.Color
 	// GoldGlass is the lens tinted gold: only the action Enter runs wears it.
 	GoldGlass, GoldGlassEdge, GoldGlassText s.Color
 	// KeyHi lights the top edge of a key cap, and Focus rings a control that has keyboard focus.
@@ -83,7 +85,7 @@ var (
 		Danger: s.Hex("#9b4141"), Success: s.Hex("#356d45"),
 		Hi: s.RGBA(255, 254, 250, 0.9), Lo: rgba("#3e3528", 0.13), Wash: rgba("#3e3528", 0.05),
 		Lens: s.RGBA(255, 255, 255, 0.62), LensEdge: rgba("#1e1d19", 0.14), LensHi: s.RGBA(255, 255, 255, 0.9), LensLo: rgba("#1e1d19", 0.10),
-		Fill:      rgba("#1e1d19", 0.07),
+		Fill: rgba("#1e1d19", 0.07), PaneTint: rgba("#f5f2eb", 0),
 		GoldGlass: rgba("#e6bd32", 0.62), GoldGlassEdge: rgba("#8a6a00", 0.45), GoldGlassText: s.Hex("#2e2400"),
 		KeyHi: s.RGBA(255, 255, 255, 0.55), Focus: rgba("#1e1d19", 0.55),
 		Tones: map[string]s.Color{"yellow": s.Hex("#745d00"), "blue": s.Hex("#285d82"), "purple": s.Hex("#654c86"), "green": s.Hex("#376b45"),
@@ -102,7 +104,7 @@ var (
 		Danger: s.Hex("#e2a6a6"), Success: s.Hex("#9fc9a8"),
 		Hi: s.RGBA(220, 231, 249, 0.10), Lo: s.RGBA(0, 0, 0, 0.5), Wash: s.RGBA(0, 0, 0, 0.2),
 		Lens: s.RGBA(255, 255, 255, 0.10), LensEdge: rgba("#f0f3f7", 0.16), LensHi: s.RGBA(255, 255, 255, 0.14), LensLo: s.RGBA(0, 0, 0, 0.35),
-		Fill:      rgba("#f0f3f7", 0.10),
+		Fill: rgba("#f0f3f7", 0.10), PaneTint: rgba("#10131a", 0.5),
 		GoldGlass: rgba("#f1cf54", 0.34), GoldGlassEdge: rgba("#f1cf54", 0.55), GoldGlassText: s.Hex("#fff3c4"),
 		KeyHi: s.RGBA(255, 255, 255, 0.14), Focus: rgba("#f0f3f7", 0.6),
 		Tones: map[string]s.Color{"yellow": s.Hex("#dfce84"), "blue": s.Hex("#a9c9df"), "purple": s.Hex("#c8b6df"), "green": s.Hex("#acd1b2"),

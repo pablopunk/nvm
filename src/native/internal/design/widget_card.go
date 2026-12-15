@@ -169,8 +169,8 @@ var (
 	fontRingValue     = widgetFont{13, 600}
 	fontLoneRingValue = widgetFont{20, 600}
 	fontRingLabel     = widgetFont{11, 400}
-	fontTrendLabel    = widgetFont{11, 600}
-	fontTrendValue    = widgetFont{17, 600}
+	fontTrendLabel    = widgetFont{11, 500}
+	fontTrendValue    = widgetFont{20, 600}
 	fontTrendChange   = widgetFont{12, 600}
 	fontMediaTitle    = widgetFont{13, 600}
 	fontMediaSubtitle = widgetFont{12, 400}
@@ -193,8 +193,8 @@ func (d WidgetCardData) line(slot, text string, font widgetFont, color s.Color) 
 	return d.textSlot(slot, text, font, color).Style(s.MinWidth(0))
 }
 
-// widgetStat is the stat card: the icon and the large value, the label under them and the detail under that. Each
-// line has the card's whole width, so nothing beside a line can starve it.
+// widgetStat is the stat card: the icon and the large value, the quieter label under them and the quietest detail
+// under that, so the value reads first. Each line has the card's whole width, so nothing beside a line can starve it.
 func widgetStat(d WidgetCardData, k *TokenSet) {
 	ui.Column().Style(s.Grow(1), s.MinWidth(0), s.Gap(1), s.Justify(s.Center)).Children(func() {
 		ui.Row().Style(s.Gap(6), s.Align(s.Center), s.MinWidth(0)).Children(func() {
@@ -203,9 +203,9 @@ func widgetStat(d WidgetCardData, k *TokenSet) {
 			}
 			d.line("value", d.Value, fontStatValue, k.Strong)
 		})
-		d.line("label", d.Label, fontStatLabel, k.Strong)
+		d.line("label", d.Label, fontStatLabel, k.Secondary)
 		if d.Detail != "" {
-			d.line("detail", d.Detail, fontStatDetail, k.Secondary)
+			d.line("detail", d.Detail, fontStatDetail, k.Muted)
 		}
 	})
 }
