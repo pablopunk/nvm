@@ -38,7 +38,7 @@ func ImageRadius(shape string, size float32) float32 {
 	return 8
 }
 
-// Tile draws a row's icon: a picture, an open symbol or a monogram in the same 32-unit slot.
+// Tile draws a row's icon: a 32 by 32 tile, either a picture or a small raised key with a tinted symbol.
 func Tile(d TileData) {
 	k := Tokens()
 	switch {
@@ -60,8 +60,8 @@ func Tile(d TileData) {
 		if d.Prominent {
 			Glossy(key, k.AccentFill, 8, 0)
 			fg = k.AccentContrast
-		} else if d.Icon == "" {
-			key.Style(s.Radius(TileSize/2), s.Background(k.Interactive))
+		} else {
+			key.Style(s.Radius(8), s.Background(k.Interactive), edge(k.EdgeSubtle), s.Shadow(s.BoxShadow{Y: 1, Color: k.Hi, Inset: true}))
 		}
 		key.Children(func() { tileSymbol(d, fg) })
 	}
@@ -80,7 +80,7 @@ func tileSymbol(d TileData, fg s.Color) {
 
 func tileGlyph(d TileData, fg s.Color) {
 	if d.Icon != "" {
-		ui.Icon(Icon(d.Icon)).Style(s.FontSize(20), s.TextColor(fg))
+		ui.Icon(Icon(d.Icon)).Style(s.FontSize(17), s.TextColor(fg))
 		return
 	}
 	glyph := d.Glyph

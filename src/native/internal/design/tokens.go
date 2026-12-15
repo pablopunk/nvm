@@ -93,10 +93,10 @@ var (
 	darkTokens = &TokenSet{
 		Canvas: s.Hex("#12151b"), Link: s.Hex("#d7c574"),
 		Panel: s.Hex("#1a1f28"), Bg: s.Hex("#1a1f28"), Raised: s.Hex("#222834"), Surface: s.Hex("#222834"), Interactive: s.Hex("#29303d"),
-		Selected: s.Hex("#30394a"), Sunken: s.Hex("#0e1117"),
+		Selected: s.Hex("#343d4d"), Sunken: s.Hex("#0e1117"),
 		EdgeSubtle: rgba("#d3e0f5", 0.10), EdgeStrong: rgba("#d3e0f5", 0.18), Border: rgba("#d3e0f5", 0.18), Hairline: rgba("#d3e0f5", 0.10),
 		Shadow: s.RGBA(0, 0, 0, 0.55),
-		Strong: s.Hex("#f0f3f7"), Primary: s.Hex("#e0e5ec"), Secondary: s.Hex("#b8c0cc"), Tertiary: s.Hex("#adb7c6"), Muted: s.Hex("#a4afbf"), Faint: rgba("#a4afbf", 0.75),
+		Strong: s.Hex("#f0f3f7"), Primary: s.Hex("#e0e5ec"), Secondary: s.Hex("#b8c0cc"), Tertiary: s.Hex("#9ea8b6"), Muted: s.Hex("#9da8b5"), Faint: rgba("#8f99a7", 0.75),
 		Accent: s.Hex("#f1cf54"), AccentText: s.Hex("#242015"), AccentFill: s.Hex("#e2bd39"), AccentContrast: s.Hex("#242015"),
 		AccentSoft: rgba("#f1cf54", 0.12), AccentMuted: rgba("#f1cf54", 0.24), AccentEmphasis: rgba("#f1cf54", 0.5),
 		Danger: s.Hex("#e2a6a6"), Success: s.Hex("#9fc9a8"),

@@ -45,7 +45,7 @@ Not run: the rig (L4), macOS and Windows runs (L5, L6). Nothing was run on a des
 | Row height constant across providers | **partial** | one `Row` shape; height varies with subtitle presence, not measured |
 | Icon tile 32 | **met** | `TileSize = 32`; `gallery.rows` tile row |
 | Keycap and chip heights consistent | **met** | one `Keycap` and one `Chip` padding each; `gallery.controls` |
-| Selection with a flat fill | **met** | `selectedFillStyle`; `root-empty`, `gallery.rows` |
+| Selection with a softly raised fill | **met** | `SelectedFill`; `root-empty`, `gallery.rows` |
 | Prominent rows use the accent tint | **met** | `Row` prominent; `gallery.rows` |
 | Hover differs from selection | **met** | `Wash` plate, weaker than the selection plate; `gallery.rows-hover` |
 | Focus ring for keyboard focus only | **partial** | MyGo draws the input ring on focus only; color is the default accent |
@@ -77,7 +77,7 @@ Not run: the rig (L4), macOS and Windows runs (L5, L6). Nothing was run on a des
 | `FormField`, `FormError` (`form.go`) | `snippet-form`, `quicklink-form`, `gallery.states` | label, input, focus, error |
 | `UserBubble` (`user_bubble.go`) | `chat-transcript`, `chat-streaming`, `gallery.states` | right alignment, wrap at 520 |
 | `Icon`, `lucide.go` (`icons.go`) | every view with an icon | Lucide only |
-| `Etched`, `Glossy`, `selectedFillStyle` (`depth.go`) | `root-empty`, `gallery.rows`, `gallery.controls` | depth rules |
+| `Etched`, `Glossy`, `SelectedFill` (`depth.go`) | `root-empty`, `gallery.rows`, `gallery.controls` | depth rules |
 | Tokens (`tokens.go`) | contrast test; every golden | both sets |
 
 ## Contrast waivers carried over

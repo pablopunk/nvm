@@ -40,7 +40,7 @@ type RowData struct {
 }
 
 // Row draws one list row: tile, title over subtitle, an accessory at the end. A selected row sits on the warm
-// selection fill; a prominent row carries the accent tint, stronger when selected; a
+// selection plate with a faint gold edge; a prominent row carries the accent tint, stronger when selected; a
 // plain row under the pointer takes a faint wash, weaker than the selection plate.
 func Row(d RowData) {
 	k := Tokens()
@@ -58,9 +58,9 @@ func Row(d RowData) {
 		ui.Row().Style(s.Gap(10), s.Align(s.Center), rowPlate(k, d)).Children(func() {
 			Tile(tile)
 			ui.Column().Style(s.Grow(1)).Children(func() {
-				ui.Text(d.Title).Style(s.FontSize(14), s.FontWeight(600), s.TextColor(title), s.SingleLine(true))
+				ui.Text(d.Title).Style(s.FontSize(13), s.FontWeight(600), s.TextColor(title), s.SingleLine(true))
 				if d.Subtitle != "" {
-					ui.Text(d.Subtitle).Style(s.FontSize(12), s.TextColor(subtitle), s.SingleLine(true))
+					ui.Text(d.Subtitle).Style(s.FontSize(11), s.TextColor(subtitle), s.SingleLine(true))
 				}
 			})
 			if d.Accessory != "" {
@@ -134,9 +134,10 @@ const (
 
 // rowPlate pads and rounds a row so its tile sits rowInset from three edges and the plate's corners are concentric
 // with the tile's, and lays the plate the row is on: the selection plate while selected, else the accent tint of a
-// prominent row or the wash under the pointer. A disabled row has no plate.
+// prominent row or the wash under the pointer. A selected row's edge is a border that takes layout space, so the
+// padding gives it up. A disabled row has no plate.
 func rowPlate(k *TokenSet, d RowData) s.Attr {
-	plate := s.Of(s.Radius(ImageRadius("", TileSize)+rowInset), s.Padding(rowInset, rowTrailingInset, rowInset, rowInset))
+	plate := s.Of(s.Radius(ImageRadius("", TileSize)+rowInset), rowPadding(0))
 	if d.Disabled {
 		return plate
 	}
@@ -147,11 +148,15 @@ func rowPlate(k *TokenSet, d RowData) s.Attr {
 	case d.NoHoverWash:
 		unselected = s.Of()
 	}
-	selected := selectedFillStyle(k, d.Prominent)
+	selected := s.Of(rowPadding(selectionEdgeWidth), selectedFillStyle(k, d.Prominent))
 	if d.IsSelected != nil {
 		return s.Of(plate, s.When(d.IsSelected, selected), s.When(rowUnselected(d.IsSelected), unselected))
 	}
 	return s.Of(plate, s.When(d.Selected, selected), s.When(!d.Selected, unselected))
+}
+
+func rowPadding(edge float32) s.Attr {
+	return s.Padding(rowInset-edge, rowTrailingInset-edge, rowInset-edge, rowInset-edge)
 }
 
 func rowUnselected(isSelected func() bool) func() bool {

@@ -48,19 +48,19 @@ The surfaces are told apart by light, not by heavy outlines:
 - no gradients, except the gold glossy key of a prominent control (`Glossy`, used by the prominent tile);
 - a popover floats with a larger shadow than a control (`Popover`); nothing floats without one.
 
-Rows and menu actions share a flat selection fill. Prominent selections use the accent tint.
+Rows and menu actions share a softly raised selection with a continuous edge. Prominent selections use the accent tint.
 A plain row under the pointer takes `Wash`, a weaker plate than the selection.
 
 ## Type scale
 
-Give results more weight than the compact actions menu.
+Keep results compact and leave the space below the search field uninterrupted.
 
 | Role | Size | Weight | Used by |
 | --- | --- | --- | --- |
 | Search field | 21 | regular | `SearchRow` |
-| Row title | 14 | semibold (600) | `Row` |
+| Row title | 13 | semibold (600) | `Row` |
 | Action | 13 | regular | `ActionMenu` |
-| Subtitle | 12 | regular | `Row` |
+| Subtitle | 11 | regular | `Row` |
 | Section header | 11 | semibold | `Section` |
 
 Body text in a detail pane (13), footer text (12), and the empty-state title (16) sit beside them. Titles and
@@ -97,7 +97,7 @@ context. The doc comment of each says what it draws and when to use it.
 | `user_bubble.go` | `UserBubble` | a chat message |
 | `icons.go`, `lucide.go` | `Icon(name)` | the Lucide table, parsed once |
 | `geometry.go`, `lens.go` | `Inset`, `ControlHeight`, `Lens`, `GoldGlass`, `InnerPill` | control geometry and the glass helpers |
-| `depth.go` | `Etched`, `Glossy`, `selectedFillStyle` | depth helpers |
+| `depth.go` | `Etched`, `Glossy`, `SelectedFill` | depth helpers |
 
 `Markdown` replies are drawn by `internal/app/markdown.go`: the layer rules keep the Markdown renderer out of design.
 

@@ -6,10 +6,12 @@ Use these defaults for product interfaces. Adapt the examples to the host produc
 
 1. **Start with the user's next move.** Give the likely action a sensible default. Keep alternatives reachable through the familiar action menu. A recent result selected on open lets someone finish with Enter before they even start typing.
 2. **Make the layout tell the truth.** Down should move down. If typing edits a field, show which field owns the text. If a picker offers a choice, it should work for that account. Explain a prerequisite where the decision happens.
-3. **Fit more by removing repetition.** Align comparable items, group by proximity and emphasize the words that distinguish them. Try removing a repeated label, border or icon before shrinking type. A compact group of icon pills can help scan distinct options. A new icon for each passing status makes one task look like many.
+3. **Fit more by removing repetition.** Align comparable items, group by proximity and emphasize the words that distinguish them. Remove redundant labels while preserving the icon column and compact type. A compact group of icon pills can help scan distinct options. A new icon for each passing status makes one task look like many.
 4. **Give equivalent objects equivalent behavior.** When adding a new kind of item, carry over the established shortcuts, context menu, selection, editing and dismissal behavior. A different shape alone rarely warrants different controls.
 
-**Avoid decorative left borders.** No colored side bars, inset stripes or one-sided shadows on selected rows, cards, notices or focused panes. Use one quiet fill across the selected item. Keep its padding and text position identical in every state.
+**Avoid decorative left borders.** No colored side bars, inset stripes or one-sided shadows on selected rows, cards, notices or focused panes. A subtle continuous edge and raised fill can give selection depth. Keep its padding and text position identical in every state.
+
+**Keep the launcher's visual rhythm.** Put line icons in small raised boxes so they hold their own beside app icons. Keep the query and results on one continuous surface, even with no matches. Use spacing alone below the search field.
 
 ## Keep the user's place
 

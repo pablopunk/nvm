@@ -9,7 +9,7 @@ import (
 func galleryRows() {
 	Section("Row: default, selected, prominent")
 	Row(RowData{Title: "Default row", Subtitle: "Subtitle in the tertiary ink", Tile: TileData{Glyph: "AB"}, Tone: "blue"})
-	Row(RowData{Title: "Selected row", Subtitle: "Full-row selection fill", Tile: TileData{Icon: "clipboard"}, Tone: "blue", Selected: true, ShowEnter: true})
+	Row(RowData{Title: "Selected row", Subtitle: "Warm plate with a gold edge", Tile: TileData{Icon: "clipboard"}, Tone: "blue", Selected: true, ShowEnter: true})
 	Row(RowData{Title: "Automate", Subtitle: "Prominent, accent tint", Tile: TileData{Icon: "zap"}, Tone: "yellow", Prominent: true})
 	Row(RowData{Title: "Automate", Subtitle: "Prominent and selected", Tile: TileData{Icon: "zap"}, Tone: "yellow", Prominent: true, Selected: true, ShowEnter: true})
 	Section("Row: accessory, tinted title, section header")

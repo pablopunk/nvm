@@ -27,7 +27,8 @@ func rectOf(t *testing.T, tt *ui.Tester, text string) ui.Rect {
 }
 
 // TestSelectedRowContentKeepsItsPlaceOnEveryRowKind selects a row and checks that its tile, title and subtitle sit
-// where they sit unselected.
+// where they sit unselected. The selection plate draws its edge inside the row's reserved space, so only the plate
+// may change, never the content.
 func TestSelectedRowContentKeepsItsPlaceOnEveryRowKind(t *testing.T) {
 	for _, prominent := range []bool{false, true} {
 		base := RowData{Title: "Clipboard History", Subtitle: "Browse and paste what you copied", Tile: TileData{Glyph: "CB"}, Tone: "blue", Prominent: prominent}

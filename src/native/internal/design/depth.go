@@ -40,10 +40,35 @@ func Glossy(e ui.Element, col s.Color, radius float32, shadow float32) ui.Elemen
 	)
 }
 
-// selectedFillStyle keeps selection independent of the row's layout.
+// selectionEdgeWidth is the width of a selection plate's edge.
+const selectionEdgeWidth = 1
+
+// PlatePadding is the padding of a selectable row. A selected row draws its edge as a border, which takes layout
+// space, so it gives that space up from its padding: the content sits where it sits unselected.
+func PlatePadding(e ui.Element, selected bool, vertical, horizontal float32) ui.Element {
+	return e.Style(platePadding(vertical, horizontal), s.When(selected, selectedPlatePadding(vertical, horizontal)))
+}
+
+func platePadding(vertical, horizontal float32) s.Attr { return s.Padding(vertical, horizontal) }
+
+func selectedPlatePadding(vertical, horizontal float32) s.Attr {
+	return s.Padding(vertical-selectionEdgeWidth, horizontal-selectionEdgeWidth)
+}
+
+// SelectedFill is the highlighted row: a lit warm plate with a faint gold edge, stronger when prominent. Its row is
+// padded by PlatePadding.
+func SelectedFill(e ui.Element, k *TokenSet, prominent bool) ui.Element {
+	return e.Style(selectedFillStyle(k, prominent))
+}
+
+// selectedFillStyle is SelectedFill as attributes, for a row whose selection is switched on by s.When.
 func selectedFillStyle(k *TokenSet, prominent bool) s.Attr {
+	fill, edge := k.Selected, k.EdgeSubtle
 	if prominent {
-		return s.Background(k.AccentMuted)
+		fill, edge = k.AccentMuted, k.AccentEmphasis
 	}
-	return s.Background(k.Selected)
+	return s.Of(
+		s.Background(fill), s.BorderWidth(selectionEdgeWidth), s.BorderColor(edge),
+		litDrop(k.Hi, 3, k.Lo),
+	)
 }
