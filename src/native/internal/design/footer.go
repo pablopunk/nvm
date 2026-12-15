@@ -84,7 +84,9 @@ func footerActions(d FooterData) {
 			footerButton(d.Secondary, d.SecondaryAction)
 		}
 		if d.Primary != nil {
-			footerButton(d.Primary, d.PrimaryAction)
+			primary := *d.Primary
+			primary.Emphasized = true
+			footerButton(&primary, d.PrimaryAction)
 		}
 	})
 }

@@ -28,7 +28,7 @@ func InnerPill(e ui.Element, k *TokenSet) ui.Element {
 // FloatingLens is the lens for a control that floats over content, such as a footer group: the platform's glass blurs
 // what scrolls under it, tinted as the lens, so rows never read through it.
 func FloatingLens(e ui.Element, k *TokenSet) ui.Element {
-	return e.Material(glass.Glass{Tint: k.Lens}).Style(edge(k.LensEdge), litDrop(k.LensHi, 3, k.LensLo))
+	return e.Material(glass.Glass{Tint: k.FloatingTint}).Style(edge(k.LensEdge), litDrop(k.LensHi, 3, k.LensLo))
 }
 
 // edge is the one-DIP border every raised surface wears.

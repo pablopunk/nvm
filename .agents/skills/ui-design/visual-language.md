@@ -11,7 +11,7 @@ Start by looking at a full window at its intended size. Identify what owns the f
 
 ## Know which visual relationships to preserve
 
-The light pane is warm paper and the dark pane is blue-grey ink. The gold bolt is a small, recognizable landmark. Spend stronger gold on a consequential action or a deliberate point of emphasis. Check which wins when selection, a prominent suggestion and an emphasized footer coexist.
+The light pane is warm paper and the dark pane is blue-grey ink. The gold bolt is a small, recognizable landmark. Give the enabled primary footer action gold glass. Keep Actions and disabled controls neutral. On white, the floating bar should look milky and luminous, with a bright upper rim and soft shadows under the keycaps. Check it over both blank space and scrolling content for a muddy gray cast. Check which wins when selection, a prominent suggestion and an emphasized footer coexist.
 
 The [geometry](../../../src/native/internal/design/geometry.go) ties the window, controls and inset keycaps together. The window radius follows the control radius plus the surrounding inset. Reading text starts where text inside an inset control starts. Preserve these relationships when changing density. [Lens](../../../src/native/internal/design/lens.go) supplies the lit edge and drop that distinguish controls from the pane. A light source above the pane gives each object a consistent shape.
 
