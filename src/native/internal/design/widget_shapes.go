@@ -83,13 +83,13 @@ func arcPath(cx, cy, radius, fraction float32) *ui.Path {
 	return path
 }
 
-// widgetTrend is the trend card: the label, the value and its change on the left, capped so the sparkline on the
+// widgetTrend is the trend card: the value, its label and its change on the left, value first as on a stat card, capped so the sparkline on the
 // right keeps the rest of the card.
 func widgetTrend(d WidgetCardData, k *TokenSet) {
 	tint := widgetTint(d.Tone, k)
 	ui.Column().Style(s.MinWidth(0), s.MaxWidth(widgetTrendTextWidth), s.Gap(1), s.Justify(s.Center)).Children(func() {
-		d.line("label", d.Label, fontTrendLabel, k.Muted)
 		d.line("value", d.Value, fontTrendValue, k.Strong)
+		d.line("label", d.Label, fontTrendLabel, k.Secondary)
 		if d.Detail != "" {
 			d.line("change", d.Detail, fontTrendChange, tint)
 		}
