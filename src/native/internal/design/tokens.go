@@ -26,7 +26,7 @@ type TokenSet struct {
 	Lens, LensEdge, LensHi, LensLo s.Color
 	// Fill is the ink-at-alpha plate of a control nested in a lens, such as a select.
 	Fill s.Color
-	// PaneTint lies over the system glass behind the palette, so its text keeps its contrast over a bright desktop.
+	// PaneTint lies over the glass behind every pane, so its text keeps its contrast over a bright desktop.
 	PaneTint s.Color
 	// GoldGlass is the lens tinted gold: only the action Enter runs wears it.
 	GoldGlass, GoldGlassEdge, GoldGlassText s.Color
