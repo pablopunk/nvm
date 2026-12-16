@@ -14,16 +14,16 @@ var indicatorStatuses = []struct {
 	name   string
 	status commands.Status
 }{
-	{"indicator-reading", commands.Status{Title: fixTitle, Subtitle: "Reading Selection", Tone: commands.ToneLoading}},
-	{"indicator-fixing", commands.Status{Title: fixTitle, Subtitle: "Fixing Text", Tone: commands.ToneLoading}},
+	{"indicator-reading", commands.Status{Title: fixTitle, Subtitle: "Reading Selection", Tone: commands.ToneLoading, Compact: true}},
+	{"indicator-fixing", commands.Status{Title: fixTitle, Subtitle: "Fixing Text", Tone: commands.ToneLoading, Compact: true}},
 	{"indicator-dictation-recording", commands.Status{Title: "Dictate", Subtitle: "Listening", Tone: commands.ToneLoading, Activity: commands.ActivityRecording, Compact: true, Waveform: [commands.WaveformSamples]float64{0, 0.1, 0.2, 0.4, 0.7, 1, 0.6, 0.3, 0.1}}},
 	{"indicator-dictation-transcribing", commands.Status{Title: "Dictate", Subtitle: "Transcribing", Tone: commands.ToneLoading, Activity: commands.ActivityTranscribing, Compact: true}},
 	{"indicator-dictation-waiting", commands.Status{Title: "Dictate", Subtitle: "Waiting for Yeti Stereo Microphone", Tone: commands.ToneLoading, Activity: commands.ActivityLoading, Compact: true}},
 	{"indicator-dictation-no-speech", commands.Status{Title: "Dictate", Subtitle: "No speech detected", Tone: commands.ToneLoading, Compact: true}},
 	{"indicator-dictation-permission", commands.Status{Title: "Dictate", Subtitle: "Allow microphone access in System Settings, then try again.", Tone: commands.ToneError, Compact: true}},
-	{"indicator-no-changes", commands.Status{Title: fixTitle, Subtitle: "No changes needed", Tone: commands.ToneSuccess}},
-	{"indicator-triage", commands.Status{Title: triageTitle, Subtitle: "bug report · urgency 4/5 · needs reply", Tone: commands.ToneSuccess}},
-	{"indicator-failed-short", commands.Status{Title: fixTitle, Subtitle: "Sign in to use AI commands.", Tone: commands.ToneError}},
+	{"indicator-no-changes", commands.Status{Title: fixTitle, Subtitle: "No changes needed", Tone: commands.ToneSuccess, Compact: true}},
+	{"indicator-triage", commands.Status{Title: triageTitle, Subtitle: "bug report · urgency 4/5 · needs reply", Tone: commands.ToneSuccess, Compact: true}},
+	{"indicator-failed-short", commands.Status{Title: fixTitle, Subtitle: "Sign in to use AI commands.", Tone: commands.ToneError, Compact: true}},
 	{"indicator-failed-long", commands.Status{Title: "Classify Image with AI", Subtitle: "That image is too large to classify. Choose a smaller one and try again from the palette", Tone: commands.ToneError}},
 }
 
