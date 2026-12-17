@@ -97,13 +97,13 @@ func (p *App) systemCapability(name string) bool {
 
 // builtInRows are the rows of one command-placed built-in for q, at the place of its command list placeholder. The
 // root's empty query has none.
-func builtInRows(p *App, id, q string) []search.Item {
+func builtInRows(ctx context.Context, p *App, id, q string) []search.Item {
 	m := p.extensionManager()
-	if m == nil || q == "" {
+	if m == nil || q == "" || ctx.Err() != nil {
 		return nil
 	}
-	result, ok := m.SearchBuiltIn(context.Background(), id, q)
-	if !ok {
+	result, ok := m.SearchBuiltIn(ctx, id, q)
+	if !ok || ctx.Err() != nil {
 		return nil
 	}
 	return searchRowsFor(p, m, q, result, nil)

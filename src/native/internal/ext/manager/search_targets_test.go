@@ -30,7 +30,7 @@ func TestSearchTargetsAnnouncedBeforeCancellationAndNoLateDelivery(t *testing.T)
 	done := make(chan struct{})
 	go func() {
 		defer close(done)
-		h.m.SearchEachWithTargets(ctx, "q", func(ids []string) { announced <- ids }, func(result SearchResult) { results <- result })
+		h.m.SearchEachWithTargets(ctx, "q", everyTarget, func(ids []string) { announced <- ids }, func(result SearchResult) { results <- result })
 	}()
 	ids := <-announced
 	if len(ids) != 1 || ids[0] != "nevermind.held-search" {

@@ -14,7 +14,7 @@ import (
 	"github.com/pablopunk/nvm/native/internal/search"
 )
 
-// extensionSearch is the root's live extension source: rows from every running extension's SearchItems. Each extension
+// extensionSearch is the root's live extension source: rows from running extensions' SearchItems. Each extension
 // answers within its own budget (see package manager), so the coordinator never waits on a hanging extension for longer
 // than that budget. The commands extensions declare are a separate source (extensionCommandRows): they are known
 // without asking any extension, so a slow extension can never hold them back.
@@ -135,8 +135,8 @@ func (e extensionSearch) SearchSeeded(ctx context.Context, q string, seed []sear
 		}
 		emit(search.Batch{Items: mergedExtensionRows(rows), Replace: true})
 		var fallbacks fallbackGroup
-		m.SearchEachWithTargets(ctx, q, fallbacks.targets, func(result manager.SearchResult) {
-			if isCommandPlacedBuiltIn(result.ExtensionID) || keepsCatalogRows(result) {
+		m.SearchEachWithTargets(ctx, q, extensionSearchTarget, fallbacks.targets, func(result manager.SearchResult) {
+			if keepsCatalogRows(result) {
 				return
 			}
 			resultRows := searchRowsFor(e.p, m, q, result, bound)
@@ -151,6 +151,9 @@ func (e extensionSearch) SearchSeeded(ctx context.Context, q string, seed []sear
 	}
 	emit(search.Batch{Final: true})
 }
+
+// extensionSearchTarget leaves command-placed built-ins to the command provider.
+func extensionSearchTarget(id string) bool { return !isCommandPlacedBuiltIn(id) }
 
 // keepsCatalogRows reports an app built-in answer that cannot replace the installed-app catalog: a failed or late
 // answer is no evidence that a matching installed app is gone, so the catalog's name matches stand for it.
