@@ -43,13 +43,13 @@ func builtInRowTitles(builtIn string) []builtInRowTitle {
 // builtInRootRows are the rows of one command-placed built-in for q, each with its shortcut and alias actions. A row an
 // alias names is found even when its title does not match q: the built-in is searched again by that row's title, and
 // only that row is kept.
-func (p *App) builtInRootRows(builtIn, q string, in *rootInput) []search.Item {
+func (p *App) builtInRootRows(builtIn, q string, bindings rootBindings) []search.Item {
 	var out []search.Item
 	found := map[string]bool{}
 	for _, row := range builtInRows(p, builtIn, q) {
 		if id := builtInRowActionID(builtIn, row); id != "" {
-			row = p.withShortcutActions(row, id, in.shortcuts)
-			row.Names = append(row.Names, in.aliases[id]...)
+			row = p.withShortcutActions(row, id, bindings.shortcuts)
+			row.Names = append(row.Names, bindings.aliases[id]...)
 			found[id] = true
 		}
 		out = append(out, row)
@@ -58,13 +58,13 @@ func (p *App) builtInRootRows(builtIn, q string, in *rootInput) []search.Item {
 		return out
 	}
 	for _, entry := range builtInRowTitles(builtIn) {
-		if found[entry.actionID] || aliasMatchScore(in.aliases[entry.actionID], q) == 0 {
+		if found[entry.actionID] || aliasMatchScore(bindings.aliases[entry.actionID], q) == 0 {
 			continue
 		}
 		for _, row := range builtInRows(p, builtIn, entry.title) {
 			if builtInRowActionID(builtIn, row) == entry.actionID {
-				row = p.withShortcutActions(row, entry.actionID, in.shortcuts)
-				row.Names = append(row.Names, in.aliases[entry.actionID]...)
+				row = p.withShortcutActions(row, entry.actionID, bindings.shortcuts)
+				row.Names = append(row.Names, bindings.aliases[entry.actionID]...)
 				out = append(out, row)
 				break
 			}

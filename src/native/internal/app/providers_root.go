@@ -2,6 +2,7 @@ package app
 
 import (
 	"context"
+	"sync"
 	"time"
 
 	"github.com/pablopunk/nvm/native/internal/ai/chat"
@@ -19,10 +20,20 @@ type rootInput struct {
 	// updatePrompt is whether the root shows an update prompt, which replaces the Check for Updates row, as in 1.x.
 	updatePrompt bool
 	chats        []chatHead
-	// shortcuts maps each root action that has a keyboard shortcut to its accelerator.
+	// loadBindings shares one background lookup between the providers that need shortcuts or aliases.
+	loadBindings func() rootBindings
+}
+
+type rootBindings struct {
 	shortcuts map[string]string
-	// aliases maps each root action to the phrases that find it in the root search.
-	aliases map[string][]string
+	aliases   map[string][]string
+}
+
+func (in *rootInput) bindings() rootBindings {
+	if in.loadBindings == nil {
+		return rootBindings{}
+	}
+	return in.loadBindings()
 }
 
 // chatHead is what the conversation rows read from a chat: its id, its kind, its title and its last use.
@@ -49,13 +60,16 @@ func chatLastUsed(created, updated time.Time) int64 {
 // captureRoot copies the state the root's providers need. It runs on the UI thread.
 func (p *App) captureRoot() *rootInput {
 	chats := p.chatHeads()
+	accelerators := p.shortcutsManager().AcceleratorLoader()
+	aliases := p.aliasStore()
 	return &rootInput{
 		learn:        p.learn,
 		clip:         p.clip,
 		updatePrompt: rootShowsUpdate(p.updateSnapshot().State),
 		chats:        chats,
-		shortcuts:    p.boundShortcuts(),
-		aliases:      p.aliasStore().All(),
+		loadBindings: sync.OnceValue(func() rootBindings {
+			return rootBindings{shortcuts: accelerators(), aliases: aliases.All()}
+		}),
 	}
 }
 

@@ -70,13 +70,14 @@ func (e extensionSearch) Root(ctx context.Context) []search.Item {
 func (e extensionSearch) RootStream(ctx context.Context, emit func(search.Batch)) {
 	m := e.p.extensionManager()
 	if m != nil {
+		bound := e.in.bindings().shortcuts
 		rows := map[string][]search.Item{}
 		for _, result := range e.p.rootRows.cachedOutside(nil) {
-			rows[result.ExtensionID] = rootRowsFor(e.p, m, result, e.in.shortcuts)
+			rows[result.ExtensionID] = rootRowsFor(e.p, m, result, bound)
 		}
 		emit(search.Batch{Items: mergedExtensionRows(rows), Replace: true})
 		e.p.rootRows.stream(ctx, m, func(result manager.SearchResult) {
-			rows[result.ExtensionID] = rootRowsFor(e.p, m, result, e.in.shortcuts)
+			rows[result.ExtensionID] = rootRowsFor(e.p, m, result, bound)
 			emit(search.Batch{Items: mergedExtensionRows(rows), Replace: true})
 		})
 	}
@@ -113,6 +114,7 @@ func (e extensionSearch) Search(ctx context.Context, q string, emit func(search.
 func (e extensionSearch) SearchSeeded(ctx context.Context, q string, seed []search.Item, emit func(search.Batch)) {
 	m := e.p.extensionManager()
 	if m != nil {
+		bound := e.in.bindings().shortcuts
 		rows := map[string][]search.Item{}
 		if m.IsBuiltIn(appsbuiltin.ID) {
 			rows[appsbuiltin.ID] = e.SeedNarrowing(q, seed)
@@ -124,7 +126,7 @@ func (e extensionSearch) SearchSeeded(ctx context.Context, q string, seed []sear
 				if result.ExtensionID != appsbuiltin.ID {
 					continue
 				}
-				for _, item := range rootRowsFor(e.p, m, result, e.in.shortcuts) {
+				for _, item := range rootRowsFor(e.p, m, result, bound) {
 					if installed[item.ID] && search.MatchesName(q, item.Title) && !containsSearchID(rows[result.ExtensionID], item.ID) {
 						rows[result.ExtensionID] = append(rows[result.ExtensionID], item)
 					}
@@ -137,7 +139,7 @@ func (e extensionSearch) SearchSeeded(ctx context.Context, q string, seed []sear
 			if isCommandPlacedBuiltIn(result.ExtensionID) || keepsCatalogRows(result) {
 				return
 			}
-			resultRows := searchRowsFor(e.p, m, q, result, e.in.shortcuts)
+			resultRows := searchRowsFor(e.p, m, q, result, bound)
 			fallbacks.accept(result.ExtensionID, resultRows, rows)
 			emit(search.Batch{Items: mergedExtensionRows(rows), Replace: true})
 		})
@@ -160,8 +162,9 @@ func keepsCatalogRows(result manager.SearchResult) bool {
 // on an extension: a command not yet known appears once it is learned.
 func (e extensionSearch) commandRows(m *manager.Manager, q string) []search.Item {
 	var out []search.Item
+	bindings := e.in.bindings()
 	for _, result := range m.CachedCommands() {
-		out = append(out, matchingCommandRows(e.p, m, result, q, e.in.shortcuts, e.in.aliases)...)
+		out = append(out, matchingCommandRows(e.p, m, result, q, bindings.shortcuts, bindings.aliases)...)
 	}
 	return out
 }
