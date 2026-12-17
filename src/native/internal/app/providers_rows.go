@@ -1,6 +1,7 @@
 package app
 
 import (
+	"context"
 	"slices"
 	"strings"
 
@@ -59,12 +60,22 @@ func commandTitleScore(title, keywords string, phraseMatch bool, lq string) int 
 
 // commandRows lists the commands: the visible ones at the root, and the matches by title or keyword otherwise.
 func commandRows(p *App, in *rootInput, q string) []search.Item {
+	return commandRowsWithContext(context.Background(), p, in, q)
+}
+
+func commandRowsWithContext(ctx context.Context, p *App, in *rootInput, q string) []search.Item {
+	if ctx.Err() != nil {
+		return nil
+	}
 	lq := strings.ToLower(q)
 	bindings := in.bindings()
 	var out []search.Item
 	for _, cmd := range p.commandSlots() {
+		if ctx.Err() != nil {
+			return nil
+		}
 		if isBuiltInSlot(cmd) {
-			out = append(out, p.builtInRootRows(cmd.builtIn, q, bindings)...)
+			out = append(out, p.builtInRootRows(ctx, cmd.builtIn, q, bindings)...)
 			continue
 		}
 		cmd := cmd

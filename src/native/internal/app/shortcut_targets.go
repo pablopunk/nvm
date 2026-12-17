@@ -136,6 +136,10 @@ func (p *App) resolveShortcutTitle(actionID string) (string, bool) {
 	if extID, commandID, ok := splitExtensionCommandShortcutID(actionID); ok {
 		return p.shortcutTitles.titleOr(actionID, commandID), p.extensionMayRun(extID)
 	}
+	if rowID := placeRowID(actionID); rowID != "" {
+		row, ok := p.builtInPlaceRow(rowID)
+		return row.Title, ok
+	}
 	if cmd, ok := p.shortcutCommand(actionID); ok {
 		return cmd.Title, true
 	}
@@ -184,7 +188,7 @@ func (p *App) shortcutCommand(actionID string) (command, bool) {
 // builtInCommandRow finds the row titled title among the built-ins the command list places, such as Lock Screen.
 func (p *App) builtInCommandRow(title string) (search.Item, bool) {
 	for _, id := range commandPlacedBuiltIns {
-		for _, row := range builtInRows(p, id, title) {
+		for _, row := range builtInRows(context.Background(), p, id, title) {
 			if row.Title == title && len(row.Actions) > 0 {
 				return row, true
 			}
@@ -230,6 +234,12 @@ func (p *App) shortcutAction(actionID string) (search.Action, bool) {
 		return extview.CommandActionFor(p.extensionViewDeps(p.extensionManager()), entry.extID, commandAction(entry.command), commandInitialView(entry.command)), true
 	}
 	if _, _, ok := splitExtensionCommandShortcutID(actionID); ok {
+		return search.Action{}, false
+	}
+	if rowID := placeRowID(actionID); rowID != "" {
+		if row, ok := p.builtInPlaceRow(rowID); ok {
+			return row.Actions[0], true
+		}
 		return search.Action{}, false
 	}
 	if cmd, ok := p.shortcutCommand(actionID); ok {

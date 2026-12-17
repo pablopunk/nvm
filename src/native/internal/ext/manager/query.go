@@ -33,13 +33,21 @@ func (m *Manager) Search(ctx context.Context, query string) []SearchResult {
 // SearchBuiltIn asks one built-in extension for its rows of query, within the Search budget. A root source that places a
 // built-in among other rows of the same tie order asks for it alone; ok is false when no such built-in is running.
 func (m *Manager) SearchBuiltIn(ctx context.Context, id, query string) (result SearchResult, ok bool) {
-	targets, budget := m.targetsFor(protocol.MethodSearch)
-	for _, target := range targets {
-		if target.id == id && m.IsBuiltIn(id) {
-			return m.callOne(ctx, target, protocol.MethodSearch, query, budget), true
-		}
+	target, ok := m.builtInSearchTarget(id)
+	if !ok {
+		return SearchResult{}, false
 	}
-	return SearchResult{}, false
+	return m.callOne(ctx, target, protocol.MethodSearch, query, m.config.BudgetFor(protocol.MethodSearch)), true
+}
+
+func (m *Manager) builtInSearchTarget(id string) (runtimeTarget, bool) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	e := m.entries[builtinKeyPrefix+id]
+	if e == nil || !e.builtin || e.runtime == nil || !offersMethod(e.runtime.Offers(protocol.MethodSearch)) {
+		return runtimeTarget{}, false
+	}
+	return runtimeTargetOfLocked(e), true
 }
 
 // Roots asks every enabled, running extension that declares RootItems for its empty-query rows, the rows the
@@ -67,10 +75,10 @@ func (m *Manager) SearchEach(ctx context.Context, query string, each func(Search
 	m.eachWhere(ctx, protocol.MethodSearch, query, everyTarget, each)
 }
 
-// SearchEachWithTargets announces the exact eligible runtime snapshot before delivering answers. The target
+// SearchEachWithTargets announces and calls the eligible runtimes whose IDs keep accepts. The target
 // announcement and answers run on the caller's goroutine; cancellation stops delivery.
-func (m *Manager) SearchEachWithTargets(ctx context.Context, query string, targets func([]string), each func(SearchResult)) {
-	m.eachWhereTargets(ctx, protocol.MethodSearch, query, everyTarget, targets, each)
+func (m *Manager) SearchEachWithTargets(ctx context.Context, query string, keep func(string) bool, targets func([]string), each func(SearchResult)) {
+	m.eachWhereTargets(ctx, protocol.MethodSearch, query, keep, targets, each)
 }
 
 // RootsEach is Roots with each answer handed to each as it arrives, as SearchEach does for Search.
@@ -186,6 +194,10 @@ func isRestartingAfterFailure(status supervisor.Status) bool {
 
 func (m *Manager) callOne(ctx context.Context, target runtimeTarget, method, query string, budget supervisor.Budget) SearchResult {
 	result := SearchResult{ExtensionID: target.id, Title: target.title, Origin: target.origin}
+	if err := ctx.Err(); err != nil {
+		result.Failure = failureOf(err)
+		return result
+	}
 	callCtx, cancel := m.callContext(ctx, target.id, budget)
 	defer cancel()
 	response, err := target.runtime.Call(callCtx, method, query, nil)

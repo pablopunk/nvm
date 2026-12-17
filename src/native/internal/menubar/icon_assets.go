@@ -1,16 +1,29 @@
 package menubar
 
-import "embed"
+import (
+	"archive/zip"
+	"bytes"
+	_ "embed"
+	"io/fs"
+	"sync"
+)
 
-// iconFiles holds the glyphs an item draws, copied from 1.x/resources/menubar-icons at their @2x size. MyGo takes
-// one PNG per icon, so the 1x files are not embedded.
+// The archive stores both original 1.x PNG variants verbatim. Keep the directory
+// lazy so the main tray icon and startup never need to open the extension catalog.
 //
-//go:embed icons/*.png
-var iconFiles embed.FS
+//go:embed icons.zip
+var iconArchive []byte
 
-// iconAsset returns the embedded PNG called name, or nil when no such file is embedded.
+var iconFiles = sync.OnceValues(func() (*zip.Reader, error) {
+	return zip.NewReader(bytes.NewReader(iconArchive), int64(len(iconArchive)))
+})
+
 func iconAsset(name string) []byte {
-	data, err := iconFiles.ReadFile("icons/" + name)
+	icons, err := iconFiles()
+	if err != nil {
+		return nil
+	}
+	data, err := fs.ReadFile(icons, name)
 	if err != nil {
 		return nil
 	}

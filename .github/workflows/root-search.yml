@@ -1,0 +1,45 @@
+name: Root search performance
+
+on:
+  pull_request:
+    paths:
+      - '.github/workflows/root-search.yml'
+      - 'src/native/internal/app/*root*.go'
+      - 'src/native/internal/app/extensions_rows.go'
+      - 'src/native/internal/ext/manager/query.go'
+      - 'src/native/internal/search/**'
+      - 'src/native/scripts/rig/compare-root-search.sh'
+
+permissions:
+  contents: read
+
+jobs:
+  compare:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.base.sha }}
+          path: base
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          path: head
+          persist-credentials: false
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: head/src/native/go.mod
+          cache-dependency-path: head/src/native/go.sum
+      - name: Compare identical workloads on the same runner
+        run: bash head/src/native/scripts/rig/compare-root-search.sh
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: root-search-benchmarks
+          path: |
+            base.txt
+            head.txt
+            comparison.txt
+          if-no-files-found: warn

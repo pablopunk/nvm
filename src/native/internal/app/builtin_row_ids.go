@@ -18,11 +18,20 @@ var systemRowActionIDs = map[string]string{
 	"open-system-settings": shortcuts.CommandSystemSettings,
 }
 
-// placeRowActionIDs names the folder rows by their stable action ID, keyed by the folder's name.
+// placeRowActionIDs maps the Places provider's item IDs to the existing shortcut and alias action IDs.
 var placeRowActionIDs = map[string]string{
-	"Downloads": shortcuts.CommandPlaceDownloads,
-	"Documents": shortcuts.CommandPlaceDocuments,
-	"Desktop":   shortcuts.CommandPlaceDesktop,
+	placesbuiltin.DownloadsID: shortcuts.CommandPlaceDownloads,
+	placesbuiltin.DocumentsID: shortcuts.CommandPlaceDocuments,
+	placesbuiltin.DesktopID:   shortcuts.CommandPlaceDesktop,
+}
+
+func placeRowID(actionID string) string {
+	for rowID, id := range placeRowActionIDs {
+		if actionID == id {
+			return rowID
+		}
+	}
+	return ""
 }
 
 // builtInRowActionID is the stable action ID of a row a command-placed built-in lists, or "" when the row has none.
@@ -32,7 +41,7 @@ func builtInRowActionID(builtIn string, row search.Item) string {
 	case systemcommands.ID:
 		return systemRowActionIDs[row.ID]
 	case placesbuiltin.ID:
-		return placeRowActionIDs[row.Title]
+		return placeRowActionIDs[row.ID]
 	case appcommands.ID:
 		if row.ID == appcommands.QuitOp {
 			return shortcuts.CommandQuitNevermind
