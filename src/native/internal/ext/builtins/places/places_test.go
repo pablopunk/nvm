@@ -49,7 +49,7 @@ func TestNameMatchOpensTheFolder(t *testing.T) {
 		t.Fatalf("items = %+v, want Downloads", items)
 	}
 	item := items[0]
-	if item.Subtitle != "/home/alice/Downloads" || item.Icon != "folder" || item.LearnKey != "cmd:Downloads" || item.Section != "Commands" {
+	if item.ID != DownloadsID || item.Subtitle != "/home/alice/Downloads" || item.Icon != "folder" || item.LearnKey != "cmd:Downloads" || item.Section != "Commands" {
 		t.Errorf("row = %+v", item)
 	}
 	if item.Appearance == nil || item.Appearance.Foreground != api.ColorBlue {
@@ -57,6 +57,19 @@ func TestNameMatchOpensTheFolder(t *testing.T) {
 	}
 	if p := item.Primary; p == nil || p.Kind != api.ActionOpenPath || p.Path != "/home/alice/Downloads" || p.Title != "Open Downloads" {
 		t.Errorf("primary = %+v, want an open-path action", p)
+	}
+}
+
+func TestItemByIDUsesTheCurrentPlacesSnapshot(t *testing.T) {
+	current := []api.Place{{Name: "Downloads", Path: "/other/home/Downloads"}}
+	item, ok := ItemByID(current, DownloadsID)
+	if !ok || item.ID != DownloadsID || item.Primary == nil || item.Primary.Path != current[0].Path {
+		t.Fatalf("item = %+v, found = %v", item, ok)
+	}
+	for _, id := range []string{DocumentsID, "Downloads", ""} {
+		if _, ok := ItemByID(current, id); ok {
+			t.Errorf("unexpected item for %q", id)
+		}
 	}
 }
 
@@ -88,13 +101,14 @@ func TestRootListsDownloadsDocumentsAndDesktopAtTheirOneXScores(t *testing.T) {
 		t.Fatalf("RootItems: %v", err)
 	}
 	wantTitles := []string{"Downloads", "Documents", "Desktop"}
+	wantIDs := []string{DownloadsID, DocumentsID, DesktopID}
 	wantScores := []float64{18, 17, 16}
 	if len(items) != len(wantTitles) {
 		t.Fatalf("root lists %d folders, want %d", len(items), len(wantTitles))
 	}
 	for i := range items {
-		if items[i].Title != wantTitles[i] || items[i].Score != wantScores[i] {
-			t.Fatalf("row %d is %q at %v, want %q at %v", i, items[i].Title, items[i].Score, wantTitles[i], wantScores[i])
+		if items[i].ID != wantIDs[i] || items[i].Title != wantTitles[i] || items[i].Score != wantScores[i] {
+			t.Fatalf("row %d is %+v, want %q (%q) at %v", i, items[i], wantTitles[i], wantIDs[i], wantScores[i])
 		}
 	}
 }

@@ -16,6 +16,21 @@ import (
 // ID is the built-in's identity. The app asks for its rows by it, at the place the folder commands held.
 const ID = "nevermind.places"
 
+// Stable item IDs, using the folder keys the 1.x Places extension stored.
+const (
+	DownloadsID = "places:downloads"
+	DocumentsID = "places:documents"
+	DesktopID   = "places:desktop"
+	PicturesID  = "places:pictures"
+)
+
+var placeIDs = map[string]string{
+	"Downloads": DownloadsID,
+	"Documents": DocumentsID,
+	"Desktop":   DesktopID,
+	"Pictures":  PicturesID,
+}
+
 // placeKeywords are the native folder commands' keywords, unchanged, so a query for "open" or "go" finds them as it did.
 const placeKeywords = "open folder places go"
 
@@ -74,10 +89,22 @@ func (Extension) SearchItems(ctx api.Context, query string) ([]api.Item, error) 
 	return out, nil
 }
 
+// ItemByID resolves a known item from the system Places snapshot without matching a search query.
+func ItemByID(places []api.Place, id string) (api.Item, bool) {
+	if id != "" {
+		for _, place := range places {
+			if placeIDs[place.Name] == id {
+				return placeItem(place, search.ExactScore), true
+			}
+		}
+	}
+	return api.Item{}, false
+}
+
 // placeItem is the row of one folder: its name, its path as the subtitle, and an Open action that opens it.
 func placeItem(place api.Place, score int) api.Item {
 	return api.Item{
-		Title: place.Name, Subtitle: place.Path, Icon: placeIcon,
+		ID: placeIDs[place.Name], Title: place.Name, Subtitle: place.Path, Icon: placeIcon,
 		Score: float64(score), Section: search.KindCommands, LearnKey: "cmd:" + place.Name,
 		Appearance: &api.Appearance{Foreground: api.ColorBlue},
 		Primary:    namedPrimaryAction(place),
