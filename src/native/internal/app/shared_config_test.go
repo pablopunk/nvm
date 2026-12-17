@@ -1,13 +1,72 @@
 package app
 
 import (
+	"context"
 	"strings"
+	"sync/atomic"
 	"testing"
 
 	"github.com/pablopunk/nvm/native/internal/platform/fake"
 	"github.com/pablopunk/nvm/native/internal/portable"
+	"github.com/pablopunk/nvm/native/internal/search"
+	"github.com/pablopunk/nvm/native/internal/shortcuts"
 	"github.com/pablopunk/nvm/native/internal/update"
 )
+
+type countingConfigReads struct {
+	*fake.FS
+	reads atomic.Int32
+}
+
+func (f *countingConfigReads) ReadFile(path string) ([]byte, error) {
+	f.reads.Add(1)
+	return f.FS.ReadFile(path)
+}
+
+func TestRootSearchKeepsConfigReadsOffTheInputPath(t *testing.T) {
+	p, files := sharedConfigApp(t)
+	if err := files.WriteFile(sharedFixtureConfig, []byte(oneXSharedConfig), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	counted := &countingConfigReads{FS: files}
+	p.sharedConfig = portable.Open(counted, sharedFixtureConfig)
+	const accelerator = "Command+Shift+S"
+	if err := p.sharedConfig.Update(func(doc portable.Document) {
+		doc.SetValue(accelerator, "shortcuts", shortcuts.PortableKeyOf(shortcuts.CommandSettings))
+	}); err != nil {
+		t.Fatal(err)
+	}
+	p.aliasList = nil
+	p.shortcutsManager()
+	counted.reads.Store(0)
+
+	var commands search.Provider
+	for range "find the notes I was editing this morning" {
+		for _, provider := range p.rootProviders() {
+			if provider.ID() == "commands" {
+				commands = provider
+			}
+		}
+	}
+	if got := counted.reads.Load(); got != 0 {
+		t.Fatalf("preparing root providers read config.json %d times", got)
+	}
+	if commands == nil {
+		t.Fatal("no command provider")
+	}
+	row := findRowTitled(t, commands.Root(context.Background()), "Settings")
+	if want := p.shortcutLabelOf(accelerator); row.Accessory != want {
+		t.Fatalf("settings shortcut = %q, want %q", row.Accessory, want)
+	}
+	reads := counted.reads.Load()
+	if reads == 0 {
+		t.Fatal("command provider did not load the saved bindings")
+	}
+	commands.Root(context.Background())
+	if got := counted.reads.Load(); got != reads {
+		t.Fatalf("same query reread config.json (%d reads, previously %d)", got, reads)
+	}
+}
 
 const sharedFixtureConfig = "/nvm-fixture/shared/nevermind/config.json"
 
