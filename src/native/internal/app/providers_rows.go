@@ -60,18 +60,19 @@ func commandTitleScore(title, keywords string, phraseMatch bool, lq string) int 
 // commandRows lists the commands: the visible ones at the root, and the matches by title or keyword otherwise.
 func commandRows(p *App, in *rootInput, q string) []search.Item {
 	lq := strings.ToLower(q)
+	bindings := in.bindings()
 	var out []search.Item
 	for _, cmd := range p.commandSlots() {
 		if isBuiltInSlot(cmd) {
-			out = append(out, p.builtInRootRows(cmd.builtIn, q, in)...)
+			out = append(out, p.builtInRootRows(cmd.builtIn, q, bindings)...)
 			continue
 		}
 		cmd := cmd
 		it := search.Item{Kind: search.KindCommands, Title: cmd.Title, Subtitle: cmd.Subtitle, Icon: cmd.Icon, Tone: cmd.Tone, LearnKey: "cmd:" + cmd.Title,
-			Names: slices.Concat(strings.Fields(cmd.Keywords), in.aliases[commandShortcutID(cmd)]), Actions: []search.Action{p.hostCommandAction(cmd)}}
+			Names: slices.Concat(strings.Fields(cmd.Keywords), bindings.aliases[commandShortcutID(cmd)]), Actions: []search.Action{p.hostCommandAction(cmd)}}
 		it.Actions = append(it.Actions, cmd.extraActions...)
 		if commandShortcutID(cmd) != "" {
-			it = p.withShortcutActions(it, commandShortcutID(cmd), in.shortcuts)
+			it = p.withShortcutActions(it, commandShortcutID(cmd), bindings.shortcuts)
 		}
 		if lq == "" {
 			if !cmd.Hidden && !(in.updatePrompt && cmd.Title == checkForUpdatesTitle) {
@@ -85,7 +86,7 @@ func commandRows(p *App, in *rootInput, q string) []search.Item {
 		}
 		s := commandTitleScore(cmd.Title, cmd.Keywords, cmd.PhraseMatch, lq)
 		if s == 0 {
-			s = aliasMatchScore(in.aliases[commandShortcutID(cmd)], lq)
+			s = aliasMatchScore(bindings.aliases[commandShortcutID(cmd)], lq)
 		}
 		if s > 0 {
 			it.Score = s

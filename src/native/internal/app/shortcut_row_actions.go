@@ -42,8 +42,3 @@ func (p *App) withShortcutActions(it search.Item, actionID string, bound map[str
 	it.Actions = actions
 	return it
 }
-
-// boundShortcuts captures the manager's shortcuts for the root's rows. It runs on the UI thread.
-func (p *App) boundShortcuts() map[string]string {
-	return p.shortcutsManager().Accelerators()
-}

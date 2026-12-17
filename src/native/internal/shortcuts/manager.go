@@ -129,10 +129,21 @@ func (m *Manager) Entries() []Entry {
 // Accelerators maps every action that has a shortcut to its accelerator: the user's choices, and the declared
 // shortcuts the user kept.
 func (m *Manager) Accelerators() map[string]string {
+	return m.AcceleratorLoader()()
+}
+
+// AcceleratorLoader captures the UI-owned declarations for a read of the shortcut document
+// on a worker. The returned function reads the latest persisted choices and overrides.
+func (m *Manager) AcceleratorLoader() func() map[string]string {
+	declared := slices.Clone(m.declared())
+	return func() map[string]string { return m.accelerators(declared) }
+}
+
+func (m *Manager) accelerators(declared []Declared) map[string]string {
 	doc := m.load()
 	out := make(map[string]string, len(doc.Actions))
 	maps.Copy(out, doc.Actions)
-	for _, item := range m.declared() {
+	for _, item := range declared {
 		if _, chosen := out[item.ActionID]; !chosen && !doc.Disabled[item.ActionID] {
 			out[item.ActionID] = Normalize(item.Accelerator)
 		}
