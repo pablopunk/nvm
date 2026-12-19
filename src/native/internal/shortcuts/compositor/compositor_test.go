@@ -175,13 +175,15 @@ func TestFirstSyncAddsTheIncludeWritesTheModuleAndKeepsOwnershipWhenTheBindListL
 	if !strings.Contains(string(entry), "nevermind.conf") || !strings.HasPrefix(string(entry), "monitor = , preferred, auto, 1\n") {
 		t.Fatalf("entry:\n%s", entry)
 	}
-	// A later shortcut change still syncs, and the module carries the window rule for the border only.
+	// A later shortcut change still syncs. The window rule removes only the border, leaving opacity to the user, and the
+	// layer rule blurs behind the panels.
 	f.reloads = 0
 	if outcome, err := f.svc.Sync(context.Background(), f.desired("Alt+M")); err != nil || !outcome.Wrote || f.reloads != 1 {
 		t.Fatalf("outcome %+v err %v reloads %d", outcome, err, f.reloads)
 	}
 	text := f.moduleText(t)
-	if !strings.Contains(text, "border_size 0") || strings.Contains(strings.ToLower(text), "opacity") || strings.Contains(text, "alpha") {
+	if !strings.Contains(text, "windowrule = match:class (nvm), border_size 0\n") || strings.Contains(strings.ToLower(text), "opacity") ||
+		!strings.Contains(text, "layerrule = match:namespace (Nevermind), blur on") {
 		t.Fatalf("module:\n%s", text)
 	}
 }
