@@ -144,7 +144,7 @@ func newSyncFixture(t *testing.T) *syncFixture {
 }
 
 func (f *syncFixture) desired(accelerator string) hyprland.Desired {
-	return DesiredFor("Control+Alt+K", map[string]string{shortcuts.CommandQuickNotes: accelerator}, Identity{Executable: "/opt/nvm", Classes: []string{"nvm"}})
+	return DesiredFor("Control+Alt+K", map[string]string{shortcuts.CommandQuickNotes: accelerator}, Identity{Executable: "/opt/nvm", Classes: []string{"nvm"}, Namespaces: []string{"Nevermind"}})
 }
 
 func (f *syncFixture) moduleText(t *testing.T) string {
@@ -227,7 +227,7 @@ func TestRemovingAShortcutRemovesItsBind(t *testing.T) {
 func TestChangingThePaletteShortcutUpdatesItsBind(t *testing.T) {
 	f := newSyncFixture(t)
 	f.firstSync(t, "Alt+N")
-	d := DesiredFor("Control+space", nil, Identity{Executable: "/opt/nvm", Classes: []string{"nvm"}})
+	d := DesiredFor("Control+space", nil, Identity{Executable: "/opt/nvm", Classes: []string{"nvm"}, Namespaces: []string{"Nevermind"}})
 	if _, err := f.svc.Sync(context.Background(), d); err != nil {
 		t.Fatal(err)
 	}
