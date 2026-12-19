@@ -78,12 +78,13 @@ func TestRenderConfBindsAndRule(t *testing.T) {
 			{Accelerator: "Alt+N", Command: exe + " run 'x#y'"},
 			{Accelerator: "Alt+M", Command: exe + " run '$HOME'"},
 		},
-		Appearance: Appearance{Undecorated: true, Classes: []string{"nevermind", "nvm"}},
+		Appearance: Appearance{Undecorated: true, Classes: []string{"nevermind", "nvm"}, Glass: true, Namespaces: []string{"Nevermind", "nevermind"}},
 	})
 	text := string(out)
 	for _, want := range []string{
 		"bind = CTRL ALT, K, exec, /usr/bin/nevermind run palette-toggle\n",
 		"windowrule = match:class (nevermind|nvm), border_size 0\n",
+		"layerrule = match:namespace (Nevermind|nevermind), blur on, ignore_alpha 0.2\n",
 	} {
 		if !strings.Contains(text, want) {
 			t.Errorf("missing %q in\n%s", want, text)
@@ -100,7 +101,7 @@ func TestRenderConfBindsAndRule(t *testing.T) {
 func TestRenderLuaQuotesEverything(t *testing.T) {
 	out, skipped := Render(FormatLua, Version{0, 56, 0}, Desired{
 		Binds:      []Bind{{Accelerator: "Command+Shift+N", Command: exe + ` run 'a"b\c$d#e'`}},
-		Appearance: Appearance{Undecorated: true, Classes: []string{"nevermind"}},
+		Appearance: Appearance{Undecorated: true, Classes: []string{"nevermind"}, Glass: true, Namespaces: []string{"Nevermind"}},
 	})
 	text := string(out)
 	if len(skipped) != 0 {
@@ -109,6 +110,7 @@ func TestRenderLuaQuotesEverything(t *testing.T) {
 	for _, want := range []string{
 		`hl.bind("SUPER + SHIFT + N", hl.dsp.exec_cmd("/usr/bin/nevermind run 'a\"b\\c$d#e'"))`,
 		`hl.window_rule({ name = "nevermind-undecorated", match = { class = "(nevermind)" }, border_size = 0 })`,
+		`hl.layer_rule({ name = "nevermind-glass", match = { namespace = "(Nevermind)" }, blur = true, ignore_alpha = 0.2 })`,
 	} {
 		if !strings.Contains(text, want) {
 			t.Errorf("missing %s in\n%s", want, text)
@@ -127,6 +129,10 @@ func TestRenderSkipsWhatTheVersionCannotTake(t *testing.T) {
 	_, skipped = Render(FormatConf, Version{0, 54, 0}, Desired{Appearance: Appearance{Undecorated: true}})
 	if len(skipped) != 1 {
 		t.Fatalf("a rule without an app ID was written: %v", skipped)
+	}
+	_, skipped = Render(FormatLua, Version{0, 56, 0}, Desired{Appearance: Appearance{Glass: true}})
+	if len(skipped) != 1 || skipped[0].What != "panel blur" {
+		t.Fatalf("a layer rule without a namespace was written: %v", skipped)
 	}
 }
 

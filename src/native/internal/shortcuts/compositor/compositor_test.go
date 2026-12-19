@@ -22,7 +22,7 @@ func TestDesiredForBindsThePaletteAndActionsThroughTheCommandLine(t *testing.T) 
 		shortcuts.PaletteID:         "Control+Alt+K",
 		"app:/opt/My App.desktop":   "Alt+A",
 		shortcuts.CommandSnippets:   "",
-	}, Identity{Executable: "/opt/My Apps/nvm", Classes: []string{"nvm"}})
+	}, Identity{Executable: "/opt/My Apps/nvm", Classes: []string{"nvm"}, Namespaces: []string{"Nevermind"}})
 	var got []string
 	for _, b := range d.Binds {
 		got = append(got, b.Accelerator+" => "+b.Command)
@@ -35,7 +35,7 @@ func TestDesiredForBindsThePaletteAndActionsThroughTheCommandLine(t *testing.T) 
 	if !slices.Equal(got, want) {
 		t.Fatalf("binds\n%s", strings.Join(got, "\n"))
 	}
-	if !d.Appearance.Undecorated || d.Appearance.Classes[0] != "nvm" {
+	if !d.Appearance.Undecorated || d.Appearance.Classes[0] != "nvm" || !d.Appearance.Glass || d.Appearance.Namespaces[0] != "Nevermind" {
 		t.Fatalf("appearance %+v", d.Appearance)
 	}
 }
@@ -144,7 +144,7 @@ func newSyncFixture(t *testing.T) *syncFixture {
 }
 
 func (f *syncFixture) desired(accelerator string) hyprland.Desired {
-	return DesiredFor("Control+Alt+K", map[string]string{shortcuts.CommandQuickNotes: accelerator}, Identity{Executable: "/opt/nvm", Classes: []string{"nvm"}})
+	return DesiredFor("Control+Alt+K", map[string]string{shortcuts.CommandQuickNotes: accelerator}, Identity{Executable: "/opt/nvm", Classes: []string{"nvm"}, Namespaces: []string{"Nevermind"}})
 }
 
 func (f *syncFixture) moduleText(t *testing.T) string {
@@ -175,13 +175,15 @@ func TestFirstSyncAddsTheIncludeWritesTheModuleAndKeepsOwnershipWhenTheBindListL
 	if !strings.Contains(string(entry), "nevermind.conf") || !strings.HasPrefix(string(entry), "monitor = , preferred, auto, 1\n") {
 		t.Fatalf("entry:\n%s", entry)
 	}
-	// A later shortcut change still syncs, and the module carries the window rule for the border only.
+	// A later shortcut change still syncs. The window rule removes only the border, leaving opacity to the user, and the
+	// layer rule blurs behind the panels.
 	f.reloads = 0
 	if outcome, err := f.svc.Sync(context.Background(), f.desired("Alt+M")); err != nil || !outcome.Wrote || f.reloads != 1 {
 		t.Fatalf("outcome %+v err %v reloads %d", outcome, err, f.reloads)
 	}
 	text := f.moduleText(t)
-	if !strings.Contains(text, "border_size 0") || strings.Contains(strings.ToLower(text), "opacity") || strings.Contains(text, "alpha") {
+	if !strings.Contains(text, "windowrule = match:class (nvm), border_size 0\n") || strings.Contains(strings.ToLower(text), "opacity") ||
+		!strings.Contains(text, "layerrule = match:namespace (Nevermind), blur on") {
 		t.Fatalf("module:\n%s", text)
 	}
 }
@@ -227,7 +229,7 @@ func TestRemovingAShortcutRemovesItsBind(t *testing.T) {
 func TestChangingThePaletteShortcutUpdatesItsBind(t *testing.T) {
 	f := newSyncFixture(t)
 	f.firstSync(t, "Alt+N")
-	d := DesiredFor("Control+space", nil, Identity{Executable: "/opt/nvm", Classes: []string{"nvm"}})
+	d := DesiredFor("Control+space", nil, Identity{Executable: "/opt/nvm", Classes: []string{"nvm"}, Namespaces: []string{"Nevermind"}})
 	if _, err := f.svc.Sync(context.Background(), d); err != nil {
 		t.Fatal(err)
 	}

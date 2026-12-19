@@ -8,12 +8,13 @@
 //
 // Supported versions (from the Hyprland wiki and release notes; see support.go):
 //
-//	version      config                         binds                       window rules
+//	version      config                         binds                       window and layer rules
 //	< 0.45       -                              unsupported                 unsupported
 //	0.45 - 0.52  hyprland.conf (hyprlang)       bind = MODS, key, exec, cmd unsupported (pre-v3 rule syntax)
 //	0.53 - 0.54  hyprland.conf (hyprlang)       bind = MODS, key, exec, cmd windowrule = match:class ..., effect value
+//	                                                                        layerrule = match:namespace ..., effect value
 //	>= 0.55      hyprland.lua, or a .conf only  hl.bind + hl.dsp.exec_cmd   hl.window_rule({ match = ..., effect = ... })
-//	             (deprecated) when no .lua
+//	             (deprecated) when no .lua                                  hl.layer_rule({ match = { namespace = ... }, ... })
 //
 // When both hyprland.lua and hyprland.conf exist the loaded one is not known, so setup is manual.
 //

@@ -20,6 +20,12 @@ type Appearance struct {
 	Undecorated bool
 	// Classes are the app IDs the app's windows carry; at least one is needed for a window rule.
 	Classes []string
+	// Glass blurs what lies behind the app's layer surfaces (the palette and other panels) where the app's toolkit
+	// cannot ask for it. With GTK 4.22 and later the window asks itself (ext-background-effect-v1, from its Vibrancy),
+	// and Hyprland then follows the window over any layer rule; with an older GTK only a layer rule blurs a layer.
+	Glass bool
+	// Namespaces are the layer-shell namespaces the app's panels carry; at least one is needed for a layer rule.
+	Namespaces []string
 }
 
 // Desired is everything the module should hold.
@@ -59,6 +65,14 @@ func Render(f Format, v Version, d Desired) ([]byte, []Skipped) {
 		line, err := renderUndecoratedRule(f, support, d.Appearance.Classes)
 		if err != nil {
 			skipped = append(skipped, Skipped{What: "window appearance", Reason: err.Error()})
+		} else {
+			b.WriteString(line + "\n")
+		}
+	}
+	if d.Appearance.Glass {
+		line, err := renderGlassLayerRule(f, support, d.Appearance.Namespaces)
+		if err != nil {
+			skipped = append(skipped, Skipped{What: "panel blur", Reason: err.Error()})
 		} else {
 			b.WriteString(line + "\n")
 		}
