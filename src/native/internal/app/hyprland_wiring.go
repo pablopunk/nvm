@@ -8,6 +8,7 @@ import (
 	"slices"
 	"time"
 
+	"github.com/egoist/mygo"
 	"github.com/pablopunk/nvm/native/internal/logx"
 	"github.com/pablopunk/nvm/native/internal/platform"
 	"github.com/pablopunk/nvm/native/internal/platform/hyprland"
@@ -125,8 +126,9 @@ func (p *App) compositorDesired() hyprland.Desired {
 	return compositor.DesiredFor(m.PaletteAccelerator(), p.runnableActions(m.Accelerators()), compositorIdentity())
 }
 
-// compositorIdentity is the executable bindings run and the app IDs of the app's windows: the executable's name, which
-// MyGo uses as the Wayland app ID, and the installed command's name, used when a desktop entry starts it.
+// compositorIdentity is the executable bindings run, the app IDs of the app's windows (the executable's name, which MyGo
+// uses as the Wayland app ID, and the installed command's name, used when a desktop entry starts it) and the layer
+// namespaces of its panels (the app's name, which MyGo gives its layer surfaces, falling back to the executable's).
 func compositorIdentity() compositor.Identity {
 	exe, err := instance.Executable()
 	if err != nil {
@@ -136,5 +138,9 @@ func compositorIdentity() compositor.Identity {
 	if !slices.Contains(classes, appFolderSlug) {
 		classes = append(classes, appFolderSlug)
 	}
-	return compositor.Identity{Executable: exe, Classes: classes}
+	namespaces := []string{mygo.App.Name()}
+	if base := filepath.Base(exe); !slices.Contains(namespaces, base) {
+		namespaces = append(namespaces, base)
+	}
+	return compositor.Identity{Executable: exe, Classes: classes, Namespaces: namespaces}
 }

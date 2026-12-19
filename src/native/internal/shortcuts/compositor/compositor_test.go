@@ -22,7 +22,7 @@ func TestDesiredForBindsThePaletteAndActionsThroughTheCommandLine(t *testing.T) 
 		shortcuts.PaletteID:         "Control+Alt+K",
 		"app:/opt/My App.desktop":   "Alt+A",
 		shortcuts.CommandSnippets:   "",
-	}, Identity{Executable: "/opt/My Apps/nvm", Classes: []string{"nvm"}})
+	}, Identity{Executable: "/opt/My Apps/nvm", Classes: []string{"nvm"}, Namespaces: []string{"Nevermind"}})
 	var got []string
 	for _, b := range d.Binds {
 		got = append(got, b.Accelerator+" => "+b.Command)
@@ -35,7 +35,7 @@ func TestDesiredForBindsThePaletteAndActionsThroughTheCommandLine(t *testing.T) 
 	if !slices.Equal(got, want) {
 		t.Fatalf("binds\n%s", strings.Join(got, "\n"))
 	}
-	if !d.Appearance.Undecorated || d.Appearance.Classes[0] != "nvm" {
+	if !d.Appearance.Undecorated || d.Appearance.Classes[0] != "nvm" || !d.Appearance.Glass || d.Appearance.Namespaces[0] != "Nevermind" {
 		t.Fatalf("appearance %+v", d.Appearance)
 	}
 }
