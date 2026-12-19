@@ -10,7 +10,9 @@ import (
 // it) gets the blur.
 const glassIgnoreAlpha = "0.2"
 
-// renderGlassLayerRule blurs the backdrop of the app's layer surfaces, which Hyprland never blurs on its own.
+// renderGlassLayerRule blurs the backdrop of the app's layer surfaces, which Hyprland never blurs on its own. It takes
+// effect only for a surface that does not ask for its own blur region (GTK before 4.22): Hyprland follows a surface's
+// ext-background-effect-v1 region over its rules.
 func renderGlassLayerRule(f Format, support Support, namespaces []string) (string, error) {
 	if !support.WindowRules {
 		return "", fmt.Errorf("layer rules need Hyprland %s or later in this config format", windowRulesV3)

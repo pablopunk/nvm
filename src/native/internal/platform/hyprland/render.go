@@ -20,8 +20,9 @@ type Appearance struct {
 	Undecorated bool
 	// Classes are the app IDs the app's windows carry; at least one is needed for a window rule.
 	Classes []string
-	// Glass blurs what lies behind the app's layer surfaces (the palette and other panels). Hyprland blurs translucent
-	// windows by the user's decoration settings, but a layer surface only when a layer rule asks for it.
+	// Glass blurs what lies behind the app's layer surfaces (the palette and other panels) where the app's toolkit
+	// cannot ask for it. With GTK 4.22 and later the window asks itself (ext-background-effect-v1, from its Vibrancy),
+	// and Hyprland then follows the window over any layer rule; with an older GTK only a layer rule blurs a layer.
 	Glass bool
 	// Namespaces are the layer-shell namespaces the app's panels carry; at least one is needed for a layer rule.
 	Namespaces []string
