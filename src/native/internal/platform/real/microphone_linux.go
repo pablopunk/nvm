@@ -82,11 +82,7 @@ func pulseDefaultSource() (string, error) {
 
 // Open starts parec on the device and returns a stream of signed 16-bit little-endian samples.
 func (pulseMicrophone) Open(ctx context.Context, deviceID string, format platform.AudioFormat) (platform.MicrophoneStream, error) {
-	args := []string{"--raw", "--format=s16le", fmt.Sprintf("--rate=%d", format.SampleRate), fmt.Sprintf("--channels=%d", format.Channels)}
-	if deviceID != "" && deviceID != "default" {
-		args = append(args, "--device="+deviceID)
-	}
-	cmd := exec.CommandContext(ctx, "parec", args...)
+	cmd := exec.CommandContext(ctx, "parec", parecArgs(deviceID, format)...)
 	var stderr bytes.Buffer
 	cmd.Stderr = &stderr
 	stdout, err := cmd.StdoutPipe()
@@ -97,6 +93,23 @@ func (pulseMicrophone) Open(ctx context.Context, deviceID string, format platfor
 		return nil, pulseError("parec", err)
 	}
 	return newPCMProcessStream(cmd, stdout, &stderr, pulseStreamError), nil
+}
+
+// pulseCaptureLatencyMillis is the capture latency parec asks the server for. Without it PipeWire-Pulse picks its own
+// fragment size and hands over about two seconds of audio at once, so the level meter, pause detection and live
+// transcription all advance in two-second jumps. 20 ms matches the dictation frame, so every frame arrives on time.
+const pulseCaptureLatencyMillis = 20
+
+// parecArgs are the arguments that stream raw PCM in format from a device ("" or "default" is the server's default).
+func parecArgs(deviceID string, format platform.AudioFormat) []string {
+	args := []string{
+		"--raw", "--format=s16le", fmt.Sprintf("--rate=%d", format.SampleRate), fmt.Sprintf("--channels=%d", format.Channels),
+		fmt.Sprintf("--latency-msec=%d", pulseCaptureLatencyMillis),
+	}
+	if deviceID != "" && deviceID != "default" {
+		args = append(args, "--device="+deviceID)
+	}
+	return args
 }
 
 // pulseStreamError reports a parec that failed while recording: the OS cannot capture until the server recovers.

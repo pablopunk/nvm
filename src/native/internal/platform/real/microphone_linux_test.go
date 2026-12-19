@@ -10,6 +10,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"testing"
 
 	"github.com/pablopunk/nvm/native/internal/platform"
@@ -93,5 +94,19 @@ func TestMissingToolsAreUnsupportedNotFatal(t *testing.T) {
 	}
 	if err := pulseError("parec", exec.ErrNotFound); !errors.Is(err, platform.ErrUnsupported) {
 		t.Fatalf("missing parec = %v, want ErrUnsupported", err)
+	}
+}
+
+// TestParecAsksForFrameSizedLatency keeps parec from leaving the fragment size to the server, which on PipeWire-Pulse
+// delivers about two seconds of audio per read.
+func TestParecAsksForFrameSizedLatency(t *testing.T) {
+	format := platform.AudioFormat{SampleRate: 16000, Channels: 1}
+	got := parecArgs("alsa_input.usb", format)
+	want := []string{"--raw", "--format=s16le", "--rate=16000", "--channels=1", "--latency-msec=20", "--device=alsa_input.usb"}
+	if !slices.Equal(got, want) {
+		t.Fatalf("parec args %q, want %q", got, want)
+	}
+	if slices.ContainsFunc(parecArgs("default", format), func(a string) bool { return a == "--device=default" }) {
+		t.Fatal("the default source was named as a device")
 	}
 }
