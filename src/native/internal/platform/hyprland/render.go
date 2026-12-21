@@ -15,8 +15,8 @@ type Bind struct {
 
 // Appearance is the window appearance the module asks the compositor for.
 type Appearance struct {
-	// Undecorated removes the compositor's border from the app's windows (a layer surface, such as a panel, has none
-	// to begin with). Opacity is left to the user's setup.
+	// Undecorated removes the compositor's border and any supported Hyprbars titlebar from the app's windows.
+	// Layer surfaces have neither. Opacity is left to the user's setup.
 	Undecorated bool
 	// Classes are the app IDs the app's windows carry; at least one is needed for a window rule.
 	Classes []string
@@ -116,8 +116,7 @@ func renderBind(f Format, support Support, bind Bind) (string, error) {
 	return fmt.Sprintf("bind = %s, %s, exec, %s", strings.Join(c.mods, " "), c.key, bind.Command), nil
 }
 
-// The effects of an undecorated window, with their hyprlang and Lua values. Only the border: opacity, blur, shadow and
-// rounding stay whatever the user's own Hyprland setup says.
+// The built-in effects of an undecorated window, with their hyprlang and Lua values.
 var undecoratedEffects = []struct{ name, conf, lua string }{
 	{"border_size", "0", "0"},
 }
@@ -135,8 +134,10 @@ func renderUndecoratedRule(f Format, support Support, classes []string) (string,
 		for _, e := range undecoratedEffects {
 			effects = append(effects, e.name+" = "+e.lua)
 		}
-		return fmt.Sprintf("hl.window_rule({ name = %s, match = { class = %s }, %s })",
-			luaQuote("nevermind-undecorated"), luaQuote(pattern), strings.Join(effects, ", ")), nil
+		return fmt.Sprintf(`hl.window_rule({ name = "nevermind-undecorated", match = { class = %[1]s }, %[2]s })
+if hl.plugin and hl.plugin.hyprbars then
+  hl.window_rule({ name = "nevermind-no-titlebar", match = { class = %[1]s }, ["hyprbars:no_bar"] = true })
+end`, luaQuote(pattern), strings.Join(effects, ", ")), nil
 	}
 	for _, e := range undecoratedEffects {
 		effects = append(effects, e.name+" "+e.conf)
