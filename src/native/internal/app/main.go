@@ -136,6 +136,8 @@ type App struct {
 	backendReport atomic.Pointer[backend.CompatReport]
 	store         *store.Store
 	rates         *store.Collection[rateDocument]
+	// machinePalette is this machine's palette hotkey, kept out of the synced config.json.
+	machinePalette *store.Collection[shortcuts.MachinePaletteDocument]
 	// rateCache keeps the exchange rates of the calculator built-in in rates.json; zone is where its calendar answers
 	// are computed (nil means the machine's zone).
 	rateCache calc.RateCache

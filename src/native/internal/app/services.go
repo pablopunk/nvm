@@ -11,6 +11,7 @@ import (
 	"github.com/pablopunk/nvm/native/internal/palette/widgetstrip"
 	"github.com/pablopunk/nvm/native/internal/platform"
 	"github.com/pablopunk/nvm/native/internal/portable"
+	"github.com/pablopunk/nvm/native/internal/shortcuts"
 	"github.com/pablopunk/nvm/native/internal/store"
 )
 
@@ -68,6 +69,7 @@ func (p *App) attachServices(ports platform.Ports, goos, dir string, zone *time.
 		if !p.userReadOnly {
 			p.store = st
 			p.rates = store.Doc(st, "rates.json", 1, defaultRateDocument)
+			p.machinePalette = shortcuts.OpenMachinePalette(st)
 			p.restoreCompatibility(st)
 			p.restoreMenuBarVisibility(st)
 			p.widgetLayout = widgetstrip.OpenLayout(st)
