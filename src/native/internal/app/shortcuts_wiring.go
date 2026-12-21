@@ -32,14 +32,17 @@ func (p *App) shortcutsSetup() shortcuts.Setup {
 	}
 }
 
-// shortcutsDocument keeps the shortcuts in config.json, under the keys 1.x uses. Without a config store it keeps them
-// for the process.
+// shortcutsDocument keeps the shortcuts in config.json, under the keys 1.x uses, and the palette hotkey in the
+// machine-local store. Without a config store it keeps them for the process.
 func (p *App) shortcutsDocument() shortcuts.Persistence {
 	var document shortcuts.Persistence
 	if p.sharedConfig == nil {
 		document = shortcuts.NewMemoryDocument(shortcuts.DefaultDocument(""))
 	} else {
 		document = shortcuts.NewPortableDocument(p.sharedConfig)
+	}
+	if p.store != nil {
+		document = shortcuts.WithMachinePalette(document, shortcuts.OpenMachinePalette(p.store))
 	}
 	return notifyingDocument{Persistence: document, onChange: p.requestCompositorSync}
 }

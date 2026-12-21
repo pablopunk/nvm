@@ -75,7 +75,7 @@ func saveJSON(name string, v any) {
 	}
 }
 
-// Settings are persisted in settings.json, in the local folder. The settings 1.x shares (the palette shortcut, the
+// Settings are persisted in settings.json, in the local folder. The settings 1.x shares (the palette shortcut seed, the
 // diagnostics switch, the update channel) are read from config.json, see shared_config.go. What the user chose in the
 // root is not here: it is the usage memory (usage.json) and the query history (queries.json), see learning.go.
 type Settings struct {
