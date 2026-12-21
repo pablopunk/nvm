@@ -41,8 +41,8 @@ func (p *App) shortcutsDocument() shortcuts.Persistence {
 	} else {
 		document = shortcuts.NewPortableDocument(p.sharedConfig)
 	}
-	if p.store != nil {
-		document = shortcuts.WithMachinePalette(document, shortcuts.OpenMachinePalette(p.store))
+	if p.machinePalette != nil {
+		document = shortcuts.WithMachinePalette(document, p.machinePalette)
 	}
 	return notifyingDocument{Persistence: document, onChange: p.requestCompositorSync}
 }
