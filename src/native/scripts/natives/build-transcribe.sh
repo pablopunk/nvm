@@ -96,7 +96,8 @@ if [ "$goos" = linux ] && [ "$goarch" = amd64 ]; then
   check_x86_instructions "$work/$library" '^(c4|c5|62)$'
 
   optimized=libtranscribe-avx2.so
-  build_library "$optimized" "${x86_options[@]}" -DGGML_AVX2=ON -DGGML_FMA=ON
+  # Match ggml's AVX2 tier: the pinned repack kernels require its F16C path.
+  build_library "$optimized" "${x86_options[@]}" -DGGML_AVX2=ON -DGGML_FMA=ON -DGGML_F16C=ON
   check_x86_instructions "$work/$optimized" '^62$'
   libraries+=("$optimized")
 elif [ "$goos" = linux ]; then

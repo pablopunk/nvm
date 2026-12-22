@@ -10,6 +10,7 @@ import (
 	"os"
 	"os/exec"
 	"runtime"
+	"slices"
 	"strings"
 	"sync"
 
@@ -181,7 +182,7 @@ func bundledTranscribeLibrary() string {
 	if runtime.GOOS == "linux" {
 		var optimized string
 		switch {
-		case runtime.GOARCH == "amd64" && cpu.X86.HasAVX2 && cpu.X86.HasFMA && cpu.X86.HasSSE42:
+		case runtime.GOARCH == "amd64" && cpu.X86.HasAVX2 && cpu.X86.HasFMA && cpu.X86.HasSSE42 && linuxHasF16C():
 			optimized = "libtranscribe-avx2.so"
 		case runtime.GOARCH == "arm64" && cpu.ARM64.HasASIMDDP:
 			optimized = "libtranscribe-dotprod.so"
@@ -193,6 +194,26 @@ func bundledTranscribeLibrary() string {
 		}
 	}
 	return existingBundledResource("lib", transcribeLibraryName(runtime.GOOS))
+}
+
+// x/sys/cpu checks AVX and OS support but does not expose F16C. Linux reports it per CPU.
+func linuxHasF16C() bool {
+	info, err := os.ReadFile("/proc/cpuinfo")
+	if err != nil {
+		return false
+	}
+	found := false
+	for line := range strings.SplitSeq(string(info), "\n") {
+		key, value, ok := strings.Cut(line, ":")
+		if !ok || strings.TrimSpace(key) != "flags" {
+			continue
+		}
+		if !slices.Contains(strings.Fields(value), "f16c") {
+			return false
+		}
+		found = true
+	}
+	return found
 }
 
 // transcribeLibraryName is the file name of the transcribe.cpp library scripts/natives/build-transcribe.sh ships.
