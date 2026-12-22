@@ -103,20 +103,26 @@ func (p *workerProcess) StderrTail() string {
 	return p.stderr.String()
 }
 
-// tailBuffer keeps the last limit bytes written to it. It is written by the exec copier goroutine and read
+// tailBuffer keeps the last limit bytes and, optionally, the beginning. It is written by the exec copier goroutine and read
 // by the owner, so it locks.
 type tailBuffer struct {
-	mu    sync.Mutex
-	limit int
-	data  []byte
+	mu        sync.Mutex
+	limit     int
+	headLimit int
+	head      []byte
+	data      []byte
+	dropped   bool
 }
 
 func (b *tailBuffer) Write(p []byte) (int, error) {
 	b.mu.Lock()
 	defer b.mu.Unlock()
-	b.data = append(b.data, p...)
+	consumed := min(b.headLimit-len(b.head), len(p))
+	b.head = append(b.head, p[:consumed]...)
+	b.data = append(b.data, p[consumed:]...)
 	if extra := len(b.data) - b.limit; extra > 0 {
 		b.data = b.data[extra:]
+		b.dropped = true
 	}
 	return len(p), nil
 }
@@ -124,5 +130,11 @@ func (b *tailBuffer) Write(p []byte) (int, error) {
 func (b *tailBuffer) String() string {
 	b.mu.Lock()
 	defer b.mu.Unlock()
-	return string(b.data)
+	if len(b.head) == 0 {
+		return string(b.data)
+	}
+	if b.dropped {
+		return string(b.head) + "\n…\n" + string(b.data)
+	}
+	return string(b.head) + string(b.data)
 }

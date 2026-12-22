@@ -34,65 +34,83 @@ if [ "$(git -C "$work/src" rev-parse HEAD)" != "$TRANSCRIBE_COMMIT" ]; then
   exit 1
 fi
 
-cpu_options=()
-if [ "$goos" = linux ]; then
-  # The packaged library runs on CPUs other than the CI runner's CPU.
-  cpu_options+=(-DGGML_NATIVE=OFF)
-  if [ "$goarch" = amd64 ]; then
-    cpu_options+=(-DTRANSCRIBE_X86_CONSERVATIVE=ON)
-  fi
-fi
-
-cmake -S "$work/src" -B "$work/build" -DCMAKE_BUILD_TYPE=Release -DCMAKE_POSITION_INDEPENDENT_CODE=ON \
-  ${cpu_options[@]+"${cpu_options[@]}"} \
-  -DTRANSCRIBE_BUILD_SHARED=OFF -DTRANSCRIBE_BUILD_TESTS=OFF -DTRANSCRIBE_BUILD_EXAMPLES=OFF >"$work/configure.log" 2>&1 || {
-  tail -n 80 "$work/configure.log" >&2
-  exit 1
-}
-cmake --build "$work/build" -j"$jobs" >"$work/build.log" 2>&1 || {
-  tail -n 80 "$work/build.log" >&2
-  exit 1
-}
-
-archives=()
-while IFS= read -r archive; do archives+=("$archive"); done < <(find "$work/build/src" "$work/build/ggml" -name '*.a' -not -path '*/CMakeFiles/*' | sort)
-if [ "${#archives[@]}" -eq 0 ]; then
-  echo "transcribe.cpp: the build produced no static libraries" >&2
-  exit 1
-fi
-
-built="$work/$library"
-if [ "$goos" = darwin ]; then
-  c++ -dynamiclib -o "$built" -install_name "@rpath/$library" -Wl,-all_load "${archives[@]}" \
-    -framework Foundation -framework Metal -framework MetalKit -framework Accelerate -lc++
-else
-  c++ -shared -o "$built" -Wl,--whole-archive "${archives[@]}" -Wl,--no-whole-archive -lpthread -lm -ldl
-fi
-
 symbols() {
   if [ "$goos" = darwin ]; then nm -gU "$1"; else nm -D --defined-only "$1"; fi
 }
-for symbol in $REQUIRED_SYMBOLS; do
-  if ! symbols "$built" | grep -q "$symbol\$"; then
-    echo "transcribe.cpp library lacks $symbol" >&2
-    exit 1
-  fi
-done
 
-if [ "$goos" = linux ] && [ "$goarch" = amd64 ]; then
-  # VEX and EVEX instructions require CPU features beyond baseline x86-64.
-  # Print the first match and consume the full disassembly to avoid SIGPIPE.
-  incompatible="$(objdump -d --insn-width=16 "$built" | awk '
-    $1 ~ /^[[:xdigit:]]+:$/ && $2 ~ /^(c4|c5|62)$/ && !found { print; found = 1 }
+check_x86_instructions() {
+  local built="$1" forbidden="$2" incompatible
+  # The first opcode byte distinguishes VEX/EVEX instructions in 64-bit mode.
+  incompatible="$(objdump -d --insn-width=16 "$built" | awk -v forbidden="$forbidden" '
+    $1 ~ /^[[:xdigit:]]+:$/ && $2 ~ forbidden && !found { print; found = 1 }
   ')"
   if [ -n "$incompatible" ]; then
-    echo "transcribe.cpp contains a VEX or EVEX instruction: $incompatible" >&2
+    echo "$(basename "$built") contains a forbidden instruction: $incompatible" >&2
     exit 1
   fi
+}
+
+build_library() {
+  local name="$1" build="$work/build-$1" built="$work/$1"
+  shift
+  cmake -S "$work/src" -B "$build" -DCMAKE_BUILD_TYPE=Release -DCMAKE_POSITION_INDEPENDENT_CODE=ON \
+    -DTRANSCRIBE_BUILD_SHARED=OFF -DTRANSCRIBE_BUILD_TESTS=OFF -DTRANSCRIBE_BUILD_EXAMPLES=OFF \
+    "$@" >"$work/configure.log" 2>&1 || {
+    tail -n 80 "$work/configure.log" >&2
+    exit 1
+  }
+  cmake --build "$build" -j"$jobs" >"$work/build.log" 2>&1 || {
+    tail -n 80 "$work/build.log" >&2
+    exit 1
+  }
+
+  local archives=() archive exported symbol
+  while IFS= read -r archive; do archives+=("$archive"); done < <(find "$build/src" "$build/ggml" -name '*.a' -not -path '*/CMakeFiles/*' | sort)
+  if [ "${#archives[@]}" -eq 0 ]; then
+    echo "transcribe.cpp: the build produced no static libraries" >&2
+    exit 1
+  fi
+
+  if [ "$goos" = darwin ]; then
+    c++ -dynamiclib -o "$built" -install_name "@rpath/$name" -Wl,-all_load "${archives[@]}" \
+      -framework Foundation -framework Metal -framework MetalKit -framework Accelerate -lc++
+  else
+    c++ -shared -o "$built" -Wl,--whole-archive "${archives[@]}" -Wl,--no-whole-archive -lpthread -lm -ldl
+  fi
+
+  exported="$(symbols "$built")"
+  for symbol in $REQUIRED_SYMBOLS; do
+    if ! grep -q "$symbol\$" <<<"$exported"; then
+      echo "$name lacks $symbol" >&2
+      exit 1
+    fi
+  done
+  echo "transcribe.cpp $TRANSCRIBE_COMMIT ($goos-$goarch): $name"
+}
+
+libraries=("$library")
+if [ "$goos" = linux ] && [ "$goarch" = amd64 ]; then
+  x86_options=(-DGGML_NATIVE=OFF -DTRANSCRIBE_X86_CONSERVATIVE=ON
+    -DCMAKE_C_FLAGS=-march=x86-64 -DCMAKE_CXX_FLAGS=-march=x86-64)
+  build_library "$library" "${x86_options[@]}"
+  check_x86_instructions "$work/$library" '^(c4|c5|62)$'
+
+  optimized=libtranscribe-avx2.so
+  build_library "$optimized" "${x86_options[@]}" -DGGML_AVX2=ON -DGGML_FMA=ON
+  check_x86_instructions "$work/$optimized" '^62$'
+  libraries+=("$optimized")
+elif [ "$goos" = linux ]; then
+  build_library "$library" -DGGML_NATIVE=OFF -DGGML_CPU_ARM_ARCH=armv8-a
+  optimized=libtranscribe-dotprod.so
+  build_library "$optimized" -DGGML_NATIVE=OFF -DGGML_CPU_ARM_ARCH=armv8-a+dotprod
+  libraries+=("$optimized")
+else
+  build_library "$library"
 fi
 
 out="$root/resources/$goos-$goarch/lib"
 mkdir -p "$out" "$root/resources/$goos-$goarch/transcribe"
-cp "$built" "$out/$library"
+for name in "${libraries[@]}"; do
+  cp "$work/$name" "$out/$name"
+done
 cp "$work/src/LICENSE" "$root/resources/$goos-$goarch/transcribe/TRANSCRIBE-CPP-LICENSE"
-echo "transcribe.cpp $TRANSCRIBE_COMMIT ($goos-$goarch): $out/$library"
