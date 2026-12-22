@@ -22,19 +22,20 @@ type osascriptOutputMute struct {
 	helper platform.Helper
 }
 
-// Muted reads the output mute state from the volume settings.
-func (m osascriptOutputMute) Muted() (bool, error) {
+// MuteState reads the output mute state from the volume settings.
+func (m osascriptOutputMute) MuteState() (platform.OutputMuteState, error) {
 	ctx, cancel := context.WithTimeout(context.Background(), outputMuteTimeout)
 	defer cancel()
 	answer, err := m.run(ctx, "output muted of (get volume settings)")
 	if err != nil {
-		return false, err
+		return platform.OutputMuteState{}, err
 	}
-	return parseMutedAnswer(answer)
+	muted, err := parseMutedAnswer(answer)
+	return platform.OutputMuteState{WasMuted: muted}, err
 }
 
 // SetMuted mutes or unmutes the output.
-func (m osascriptOutputMute) SetMuted(muted bool) error {
+func (m osascriptOutputMute) SetMuted(_ string, muted bool) error {
 	ctx, cancel := context.WithTimeout(context.Background(), outputMuteTimeout)
 	defer cancel()
 	script := "set volume without output muted"

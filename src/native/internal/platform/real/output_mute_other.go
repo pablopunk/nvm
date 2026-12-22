@@ -1,4 +1,4 @@
-//go:build !darwin
+//go:build !darwin && !linux
 
 package real
 
@@ -11,12 +11,12 @@ func newOutputMute(platform.Helper) platform.OutputMuter {
 	return unsupportedOutputMute{}
 }
 
-// Muted reports ErrUnsupported.
-func (unsupportedOutputMute) Muted() (bool, error) {
-	return false, platform.ErrUnsupported
+// MuteState reports ErrUnsupported.
+func (unsupportedOutputMute) MuteState() (platform.OutputMuteState, error) {
+	return platform.OutputMuteState{}, platform.ErrUnsupported
 }
 
 // SetMuted reports ErrUnsupported.
-func (unsupportedOutputMute) SetMuted(bool) error {
+func (unsupportedOutputMute) SetMuted(string, bool) error {
 	return platform.ErrUnsupported
 }

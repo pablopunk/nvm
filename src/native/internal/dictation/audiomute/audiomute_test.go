@@ -10,22 +10,22 @@ import (
 
 // memoryJournal holds one entry, as the app's journal file does.
 type memoryJournal struct {
-	entry     *bool
+	entry     *platform.OutputMuteState
 	saveErr   error
 	clearedAt int
 }
 
-func (j *memoryJournal) Save(wasMuted bool) error {
+func (j *memoryJournal) Save(state platform.OutputMuteState) error {
 	if j.saveErr != nil {
 		return j.saveErr
 	}
-	j.entry = &wasMuted
+	j.entry = &state
 	return nil
 }
 
-func (j *memoryJournal) Load() (bool, bool, error) {
+func (j *memoryJournal) Load() (platform.OutputMuteState, bool, error) {
 	if j.entry == nil {
-		return false, false, nil
+		return platform.OutputMuteState{}, false, nil
 	}
 	return *j.entry, true, nil
 }
@@ -43,13 +43,13 @@ func TestBeginMutesAndRestoreGivesBackThePreviousState(t *testing.T) {
 	if err != nil || lease == nil {
 		t.Fatalf("Begin = %v, %v; want a lease", lease, err)
 	}
-	if muted, _ := output.Muted(); !muted {
+	if state, _ := output.MuteState(); !state.WasMuted {
 		t.Fatalf("output not muted after Begin")
 	}
 	if err := lease.Restore(); err != nil {
 		t.Fatalf("Restore: %v", err)
 	}
-	if muted, _ := output.Muted(); muted {
+	if state, _ := output.MuteState(); state.WasMuted {
 		t.Fatalf("output still muted after Restore")
 	}
 	if journal.entry != nil {
@@ -62,7 +62,7 @@ func TestAnOutputThatWasAlreadyMutedStaysMuted(t *testing.T) {
 	output.SetState(true)
 	lease, _ := New(output, &memoryJournal{}).Begin()
 	_ = lease.Restore()
-	if muted, _ := output.Muted(); !muted {
+	if state, _ := output.MuteState(); !state.WasMuted {
 		t.Fatalf("a mute the user had set was lifted by the restore")
 	}
 }
@@ -111,7 +111,7 @@ func TestACrashLeavesAJournalThatTheNextStartGivesBack(t *testing.T) {
 	if err := New(output, journal).RecoverAfterCrash(); err != nil {
 		t.Fatalf("RecoverAfterCrash: %v", err)
 	}
-	if muted, _ := output.Muted(); muted {
+	if state, _ := output.MuteState(); state.WasMuted {
 		t.Fatalf("output still muted after recovery")
 	}
 	if err := New(output, journal).RecoverAfterCrash(); err != nil || len(output.Changes()) != 2 {

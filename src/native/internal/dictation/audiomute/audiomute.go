@@ -12,8 +12,8 @@ import (
 
 // Journal holds the output state a mute replaced until it is given back.
 type Journal interface {
-	Save(wasMuted bool) error
-	Load() (wasMuted bool, found bool, err error)
+	Save(state platform.OutputMuteState) error
+	Load() (state platform.OutputMuteState, found bool, err error)
 	Clear() error
 }
 
@@ -30,30 +30,30 @@ func New(output platform.OutputMuter, journal Journal) *Muter {
 
 // Lease is one mute. Restore gives back the state it replaced; a nil lease is a mute that did not happen.
 type Lease struct {
-	muter    *Muter
-	wasMuted bool
-	once     sync.Once
-	err      error
+	muter *Muter
+	state platform.OutputMuteState
+	once  sync.Once
+	err   error
 }
 
 // Begin mutes the output and journals the state it replaces. An OS that cannot mute gets a nil lease and no error, so
 // the dictation goes on unmuted. A journal that cannot be written stops the mute before it happens.
 func (m *Muter) Begin() (*Lease, error) {
-	wasMuted, err := m.output.Muted()
+	state, err := m.output.MuteState()
 	if errors.Is(err, platform.ErrUnsupported) {
 		return nil, nil
 	}
 	if err != nil {
 		return nil, err
 	}
-	if err := m.journal.Save(wasMuted); err != nil {
+	if err := m.journal.Save(state); err != nil {
 		return nil, err
 	}
-	if err := m.output.SetMuted(true); err != nil {
+	if err := m.output.SetMuted(state.Target, true); err != nil {
 		_ = m.journal.Clear()
 		return nil, err
 	}
-	return &Lease{muter: m, wasMuted: wasMuted}, nil
+	return &Lease{muter: m, state: state}, nil
 }
 
 // Restore gives back the state the mute replaced and clears the journal. It is safe to call more than once and on a
@@ -63,7 +63,7 @@ func (l *Lease) Restore() error {
 		return nil
 	}
 	l.once.Do(func() {
-		if err := l.muter.output.SetMuted(l.wasMuted); err != nil {
+		if err := l.muter.output.SetMuted(l.state.Target, l.state.WasMuted); err != nil {
 			l.err = err
 			return
 		}
@@ -75,11 +75,11 @@ func (l *Lease) Restore() error {
 // RecoverAfterCrash gives back the state of a mute that never restored. The journal holds an entry only while a
 // dictation's mute is in effect, so an entry at start means the app stopped in the middle of one.
 func (m *Muter) RecoverAfterCrash() error {
-	wasMuted, found, err := m.journal.Load()
+	state, found, err := m.journal.Load()
 	if err != nil || !found {
 		return err
 	}
-	if err := m.output.SetMuted(wasMuted); err != nil {
+	if err := m.output.SetMuted(state.Target, state.WasMuted); err != nil {
 		return err
 	}
 	return m.journal.Clear()

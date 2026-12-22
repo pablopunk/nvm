@@ -19,31 +19,27 @@ type fileMuteJournal struct {
 	path  string
 }
 
-type muteJournalEntry struct {
-	WasMuted bool `json:"wasMuted"`
-}
-
-func (j fileMuteJournal) Save(wasMuted bool) error {
-	data, err := json.Marshal(muteJournalEntry{WasMuted: wasMuted})
+func (j fileMuteJournal) Save(state platform.OutputMuteState) error {
+	data, err := json.Marshal(state)
 	if err != nil {
 		return err
 	}
 	return j.files.WriteFile(j.path, data, 0o600)
 }
 
-func (j fileMuteJournal) Load() (bool, bool, error) {
+func (j fileMuteJournal) Load() (platform.OutputMuteState, bool, error) {
 	data, err := j.files.ReadFile(j.path)
 	if errors.Is(err, fs.ErrNotExist) {
-		return false, false, nil
+		return platform.OutputMuteState{}, false, nil
 	}
 	if err != nil {
-		return false, false, err
+		return platform.OutputMuteState{}, false, err
 	}
-	var entry muteJournalEntry
+	var entry platform.OutputMuteState
 	if err := json.Unmarshal(data, &entry); err != nil {
-		return false, false, err
+		return platform.OutputMuteState{}, false, err
 	}
-	return entry.WasMuted, true, nil
+	return entry, true, nil
 }
 
 func (j fileMuteJournal) Clear() error {

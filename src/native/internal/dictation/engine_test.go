@@ -25,16 +25,16 @@ func (a *fakeAccount) Transcriber() Transcriber { return a.transcriber }
 func (a *fakeAccount) NoteError(err error)      { a.notes = append(a.notes, err) }
 
 // memoryJournal keeps the output mute's journal in memory.
-type memoryJournal struct{ entry *bool }
+type memoryJournal struct{ entry *platform.OutputMuteState }
 
-func (j *memoryJournal) Save(wasMuted bool) error {
-	j.entry = &wasMuted
+func (j *memoryJournal) Save(state platform.OutputMuteState) error {
+	j.entry = &state
 	return nil
 }
 
-func (j *memoryJournal) Load() (bool, bool, error) {
+func (j *memoryJournal) Load() (platform.OutputMuteState, bool, error) {
 	if j.entry == nil {
-		return false, false, nil
+		return platform.OutputMuteState{}, false, nil
 	}
 	return *j.entry, true, nil
 }
@@ -138,13 +138,13 @@ func TestEngineStartOpensTheDefaultMicrophoneAndMutesTheOutput(t *testing.T) {
 	if opened := rig.mic.Opened(); len(opened) != 1 || opened[0] != "" {
 		t.Fatalf("opened %v; want the system default", opened)
 	}
-	if muted, _ := rig.output.Muted(); !muted {
+	if state, _ := rig.output.MuteState(); !state.WasMuted {
 		t.Fatal("the output is not muted while recording")
 	}
 	if _, err := rig.engine.Stop(); err != nil {
 		t.Fatal(err)
 	}
-	if muted, _ := rig.output.Muted(); muted {
+	if state, _ := rig.output.MuteState(); state.WasMuted {
 		t.Fatal("the output stayed muted after the dictation stopped")
 	}
 }
@@ -156,7 +156,7 @@ func TestEngineStartFailureGivesTheOutputBackAndNamesTheCause(t *testing.T) {
 	if !errors.Is(err, api.ErrPermission) || err.Error() == "" {
 		t.Fatalf("err %v; want a permission failure with the user's words", err)
 	}
-	if muted, _ := rig.output.Muted(); muted {
+	if state, _ := rig.output.MuteState(); state.WasMuted {
 		t.Fatal("a failed start left the output muted")
 	}
 }
