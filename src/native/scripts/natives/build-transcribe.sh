@@ -34,7 +34,17 @@ if [ "$(git -C "$work/src" rev-parse HEAD)" != "$TRANSCRIBE_COMMIT" ]; then
   exit 1
 fi
 
+cpu_options=()
+if [ "$goos" = linux ]; then
+  # The packaged library runs on CPUs other than the CI runner's CPU.
+  cpu_options+=(-DGGML_NATIVE=OFF)
+  if [ "$goarch" = amd64 ]; then
+    cpu_options+=(-DTRANSCRIBE_X86_CONSERVATIVE=ON)
+  fi
+fi
+
 cmake -S "$work/src" -B "$work/build" -DCMAKE_BUILD_TYPE=Release -DCMAKE_POSITION_INDEPENDENT_CODE=ON \
+  ${cpu_options[@]+"${cpu_options[@]}"} \
   -DTRANSCRIBE_BUILD_SHARED=OFF -DTRANSCRIBE_BUILD_TESTS=OFF -DTRANSCRIBE_BUILD_EXAMPLES=OFF >"$work/configure.log" 2>&1 || {
   tail -n 80 "$work/configure.log" >&2
   exit 1
@@ -68,6 +78,18 @@ for symbol in $REQUIRED_SYMBOLS; do
     exit 1
   fi
 done
+
+if [ "$goos" = linux ] && [ "$goarch" = amd64 ]; then
+  # VEX and EVEX instructions require CPU features beyond baseline x86-64.
+  # Print the first match and consume the full disassembly to avoid SIGPIPE.
+  incompatible="$(objdump -d --insn-width=16 "$built" | awk '
+    $1 ~ /^[[:xdigit:]]+:$/ && $2 ~ /^(c4|c5|62)$/ && !found { print; found = 1 }
+  ')"
+  if [ -n "$incompatible" ]; then
+    echo "transcribe.cpp contains an instruction outside the x86-64 baseline: $incompatible" >&2
+    exit 1
+  fi
+fi
 
 out="$root/resources/$goos-$goarch/lib"
 mkdir -p "$out" "$root/resources/$goos-$goarch/transcribe"
