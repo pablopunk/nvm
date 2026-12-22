@@ -3,6 +3,7 @@ package dictation
 import (
 	"context"
 	"errors"
+	"maps"
 	"testing"
 	"time"
 
@@ -24,24 +25,22 @@ func (a *fakeAccount) SignedIn() bool           { return a.signedIn }
 func (a *fakeAccount) Transcriber() Transcriber { return a.transcriber }
 func (a *fakeAccount) NoteError(err error)      { a.notes = append(a.notes, err) }
 
-// memoryJournal keeps the output mute's journal in memory.
-type memoryJournal struct{ entry *platform.OutputMuteState }
-
-func (j *memoryJournal) Save(state platform.OutputMuteState) error {
-	j.entry = &state
-	return nil
+// memoryJournal keeps a copy of the pending output states.
+type memoryJournal struct {
+	entries map[string]bool
+	saveErr error
 }
 
-func (j *memoryJournal) Load() (platform.OutputMuteState, bool, error) {
-	if j.entry == nil {
-		return platform.OutputMuteState{}, false, nil
+func (j *memoryJournal) Save(entries map[string]bool) error {
+	if j.saveErr != nil {
+		return j.saveErr
 	}
-	return *j.entry, true, nil
+	j.entries = maps.Clone(entries)
+	return nil
 }
 
-func (j *memoryJournal) Clear() error {
-	j.entry = nil
-	return nil
+func (j *memoryJournal) Load() (map[string]bool, error) {
+	return maps.Clone(j.entries), nil
 }
 
 // engineRig is an engine over fakes, with the ports the tests read.
@@ -313,4 +312,18 @@ func TestEngineDeliversCapturedMicrophoneLevels(t *testing.T) {
 		t.Fatal("no microphone level reached the engine callback")
 	}
 	_ = engine.Cancel()
+}
+
+func TestEngineShutdownRestoresOutputDuringCapture(t *testing.T) {
+	rig := newEngineRig(t, true)
+	rig.mic.Queue(frames(1, 0)...)
+	if err := rig.engine.Start(api.DictationStartOptions{MuteSystemAudioWhileRecord: true}); err != nil {
+		t.Fatal(err)
+	}
+	if err := rig.engine.Shutdown(); err != nil {
+		t.Fatal(err)
+	}
+	if changes := rig.output.Changes(); len(changes) != 2 || !changes[0] || changes[1] {
+		t.Fatalf("output changes after shutdown = %v, want mute then restore", changes)
+	}
 }

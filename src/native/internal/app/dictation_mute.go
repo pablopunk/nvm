@@ -19,34 +19,54 @@ type fileMuteJournal struct {
 	path  string
 }
 
-func (j fileMuteJournal) Save(state platform.OutputMuteState) error {
-	data, err := json.Marshal(state)
+type muteJournalFile struct {
+	Outputs      map[string]bool `json:"outputs,omitempty"`
+	LegacyMuted  *bool           `json:"wasMuted,omitempty"`
+	LegacyTarget string          `json:"target,omitempty"`
+}
+
+func (j fileMuteJournal) Save(outputs map[string]bool) error {
+	if len(outputs) == 0 {
+		if err := j.files.Remove(j.path); err != nil && !errors.Is(err, fs.ErrNotExist) {
+			return err
+		}
+		return nil
+	}
+	data, err := json.Marshal(muteJournalFile{Outputs: outputs})
 	if err != nil {
 		return err
 	}
-	return j.files.WriteFile(j.path, data, 0o600)
+	temp := j.path + ".tmp"
+	if err := j.files.WriteFile(temp, data, 0o600); err != nil {
+		return err
+	}
+	defer j.files.Remove(temp)
+	if err := j.files.Sync(temp); err != nil {
+		return err
+	}
+	if err := j.files.Rename(temp, j.path); err != nil {
+		return err
+	}
+	_ = j.files.Sync(filepath.Dir(j.path))
+	return nil
 }
 
-func (j fileMuteJournal) Load() (platform.OutputMuteState, bool, error) {
+func (j fileMuteJournal) Load() (map[string]bool, error) {
 	data, err := j.files.ReadFile(j.path)
 	if errors.Is(err, fs.ErrNotExist) {
-		return platform.OutputMuteState{}, false, nil
+		return nil, nil
 	}
 	if err != nil {
-		return platform.OutputMuteState{}, false, err
+		return nil, err
 	}
-	var entry platform.OutputMuteState
+	var entry muteJournalFile
 	if err := json.Unmarshal(data, &entry); err != nil {
-		return platform.OutputMuteState{}, false, err
+		return nil, err
 	}
-	return entry, true, nil
-}
-
-func (j fileMuteJournal) Clear() error {
-	if err := j.files.Remove(j.path); err != nil && !errors.Is(err, fs.ErrNotExist) {
-		return err
+	if entry.LegacyMuted != nil {
+		return map[string]bool{entry.LegacyTarget: *entry.LegacyMuted}, nil
 	}
-	return nil
+	return entry.Outputs, nil
 }
 
 // dictationMuter returns the output mute of the dictations, or nil where the OS cannot mute the output.

@@ -1,86 +1,134 @@
-// Package audiomute mutes the speakers while a dictation records and gives back the state they were in: when the
-// dictation stops, is cancelled or fails. The state it replaces is written to a journal first, so a crash mid-dictation
-// is undone at the next start, as the Electron app does.
+// Package audiomute temporarily mutes the recording's audio outputs and journals their original states.
 package audiomute
 
 import (
 	"errors"
-	"sync"
+	"fmt"
 
 	"github.com/pablopunk/nvm/native/internal/platform"
 )
 
-// Journal holds the output state a mute replaced until it is given back.
+// Journal holds the original mute state of each output still awaiting restoration.
 type Journal interface {
-	Save(state platform.OutputMuteState) error
-	Load() (state platform.OutputMuteState, found bool, err error)
-	Clear() error
+	Save(map[string]bool) error
+	Load() (map[string]bool, error)
 }
 
-// Muter mutes an output through the platform port and journals what it replaces.
+// Muter mutes outputs through the platform port. The owner serializes its calls and owns one lease at a time.
 type Muter struct {
 	output  platform.OutputMuter
 	journal Journal
 }
 
-// New returns a muter over output that keeps its journal in journal.
 func New(output platform.OutputMuter, journal Journal) *Muter {
 	return &Muter{output: output, journal: journal}
 }
 
-// Lease is one mute. Restore gives back the state it replaced; a nil lease is a mute that did not happen.
+// Lease holds all the outputs muted during one capture.
 type Lease struct {
-	muter *Muter
-	state platform.OutputMuteState
-	once  sync.Once
-	err   error
+	muter         *Muter
+	targets       map[string]bool
+	tracksDefault bool
 }
 
-// Begin mutes the output and journals the state it replaces. An OS that cannot mute gets a nil lease and no error, so
-// the dictation goes on unmuted. A journal that cannot be written stops the mute before it happens.
+func (l *Lease) TracksDefault() bool {
+	return l != nil && l.tracksDefault
+}
+
+// Begin retries pending restorations before snapshotting the current output. An unavailable output can remain in
+// the journal while dictation mutes a different one. A lease may be returned alongside a recovery warning.
 func (m *Muter) Begin() (*Lease, error) {
+	recoveryErr := m.RecoverAfterCrash()
 	state, err := m.output.MuteState()
 	if errors.Is(err, platform.ErrUnsupported) {
-		return nil, nil
+		return nil, recoveryErr
 	}
 	if err != nil {
-		return nil, err
+		return nil, errors.Join(recoveryErr, err)
 	}
-	if err := m.journal.Save(state); err != nil {
-		return nil, err
+	lease := &Lease{muter: m, targets: make(map[string]bool), tracksDefault: state.Target != ""}
+	if err := lease.mute(state); err != nil {
+		return nil, errors.Join(recoveryErr, err)
+	}
+	return lease, recoveryErr
+}
+
+// Refresh mutes a new default when the audio route changes mid-capture.
+func (l *Lease) Refresh() error {
+	state, err := l.muter.output.MuteState()
+	if err != nil {
+		return err
+	}
+	return l.mute(state)
+}
+
+func (l *Lease) mute(state platform.OutputMuteState) error {
+	m := l.muter
+	if _, active := l.targets[state.Target]; active {
+		if state.WasMuted {
+			return nil
+		}
+		return m.output.SetMuted(state.Target, true)
+	}
+	pending, err := m.journal.Load()
+	if err != nil {
+		return err
+	}
+	wasMuted, exists := pending[state.Target]
+	if !exists {
+		wasMuted = state.WasMuted
+		if pending == nil {
+			pending = make(map[string]bool)
+		}
+		pending[state.Target] = wasMuted
+		if err := m.journal.Save(pending); err != nil {
+			return err
+		}
 	}
 	if err := m.output.SetMuted(state.Target, true); err != nil {
-		_ = m.journal.Clear()
-		return nil, err
+		// A command can fail after changing the output. Keep the entry if rollback fails too.
+		return errors.Join(err, m.restore(pending, map[string]bool{state.Target: wasMuted}))
 	}
-	return &Lease{muter: m, state: state}, nil
+	l.targets[state.Target] = wasMuted
+	return nil
 }
 
-// Restore gives back the state the mute replaced and clears the journal. It is safe to call more than once and on a
-// nil lease. A failure keeps the journal, so the next start gives the state back.
+// Restore gives back the outputs changed by this lease. Failed restorations remain in the journal.
 func (l *Lease) Restore() error {
-	if l == nil {
+	if l == nil || len(l.targets) == 0 {
 		return nil
 	}
-	l.once.Do(func() {
-		if err := l.muter.output.SetMuted(l.state.Target, l.state.WasMuted); err != nil {
-			l.err = err
-			return
-		}
-		l.err = l.muter.journal.Clear()
-	})
-	return l.err
+	pending, err := l.muter.journal.Load()
+	if err != nil {
+		return err
+	}
+	err = l.muter.restore(pending, l.targets)
+	clear(l.targets)
+	return err
 }
 
-// RecoverAfterCrash gives back the state of a mute that never restored. The journal holds an entry only while a
-// dictation's mute is in effect, so an entry at start means the app stopped in the middle of one.
+// RecoverAfterCrash retries saved restorations outside a live lease.
 func (m *Muter) RecoverAfterCrash() error {
-	state, found, err := m.journal.Load()
-	if err != nil || !found {
+	pending, err := m.journal.Load()
+	if err != nil {
 		return err
 	}
-	if err := m.output.SetMuted(state.Target, state.WasMuted); err != nil {
-		return err
+	return m.restore(pending, pending)
+}
+
+func (m *Muter) restore(pending, targets map[string]bool) error {
+	var failures []error
+	changed := false
+	for target, wasMuted := range targets {
+		if err := m.output.SetMuted(target, wasMuted); err != nil {
+			failures = append(failures, fmt.Errorf("restore mute for %q: %w", target, err))
+			continue
+		}
+		delete(pending, target)
+		changed = true
 	}
-	return m.journal.Clear()
+	if changed {
+		failures = append(failures, m.journal.Save(pending))
+	}
+	return errors.Join(failures...)
 }

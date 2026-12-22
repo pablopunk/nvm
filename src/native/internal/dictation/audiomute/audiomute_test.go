@@ -2,38 +2,29 @@ package audiomute
 
 import (
 	"errors"
+	"maps"
 	"testing"
 
 	"github.com/pablopunk/nvm/native/internal/platform"
 	"github.com/pablopunk/nvm/native/internal/platform/fake"
 )
 
-// memoryJournal holds one entry, as the app's journal file does.
+// memoryJournal keeps a copy of the pending output states.
 type memoryJournal struct {
-	entry     *platform.OutputMuteState
-	saveErr   error
-	clearedAt int
+	entries map[string]bool
+	saveErr error
 }
 
-func (j *memoryJournal) Save(state platform.OutputMuteState) error {
+func (j *memoryJournal) Save(entries map[string]bool) error {
 	if j.saveErr != nil {
 		return j.saveErr
 	}
-	j.entry = &state
+	j.entries = maps.Clone(entries)
 	return nil
 }
 
-func (j *memoryJournal) Load() (platform.OutputMuteState, bool, error) {
-	if j.entry == nil {
-		return platform.OutputMuteState{}, false, nil
-	}
-	return *j.entry, true, nil
-}
-
-func (j *memoryJournal) Clear() error {
-	j.entry = nil
-	j.clearedAt++
-	return nil
+func (j *memoryJournal) Load() (map[string]bool, error) {
+	return maps.Clone(j.entries), nil
 }
 
 func TestBeginMutesAndRestoreGivesBackThePreviousState(t *testing.T) {
@@ -52,7 +43,7 @@ func TestBeginMutesAndRestoreGivesBackThePreviousState(t *testing.T) {
 	if state, _ := output.MuteState(); state.WasMuted {
 		t.Fatalf("output still muted after Restore")
 	}
-	if journal.entry != nil {
+	if len(journal.entries) != 0 {
 		t.Fatalf("journal kept an entry after a clean restore")
 	}
 }
@@ -116,5 +107,118 @@ func TestACrashLeavesAJournalThatTheNextStartGivesBack(t *testing.T) {
 	}
 	if err := New(output, journal).RecoverAfterCrash(); err != nil || len(output.Changes()) != 2 {
 		t.Fatalf("a second recovery changed the output again: %v", output.Changes())
+	}
+}
+
+type routedOutput struct {
+	current string
+	states  map[string]bool
+}
+
+func (o *routedOutput) MuteState() (platform.OutputMuteState, error) {
+	return platform.OutputMuteState{Target: o.current, WasMuted: o.states[o.current]}, nil
+}
+
+func (o *routedOutput) SetMuted(target string, muted bool) error {
+	if _, connected := o.states[target]; !connected {
+		return errors.New("output disconnected")
+	}
+	o.states[target] = muted
+	return nil
+}
+
+func TestDisconnectedOutputKeepsItsOriginalStateAcrossDictations(t *testing.T) {
+	output := &routedOutput{current: "headphones", states: map[string]bool{"headphones": false, "speakers": false}}
+	journal := &memoryJournal{}
+	muter := New(output, journal)
+	lease, err := muter.Begin()
+	if err != nil {
+		t.Fatal(err)
+	}
+	delete(output.states, "headphones")
+	if err := lease.Restore(); err == nil {
+		t.Fatal("restoring disconnected headphones succeeded")
+	}
+	output.current = "speakers"
+	lease, err = muter.Begin()
+	if lease == nil || err == nil || !output.states["speakers"] {
+		t.Fatalf("Begin on speakers = %v, %v, states %v", lease, err, output.states)
+	}
+	output.states["headphones"] = true
+	output.current = "headphones"
+	if err := lease.Refresh(); err != nil {
+		t.Fatal(err)
+	}
+	if err := lease.Restore(); err != nil {
+		t.Fatal(err)
+	}
+	if output.states["headphones"] || output.states["speakers"] || len(journal.entries) != 0 {
+		t.Fatalf("restore left output states %v, journal %v", output.states, journal.entries)
+	}
+}
+
+func TestRefreshMutesANewDefaultAndRestoresBoth(t *testing.T) {
+	output := &routedOutput{current: "speakers", states: map[string]bool{"speakers": false, "headphones": false}}
+	muter := New(output, &memoryJournal{})
+	lease, err := muter.Begin()
+	if err != nil {
+		t.Fatal(err)
+	}
+	output.current = "headphones"
+	if err := lease.Refresh(); err != nil || !output.states["headphones"] {
+		t.Fatalf("Refresh = %v, output states %v", err, output.states)
+	}
+	if err := lease.Restore(); err != nil || output.states["speakers"] || output.states["headphones"] {
+		t.Fatalf("Restore = %v, output states %v", err, output.states)
+	}
+}
+
+func TestFailedRestoreDoesNotTurnAnAppMuteIntoTheOriginalState(t *testing.T) {
+	output := fake.NewOutputMute()
+	journal := &memoryJournal{}
+	muter := New(output, journal)
+	lease, err := muter.Begin()
+	if err != nil {
+		t.Fatal(err)
+	}
+	output.FailNext("output.set", errors.New("temporary failure"))
+	if err := lease.Restore(); err == nil {
+		t.Fatal("Restore succeeded despite the injected failure")
+	}
+	lease, err = muter.Begin()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := lease.Restore(); err != nil {
+		t.Fatal(err)
+	}
+	if state, _ := output.MuteState(); state.WasMuted {
+		t.Fatal("second dictation preserved the first dictation's temporary mute")
+	}
+}
+
+type timedOutMute struct {
+	*fake.OutputMute
+}
+
+func (o timedOutMute) SetMuted(target string, muted bool) error {
+	if err := o.OutputMute.SetMuted(target, muted); err != nil {
+		return err
+	}
+	if muted {
+		return errors.New("command timed out after applying mute")
+	}
+	return nil
+}
+
+func TestMuteFailureAfterTheOutputChangedRollsBack(t *testing.T) {
+	output := timedOutMute{OutputMute: fake.NewOutputMute()}
+	journal := &memoryJournal{}
+	lease, err := New(output, journal).Begin()
+	if lease != nil || err == nil {
+		t.Fatalf("Begin = %v, %v, want the mute failure", lease, err)
+	}
+	if state, _ := output.MuteState(); state.WasMuted || len(journal.entries) != 0 {
+		t.Fatalf("rollback left the output at %+v with journal %v", state, journal.entries)
 	}
 }
