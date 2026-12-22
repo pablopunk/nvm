@@ -88,7 +88,7 @@ func (s *Session) actionBody(action api.Action) search.Action {
 		if action.Ref == nil {
 			return search.Action{Title: title, Run: func(h search.Host) { h.Toast(unavailableMessage) }}
 		}
-		token := s.issue(route{extID: s.extID, action: action, viewIntent: s.viewIntent})
+		token := s.issue(route{extID: s.extID, action: action, viewIntent: s.viewIntent, identity: s.installationIdentity})
 		return search.Action{Title: title, Dismiss: runDismissal(action), Run: func(h search.Host) { s.runHandle(h, token) }}
 	case api.ActionOpenURL:
 		url := action.URL
@@ -336,6 +336,7 @@ func (s *Session) submit(h search.Host, in api.Invocation, afterRun func(failed 
 		h.Toast(unavailableMessage)
 		return
 	}
+	in.Installation = s.installationIdentity
 	invoke(s.extID, in, func(result api.Result, failure *api.Failure) {
 		markComposerSend(s.extID, in, &result)
 		if result.DataChanged {
@@ -364,11 +365,7 @@ func (s *Session) runFollowUp(h search.Host, extID string, action api.Action, de
 		return
 	}
 	if action.Confirm != nil {
-		r := route{extID: extID, action: action, identity: s.installationIdentity}
-		if action.Kind == api.ActionToggleSetting && extID == s.extID {
-			r.identity = s.installationIdentity
-		}
-		h.Push(s.confirmPage(r))
+		h.Push(s.confirmPage(route{extID: extID, action: action, identity: s.installationOf(extID)}))
 		return
 	}
 	if action.Kind == api.ActionChat && action.Chat != nil && s.deps.Chats != nil {
@@ -383,7 +380,7 @@ func (s *Session) runFollowUp(h search.Host, extID string, action api.Action, de
 		h.Toast(unavailableMessage)
 		return
 	}
-	s.deps.Invoke(extID, api.Invocation{Ref: *action.Ref}, func(result api.Result, failure *api.Failure) {
+	s.deps.Invoke(extID, api.Invocation{Ref: *action.Ref, Installation: s.installationOf(extID)}, func(result api.Result, failure *api.Failure) {
 		if result.DataChanged {
 			s.revalidateMutation()
 		}

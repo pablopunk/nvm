@@ -224,7 +224,7 @@ func (p *promptComposer) invokeSubmit(h search.Host, submit *api.Action, value a
 	for id, option := range p.values {
 		form[id] = option
 	}
-	in := api.Invocation{Ref: *submit.Ref, Form: form}
+	in := api.Invocation{Ref: *submit.Ref, Form: form, Installation: s.installationIdentity}
 	s.deps.Invoke(s.extID, in, func(result api.Result, failure *api.Failure) {
 		p.pending = false
 		redrawHost(h)

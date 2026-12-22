@@ -40,7 +40,7 @@ func (f *formState) saveChange(h search.Host) {
 		h.Toast(unavailableMessage)
 		return
 	}
-	s.deps.Invoke(s.extID, api.Invocation{Ref: *f.spec.Submit.Ref, Form: f.submittedValues()}, func(result api.Result, failure *api.Failure) {
+	s.deps.Invoke(s.extID, api.Invocation{Ref: *f.spec.Submit.Ref, Form: f.submittedValues(), Installation: s.installationIdentity}, func(result api.Result, failure *api.Failure) {
 		if result.DataChanged {
 			s.revalidateMutation()
 		}

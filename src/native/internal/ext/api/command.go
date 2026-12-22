@@ -115,7 +115,10 @@ type Invocation struct {
 	// extension's word that it accepted them and its handler starts, not a check the host made; otherwise the run
 	// ended before its handler ran, failure saying why, or without the extension ever confirming when failure is nil.
 	OnArgumentsOutcome func(accepted bool, failure *Failure) `json:"-"`
-	Ref                ActionRef                             `json:"ref"`
+	// Installation is host-only: the installation whose view issued the action. The host refuses the run once another
+	// installation answers for the extension, since it may give the same action ID another meaning. Nil means any.
+	Installation any       `json:"-"`
+	Ref          ActionRef `json:"ref"`
 	// SelectedItemID is the focused item for item actions and onSelectionChange.
 	SelectedItemID string `json:"selectedItemId,omitempty"`
 	// Form holds submitted field values for a form's submit action.

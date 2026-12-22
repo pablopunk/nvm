@@ -1,6 +1,9 @@
 package extjobs
 
 import (
+	"crypto/sha256"
+	"encoding/hex"
+	"fmt"
 	"path/filepath"
 	"strconv"
 	"strings"
@@ -68,9 +71,10 @@ func mapTrigger(jobID string, index int, trigger api.Trigger, home string) (jobs
 	case api.TriggerAppTerminated:
 		return eventTrigger(AppTerminatedEvent, appEventDebounce(debounce)), nil, true
 	case api.TriggerFilesChanged:
+		roots := expandRoots(trigger.Roots, home)
 		watch := fileWatch{
-			event:   filesEventName(jobID, index),
-			roots:   expandRoots(trigger.Roots, home),
+			event:   filesEventName(jobID, index, roots, trigger),
+			roots:   roots,
 			filter:  newFileFilter(trigger),
 			trigger: trigger,
 		}
@@ -128,10 +132,12 @@ func appEventDebounce(declared time.Duration) time.Duration {
 	return defaultAppEventDebounce
 }
 
-// filesEventName is the event one files.changed trigger emits. It names the job and the trigger's position, so an
-// event reaches only the job that declared it.
-func filesEventName(jobID string, index int) string {
-	return "files.changed:" + jobID + ":" + strconv.Itoa(index)
+// filesEventName is the event one files.changed trigger emits. It names the job, the trigger's position and what the
+// trigger watches, so an event reaches only the job that declared it, and never a trigger that replaced it with other
+// folders or filters. The same configuration keeps its name, so a periodic sync keeps the job's schedule.
+func filesEventName(jobID string, index int, roots []string, trigger api.Trigger) string {
+	watched := sha256.Sum256(fmt.Appendf(nil, "%q|%+v", roots, trigger))
+	return "files.changed:" + jobID + ":" + strconv.Itoa(index) + ":" + hex.EncodeToString(watched[:8])
 }
 
 func eventTrigger(name string, debounce time.Duration) jobs.Trigger {

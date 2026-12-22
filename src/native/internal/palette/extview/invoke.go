@@ -45,6 +45,9 @@ func (s *Session) invoke(h search.Host, r route) {
 		return
 	}
 	in := api.Invocation{Ref: *r.action.Ref, Background: r.action.Background, Launch: r.launch, OnArgumentsOutcome: r.listener.Outcome}
+	if !r.command {
+		in.Installation = r.identity
+	}
 	var identity any
 	var pending *Session
 	var initialPending bool

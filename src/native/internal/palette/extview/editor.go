@@ -253,7 +253,7 @@ func (ed *editorState) autosave() {
 	if track.options.Autosave == nil || track.options.Autosave.Ref == nil || ed.sess.deps.Invoke == nil {
 		return
 	}
-	in := api.Invocation{Ref: *track.options.Autosave.Ref, EditorContent: ed.text.Peek()}
+	in := api.Invocation{Ref: *track.options.Autosave.Ref, EditorContent: ed.text.Peek(), Installation: ed.sess.installationIdentity}
 	ed.sess.deps.Invoke(ed.sess.extID, in, func(result api.Result, failure *api.Failure) {
 		if result.DataChanged && ed.sess.parent != nil {
 			ed.sess.parent.refreshAfterMutation()
