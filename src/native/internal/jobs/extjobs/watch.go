@@ -55,14 +55,14 @@ func (a *Adapter) watchRoot(ctx context.Context, watch fileWatch, root string) {
 	}
 	a.safegoGo("extjobs.watch", func() {
 		for event := range events {
-			a.forwardFileEvent(watch, root, event)
+			a.forwardFileEvent(ctx, watch, root, event)
 		}
 	})
 }
 
 // forwardFileEvent emits the trigger's event for a change that passes the filter. An overflow means the watch lost
-// changes, so the whole root counts as changed.
-func (a *Adapter) forwardFileEvent(watch fileWatch, root string, event platform.Event) {
+// changes, so the whole root counts as changed. A cancelled watch forwards nothing, not even what it had buffered.
+func (a *Adapter) forwardFileEvent(ctx context.Context, watch fileWatch, root string, event platform.Event) {
 	path := event.Path
 	if event.Op == platform.EventOverflow {
 		path = root
@@ -72,7 +72,7 @@ func (a *Adapter) forwardFileEvent(watch fileWatch, root string, event platform.
 	if path == "" {
 		return
 	}
-	a.cfg.Registry.Emit(watch.event, jobs.Payload{
+	a.cfg.Registry.EmitFor(ctx, watch.event, jobs.Payload{
 		jobs.ChangedPaths: []string{path},
 		"event":           "files.changed",
 		"trigger":         watch.trigger,
