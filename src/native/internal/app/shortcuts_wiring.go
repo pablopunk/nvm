@@ -67,6 +67,7 @@ func (p *App) shortcutCommands() []shortcuts.Action {
 // that a previous instance may still hold, and the banner says when it stays unavailable.
 func (p *App) startShortcuts() {
 	p.summonChanged(p.shortcutsManager().Start())
+	p.lookForUserPaletteBind()
 }
 
 // onPaletteHide closes the app's panels and gives back the shortcuts a recorder holds, so the palette key still works.

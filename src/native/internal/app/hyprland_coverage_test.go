@@ -22,6 +22,8 @@ type hyprlandSession struct {
 	reloads atomic.Int32
 	// beforeReload, when set, runs inside each reload, so a test can hold a sync at a known point.
 	beforeReload func()
+	// binds is what "hyprctl binds -j" answers, a string; nothing stored means no binds.
+	binds atomic.Value
 }
 
 func newHyprlandSession(t *testing.T, owned bool) (*hyprlandSession, *compositor.Service) {
@@ -46,6 +48,10 @@ func newHyprlandSession(t *testing.T, owned bool) (*hyprlandSession, *compositor
 			s.reloads.Add(1)
 			if s.beforeReload != nil {
 				s.beforeReload()
+			}
+		case "hyprctl binds -j":
+			if binds, set := s.binds.Load().(string); set {
+				return []byte(binds), 0, nil
 			}
 		}
 		return []byte("[]"), 0, nil

@@ -215,6 +215,8 @@ type App struct {
 	compositorReported problemReporter
 	// compositorReady turns on once startup knows which actions can run; sync requests before that are the startup's job.
 	compositorReady atomic.Bool
+	// userBindsPalette says the user's own Hyprland config opens the palette. The UI thread owns it.
+	userBindsPalette bool
 	// widgets are the cards of the root's widget strip.
 	widgets     *widgetstrip.Host
 	widgetsOnce sync.Once

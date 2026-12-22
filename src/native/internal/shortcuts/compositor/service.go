@@ -93,6 +93,15 @@ func (s *Service) Preview(ctx context.Context, d hyprland.Desired) (hyprland.Pla
 	return hyprland.PrepareAgainstBinds(ctx, s.env, session, d)
 }
 
+// UserBindRunsAction reports whether the user's own Hyprland config binds a key that runs actionID.
+func (s *Service) UserBindRunsAction(ctx context.Context, actionID string) bool {
+	session, ok := s.Session()
+	if !ok {
+		session = s.Detect(ctx)
+	}
+	return hyprland.UserBindRunsAction(ctx, s.env, session, actionID)
+}
+
 // SyncOutcome is what Sync did.
 type SyncOutcome struct {
 	// Wrote says the module was rewritten and Hyprland reloaded.
