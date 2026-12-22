@@ -32,20 +32,23 @@ func (m pulseOutputMute) MuteState() (platform.OutputMuteState, error) {
 		return platform.OutputMuteState{}, errors.New("pactl did not report a default audio output")
 	}
 
-	output, err = m.run(ctx, "-f", "json", "get-sink-mute", sink)
+	output, err = m.run(ctx, "-f", "json", "list", "sinks")
 	if err != nil {
 		return platform.OutputMuteState{}, err
 	}
-	var answer struct {
-		Mute *bool `json:"mute"`
+	var sinks []struct {
+		Name string `json:"name"`
+		Mute *bool  `json:"mute"`
 	}
-	if err := json.Unmarshal(output, &answer); err != nil {
+	if err := json.Unmarshal(output, &sinks); err != nil {
 		return platform.OutputMuteState{}, fmt.Errorf("pactl returned invalid output mute state: %w", err)
 	}
-	if answer.Mute == nil {
-		return platform.OutputMuteState{}, errors.New("pactl did not report the output mute state")
+	for _, output := range sinks {
+		if output.Name == sink && output.Mute != nil {
+			return platform.OutputMuteState{Target: sink, WasMuted: *output.Mute}, nil
+		}
 	}
-	return platform.OutputMuteState{Target: sink, WasMuted: *answer.Mute}, nil
+	return platform.OutputMuteState{}, fmt.Errorf("pactl did not report the mute state for %q", sink)
 }
 
 func (m pulseOutputMute) SetMuted(target string, muted bool) error {

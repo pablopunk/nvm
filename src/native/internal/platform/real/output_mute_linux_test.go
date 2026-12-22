@@ -12,7 +12,7 @@ func TestPulseOutputMuteUsesTheCapturedSink(t *testing.T) {
 	helper := fake.NewHelper()
 	helper.Script("pactl",
 		fake.HelperScript{Stdout: []byte("speakers\n")},
-		fake.HelperScript{Stdout: []byte(`{"mute":false}`)},
+		fake.HelperScript{Stdout: []byte(`[{"name":"headphones","mute":true},{"name":"speakers","mute":false}]`)},
 		fake.HelperScript{},
 		fake.HelperScript{},
 	)
@@ -29,7 +29,7 @@ func TestPulseOutputMuteUsesTheCapturedSink(t *testing.T) {
 	}
 	want := [][]string{
 		{"get-default-sink"},
-		{"-f", "json", "get-sink-mute", "speakers"},
+		{"-f", "json", "list", "sinks"},
 		{"set-sink-mute", "speakers", "1"},
 		{"set-sink-mute", "speakers", "0"},
 	}
@@ -48,7 +48,7 @@ func TestPulseOutputMuteRequiresAKnownMuteState(t *testing.T) {
 	helper := fake.NewHelper()
 	helper.Script("pactl",
 		fake.HelperScript{Stdout: []byte("speakers\n")},
-		fake.HelperScript{Stdout: []byte(`{}`)},
+		fake.HelperScript{Stdout: []byte(`[{"name":"speakers"}]`)},
 	)
 	if _, err := newOutputMute(helper).MuteState(); err == nil {
 		t.Fatal("MuteState accepted a missing mute status")

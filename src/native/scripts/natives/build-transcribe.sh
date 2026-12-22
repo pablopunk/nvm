@@ -86,7 +86,7 @@ if [ "$goos" = linux ] && [ "$goarch" = amd64 ]; then
     $1 ~ /^[[:xdigit:]]+:$/ && $2 ~ /^(c4|c5|62)$/ && !found { print; found = 1 }
   ')"
   if [ -n "$incompatible" ]; then
-    echo "transcribe.cpp contains an instruction outside the x86-64 baseline: $incompatible" >&2
+    echo "transcribe.cpp contains a VEX or EVEX instruction: $incompatible" >&2
     exit 1
   fi
 fi
