@@ -24,6 +24,7 @@ import (
 	"github.com/pablopunk/nvm/native/internal/ai/chat"
 	"github.com/pablopunk/nvm/native/internal/backend/auth"
 	"github.com/pablopunk/nvm/native/internal/design"
+	"github.com/pablopunk/nvm/native/internal/desktop"
 	"github.com/pablopunk/nvm/native/internal/diag"
 	"github.com/pablopunk/nvm/native/internal/diag/analytics"
 	"github.com/pablopunk/nvm/native/internal/diag/timing"
@@ -50,7 +51,6 @@ import (
 	"github.com/pablopunk/nvm/native/internal/portable"
 	"github.com/pablopunk/nvm/native/internal/search/usage"
 	"github.com/pablopunk/nvm/native/internal/shortcuts"
-	"github.com/pablopunk/nvm/native/internal/shortcuts/compositor"
 	"github.com/pablopunk/nvm/native/internal/store"
 	"github.com/pablopunk/nvm/native/internal/update"
 	"github.com/pablopunk/nvm/native/internal/windowmgmt"
@@ -207,14 +207,16 @@ type App struct {
 	// extensionStateRefresh runs the redraw of extension state once for a burst of state changes.
 	extensionStateRefresh   coalescer
 	extensionCommandRefresh coalescer
-	// compositor keeps the Hyprland module in step with the shortcuts; compositorSync coalesces its updates.
-	compositor     *compositor.Service
-	compositorSync syncRunner
-	configRefresh  coalescer
-	// compositorReported remembers the problem last shown, so one problem is shown once.
-	compositorReported problemReporter
-	// compositorReady turns on once startup knows which actions can run; sync requests before that are the startup's job.
-	compositorReady atomic.Bool
+	// desktop keeps the desktop session in step with the shortcuts; desktopSync coalesces its updates.
+	desktop       desktop.Integration
+	desktopSync   syncRunner
+	configRefresh coalescer
+	// desktopReported remembers the problem last shown, so one problem is shown once.
+	desktopReported problemReporter
+	// desktopReady turns on once startup knows which actions can run; sync requests before that are the startup's job.
+	desktopReady atomic.Bool
+	// userBindsPalette says the user's own desktop config opens the palette. The UI thread owns it.
+	userBindsPalette bool
 	// widgets are the cards of the root's widget strip.
 	widgets     *widgetstrip.Host
 	widgetsOnce sync.Once
@@ -314,7 +316,7 @@ func (p *App) ready() {
 	p.startJobs()
 	p.followClipboardHistoryOnItsPage()
 	go p.startExtensions()
-	p.startCompositorSync()
+	p.startDesktopSync()
 	p.setUpMenubar()
 	p.syncCompatibilityAccount()
 	p.runMenubarScheduler()
@@ -336,7 +338,7 @@ func (m mainThreadUI) Update(fn func()) {
 }
 
 // searchClock measures the search budgets of the running app.
-var searchClock platform.Clock = real.NewPorts().Clock
+var searchClock = real.NewClock()
 
 func Run() {
 	if !mygo.App.RequestSingleInstanceLock() {

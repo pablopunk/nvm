@@ -16,6 +16,7 @@
 * **Dogfood the Extension API as the app's primary development model. Treat extension APIs as declarative host points, not backdoors; fix missing primitives in the API instead of bypassing it with bespoke native code, and keep commands and provider items distinct to avoid duplication in search. When adding background or automation primitives, migrate an existing Nevermind host job first, then expose the extension API.**
 * Keep files small and focused. Refactor slow patterns when encountered.
 * Model OS/desktop integrations as intent-named capabilities; keep platform checks in the capability layer and see `docs/os-architecture.md`.
+* Code for one Linux desktop (Hyprland, Omarchy, Umbriel…) lives in its adapter under `src/native/internal/desktop`, behind that package's neutral contract. Regular code never names a desktop; a bug that merely shows on one is fixed at its source.
 * Maintain native behavioral contracts (shortcuts, icons, async lifecycle) when migrating features to extensions.
 * Treat keyboard commands, displayed action shortcuts, panel guards, and focus restoration as one contract: opening or dismissing Command-K must preserve window-local shortcuts and never strand focus in hidden or unmounted controls.
 * Keep every action/search/view payload that crosses a process boundary (extension child, helper, sidecar) serializable and privilege-safe; strip handlers, tokenize privileged actions or expose opaque host-owned handles, and cover new payload shapes with tests.
@@ -66,6 +67,6 @@
 * The Go rewrite lives in `src/native` (MyGo, Go 1.27). Read `src/native/PLAN.md` before any Go work; its work packages say what to build and which checks each must pass.
 * Go is not installed locally. Run Go through `src/native/scripts/boxgo.sh <slot> '<command>'`, using your WP id as the slot. The script syncs the tree to the shared test box.
 * Launching the app, screenshots and rig runs happen only in the rig container or CI, never on a maintainer's desktop.
-* Layers, lowest first: platform < store, logx, safego < design < search < features < backend < ai, ext < jobs, shortcuts, windowmgmt, dictation, update, diag < palette < cmd. `internal/layers` fails on upward imports and import cycles.
+* Layers, lowest first: platform < store, logx, safego < design < search < features < backend < ai, ext < jobs, shortcuts, desktop, windowmgmt, dictation, update, diag < palette < cmd. `internal/layers` fails on upward imports and import cycles.
 * `internal/layers/size-baseline.json` ratchets files over 400 lines. Split a file instead of growing it, and lower its entry when it shrinks; entries never go up.
 * `internal/app` is the prototype and may import any layer; new code goes in the planned packages, not in `internal/app`.

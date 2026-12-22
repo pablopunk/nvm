@@ -36,6 +36,7 @@ var layerRank = map[string]int{
 	"internal/ext":        6,
 	"internal/jobs":       7,
 	"internal/shortcuts":  7,
+	"internal/desktop":    7,
 	"internal/windowmgmt": 7,
 	"internal/dictation":  7,
 	"internal/update":     7,

@@ -34,10 +34,11 @@ func (p *App) summonChanged(st shortcuts.Status) {
 }
 
 // showSummonNotice shows the banner for st, or clears it when the shortcut works. Its action opens the palette
-// shortcut recorder, the one place the shortcut is changed.
+// shortcut recorder, the one place the shortcut is changed. An unset shortcut is no problem while the user's own
+// desktop config opens the palette.
 func (p *App) showSummonNotice(st shortcuts.Status) {
 	copy, show := shortcuts.SummonNotice(st, p.shortcutLabelOf)
-	if !show {
+	if !show || (st.Accelerator == "" && p.userBindsPalette) {
 		p.SetNotice(nil)
 		return
 	}

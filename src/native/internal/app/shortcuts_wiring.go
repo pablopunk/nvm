@@ -44,7 +44,7 @@ func (p *App) shortcutsDocument() shortcuts.Persistence {
 	if p.machinePalette != nil {
 		document = shortcuts.WithMachinePalette(document, p.machinePalette)
 	}
-	return notifyingDocument{Persistence: document, onChange: p.requestCompositorSync}
+	return notifyingDocument{Persistence: document, onChange: p.requestDesktopSync}
 }
 
 // shortcutCommands lists the commands that take a shortcut: the root commands that are visible.
@@ -67,6 +67,7 @@ func (p *App) shortcutCommands() []shortcuts.Action {
 // that a previous instance may still hold, and the banner says when it stays unavailable.
 func (p *App) startShortcuts() {
 	p.summonChanged(p.shortcutsManager().Start())
+	p.lookForUserPaletteBind()
 }
 
 // onPaletteHide closes the app's panels and gives back the shortcuts a recorder holds, so the palette key still works.

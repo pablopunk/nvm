@@ -9,6 +9,10 @@ import (
 // realClock is the wall clock from package time.
 type realClock struct{}
 
+// NewClock returns the wall clock alone. Package variables use it instead of NewPorts, which asks MyGo what the
+// system has and so must wait for the app to start.
+func NewClock() platform.Clock { return realClock{} }
+
 // Now returns the current time.
 func (realClock) Now() time.Time { return time.Now() }
 
