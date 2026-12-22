@@ -99,7 +99,7 @@ type App struct {
 	appCatalogRevision atomic.Uint64
 	// systemSvc runs the OS commands and reads the places, panes and permissions; launchAtLogin is the sign-in start.
 	systemSvc     *systemfeat.Services
-	launchAtLogin settingsfeat.LaunchAtLogin
+	launchAtLogin *settingsfeat.LaunchAtLogin
 	// stopAppPoll stops the running-status poll while the palette is visible; nil when it is not running.
 	stopAppPoll func()
 	clip        *clipEngine

@@ -56,3 +56,57 @@ func TestLaunchAtLoginFailureNamesTheChangeAndReadsOff(t *testing.T) {
 		t.Fatal("an unreadable state reads as on")
 	}
 }
+
+// countingAutostart counts the readings and can hold one until the test lets it answer.
+type countingAutostart struct {
+	platform.Autostart
+	reads   int
+	reading func()
+}
+
+func (c *countingAutostart) Enabled() (bool, error) {
+	c.reads++
+	on, err := c.Autostart.Enabled()
+	if c.reading != nil {
+		c.reading()
+	}
+	return on, err
+}
+
+// TestLaunchAtLoginAsksTheOSOnlyOnRefresh draws the state many times from one reading, and picks up a change made in the
+// system settings on the next refresh.
+func TestLaunchAtLoginAsksTheOSOnlyOnRefresh(t *testing.T) {
+	port := &countingAutostart{Autostart: fake.NewAutostart()}
+	login := NewLaunchAtLogin(port, true)
+	if login.Refresh() {
+		t.Fatal("the first reading is not a change")
+	}
+	for range 3 {
+		if login.Enabled() {
+			t.Fatal("a fresh install starts at login")
+		}
+	}
+	if port.reads != 1 {
+		t.Fatalf("%d readings, want one", port.reads)
+	}
+	if err := port.Set(true); err != nil {
+		t.Fatal(err)
+	}
+	if !login.Refresh() || !login.Enabled() {
+		t.Fatal("a change made outside the app was not picked up")
+	}
+}
+
+// TestASlowReadingNeverReplacesANewerChoice turns the sign-in start on while an older reading is still on its way.
+func TestASlowReadingNeverReplacesANewerChoice(t *testing.T) {
+	port := &countingAutostart{Autostart: fake.NewAutostart()}
+	login := NewLaunchAtLogin(port, true)
+	port.reading = func() {
+		if _, err := login.Set(true); err != nil {
+			t.Error(err)
+		}
+	}
+	if login.Refresh() || !login.Enabled() {
+		t.Fatal("the older reading replaced the user's choice")
+	}
+}

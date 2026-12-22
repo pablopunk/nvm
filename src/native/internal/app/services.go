@@ -49,6 +49,7 @@ func (p *App) attachServices(ports platform.Ports, goos, dir string, zone *time.
 	p.goos = goos
 	p.systemSvc = newSystemServices(ports, goos)
 	p.launchAtLogin = settingsfeat.NewLaunchAtLogin(ports.Autostart, ports.Capabilities.Supported(platform.CapabilityAutostart))
+	p.refreshLaunchAtLogin()
 	var cache calc.RateCache
 	p.zone = zone
 	// One store serves every persisted document of the app (rates, notes, snippets, learning, clipboard history).

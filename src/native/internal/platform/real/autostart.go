@@ -8,7 +8,7 @@ type autostart struct{}
 
 // Enabled reports whether the app starts at sign-in.
 func (autostart) Enabled() (bool, error) {
-	return mygo.App.OpenAtLogin(), nil
+	return opensAtLogin(), nil
 }
 
 // Set turns the sign-in start on or off.
