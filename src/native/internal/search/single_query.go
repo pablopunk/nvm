@@ -105,7 +105,8 @@ func updateInPlace(shown, fresh []Item) []Item {
 }
 
 // sameDisplay reports whether two results draw the same rows: the same rows in the same order, with the same text,
-// decorations and actions. Closures and decoded images are compared by presence only.
+// decorations and actions. An action's payload counts, since Enter must act on what the refresh says it acts on.
+// Closures and decoded images are compared by presence only.
 func sameDisplay(a, b []Item) bool {
 	return slices.EqualFunc(a, b, func(x, y Item) bool {
 		return identityOf(x) == identityOf(y) && displayOf(x) == displayOf(y) && slices.EqualFunc(x.Actions, y.Actions, sameAction)
@@ -129,7 +130,7 @@ func displayOf(item Item) rowDisplay {
 func sameAction(a, b Action) bool {
 	return a.Title == b.Title && a.Subtitle == b.Subtitle && a.Mods == b.Mods && a.Key == b.Key && a.Label == b.Label &&
 		a.Dismiss == b.Dismiss && a.Disabled == b.Disabled && a.MenuHidden == b.MenuHidden && a.Section == b.Section &&
-		a.MenuOnly == b.MenuOnly && (a.Run == nil) == (b.Run == nil)
+		a.MenuOnly == b.MenuOnly && a.Payload == b.Payload && (a.Run == nil) == (b.Run == nil)
 }
 
 // SameDisplay reports whether two results draw the same rows, as a single-snapshot refresh compares them.

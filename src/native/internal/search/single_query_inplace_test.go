@@ -99,3 +99,27 @@ func TestEmptyQueryListsTheCatalogAsItArrives(t *testing.T) {
 type scriptedRoot struct{ singleProvider }
 
 func (p scriptedRoot) RootStream(ctx context.Context, emit func(Batch)) { p.Search(ctx, "", emit) }
+
+// TestRefreshThatChangesOnlyWhatAnActionActsOnIsPublished refreshes a row whose action keeps its title and gets another
+// target. The row looks the same, but Enter must run the new target.
+func TestRefreshThatChangesOnlyWhatAnActionActsOnIsPublished(t *testing.T) {
+	sink := newSnapshotSink()
+	c := NewCoordinator(Options{Clock: fake.NewClock(), OnSnapshot: sink.OnSnapshot, Flat: true, SingleSnapshot: true})
+	defer c.Cancel()
+	p := singleProvider{id: "links", calls: make(chan chan singleAnswer, 2)}
+	var opened []string
+	row := func(url string) []Item {
+		return []Item{{ID: "docs", Title: "Docs", Actions: []Action{{Title: "Open", Payload: url, Run: func(Host) { opened = append(opened, url) }}}}}
+	}
+	c.Query("docs", []Provider{p})
+	answerSingle(<-p.calls, row("https://old.example"), true)
+	sink.untilSettled(t, c.Gen())
+
+	c.Query("docs", []Provider{p})
+	answerSingle(<-p.calls, row("https://new.example"), true)
+	updated := sink.untilSettled(t, c.Gen())
+	updated[len(updated)-1].Items[0].Actions[0].Run(nil)
+	if !slices.Equal(opened, []string{"https://new.example"}) {
+		t.Fatalf("Enter opened %v, want the refreshed target", opened)
+	}
+}
