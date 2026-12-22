@@ -239,7 +239,7 @@ func (m *Manager) RunCommand(ctx context.Context, id string, invocation api.Invo
 }
 
 func (m *Manager) run(ctx context.Context, id string, invocation api.Invocation, command bool) (api.Result, *api.Failure, error) {
-	return m.runOn(ctx, id, invocation, command, nil)
+	return m.runOn(ctx, id, invocation, command, admitInstallation(invocation.Installation))
 }
 
 // runOn is run on the runtime of the entry admit accepts, checked under the manager lock; a nil admit accepts any.
@@ -269,6 +269,10 @@ func (m *Manager) runOn(ctx context.Context, id string, invocation api.Invocatio
 		failure := &api.Failure{Code: api.CodeUnsupported, Message: unsupported.Error()}
 		protocol.ReportArgumentsEnded(ctx, failure)
 		return api.Result{}, failure, nil
+	}
+	if errors.Is(err, errInstallationReplaced) {
+		outcome = RunOutcomeRefused
+		return api.Result{}, &api.Failure{Code: api.CodeUnavailable, Message: err.Error()}, nil
 	}
 	if err != nil {
 		protocol.ReportArgumentsEnded(ctx, protocol.FailureOfCall(nil, err))

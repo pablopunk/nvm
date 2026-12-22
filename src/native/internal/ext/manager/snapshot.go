@@ -1,6 +1,8 @@
 package manager
 
 import (
+	"errors"
+
 	"github.com/pablopunk/nvm/native/internal/ext/api"
 	"github.com/pablopunk/nvm/native/internal/logx"
 )
@@ -72,5 +74,25 @@ func (m *Manager) rescanAfterSourceChange() {
 			logs = logx.Default()
 		}
 		logs.Warn("rescan after a source change failed", logx.F{"error": err.Error()})
+	}
+}
+
+// errInstallationReplaced refuses a view's action once its installation no longer answers for the extension. The palette
+// shows the text as it is.
+//
+//lint:ignore ST1005 user-facing copy, shown as written
+var errInstallationReplaced = errors.New("This action expired; reopen the view")
+
+// admitInstallation admits only the installation identity names, and nil when identity is nil. A built-in is never
+// replaced while the app runs, so it is always admitted. The check runs under the manager lock as the runtime is chosen.
+func admitInstallation(identity any) func(*entry) error {
+	if identity == nil {
+		return nil
+	}
+	return func(e *entry) error {
+		if e.builtin || identity == snapshotIdentityLocked(e) {
+			return nil
+		}
+		return errInstallationReplaced
 	}
 }

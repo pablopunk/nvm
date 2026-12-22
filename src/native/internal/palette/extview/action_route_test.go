@@ -54,3 +54,39 @@ func TestADrawnSettingsActionEditsTheKeyItWasDrawnWith(t *testing.T) {
 		t.Fatalf("the drawn action wrote %v, want the key it was drawn with", st.writes)
 	}
 }
+
+// An open view outlives the installation that drew it. Its row, its confirmation, its form and the follow-up of its
+// result all name that installation, so the host can refuse them once another one answers for the extension.
+func TestAViewsRunsNameTheInstallationThatDrewIt(t *testing.T) {
+	drew, replacement := new(byte), new(byte)
+	current := drew
+	var named []any
+	follow := api.Run("follow", "Follow", nil)
+	record := func(_ string, in api.Invocation, done func(api.Result, *api.Failure)) {
+		named = append(named, in.Installation)
+		if in.Ref.ID == "paste" {
+			done(api.Result{Next: &follow}, nil)
+		}
+	}
+	deps := Deps{CommandSnapshotIdentity: func(string) any { return current }, Invoke: record, InvokeViewAction: record}
+	s := NewSession(deps, "acme.emoji", listItems())
+	paste := api.Run("paste", "Paste", nil)
+	confirmed := api.Run("remove", "Remove", nil)
+	confirmed.Confirm = &api.Confirmation{Title: "Remove?"}
+	row, asks := s.action(paste), s.action(confirmed)
+	current = replacement
+
+	host := &fakeHost{}
+	row.Run(host)
+	asks.Run(host)
+	host.pushed[0].Search("")[0].Actions[0].Run(host)
+	s.submit(host, api.Invocation{Ref: api.ActionRef{ID: "save"}}, nil)
+	if len(named) != 4 {
+		t.Fatalf("%d runs, want the row, its follow-up, the confirmed action and the submit", len(named))
+	}
+	for i, installation := range named {
+		if installation != drew {
+			t.Errorf("run %d does not name the installation that drew the view", i)
+		}
+	}
+}

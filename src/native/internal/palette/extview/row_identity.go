@@ -27,3 +27,12 @@ func (s *Session) readInstallationIdentityOnceForRows() (endPass func()) {
 func (s *Session) forgetRowsInstallationIdentity() {
 	s.rowIdentity, s.rowIdentityKnown = nil, false
 }
+
+// installationOf is the installation that drew the view, for a request to its own extension. A request to another
+// extension, such as the AI chat built-in, names none.
+func (s *Session) installationOf(extID string) any {
+	if extID != s.extID {
+		return nil
+	}
+	return s.installationIdentity
+}

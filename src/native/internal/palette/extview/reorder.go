@@ -102,7 +102,7 @@ func (s *Session) reorderTo(items []api.Item, moved string) {
 	for i, item := range items {
 		ids[i] = item.ID
 	}
-	in := api.Invocation{Ref: *s.view.OnReorder, ItemIDs: ids, SelectedItemID: moved}
+	in := api.Invocation{Ref: *s.view.OnReorder, ItemIDs: ids, SelectedItemID: moved, Installation: s.installationIdentity}
 	invoke(s.extID, in, func(result api.Result, failure *api.Failure) {
 		s.reordering = false
 		if failure != nil {

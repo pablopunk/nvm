@@ -44,3 +44,42 @@ func TestATriggerRunReachesOnlyTheInstallationItWasPlannedFor(t *testing.T) {
 		t.Fatalf("the replacement got the old installation's run: %v", err)
 	}
 }
+
+// TestAViewsActionReachesOnlyTheInstallationThatDrewIt reinstalls an extension between drawing a row and running its
+// action: the action is refused, and one the new installation issued is not.
+func TestAViewsActionReachesOnlyTheInstallationThatDrewIt(t *testing.T) {
+	h := newHarness(t)
+	const id = "acme.good"
+	contents := fixtureContents(t, id)
+	if err := h.m.Install(id, contents, true); err != nil {
+		t.Fatal(err)
+	}
+	h.waitRunning(id)
+	ctx, cancel := context.WithTimeout(context.Background(), waitTimeout)
+	defer cancel()
+	expired := func(installation any) bool {
+		t.Helper()
+		_, failure, err := h.m.Run(ctx, id, api.Invocation{Ref: api.ActionRef{ID: "missing"}, Installation: installation})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return failure != nil && failure.Message == errInstallationReplaced.Error()
+	}
+	drew := h.m.SnapshotIdentity(id)
+	if expired(drew) {
+		t.Fatal("the installation that drew the view was refused")
+	}
+	if err := h.m.Uninstall(id); err != nil {
+		t.Fatal(err)
+	}
+	if err := h.m.Install(id, contents, true); err != nil {
+		t.Fatal(err)
+	}
+	h.waitRunning(id)
+	if !expired(drew) {
+		t.Fatal("the replacement got the old view's action")
+	}
+	if expired(h.m.SnapshotIdentity(id)) {
+		t.Fatal("the current installation was refused")
+	}
+}
