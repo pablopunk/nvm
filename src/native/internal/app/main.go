@@ -336,7 +336,7 @@ func (m mainThreadUI) Update(fn func()) {
 }
 
 // searchClock measures the search budgets of the running app.
-var searchClock platform.Clock = real.NewPorts().Clock
+var searchClock = real.NewClock()
 
 func Run() {
 	if !mygo.App.RequestSingleInstanceLock() {

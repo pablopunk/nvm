@@ -12,7 +12,9 @@ import (
 	"github.com/pablopunk/nvm/native/internal/platform"
 )
 
-// NewPorts returns the production port set. It has no side effects until a port method is called.
+// NewPorts returns the production port set. Call it once the app has started: its capabilities ask MyGo for the
+// system web view, which loads WebKitGTK on Linux. Loaded before GTK, WebKitGTK brings libwayland-client in ahead of
+// gtk4-layer-shell, and every panel then opens as an ordinary window that compositors frame.
 func NewPorts() platform.Ports {
 	env := processSystemEnvironment()
 	commandPort := commands{userPath: newUserPathCache()}
