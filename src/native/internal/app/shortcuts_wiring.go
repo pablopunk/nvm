@@ -44,7 +44,7 @@ func (p *App) shortcutsDocument() shortcuts.Persistence {
 	if p.machinePalette != nil {
 		document = shortcuts.WithMachinePalette(document, p.machinePalette)
 	}
-	return notifyingDocument{Persistence: document, onChange: p.requestCompositorSync}
+	return notifyingDocument{Persistence: document, onChange: p.requestDesktopSync}
 }
 
 // shortcutCommands lists the commands that take a shortcut: the root commands that are visible.

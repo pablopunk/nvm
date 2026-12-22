@@ -44,6 +44,7 @@ Implementation mechanisms can change. The product capability should remain stabl
 - Use OS-neutral labels in shared UI. OS-specific words such as Finder, Quick Look, Spotlight, System Settings, or Start Menu should come from the OS capability that owns that experience.
 - Different platforms may expose different UI for the same intent. Do not force every OS into the macOS interaction model.
 - Linux desktop-environment differences should be modeled as capability differences, not as renderer special cases.
+- A desktop that needs its own handling gets one adapter that owns all of it. An unknown desktop gets the standard behavior, and nothing outside the adapter can tell the difference.
 - Windows support should be explicit. A missing Windows implementation is not the same as a deliberately unsupported capability.
 
 ## Engineering rules

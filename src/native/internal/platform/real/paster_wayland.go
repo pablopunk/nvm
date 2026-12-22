@@ -2,10 +2,8 @@ package real
 
 import (
 	"context"
-	"encoding/json"
 	"errors"
 	"fmt"
-	"os"
 	"os/exec"
 	"strconv"
 	"strings"
@@ -20,11 +18,11 @@ import (
 const waylandFocusSettle = 50 * time.Millisecond
 
 // waylandKeyGesture sends chord ("ctrl+v") to the focused window with wtype. A Wayland client cannot read other
-// windows, so the focused-app check uses the compositor's own query (Hyprland) and refuses to type when it cannot
+// windows, so the focused-app check uses the compositor's own query (waylandFocusedApp) and refuses to type when it cannot
 // name the window.
 func waylandKeyGesture(ctx context.Context, helper platform.Helper, expectedAppID, chord string) error {
 	if expectedAppID != "" {
-		focused, err := hyprlandActiveClass(ctx, helper)
+		focused, err := waylandFocusedApp(ctx, helper)
 		if err != nil {
 			return err
 		}
@@ -60,26 +58,4 @@ func wtypeChordArgs(chord string, settle time.Duration) []string {
 		args = append(args, "-m", modifiers[index])
 	}
 	return args
-}
-
-// hyprlandActiveClass names the focused window's class with hyprctl. Any other compositor, or no hyprctl, is
-// platform.ErrUnsupported because Wayland offers clients no portable way to ask.
-func hyprlandActiveClass(ctx context.Context, helper platform.Helper) (string, error) {
-	if os.Getenv("HYPRLAND_INSTANCE_SIGNATURE") == "" || !programInstalled("hyprctl") {
-		return "", platform.ErrUnsupported
-	}
-	result, err := helper.Run(ctx, "hyprctl", []string{"activewindow", "-j"}, nil)
-	if err != nil {
-		return "", err
-	}
-	if result.ExitCode != 0 {
-		return "", fmt.Errorf("hyprctl activewindow exited with %d", result.ExitCode)
-	}
-	var window struct {
-		Class string `json:"class"`
-	}
-	if err := json.Unmarshal(result.Stdout, &window); err != nil || strings.TrimSpace(window.Class) == "" {
-		return "", platform.ErrNotFound
-	}
-	return window.Class, nil
 }

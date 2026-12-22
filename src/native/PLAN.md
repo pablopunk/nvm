@@ -288,7 +288,7 @@ src/native/
   scripts/rig/             container image and drivers
 ```
 
-Layer order, lowest first: `platform < store, logx, safego < design < search < features < backend < ai, ext < jobs, shortcuts, windowmgmt, dictation, update, diag < palette < cmd`. A Go test walks `go list -deps` and fails on upward imports and cycles (equivalent of `scripts/check-electron-structure.cjs`). A file-size ratchet lives next to it (lower baselines, never raise).
+Layer order, lowest first: `platform < store, logx, safego < design < search < features < backend < ai, ext < jobs, shortcuts, desktop, windowmgmt, dictation, update, diag < palette < cmd`. A Go test walks `go list -deps` and fails on upward imports and cycles (equivalent of `scripts/check-electron-structure.cjs`). A file-size ratchet lives next to it (lower baselines, never raise).
 
 ---
 

@@ -244,7 +244,7 @@ const extensionResidentLimit = 1 << 30
 func (p *App) extensionCommandsChanged() {
 	p.extensionCommandRefresh.request(p.onUI, func() {
 		p.refreshGlobalShortcuts()
-		p.requestCompositorSync()
+		p.requestDesktopSync()
 		p.ForgetCachedResults(isExtensionStateView)
 		p.RefreshTop(isExtensionStateView)
 	})
@@ -254,7 +254,7 @@ func (p *App) redrawExtensionState() {
 	p.rootRows.reset()
 	p.ForgetCachedResults(isExtensionStateView)
 	p.refreshGlobalShortcuts()
-	p.requestCompositorSync() // turning an extension on or off changes which of its shortcuts can run
+	p.requestDesktopSync() // turning an extension on or off changes which of its shortcuts can run
 	p.RefreshTop(isExtensionStateView)
 	p.syncMenuBarItems()
 }

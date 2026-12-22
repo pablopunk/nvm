@@ -68,11 +68,11 @@ func runXdotool(ctx context.Context, helper platform.Helper, args ...string) (st
 }
 
 // frontmostAppID names the focused window's class, the identity keyGesture checks before it types: the X11 window
-// class, or the Hyprland window class in a Wayland session that runs Hyprland.
+// class, or the app ID in a Wayland session whose compositor can name it.
 func frontmostAppID(ctx context.Context, helper platform.Helper, _ int) (string, error) {
 	switch linuxPasteTool("linux", os.Getenv, programInstalled) {
 	case wtypeBinary:
-		return hyprlandActiveClass(ctx, helper)
+		return waylandFocusedApp(ctx, helper)
 	case xdotoolBinary:
 		return focusedWindowClass(ctx, helper)
 	}
