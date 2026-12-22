@@ -13,3 +13,12 @@ func TestTheSpeechChildKeepsTheLastThingItPrinted(t *testing.T) {
 		t.Fatalf("kept %q; want the last 64 bytes, ending with the reason", got)
 	}
 }
+
+func TestSpeechDiagnosticsKeepTheCrashHeaderAndTail(t *testing.T) {
+	buffer := &tailBuffer{headLimit: 24, limit: 32}
+	_, _ = buffer.Write([]byte("SIGILL: illegal instruction\n" + strings.Repeat("runtime stack\n", 100) + "registers\n"))
+	got := buffer.String()
+	if !strings.HasPrefix(got, "SIGILL: illegal") || !strings.HasSuffix(got, "registers\n") || len(got) > 64 {
+		t.Fatalf("diagnostic = %q", got)
+	}
+}

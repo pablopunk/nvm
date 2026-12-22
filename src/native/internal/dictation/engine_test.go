@@ -3,6 +3,7 @@ package dictation
 import (
 	"context"
 	"errors"
+	"maps"
 	"testing"
 	"time"
 
@@ -24,24 +25,22 @@ func (a *fakeAccount) SignedIn() bool           { return a.signedIn }
 func (a *fakeAccount) Transcriber() Transcriber { return a.transcriber }
 func (a *fakeAccount) NoteError(err error)      { a.notes = append(a.notes, err) }
 
-// memoryJournal keeps the output mute's journal in memory.
-type memoryJournal struct{ entry *bool }
-
-func (j *memoryJournal) Save(wasMuted bool) error {
-	j.entry = &wasMuted
-	return nil
+// memoryJournal keeps a copy of the pending output states.
+type memoryJournal struct {
+	entries map[string]bool
+	saveErr error
 }
 
-func (j *memoryJournal) Load() (bool, bool, error) {
-	if j.entry == nil {
-		return false, false, nil
+func (j *memoryJournal) Save(entries map[string]bool) error {
+	if j.saveErr != nil {
+		return j.saveErr
 	}
-	return *j.entry, true, nil
+	j.entries = maps.Clone(entries)
+	return nil
 }
 
-func (j *memoryJournal) Clear() error {
-	j.entry = nil
-	return nil
+func (j *memoryJournal) Load() (map[string]bool, error) {
+	return maps.Clone(j.entries), nil
 }
 
 // engineRig is an engine over fakes, with the ports the tests read.
@@ -138,13 +137,13 @@ func TestEngineStartOpensTheDefaultMicrophoneAndMutesTheOutput(t *testing.T) {
 	if opened := rig.mic.Opened(); len(opened) != 1 || opened[0] != "" {
 		t.Fatalf("opened %v; want the system default", opened)
 	}
-	if muted, _ := rig.output.Muted(); !muted {
+	if state, _ := rig.output.MuteState(); !state.WasMuted {
 		t.Fatal("the output is not muted while recording")
 	}
 	if _, err := rig.engine.Stop(); err != nil {
 		t.Fatal(err)
 	}
-	if muted, _ := rig.output.Muted(); muted {
+	if state, _ := rig.output.MuteState(); state.WasMuted {
 		t.Fatal("the output stayed muted after the dictation stopped")
 	}
 }
@@ -156,7 +155,7 @@ func TestEngineStartFailureGivesTheOutputBackAndNamesTheCause(t *testing.T) {
 	if !errors.Is(err, api.ErrPermission) || err.Error() == "" {
 		t.Fatalf("err %v; want a permission failure with the user's words", err)
 	}
-	if muted, _ := rig.output.Muted(); muted {
+	if state, _ := rig.output.MuteState(); state.WasMuted {
 		t.Fatal("a failed start left the output muted")
 	}
 }
@@ -313,4 +312,18 @@ func TestEngineDeliversCapturedMicrophoneLevels(t *testing.T) {
 		t.Fatal("no microphone level reached the engine callback")
 	}
 	_ = engine.Cancel()
+}
+
+func TestEngineShutdownRestoresOutputDuringCapture(t *testing.T) {
+	rig := newEngineRig(t, true)
+	rig.mic.Queue(frames(1, 0)...)
+	if err := rig.engine.Start(api.DictationStartOptions{MuteSystemAudioWhileRecord: true}); err != nil {
+		t.Fatal(err)
+	}
+	if err := rig.engine.Shutdown(); err != nil {
+		t.Fatal(err)
+	}
+	if changes := rig.output.Changes(); len(changes) != 2 || !changes[0] || changes[1] {
+		t.Fatalf("output changes after shutdown = %v, want mute then restore", changes)
+	}
 }

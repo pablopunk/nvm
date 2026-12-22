@@ -3,6 +3,7 @@ package app
 import (
 	"github.com/egoist/mygo"
 
+	"github.com/pablopunk/nvm/native/internal/logx"
 	"github.com/pablopunk/nvm/native/internal/store"
 )
 
@@ -16,6 +17,11 @@ func (p *App) requestQuit() {
 // The summon ends first, so a selection read still running for it is cancelled instead of outliving the app.
 func (p *App) beginQuit(*mygo.QuitEvent) {
 	p.quitting = true
+	if p.dictation != nil {
+		if err := p.dictation.engineFor().Shutdown(); err != nil {
+			logx.Default().Warn("dictation.unmute-recovery-failed", logx.F{"error": err.Error()})
+		}
+	}
 	p.endSummon()
 	if p.menuCancel != nil {
 		p.menuCancel()

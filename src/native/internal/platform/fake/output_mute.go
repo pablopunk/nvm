@@ -27,18 +27,18 @@ func (m *OutputMute) FailNext(op string, err error) {
 	m.faults.failNext(op, err)
 }
 
-// Muted returns the current state, or the injected fault.
-func (m *OutputMute) Muted() (bool, error) {
+// MuteState returns the current state, or the injected fault.
+func (m *OutputMute) MuteState() (platform.OutputMuteState, error) {
 	if err := m.faults.take("output.muted"); err != nil {
-		return false, err
+		return platform.OutputMuteState{}, err
 	}
 	m.mu.Lock()
 	defer m.mu.Unlock()
-	return m.muted, nil
+	return platform.OutputMuteState{WasMuted: m.muted}, nil
 }
 
 // SetMuted records the change and applies it, or returns the injected fault.
-func (m *OutputMute) SetMuted(muted bool) error {
+func (m *OutputMute) SetMuted(_ string, muted bool) error {
 	if err := m.faults.take("output.set"); err != nil {
 		return err
 	}

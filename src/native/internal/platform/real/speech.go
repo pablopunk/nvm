@@ -10,8 +10,11 @@ import (
 	"os"
 	"os/exec"
 	"runtime"
+	"slices"
 	"strings"
 	"sync"
+
+	"golang.org/x/sys/cpu"
 
 	"github.com/pablopunk/nvm/native/internal/platform"
 	"github.com/pablopunk/nvm/native/internal/platform/transcribecpp"
@@ -36,7 +39,7 @@ func NewSpeechRecognizer(library string) platform.SpeechRecognizer {
 func (r speechRecognizer) Open(model string) (platform.SpeechSession, error) {
 	library := r.library
 	if library == "" {
-		library = existingBundledResource("lib", transcribeLibraryName(runtime.GOOS))
+		library = bundledTranscribeLibrary()
 	}
 	if library == "" {
 		return nil, fmt.Errorf("%w: this build does not ship the speech runtime", platform.ErrUnsupported)
@@ -71,7 +74,7 @@ func startSpeechChild(cmd *exec.Cmd) (*speechChild, error) {
 	if err != nil {
 		return nil, err
 	}
-	child := &speechChild{cmd: cmd, stdin: stdin, replies: bufio.NewReader(stdout), stderr: &tailBuffer{limit: 4096}, ready: make(chan struct{})}
+	child := &speechChild{cmd: cmd, stdin: stdin, replies: bufio.NewReader(stdout), stderr: &tailBuffer{limit: 4096, headLimit: 1024}, ready: make(chan struct{})}
 	cmd.Stderr = child.stderr
 	if err := cmd.Start(); err != nil {
 		return nil, fmt.Errorf("start the speech model: %w", err)
@@ -172,6 +175,45 @@ func (c *speechChild) Close() error {
 		go func() { _ = c.cmd.Wait() }()
 	})
 	return nil
+}
+
+// bundledTranscribeLibrary selects a fixed CPU target using the desktop's features, never the CI runner's.
+func bundledTranscribeLibrary() string {
+	if runtime.GOOS == "linux" {
+		var optimized string
+		switch {
+		case runtime.GOARCH == "amd64" && cpu.X86.HasAVX2 && cpu.X86.HasFMA && cpu.X86.HasSSE42 && linuxHasF16C():
+			optimized = "libtranscribe-avx2.so"
+		case runtime.GOARCH == "arm64" && cpu.ARM64.HasASIMDDP:
+			optimized = "libtranscribe-dotprod.so"
+		}
+		if optimized != "" {
+			if path := existingBundledResource("lib", optimized); path != "" {
+				return path
+			}
+		}
+	}
+	return existingBundledResource("lib", transcribeLibraryName(runtime.GOOS))
+}
+
+// x/sys/cpu checks AVX and OS support but does not expose F16C. Linux reports it per CPU.
+func linuxHasF16C() bool {
+	info, err := os.ReadFile("/proc/cpuinfo")
+	if err != nil {
+		return false
+	}
+	found := false
+	for line := range strings.SplitSeq(string(info), "\n") {
+		key, value, ok := strings.Cut(line, ":")
+		if !ok || strings.TrimSpace(key) != "flags" {
+			continue
+		}
+		if !slices.Contains(strings.Fields(value), "f16c") {
+			return false
+		}
+		found = true
+	}
+	return found
 }
 
 // transcribeLibraryName is the file name of the transcribe.cpp library scripts/natives/build-transcribe.sh ships.

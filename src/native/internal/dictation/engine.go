@@ -46,12 +46,13 @@ type EngineConfig struct {
 // Engine is the host's dictation for the extensions: the one dictation the service runs, the output mute around it,
 // and the saved recordings. Audio stays in the host; the caller sees transcripts and the failure words the user reads.
 type Engine struct {
-	cfg     EngineConfig
-	service *Service
-	device  *DeviceTranscriber
-	muteMu  sync.Mutex
-	muteCtx context.Context
-	lease   *audiomute.Lease
+	cfg        EngineConfig
+	service    *Service
+	device     *DeviceTranscriber
+	muteMu     sync.Mutex
+	muteCtx    context.Context
+	muteClosed bool
+	lease      *audiomute.Lease
 }
 
 // NewEngine returns an idle engine over cfg.
@@ -80,14 +81,6 @@ func NewEngine(cfg EngineConfig) *Engine {
 		engine.device = NewDeviceTranscriber(cfg.Speech, cfg.Codec, cfg.Model)
 	}
 	return engine
-}
-
-// RecoverMute gives the output back its state when the last run stopped in the middle of a dictation.
-func (e *Engine) RecoverMute() error {
-	if e.cfg.Muter == nil {
-		return nil
-	}
-	return e.cfg.Muter.RecoverAfterCrash()
 }
 
 // Status maps the service's phase onto the extension API's status.
@@ -210,50 +203,6 @@ func (e *Engine) DeleteRecording(id string) error {
 
 // muteWhenReady lets capture begin before touching audio output. Start waits for the mute attempt before showing
 // Listening, while capture continues to retain input and Stop or Cancel can still close the microphone.
-func (e *Engine) muteWhenReady(ctx context.Context) {
-	done := make(chan struct{})
-	e.service.cfg.Background("dictation.mute", func() {
-		defer close(done)
-		e.beginMute(ctx)
-	})
-	select {
-	case <-done:
-	case <-ctx.Done():
-	}
-}
-
-func (e *Engine) beginMute(ctx context.Context) {
-	e.muteMu.Lock()
-	defer e.muteMu.Unlock()
-	if ctx.Err() != nil {
-		return
-	}
-	// A cancelled capture may still be on its way to restore. Restore its lease before muting for this one.
-	e.restoreMuteLocked()
-	lease, err := e.cfg.Muter.Begin()
-	if err != nil {
-		e.warn("dictation.mute-failed", err)
-		return
-	}
-	e.muteCtx, e.lease = ctx, lease
-}
-
-func (e *Engine) restoreMute(ctx context.Context) {
-	e.muteMu.Lock()
-	defer e.muteMu.Unlock()
-	if e.muteCtx == ctx {
-		e.restoreMuteLocked()
-	}
-}
-
-func (e *Engine) restoreMuteLocked() {
-	lease := e.lease
-	e.muteCtx, e.lease = nil, nil
-	if err := lease.Restore(); err != nil {
-		e.warn("dictation.unmute-failed", err)
-	}
-}
-
 func (e *Engine) warn(event string, err error) {
 	if e.cfg.Warn != nil {
 		e.cfg.Warn(event, map[string]any{"error": err.Error()})
