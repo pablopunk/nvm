@@ -23,7 +23,7 @@ func (s *Session) answerSearch(ctx context.Context, ref api.ActionRef, text stri
 	if s.deps.Answer == nil {
 		return nil, false
 	}
-	result, failure := s.deps.Answer(ctx, s.extID, api.Invocation{Ref: ref, Value: text})
+	result, failure := s.deps.Answer(ctx, s.extID, api.Invocation{Ref: ref, Value: text, Installation: s.installationIdentity})
 	if ctx.Err() != nil || failure != nil || result.Patch == nil {
 		return nil, false
 	}
