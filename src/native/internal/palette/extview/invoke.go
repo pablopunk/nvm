@@ -56,13 +56,13 @@ func (s *Session) invoke(h search.Host, r route) {
 	var snapshotPaths map[[32]byte]bool
 	if r.command && !in.Background && !r.carriesArguments() && s.deps.CommandSnapshots != nil && s.deps.CommandSnapshotIdentity != nil {
 		identity = s.deps.CommandSnapshotIdentity(r.extID)
-		staleHashes = s.deps.CommandSnapshots.StaleHashes(identity, in.Ref)
-		snapshotPaths = s.deps.CommandSnapshots.SnapshotPaths(identity, in.Ref)
-		in.ProtectSnapshot = s.deps.CommandSnapshots.IsProtected(identity, in.Ref)
-		if view, ok := s.deps.CommandSnapshots.Get(identity, in.Ref); ok {
-			snapshotVersion = s.deps.CommandSnapshots.Version(identity, in.Ref)
-			view.Refresh = nil
-			pending = s.navigationChild(r.extID, view, "", s.deps.CommandSnapshots.PictureEvidence(identity, in.Ref))
+		snapshot := s.deps.CommandSnapshots.openingSnapshot(identity, in.Ref)
+		staleHashes, snapshotPaths = snapshot.staleHashes, snapshot.paths
+		in.ProtectSnapshot = snapshot.protected
+		if snapshot.found {
+			snapshotVersion = snapshot.version
+			snapshot.view.Refresh = nil
+			pending = s.navigationChild(r.extID, snapshot.view, "", snapshot.evidence)
 			pending.snapshotRef, pending.snapshotIdentity = &in.Ref, identity
 			pending.snapshotSourcePaths = snapshotPaths
 			pending.snapshotPending = true

@@ -239,23 +239,6 @@ func (c *CommandSnapshots) RemoveVersion(identity any, ref api.ActionRef, versio
 	}
 }
 
-func (c *CommandSnapshots) IsProtected(identity any, ref api.ActionRef) bool {
-	key, ok := snapshotKey(identity, ref)
-	if !ok {
-		return false
-	}
-	_, ok = c.protected[key]
-	return ok
-}
-
-func (c *CommandSnapshots) StaleHashes(identity any, ref api.ActionRef) map[[32]byte]bool {
-	key, ok := snapshotKey(identity, ref)
-	if !ok {
-		return nil
-	}
-	return c.staleHashes[key]
-}
-
 // CoversDenial binds invalidation to files which actually supplied the snapshot.
 func (c *CommandSnapshots) CoversDenial(identity any, ref api.ActionRef, denial *api.SnapshotDenial) bool {
 	if denial == nil {
