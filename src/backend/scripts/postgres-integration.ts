@@ -1,3 +1,4 @@
+import { handleDedup, markDedupFailed } from '../src/lib/request-dedup';
 import assert from 'node:assert/strict';
 import crypto from 'node:crypto';
 import { and, eq, or } from 'drizzle-orm';
@@ -33,7 +34,7 @@ import {
 } from '../src/lib/credit-reservations';
 import { exchangeApprovedDeviceCode } from '../src/lib/device-auth';
 import { leaseOutbox, processProviderEvent } from '../src/lib/email';
-import { aiRequestHash, handleDedup, markDedupFailed } from '../src/lib/proxy';
+import { aiRequestHash } from '../src/lib/proxy';
 import { reenableRouteBreaker } from '../src/lib/route-breaker-admin';
 import { isRouteTripped } from '../src/lib/route-breakers';
 import { getSignupsEnabled, SignupsPolicyError } from '../src/lib/settings';

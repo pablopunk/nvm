@@ -1,3 +1,4 @@
+import { handleDedup, markDedupFailed } from '../../../lib/request-dedup';
 import type { APIRoute } from 'astro';
 import { createHash, randomUUID } from 'node:crypto';
 import {
@@ -20,8 +21,6 @@ import {
   readRequestBodyWithinLimit,
   requestTooLargeResponse,
   withRequestId,
-  handleDedup,
-  markDedupFailed,
 } from '../../../lib/proxy';
 import { rateLimitChat, tooManyRequests } from '../../../lib/ratelimit';
 

@@ -418,7 +418,7 @@ test('audio admission route regressions', async function audioAdmissionTests(t) 
       };
     },
   });
-  mockLibrary('proxy', {
+  mockLibrary('request-dedup', {
     async handleDedup(...args: unknown[]) {
       state.dedupCalls.push(args);
       state.claimEvents.push('claim');

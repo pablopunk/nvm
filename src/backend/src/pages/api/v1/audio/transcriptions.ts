@@ -27,7 +27,7 @@ import {
 import { usdToCredits } from '../../../../lib/cost';
 import { freeSpendCapErrorBody } from '../../../../lib/free-spend-cap';
 import { log } from '../../../../lib/log';
-import { handleDedup, markDedupFailed } from '../../../../lib/proxy';
+import { handleDedup, markDedupFailed } from '../../../../lib/request-dedup';
 import {
   rateLimitTranscription,
   tooManyRequests,
