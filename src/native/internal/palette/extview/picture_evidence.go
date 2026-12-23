@@ -72,13 +72,8 @@ func (s *Session) applyPicturePatch(patch api.ViewPatch, evidence *api.SnapshotE
 	s.guard.Unlock()
 }
 
-// PictureEvidence rebinds only previously verified references when a retained presentation is opened in a new session.
-func (c *CommandSnapshots) PictureEvidence(identity any, ref api.ActionRef) *api.SnapshotEvidence {
-	view, ok := c.Get(identity, ref)
-	if !ok {
-		return nil
-	}
-	paths := c.SnapshotPaths(identity, ref)
+// snapshotPictureEvidence rebinds only previously verified references.
+func snapshotPictureEvidence(view api.View, paths map[[32]byte]bool) *api.SnapshotEvidence {
 	evidence := &api.SnapshotEvidence{ThumbnailHashes: make(map[[32]byte]bool), ThumbnailPaths: make(map[[32]byte][]string)}
 	for _, item := range view.Items {
 		if item.Image == nil || !paths[sha256.Sum256([]byte(filepath.Clean(item.ID)))] {
