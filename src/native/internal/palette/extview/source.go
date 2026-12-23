@@ -281,7 +281,7 @@ func (s *Session) invokeRaw(ref api.ActionRef, value string, done func(api.Resul
 		done(api.Result{}, &api.Failure{Code: api.CodeUnavailable, Message: unavailableMessage})
 		return
 	}
-	s.deps.Invoke(s.extID, api.Invocation{Ref: ref, Value: value}, done)
+	s.deps.Invoke(s.extID, api.Invocation{Ref: ref, Value: value, Installation: s.installationIdentity}, done)
 }
 
 // invokeInPlace runs a handler whose result changes the open view without closing the palette, such as a picker.

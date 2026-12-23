@@ -81,8 +81,11 @@ func TestAViewsRunsNameTheInstallationThatDrewIt(t *testing.T) {
 	asks.Run(host)
 	host.pushed[0].Search("")[0].Actions[0].Run(host)
 	s.submit(host, api.Invocation{Ref: api.ActionRef{ID: "save"}}, nil)
-	if len(named) != 4 {
-		t.Fatalf("%d runs, want the row, its follow-up, the confirmed action and the submit", len(named))
+	s.loadMore(host, api.ActionRef{ID: "next"})
+	s.invokeInPlace(api.ActionRef{ID: "filter"}, "category")
+	s.invokeRefresh(api.ActionRef{ID: "refresh"}, func(api.Result, *api.Failure) {})
+	if len(named) != 7 {
+		t.Fatalf("%d runs, want the row, its follow-up, confirmation, submit, pagination, filter and refresh", len(named))
 	}
 	for i, installation := range named {
 		if installation != drew {

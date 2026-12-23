@@ -299,7 +299,7 @@ func (ed *editorState) resolveConflict(stored protocol.DraftRecord) {
 		Key: track.options.Key, StoredVersion: stored.Version, StoredContent: stored.Content,
 		CurrentVersion: track.options.Version, CurrentContent: ed.text.Peek(),
 	}
-	in := api.Invocation{Ref: *track.options.OnConflict, DraftConflict: &conflict}
+	in := api.Invocation{Ref: *track.options.OnConflict, DraftConflict: &conflict, Installation: ed.sess.installationIdentity}
 	ed.sess.deps.Invoke(ed.sess.extID, in, func(result api.Result, failure *api.Failure) {
 		ed.applyConflict(result, failure, stored)
 	})
