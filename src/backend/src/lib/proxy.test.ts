@@ -1,3 +1,4 @@
+import { handleDedup, markDedupFailed } from './request-dedup';
 import assert from 'node:assert/strict';
 import { afterEach, test } from 'node:test';
 import { setDbForTests, resetDbForTests } from '../db/client';
@@ -6,8 +7,6 @@ import {
   aiRequestHash,
   completeStreamLines,
   decideProxyModel,
-  handleDedup,
-  markDedupFailed,
   resolveBillableTokens,
   type StreamUsageAccumulator,
 } from './proxy';
