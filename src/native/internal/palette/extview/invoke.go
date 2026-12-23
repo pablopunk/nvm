@@ -48,37 +48,8 @@ func (s *Session) invoke(h search.Host, r route) {
 	if !r.command {
 		in.Installation = r.identity
 	}
-	var identity any
-	var pending *Session
-	var initialPending bool
-	var snapshotVersion uint64
-	var staleHashes map[[32]byte]bool
-	var snapshotPaths map[[32]byte]bool
-	if r.command && !in.Background && !r.carriesArguments() && s.deps.CommandSnapshots != nil && s.deps.CommandSnapshotIdentity != nil {
-		identity = s.deps.CommandSnapshotIdentity(r.extID)
-		snapshot := s.deps.CommandSnapshots.openingSnapshot(identity, in.Ref)
-		staleHashes, snapshotPaths = snapshot.staleHashes, snapshot.paths
-		in.ProtectSnapshot = snapshot.protected
-		if snapshot.found {
-			snapshotVersion = snapshot.version
-			snapshot.view.Refresh = nil
-			pending = s.navigationChild(r.extID, snapshot.view, "", snapshot.evidence)
-			pending.snapshotRef, pending.snapshotIdentity = &in.Ref, identity
-			pending.snapshotSourcePaths = snapshotPaths
-			pending.snapshotPending = true
-			h.Push(pending.Open(h))
-			in.OnSnapshotDenied = pending.snapshotDenialHandler(snapshotPaths, snapshotVersion)
-		}
-	}
-	if pending == nil && r.command && !in.Background && !r.action.DismissAfterRun && validInitialView(r.initialView) {
-		view := api.View{Kind: r.initialView.Kind, Title: r.initialView.Title, Size: r.initialView.Size, Grid: r.initialView.Grid}
-		view.IsLoading = true
-		pending = s.navigationChild(r.extID, view, "")
-		initialPending = true
-		pending.snapshotPending = true
-		h.Push(pending.Open(h))
-	}
-	in.AwaitInitialView = pending != nil
+	opening := s.prepareCommandOpening(h, r, &in)
+	pending := opening.pending
 	current := beginOutcomeAction(h, func() bool { return r.action.DismissAfterRun || !s.dismissed })
 	invoke := s.deps.userActionInvoker()
 	if r.command && s.deps.InvokeCommand != nil {
@@ -94,47 +65,7 @@ func (s *Session) invoke(h search.Host, r route) {
 		return
 	}
 	done := func(result api.Result, failure *api.Failure) {
-		diag.ActionTrace("extension-complete", logx.F{"failed": failure != nil, "has_view": result.View != nil, "push": result.Navigation == api.NavPush, "replace": result.Navigation == api.NavReplace, "dismissed": s.dismissed})
-		if in.ProtectSnapshot {
-			filterSnapshotDenied(&result, staleHashes)
-		}
-		if result.DataChanged {
-			s.revalidateMutation()
-		}
-		owns := current(failure == nil) && !(s.dismissed && !r.action.DismissAfterRun)
-		if r.listener.Settled != nil {
-			r.listener.Settled(failure, owns)
-		}
-		if !owns {
-			return
-		}
-		if pending != nil {
-			if pending.dismissed {
-				return
-			}
-			if initialPending && failure != nil {
-				pending.snapshotPending = false
-				pending.loading, pending.failure = false, failure
-				pending.refreshHost()
-				return
-			}
-			if s.deps.CommandSnapshots != nil {
-				s.deps.CommandSnapshots.RemoveVersion(identity, in.Ref, snapshotVersion)
-			}
-			popPendingPage(h)
-		}
-		if identity != nil && failure == nil && result.View != nil && result.View.Kind == api.ViewGrid && (result.Navigation == "" || result.Navigation == api.NavPush) && result.Next == nil && result.Toast == nil {
-			child := s.navigationChild(r.extID, *result.View, result.Navigation, result.SnapshotEvidence)
-			child.snapshotRef, child.snapshotIdentity = &in.Ref, identity
-			child.snapshotSourcePaths = verifiedSnapshotPaths(result.View.Items, result.SnapshotEvidence)
-			if pending != nil {
-				pending.lendShownGridImagesTo(child)
-			}
-			child.rememberVerifiedSnapshot(result.SnapshotEvidence)
-			h.Push(child.Open(h))
-			return
-		}
-		s.finish(h, r.extID, r.action.Title, result, failure)
+		s.completeInvocation(h, r, in, opening, current, result, failure)
 	}
 	if pending != nil && s.deps.InvokeCommandContext != nil {
 		s.deps.InvokeCommandContext(pending.workContext, r.extID, in, done)
@@ -156,4 +87,88 @@ func popPendingPage(h search.Host) {
 		return
 	}
 	h.Pop()
+}
+
+type commandOpening struct {
+	identity        any
+	pending         *Session
+	initialPending  bool
+	snapshotVersion uint64
+	staleHashes     map[[32]byte]bool
+}
+
+func (s *Session) prepareCommandOpening(h search.Host, r route, in *api.Invocation) commandOpening {
+	var opening commandOpening
+	var snapshotPaths map[[32]byte]bool
+	if r.command && !in.Background && !r.carriesArguments() && s.deps.CommandSnapshots != nil && s.deps.CommandSnapshotIdentity != nil {
+		opening.identity = s.deps.CommandSnapshotIdentity(r.extID)
+		snapshot := s.deps.CommandSnapshots.openingSnapshot(opening.identity, in.Ref)
+		opening.staleHashes, snapshotPaths = snapshot.staleHashes, snapshot.paths
+		in.ProtectSnapshot = snapshot.protected
+		if snapshot.found {
+			opening.snapshotVersion = snapshot.version
+			snapshot.view.Refresh = nil
+			opening.pending = s.navigationChild(r.extID, snapshot.view, "", snapshot.evidence)
+			opening.pending.snapshotRef, opening.pending.snapshotIdentity = &in.Ref, opening.identity
+			opening.pending.snapshotSourcePaths = snapshotPaths
+			opening.pending.snapshotPending = true
+			h.Push(opening.pending.Open(h))
+			in.OnSnapshotDenied = opening.pending.snapshotDenialHandler(snapshotPaths, opening.snapshotVersion)
+		}
+	}
+	if opening.pending == nil && r.command && !in.Background && !r.action.DismissAfterRun && validInitialView(r.initialView) {
+		view := api.View{Kind: r.initialView.Kind, Title: r.initialView.Title, Size: r.initialView.Size, Grid: r.initialView.Grid}
+		view.IsLoading = true
+		opening.pending = s.navigationChild(r.extID, view, "")
+		opening.initialPending = true
+		opening.pending.snapshotPending = true
+		h.Push(opening.pending.Open(h))
+	}
+	in.AwaitInitialView = opening.pending != nil
+	return opening
+}
+
+func (s *Session) completeInvocation(h search.Host, r route, in api.Invocation, opening commandOpening, current func(bool) bool, result api.Result, failure *api.Failure) {
+	pending := opening.pending
+	diag.ActionTrace("extension-complete", logx.F{"failed": failure != nil, "has_view": result.View != nil, "push": result.Navigation == api.NavPush, "replace": result.Navigation == api.NavReplace, "dismissed": s.dismissed})
+	if in.ProtectSnapshot {
+		filterSnapshotDenied(&result, opening.staleHashes)
+	}
+	if result.DataChanged {
+		s.revalidateMutation()
+	}
+	owns := current(failure == nil) && !(s.dismissed && !r.action.DismissAfterRun)
+	if r.listener.Settled != nil {
+		r.listener.Settled(failure, owns)
+	}
+	if !owns {
+		return
+	}
+	if pending != nil {
+		if pending.dismissed {
+			return
+		}
+		if opening.initialPending && failure != nil {
+			pending.snapshotPending = false
+			pending.loading, pending.failure = false, failure
+			pending.refreshHost()
+			return
+		}
+		if s.deps.CommandSnapshots != nil {
+			s.deps.CommandSnapshots.RemoveVersion(opening.identity, in.Ref, opening.snapshotVersion)
+		}
+		popPendingPage(h)
+	}
+	if opening.identity != nil && failure == nil && result.View != nil && result.View.Kind == api.ViewGrid && (result.Navigation == "" || result.Navigation == api.NavPush) && result.Next == nil && result.Toast == nil {
+		child := s.navigationChild(r.extID, *result.View, result.Navigation, result.SnapshotEvidence)
+		child.snapshotRef, child.snapshotIdentity = &in.Ref, opening.identity
+		child.snapshotSourcePaths = verifiedSnapshotPaths(result.View.Items, result.SnapshotEvidence)
+		if pending != nil {
+			pending.lendShownGridImagesTo(child)
+		}
+		child.rememberVerifiedSnapshot(result.SnapshotEvidence)
+		h.Push(child.Open(h))
+		return
+	}
+	s.finish(h, r.extID, r.action.Title, result, failure)
 }
