@@ -33,7 +33,7 @@ import {
 } from '../src/lib/credit-reservations';
 import { exchangeApprovedDeviceCode } from '../src/lib/device-auth';
 import { leaseOutbox, processProviderEvent } from '../src/lib/email';
-import { aiRequestHash, handleDedup } from '../src/lib/proxy';
+import { aiRequestHash, handleDedup, markDedupFailed } from '../src/lib/proxy';
 import { reenableRouteBreaker } from '../src/lib/route-breaker-admin';
 import { isRouteTripped } from '../src/lib/route-breakers';
 import { getSignupsEnabled, SignupsPolicyError } from '../src/lib/settings';
@@ -1222,6 +1222,24 @@ async function runAssertions() {
         assert.equal(staleRaceCharges.length, 0);
         assert.equal(staleRaceUsage.length, 0);
       }
+
+      const reclaimedKey = `reclaimed-key-${databaseName}`;
+      const formerOwner = {
+        userId: user.id,
+        idempotencyKey: reclaimedKey,
+        requestHash: await integrationRequestHash('reclaimed claim'),
+        requestId: `former-owner-${databaseName}`,
+      };
+      const replacementId = `replacement-owner-${databaseName}`;
+      assert.equal(await handleDedup(reclaimedKey, user.id, formerOwner.requestHash, formerOwner.requestId), undefined);
+      await markDedupFailed(formerOwner);
+      assert.equal(await handleDedup(reclaimedKey, user.id, formerOwner.requestHash, replacementId), undefined);
+      await assert.rejects(markDedupFailed(formerOwner), /Missing matching idempotency claim/);
+      const [replacementClaim] = await db.select().from(requestDedup).where(
+        and(eq(requestDedup.userId, user.id), eq(requestDedup.idempotencyKey, reclaimedKey)),
+      );
+      assert.equal(replacementClaim?.requestId, replacementId);
+      assert.equal(replacementClaim?.status, 'in_flight');
 
       const changedHashResult = await handleDedup(
         admissionKey,
