@@ -2,6 +2,7 @@
 import '../styles/app.css';
 import Posthog from '../components/Posthog.astro';
 import Seo from '../components/Seo.astro';
+import Umami from '../components/Umami.astro';
 
 interface Props {
   title: string;
@@ -19,6 +20,7 @@ const containerClass = width === 'wide' ? 'container container--wide' : width ==
     <Seo title={title} />
     <link rel="icon" type="image/png" href="/favicon.png" />
     <Posthog autocapture />
+    <Umami />
   </head>
   <body>
     {showHeader && (
