@@ -271,7 +271,7 @@ Each decision blocks a step above. Recommendations are in brackets.
 12. **D12 Palette hotkey default.** Change 2.0's default during the overlap if it matches 1.x (section 1). [Decide
     after the 1.x default is checked.]
 13. **D13 Launch at login during the overlap.** Default off for 2.0? [Yes.]
-14. **D14 Telemetry.** The 2.0 analytics endpoint, its consent copy and its event list (`docs/posthog-observability.md`).
+14. **D14 Telemetry.** The 2.0 analytics endpoint, its consent copy and its event list (`docs/observability.md`).
 15. **D15 Support owner and channel.** Who answers 2.0 support, and where.
 16. **D16 Accepted contrast waivers (11) and lease takeover semantics** (WP0.4, WP0.6). Both still await review.
 17. **D17 Dogfood and beta people.** Confirm the owner's five-day dogfood start date and the beta volunteers.

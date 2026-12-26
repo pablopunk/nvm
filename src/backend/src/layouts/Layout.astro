@@ -1,6 +1,5 @@
 ---
 import '../styles/app.css';
-import Posthog from '../components/Posthog.astro';
 import Seo from '../components/Seo.astro';
 import Umami from '../components/Umami.astro';
 
@@ -19,7 +18,6 @@ const containerClass = width === 'wide' ? 'container container--wide' : width ==
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <Seo title={title} />
     <link rel="icon" type="image/png" href="/favicon.png" />
-    <Posthog autocapture />
     <Umami />
   </head>
   <body>

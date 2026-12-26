@@ -1,7 +1,7 @@
 import { gunzipSync } from 'node:zlib';
 
 // The desktop app reports through this first-party route instead of straight to
-// PostHog: the project key stays server-side, noise and abuse are filtered in
+// the analytics vendor: the client secret stays server-side, noise and abuse are filtered in
 // one place, an emergency kill switch exists, and the vendor can change
 // without shipping a new app.
 
@@ -254,18 +254,4 @@ export function countByEvent(events: ReadonlyArray<IngestEvent>) {
   const counts: Record<string, number> = {};
   for (const { event } of events) counts[event] = (counts[event] ?? 0) + 1;
   return counts;
-}
-
-export async function forwardToPosthog(
-  events: ReadonlyArray<IngestEvent>,
-  options: { key: string; host: string; fetchImpl?: typeof fetch },
-) {
-  const send = options.fetchImpl ?? fetch;
-  const response = await send(`${options.host.replace(/\/+$/, '')}/batch/`, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ api_key: options.key, batch: events }),
-    signal: AbortSignal.timeout(8_000),
-  });
-  return response.ok;
 }

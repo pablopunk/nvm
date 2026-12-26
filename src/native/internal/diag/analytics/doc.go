@@ -1,6 +1,6 @@
 // Package analytics sends the app's technical diagnostics to the first-party ingest route, as PostHog-format batches:
 // app launches, feature use by closed-set variant, failures as $exception events under their support reference, and
-// problem reports. It follows docs/posthog-observability.md. Nothing is sent unless the consent switch is on and the
+// problem reports. It follows docs/observability.md. Nothing is sent unless the consent switch is on and the
 // build has an endpoint; development builds have none, so they never send.
 //
 // Every event goes through a typed method and a per-event key allow-list (schema.go), so content such as prompts,

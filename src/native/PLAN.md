@@ -257,7 +257,7 @@ Each journey is a scripted scenario with a pass condition and a time budget. L2 
 
 **Extensions.** Dropped-in code is disabled by default (`docs/extension-trust-model.md`); capabilities are declared and reviewed, not enforced as a sandbox, so the host assumes extensions can misbehave and protects the palette (timeouts, panics, memory watch, kill on repeat offenders). AI-generated code is validated by the interpreter before it is written next to the others, and written atomically.
 
-**Privacy.** Analytics are opt-in or documented opt-out exactly as in `docs/posthog-observability.md`; no screen content, no clipboard content, no file names in diagnostics; error references carry ids only.
+**Privacy.** Analytics are opt-in or documented opt-out exactly as in `docs/observability.md`; no screen content, no clipboard content, no file names in diagnostics; error references carry ids only.
 
 **Supply chain.** `go.sum` pinned, `govulncheck` in CI, new dependencies need a line in the PR (why, license, size). MyGo is pinned to a version; any local patch is upstreamed or vendored with a note. Yaegi is checked against the Go version we ship at every Go bump.
 
@@ -500,7 +500,7 @@ Size: S ≤ 1 day, M a few days, L a week or two, XL several weeks. Sources are 
 ### WP1.12 Menu bar item, diagnostics, analytics, updates stub  `[M]`
 - **Goal:** the app's own menu bar item and the supportability surface.
 - **Depends on:** WP0.7, WP1.1.
-- **Read first:** `extensions/menubar.ts`, `electron/app/menubar-composition.ts`, `extensions/diagnostics.ts`, `electron/diagnostics/*`, `docs/posthog-observability.md`, `extensions/feedback.ts`.
+- **Read first:** `extensions/menubar.ts`, `electron/app/menubar-composition.ts`, `extensions/diagnostics.ts`, `electron/diagnostics/*`, `docs/observability.md`, `extensions/feedback.ts`.
 - **Build:** tray/status item with Open, Settings, Check for Updates, Quit; Diagnostics view (recent errors with copyable references, report a problem without screen content); analytics client exactly per the observability doc with opt-out and redaction tests; performance traces feeding WP0.5.
 - **Acceptance:** canary redaction; offline queueing; no event contains content fields (schema test).
 - **Rungs:** L1, L2, L4-L6. **UX:** J25, J28. **UI:** goldens for Diagnostics.

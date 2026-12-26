@@ -12,7 +12,7 @@ import {
 } from './lib/error-tracking';
 import { sendRefreshedSessionCookie } from './lib/session-refresh';
 
-// Axiom and PostHog batch events in memory. Keep the function alive after the
+// Axiom batches events in memory and OpenPanel sends in the background. Keep the function alive after the
 // response so each request's logs and analytics are delivered without adding
 // latency to the response.
 function flushTelemetryAfterResponse() {

@@ -13,7 +13,7 @@ import { openRouterRouteModelIds } from '../../../lib/pricing-route-targets';
 
 // The only path that fetches prices from upstream catalogs. Inference reads the
 // durable snapshots this writes and never reaches the network itself.
-// Every failure reaches PostHog under the `pricing_refresh` kind: a refused catalog as a
+// Every failure reaches OpenPanel under the `pricing_refresh` kind: a refused catalog as a
 // `backend_alert` event, and a crash (such as an unreadable route configuration) as an exception.
 export const GET: APIRoute = async ({ request }) => {
   if (!isAuthorizedCron(request)) return new Response('Unauthorized', { status: 401 });
