@@ -1,34 +1,32 @@
 import { AsyncLocalStorage } from 'node:async_hooks';
-import { PostHog } from 'posthog-node';
 import { backendCommitSha } from './deployment-identity';
+import { flushOpenPanel, sendInBackground } from './openpanel';
 
 type RequestContext = Record<string, string | undefined>;
 type EventProperties = Record<string, unknown>;
 
-const BACKEND_DISTINCT_ID = 'nvm-backend';
-const DEFAULT_POSTHOG_HOST = 'https://eu.i.posthog.com';
+const BACKEND_PROFILE_ID = 'nvm-backend';
+const MAX_MESSAGE_LENGTH = 2_000;
+const MAX_STACK_LINES = 50;
 const requestContext = new AsyncLocalStorage<RequestContext>();
-const posthog = createPosthogClient();
-
-function createPosthogClient() {
-  const key = process.env.POSTHOG_KEY;
-  if (!key) return null;
-  return new PostHog(key, {
-    host: process.env.POSTHOG_HOST || DEFAULT_POSTHOG_HOST,
-    // Serverless functions freeze after responding: send each event immediately.
-    flushAt: 1,
-    flushInterval: 0,
-  });
-}
 
 function baseProperties(properties?: EventProperties): EventProperties {
   return {
-    $process_person_profile: false,
     release: backendCommitSha() ?? process.env.VERCEL_GIT_COMMIT_SHA,
     environment: process.env.VERCEL_ENV ?? 'development',
+    source: 'backend',
     ...requestContext.getStore(),
     ...properties,
+    // The server's own location says nothing about anyone.
+    __geo: false,
   };
+}
+
+function trackBackendEvent(name: string, properties?: EventProperties) {
+  sendInBackground({
+    type: 'track',
+    payload: { name, profileId: BACKEND_PROFILE_ID, properties: baseProperties(properties) },
+  });
 }
 
 export function runWithRequestContext<T>(
@@ -43,28 +41,33 @@ export function setRequestContext(values: RequestContext) {
   if (store) Object.assign(store, values);
 }
 
+function describeError(error: unknown) {
+  if (!(error instanceof Error)) {
+    return { exception_type: 'NonError', message: String(error).slice(0, MAX_MESSAGE_LENGTH) };
+  }
+  const frames = error.stack?.split("\n").slice(1, MAX_STACK_LINES + 1).map(function trimFrame(line) { return line.trim(); });
+  return {
+    exception_type: error.name,
+    message: error.message.slice(0, MAX_MESSAGE_LENGTH),
+    ...(frames?.length ? { frames: frames.join('\n') } : {}),
+  };
+}
+
+// Backend exceptions share the desktop's `exception` event so one view shows both.
 export function captureBackendException(
   error: unknown,
   properties?: EventProperties,
 ) {
-  posthog?.captureException(
-    error,
-    BACKEND_DISTINCT_ID,
-    baseProperties(properties),
-  );
+  trackBackendEvent('exception', { ...describeError(error), ...properties });
 }
 
 // Operational alerts (failed cron checks, exhausted provider chains) are plain
-// events so PostHog alerts and dashboards can filter on `alert`.
+// events so dashboards and notifications can filter on `alert`.
 export function captureBackendAlert(
   alert: string,
   properties?: EventProperties,
 ) {
-  posthog?.capture({
-    distinctId: BACKEND_DISTINCT_ID,
-    event: 'backend_alert',
-    properties: baseProperties({ alert, ...properties }),
-  });
+  trackBackendEvent('backend_alert', { alert, ...properties });
 }
 
 export function captureBackendRequest({
@@ -76,13 +79,9 @@ export function captureBackendRequest({
   status: number;
   durationMs: number;
 }) {
-  posthog?.capture({
-    distinctId: BACKEND_DISTINCT_ID,
-    event: 'backend_request',
-    properties: baseProperties({ ...request, duration_ms: durationMs }),
-  });
+  trackBackendEvent('backend_request', { ...request, duration_ms: durationMs });
 }
 
 export async function flushErrorTracking() {
-  await posthog?.flush();
+  await flushOpenPanel();
 }

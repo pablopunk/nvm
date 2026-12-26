@@ -24,6 +24,7 @@ import {
   resizeReservation,
 } from './credit-reservations';
 import { captureStreamFailure } from './diagnostics';
+import { captureAiGeneration } from './ai-observability';
 import { captureBackendAlert, setRequestContext } from './error-tracking';
 import { freeSpendCapErrorBody } from './free-spend-cap';
 import {
@@ -371,6 +372,24 @@ async function recordUsage(
     client_api_version: ctx.client.apiVersion,
     client_platform: ctx.client.platform,
     client_arch: ctx.client.arch,
+  });
+  captureAiGeneration({
+    requestId: ctx.requestId,
+    userId: ctx.user.id,
+    model: ctx.activeModelId,
+    provider: ctx.provider,
+    routeSlot: ctx.routeSlot,
+    plan: ctx.kind,
+    client: ctx.client,
+    inputTokens: tokens.inputTokens,
+    outputTokens: tokens.outputTokens,
+    cachedInputTokens: tokens.cachedInputTokens,
+    cacheWriteInputTokens: tokens.cacheWriteInputTokens,
+    reasoningTokens: tokens.reasoningTokens,
+    costUsd,
+    status,
+    latencyMs,
+    ttftMs,
   });
 }
 

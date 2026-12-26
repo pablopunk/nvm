@@ -3,7 +3,6 @@ import test from 'node:test';
 import { gzipSync } from 'node:zlib';
 import {
   countByEvent,
-  forwardToPosthog,
   MAX_BATCH_EVENTS,
   readIngestBody,
   sanitizeBatch,
@@ -276,32 +275,4 @@ test('plain and gzip bodies decode; oversized or malformed bodies are refused', 
     await readIngestBody(request('x'.repeat(300 * 1024))),
     { ok: false, status: 413 },
   );
-});
-
-test('forwarding uses the server-held key and reports delivery failure', async () => {
-  const calls: Array<{ url: string; body: { api_key: string; batch: unknown[] } }> = [];
-  const fetchImpl = (async (url: string, init: RequestInit) => {
-    calls.push({ url, body: JSON.parse(String(init.body)) });
-    return new Response('{}', { status: calls.length === 1 ? 200 : 503 });
-  }) as unknown as typeof fetch;
-  const events = sanitizeBatch({ batch: [event()] }, NOW)!.events;
-  assert.equal(
-    await forwardToPosthog(events, {
-      key: 'phc_server',
-      host: 'https://eu.i.posthog.com/',
-      fetchImpl,
-    }),
-    true,
-  );
-  assert.equal(
-    await forwardToPosthog(events, {
-      key: 'phc_server',
-      host: 'https://eu.i.posthog.com',
-      fetchImpl,
-    }),
-    false,
-  );
-  assert.equal(calls[0]?.url, 'https://eu.i.posthog.com/batch/');
-  assert.equal(calls[0]?.body.api_key, 'phc_server');
-  assert.equal(calls[0]?.body.batch.length, 1);
 });
