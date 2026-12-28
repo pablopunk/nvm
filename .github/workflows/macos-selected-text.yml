@@ -18,7 +18,9 @@ permissions:
 
 jobs:
   compile:
-    runs-on: macos-26
+    # Pushes to main use our own Mac, as GitHub is often out of them. Never pull requests: anyone
+    # can open one.
+    runs-on: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' && 'own-mac' || 'macos-26' }}
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@v4
