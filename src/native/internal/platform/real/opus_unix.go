@@ -5,6 +5,7 @@ package real
 import (
 	"errors"
 	"fmt"
+	"runtime"
 	"sync"
 
 	"github.com/ebitengine/purego"
@@ -101,7 +102,7 @@ func bindLibopus(handle uintptr, lib *libopus) (err error) {
 	}{
 		{"opus_encoder_create", func() { purego.RegisterLibFunc(&lib.encoderCreate, handle, "opus_encoder_create") }},
 		{"opus_encode", func() { purego.RegisterLibFunc(&lib.encode, handle, "opus_encode") }},
-		{"opus_encoder_ctl", func() { purego.RegisterLibFunc(&lib.encoderControl, handle, "opus_encoder_ctl") }},
+		{"opus_encoder_ctl", func() { bindEncoderControl(handle, lib) }},
 		{"opus_encoder_destroy", func() { purego.RegisterLibFunc(&lib.encoderDestroy, handle, "opus_encoder_destroy") }},
 		{"opus_decoder_create", func() { purego.RegisterLibFunc(&lib.decoderCreate, handle, "opus_decoder_create") }},
 		{"opus_decode", func() { purego.RegisterLibFunc(&lib.decode, handle, "opus_decode") }},
@@ -114,6 +115,20 @@ func bindLibopus(handle uintptr, lib *libopus) (err error) {
 		binding.bind()
 	}
 	return nil
+}
+
+// bindEncoderControl binds opus_encoder_ctl, whose value is a C variadic argument. Apple Silicon passes those on the
+// stack, not in the next register, so there the call fills the six registers left after the two named arguments.
+func bindEncoderControl(handle uintptr, lib *libopus) {
+	if runtime.GOOS != "darwin" || runtime.GOARCH != "arm64" {
+		purego.RegisterLibFunc(&lib.encoderControl, handle, "opus_encoder_ctl")
+		return
+	}
+	var control func(encoder uintptr, request int32, r2, r3, r4, r5, r6, r7 uintptr, value *int32) int32
+	purego.RegisterLibFunc(&control, handle, "opus_encoder_ctl")
+	lib.encoderControl = func(encoder uintptr, request int32, value *int32) int32 {
+		return control(encoder, request, 0, 0, 0, 0, 0, 0, value)
+	}
 }
 
 // opusCodec is the production platform.OpusCodec, backed by the system libopus.
