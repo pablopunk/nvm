@@ -99,6 +99,19 @@ func TestLostTranscriptionResponseIsRecoveredWithoutRepeatingAnInFlightRequest(t
 	}
 }
 
+func TestCompletedResponseOnLastAttemptStillGetsRetranscribed(t *testing.T) {
+	timeout := backendFailure(backend.KindTimeout)
+	completed := &backend.Error{Kind: backend.KindRejected, Status: 409, Code: "idempotency_conflict", Message: "Request already processed"}
+	h, flaky, _, _ := retryHarness(t, timeout, timeout, timeout, timeout, timeout, completed, nil)
+	text, err := dictate(h)
+	if err != nil || text != "recovered text" || len(flaky.calls) != 7 {
+		t.Fatalf("Stop = %q, %v after %d calls; want recovery on a seventh call", text, err, len(flaky.calls))
+	}
+	if flaky.calls[5].OperationID == flaky.calls[6].OperationID || flaky.calls[6].Prepared {
+		t.Fatal("recovery must use a fresh unprepared identity")
+	}
+}
+
 func TestATransientFailureThatKeepsFailingStopsAfterTheAttemptsAndKeepsTheAudio(t *testing.T) {
 	h, flaky, recorder, waits := retryHarness(t, backendFailure(backend.KindTimeout))
 	_, err := dictate(h)

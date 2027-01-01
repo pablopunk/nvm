@@ -87,7 +87,7 @@ func (p RetryPolicy) do(ctx context.Context, try func(attempt int) error, onRetr
 // backend, so its retries repeat the ID and the backend answers the same request once.
 func transcribeSegment(ctx context.Context, transcriber Transcriber, policy RetryPolicy, segment Segment, onRetry func(int, error)) (string, error) {
 	var text string
-	err := policy.do(ctx, func(attempt int) error {
+	try := func(attempt int) error {
 		var err error
 		text, err = transcriber.Transcribe(ctx, segment)
 		var typed *backend.Error
@@ -96,7 +96,14 @@ func transcribeSegment(ctx context.Context, transcriber Transcriber, policy Retr
 			segment.Prepared = false
 		}
 		return err
-	}, onRetry)
+	}
+	err := policy.do(ctx, try, onRetry)
+	var typed *backend.Error
+	if errors.As(err, &typed) && completedTranscription(typed) && ctx.Err() == nil {
+		// A completed response can arrive on the final attempt, after repeated timeouts. Its fresh identity still
+		// needs an opportunity to run, even though the original identity exhausted its retry budget.
+		err = policy.do(ctx, try, onRetry)
+	}
 	if err != nil {
 		return "", err
 	}
