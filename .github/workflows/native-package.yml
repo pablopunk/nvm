@@ -50,7 +50,7 @@ concurrency:
 jobs:
   macos:
     name: macOS ${{ matrix.arch }}
-    runs-on: ${{ matrix.runner }}
+    runs-on: ${{ github.event_name != 'pull_request' && github.ref == 'refs/heads/main' && 'own-mac' || matrix.runner }}
     # The build plus notarytool --wait, which MyGo runs without a timeout of its own.
     timeout-minutes: 90
     strategy:
@@ -115,7 +115,7 @@ jobs:
           MACOS_CERT_PASSWORD: ${{ secrets.MACOS_CERT_PASSWORD }}
         run: |
           set -euo pipefail
-          keychain="$RUNNER_TEMP/build.keychain-db"
+          keychain="$RUNNER_TEMP/build-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}.keychain-db"
           password="$(openssl rand -base64 24)"
           certificate="$RUNNER_TEMP/certificate.p12"
           echo "$MACOS_CERT_P12_BASE64" | base64 --decode > "$certificate"
@@ -278,6 +278,12 @@ jobs:
             src/native/dist/darwin-${{ matrix.arch }}/SHA256SUMS
           if-no-files-found: error
           retention-days: 14
+
+      - name: Remove temporary signing credentials
+        if: ${{ always() && steps.decide.outputs.sign == 'true' }}
+        run: |
+          rm -f "$RUNNER_TEMP/certificate.p12"
+          security delete-keychain "$RUNNER_TEMP/build-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}.keychain-db" || true
 
   linux:
     if: ${{ !inputs.fast }}
