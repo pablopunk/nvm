@@ -91,7 +91,7 @@ func transcribeSegment(ctx context.Context, transcriber Transcriber, policy Retr
 		var err error
 		text, err = transcriber.Transcribe(ctx, segment)
 		var typed *backend.Error
-		if err != nil && errors.As(err, &typed) && typed.Kind == backend.KindServer {
+		if err != nil && errors.As(err, &typed) && (typed.Kind == backend.KindServer || completedTranscription(typed)) {
 			segment.OperationID = fmt.Sprintf("%s-r%d", segment.OperationID, attempt)
 			segment.Prepared = false
 		}
@@ -101,4 +101,14 @@ func transcribeSegment(ctx context.Context, transcriber Transcriber, policy Retr
 		return "", err
 	}
 	return text, nil
+}
+
+// Older backends use the same error code for all idempotency conflicts. Only this exact completed response permits a
+// new billing identity; an in-flight request must keep its identity until the backend finishes it.
+func completedTranscription(err *backend.Error) bool {
+	return err.Status == 409 && err.Code == "idempotency_conflict" && err.Message == "Request already processed"
+}
+
+func pendingTranscription(err *backend.Error) bool {
+	return err.Status == 409 && err.Code == "idempotency_conflict" && err.Message == "Request already in progress"
 }

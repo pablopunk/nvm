@@ -77,6 +77,28 @@ func TestATransientFailureIsRetriedWithBackoffAndTheAudioGoesWhenItSucceeds(t *t
 	}
 }
 
+func TestLostTranscriptionResponseIsRecoveredWithoutRepeatingAnInFlightRequest(t *testing.T) {
+	pending := &backend.Error{Kind: backend.KindRejected, Status: 409, Code: "idempotency_conflict", Message: "Request already in progress"}
+	completed := &backend.Error{Kind: backend.KindRejected, Status: 409, Code: "idempotency_conflict", Message: "Request already processed"}
+	h, flaky, recorder, _ := retryHarness(t, backendFailure(backend.KindOffline), pending, completed, nil)
+	text, err := dictate(h)
+	if err != nil || text != "recovered text" {
+		t.Fatalf("Stop = %q, %v; want recovered text", text, err)
+	}
+	if len(flaky.calls) != 4 {
+		t.Fatalf("calls = %d, want four", len(flaky.calls))
+	}
+	if flaky.calls[0].OperationID != flaky.calls[1].OperationID || flaky.calls[1].OperationID != flaky.calls[2].OperationID {
+		t.Fatal("an in-flight request must keep its billing identity")
+	}
+	if flaky.calls[3].OperationID == flaky.calls[2].OperationID || flaky.calls[3].Prepared {
+		t.Fatal("a completed request must be retried under a fresh unprepared identity")
+	}
+	if len(recorder.savedIDs()) != 0 {
+		t.Fatal("successful recovery left an unfinished recording")
+	}
+}
+
 func TestATransientFailureThatKeepsFailingStopsAfterTheAttemptsAndKeepsTheAudio(t *testing.T) {
 	h, flaky, recorder, waits := retryHarness(t, backendFailure(backend.KindTimeout))
 	_, err := dictate(h)

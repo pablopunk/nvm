@@ -25,7 +25,8 @@ const (
 var errMissingText = errors.New("the text field is missing")
 
 // TranscriptionRequest is one WebM file to transcribe. OperationID keys the request's idempotency: a repeat of the
-// same ID is answered from the backend's record instead of billed again. CancellationID names the whole dictation
+// same ID prevents a second charge, but a completed transcription cannot be replayed because the backend does not
+// store transcript text. CancellationID names the whole dictation
 // the file belongs to, so the backend can tie a segment to its preparation and cancellation. Prepared says the
 // backend already checked admission for OperationID through PrepareTranscription.
 type TranscriptionRequest struct {
@@ -36,7 +37,7 @@ type TranscriptionRequest struct {
 }
 
 // Transcribe sends one WebM recording and returns its text. The call is a POST and never retried by the client; a
-// caller that repeats it must reuse OperationID.
+// caller should reuse OperationID while the outcome is unknown; a completed request needs a new ID to transcribe again.
 func (c *Client) Transcribe(ctx context.Context, req TranscriptionRequest) (string, error) {
 	if err := validateTranscription(req); err != nil {
 		return "", err

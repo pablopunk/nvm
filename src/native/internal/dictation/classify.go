@@ -24,6 +24,9 @@ func transientFailure(err error) bool {
 	}
 	var typed *backend.Error
 	if errors.As(err, &typed) {
+		if completedTranscription(typed) || pendingTranscription(typed) {
+			return true
+		}
 		return transientBackendKind(typed.Kind)
 	}
 	switch {
