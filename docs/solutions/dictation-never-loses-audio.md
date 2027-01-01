@@ -40,6 +40,10 @@ No failure was logged, so the app log could not name the call.
   saved only when every segment is on disk.
 - Every user-visible failure is logged as `dictation.failed` with the raw
   error, and every retry as `dictation.*-retry`.
+- If a cloud response is lost, retry the same segment identity while its request
+  is in progress. Once the backend reports it completed, retry under a fresh
+  identity: the backend does not retain transcript text for replay, and the new
+  request can incur another charge. Other idempotency conflicts remain errors.
 
 ## Verification
 
