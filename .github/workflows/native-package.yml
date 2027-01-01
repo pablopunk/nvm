@@ -167,6 +167,18 @@ jobs:
           mkdir -p "$retry_bin"
           cp scripts/packaging/xcrun-with-stapler-retry.sh "$retry_bin/xcrun"
           chmod +x "$retry_bin/xcrun"
+          if [ -n "${SIGNING_KEYCHAIN:-}" ]; then
+            cat > "$retry_bin/codesign" <<'SCRIPT'
+          #!/bin/bash
+          for arg in "$@"; do
+            if [ "$arg" = "--sign" ] || [ "$arg" = "-s" ]; then
+              exec /usr/bin/codesign --keychain "$SIGNING_KEYCHAIN" "$@"
+            fi
+          done
+          exec /usr/bin/codesign "$@"
+          SCRIPT
+            chmod +x "$retry_bin/codesign"
+          fi
           echo "$retry_bin" >> "$GITHUB_PATH"
 
       - name: Build and package
